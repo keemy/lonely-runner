@@ -1,0 +1,86 @@
+# Sieve engine — shared handoff & roadmap
+
+All agents: **read this first, then claim a task** before editing. Never edit a file claimed by another active agent.
+
+## Current state
+
+- **Proved in `LonelyRunner.lean`:** `LonelyRunnerConjecture k` for all **`k ≤ 12`**.
+  - `k ≤ 8`: `CoverChecker.coverChainSearch` (`SevenRunners` / `EightRunners`).
+  - `k = 9`: FastSieve shards + `primesEightUniform` (`[3, 3]`, `ell = 9`, `H₀ = 228`) in `NineRunners`.
+  - `k = 10`: FastSieve shards + `primesNineFast` (`[5, 2]`, `ell = 10`, `H₀ = 316`) in `TenRunners`.
+  - `k = 11`: hybrid `primesTenB` (`primesTenFast` minus `19` plus `263`) in `ElevenRunners`. Emptiness `[2,2,2,2,11]` (`ell = 176`) for `p ≤ 109`; idea-B `fastTightOrbitChainSearch` (`ell = 16`) for `p > 110`. `H₀ = 416`, `ln D ≈ 170.59`.
+  - `k = 12`: rust-trust `primesElevenTrust` (`[2,2,3]`, `ell = 12`, 42 primes, max `281`) in `TwelveRunners`. `H₀ = 530`, `ln D ≈ 221.85`. Extra axiom `rustEmptyLog_sound`.
+- **Target is `k = 18` and `k = 19`.** Do not replay Allikvere (Zenodo 23304361, Lean `k = 16`) or Toner (Zenodo 23552885, Lean `k = 17`).
+- **Glue through `k = 19` is in** (`H₀`, greedy thresholds, `posInt_*_of_primeDivs` assemblers, extra first powers, AND zonotope-tightened `ZonotopeAssembly.lean`). Certified Euclidean `H₀`: k=18 n=17 **1522** (`log B = 685.12`, `p_max = 719`); k=19 n=18 **1739** (`log B = 793.36`, `p_max = 827`). Certified unconditional zonotope `L₄` (`ZonotopeAssembly.lean`): **k=18 `log B = 681.12` (`p_max = 709`, drops `719`)**, **k=19 `log B = 788.84` (`p_max = 823`, drops `827`)** — plus `DualCap+V2` bounds for all `k = 7..19` (also dropping `p = 293` at `k = 13` and `p = 617` at `k = 17`).
+- **Do not recertify published `H₀`** unless a new geometric bound needs it.
+- **k=11 is proved** (`lonelyRunnerConjecture_eleven` / `lonelyRunnerConjecture_le_eleven`). Not on the 18/19 critical path; it was a B rehearsal.
+- **k=12 is proved** (`lonelyRunnerConjecture_twelve` / `lonelyRunnerConjecture_le_twelve`) via rust-trust. Glue is kernel-checked; `I_ext` emptiness is `rustEmptyLog_sound`.
+- **New `k` (user-requested proofs, default `k ≥ 13`):** rust-first. Run `lr-solver` until `EMPTY`, emit `RustTrustLog.lean` with `tools/emit_rust_trust.py`, assemble via `LonelyRunner.Sieve.RustTrust` (`rustEmptyLog_sound` axiom). Do **not** `native_decide` FastSieve shards and do **not** invent primes off the rust-empty list. Glue stays proved. `k ≤ 11` is kernel-checked; `k = 12` uses rust-trust.
+- Numbers, prime lists, timings: [`BOUNDS.md`](BOUNDS.md). Workload notes: [`IDEAS.md`](../../IDEAS.md). Solver run plan: [`ideas/PLAN_k18_k19.md`](../../ideas/PLAN_k18_k19.md). Idea B is **mandatory for `k = 19`** (`K = 19` prime; `19^17` lifts are infeasible). For `k = 18`, `K = 18` is composite so Prop 4.1 does not apply, and the composite-K criterion already fails at several small primes.
+
+Verify with `lake build LonelyRunner.TwelveRunners`. Prefer module targets over `lake build LonelyRunner` (that rechecks CoverChecker `native_decide` in `EightRunners`).
+
+## Active claims
+
+| Agent / chat | Claimed files or task | Status |
+|---|---|---|
+| RelationRank-TierA | `LonelyRunner/Sieve/RelationRank.lean`, `LonelyRunner/Sieve/BOUNDS.md`, `IDEAS.md` | in progress |
+| This chat | k=13 rust-trust: `RustTrustLog.lean` (append), `ExtAssemblyThirteen.lean`, `ThirteenRunners.lean`, `LonelyRunner.lean`, `BOUNDS.md` (after RelationRank if still claimed) | in progress |
+
+Protocol: add a row with a short agent name, exact files you will touch, and `in progress`. Remove the row once done. If you stop mid-file, leave a note under **Active notes**.
+
+## Done (do not redo)
+
+**`k ≤ 12`.** `Basic` / `GcdShift` / `BaseDiv` / `PrimeGate` / `Lifting` / `Symmetry` / `CoverChecker` / `Assembly`; Euclidean + ellipsoid + `C1` in `ProductBound` (`k = 7, 8, 9`); `ProductBoundExt` (`H₀` for `k = 10..14`, `baseLcm` through `n = 18`); `IntervalCuts` (`C2`; does not move `n = 9` off 316); `{Seven,Eight}Runners` (CoverChecker); `NineRunners` (18 FastSieve shards) + `TenRunners` (23 FastSieve shards) + `ElevenRunners` (hybrid `primesTenB`) + `TwelveRunners` (rust-trust `primesElevenTrust`, `[2,2,3]`, axiom `rustEmptyLog_sound`). **Do not recertify** `k ≤ 14` `H₀`. **Do not edit** Euclidean `weighted_flag_bound` in `ProductBound`. Freeze-6 splice files are unclaimed; claim them before editing (see open work 4).
+
+**`k ≥ 11` glue.** Re-exported from `LonelyRunner/Sieve.lean`: `ExtAssembly` / `ExtAssemblyHigh` (thresholds + assemblers, `k = 11..19`); `ProductBoundExtHigh` (`H₀` for `k = 15..19`: 961, 1133, **1320**, **1522**, **1739** — last three one below numeric); `PrimePowerGate`; `Multiplicity` / `CompositeElim` / `CertChecker`; FastSieve + `FastCertChecker` including J3 `fastCoverChainSearchMult` (do not change `fastCoverChainSearch`); `tools/solver` (`lr-solver`). Barrel needs `lake build FastSieve +FastSieve:dynlib LonelyRunner.Sieve`.
+
+**Idea A (capacity prune).** `tools/solver`: `LR_CAP=0/1/2` (default 2) + look-ahead, `cap_prunes` in stats. Lean: `FastSieve.capOK` is the sound `rem * max c_v` relaxation; `CapPrune.capOK_of_cover` + `fastCoverSearchU64_sound` on `rem'+2`. Smoke: `LonelyRunner.NineRunners.P053`.
+
+**Idea L (lift-subtree prune).** `tools/solver`: `LR_LIFT_PRUNE` (default on). `coord_rec` skips a fiber if a hot time is good for every already-chosen coordinate and every lift of every remaining coordinate. Lean: `LiftPrune.hasTimeWitness_of_lift_suffix` / `not_isImproper_of_lift_suffix`. Smoke: n=9 p=61 `[3]` 26356 survivors on/off; lifts 1.25e9 → 8.9e6. n=10 p=97 `[2]` 5533 survivors; 50.7 → 5.8 ms.
+
+**Idea M (composite moduli).** `tools/solver/src/math.rs`: `CoverTables` accepts odd `p ≥ 3`; `LevelTables.ell_primes = prime_divisors(ell * p)` so d = q fires for m = q^e. No-op on primes. Tests: `CoverTables::new(6, 361)`, `prime_divisors(16*361) = [2, 19]`. At k=16 only 361 is usable.
+
+**Idea O + sharding + `knuth` / `klift` (`ALL_k18_k19.patch`, landed in `tools/solver`, 0 warnings, 8/8 tests).** `LR_ORDERLY=1|3|4` + `LR_ORDERLY_LEAF=1` (forces `fix0` off; panics cleanly on composite `p`; caps O4→O3 if `split_depth < 2`; `generate_cert` always ignores `LR_ORDERLY` so Lean certs keep `fix0`), `LR_SHARD=i/N` + `LR_SPLIT_DEPTH`, `knuth`, `klift` (importance-sampled lift/survivor estimator), and `tight_only`/`non_tight` reporting in `solve`. Binary md5: `ea9d55692e698a7a6944f35d0e63bfc6`. Verified: `bench k9` = 44.9 ms; O4+LEAF 1T gives 5.5–6.2× wall speedup (`12/151 [2,2]` 7.84→1.44 s; `11/199 [2,2]` 13.12→2.12 s); `knuth` within 1.0–5.4% of exact (`13/251`: `242.5M` vs `244.9M` exact). **M5 Max §3.8 pilots:** 3.6–3.9× faster per core than bot-box model (`n=17 p=719`: `1.43 µs/node/core`; `n=18 p=827`: `1.81 µs/node/core` → recalibrated CPU totals **~1.85e6** M5-core-h for `k=18`, **~3.7e7** for `k=19`). **Lift pilots:** at top primes (`p ≥ 450`), lift share ≈ 0%; at `k=18`, `steps=[5]` is unviable (~3.2 s/cover with `fix0` off), whereas direct `steps=[2,3,3]` (`ell=18`) with Idea L kills the tight orbit directly at `p=307` (`23.7M` nodes/s, 235k covers, 0 survivors) and `p=467` (72 covers, 361k lifts, 0 survivors) — eliminating composite-`K` Idea B / `B_tightgen` at `p ≥ 307`. At `k=19 p=571`, `steps=[2,2]` already leaves `tight_only=true`.
+
+**Idea D (dual-relation cap, lemma only).** `DualCap.lean`: `integer_relation_sq_ge_three`, `weighted_dual_sq_ge_three`, `dual_td_le_one_third`. Not spliced into `prod_ge_of_prefix_and_ratio_le` (ProductBound frozen).
+
+**Zonotope / `ZonotopeL4.lean` + `ZonotopeAssembly.lean` (both lake-built, 0 `sorry`, 0 warnings, pure kernel `decide` / zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`).** Disproved the old freeze-6 18-point first2/last2 `ρ = 4/5` conjecture (`ProductBoundRho.lean` / `KannanCover.lean`: explicit orthogonal-basis counterexamples at `n = 12, s = 7..11` give `0.8275..0.9173 > 0.80`; full CVP fails `0.80` at `s = 7` with `0.8090`). Proved & wired both uniform HKZ replacements across `ZonotopeL4.lean` (6,734 lines) and `ZonotopeAssembly.lean` (7,123 lines), with `BOUNDS.md` updated: (1) **Unconditional `DualCap + 2D HKZ Voronoi`** (`ellipsoid_speed_product_bound_dual_v2_{six..eighteen}` for all `k = 7..19`, zero `H₀` recertification): cuts `log B` by `-0.56..-2.65` nats and certifies tightened prime lists/assemblers `primesTwelveDual` (`k = 13`, max `283`, drops `p = 293`), `primesSixteenDual` (`k = 17`, max `613`, drops `p = 617`), and `primesSeventeenDual` (`k = 18`, max `709`, drops `p = 719`); (2) **Unconditional multi-bucket `S`-split `L₄ + 2D-Voronoi + DualCap`** across ALL non-trivial `k = 15..19` (`ellipsoid_speed_product_bound_{fourteen..eighteen}_l4` + `posInt_{fourteen..eighteen}_l4_of_primeDivs`; for `k = 7..14`, `L₄` adds `+0.00` over `DualCap+V2`): cuts `k = 15 → 411.05` (`−2.30`), `k = 16 → 492.50` (`−2.81`), `k = 17 → 582.44` (`−3.38`, `+2.94` margin on `primesSixteenDual`), **`k = 18 → 681.12` (`−4.00`, `+1.64` margin on `primesSeventeenDual`)**, and **`k = 19 → 788.84` (`−4.52`, unconditionally dropping `p = 827` via `primesEighteenL4`, 135 primes, max `823`, `+0.25` margin)**. Full details: [`HANDOFF_ZONOTOPE.md`](HANDOFF_ZONOTOPE.md).
+
+**Idea B (tight orbit).** `TightOrbit.lean` (lake-built): `prop41` (S–T Prop 4.1, polynomial method, `K ≥ 3` prime), GCD / no-zero witnesses, `few_except_succ_bound`, CRT `tightPi` / `tightT` / `tightC`, `tight_lift_residue` / `hasTimeWitness_of_tightC`, `tight_lifts_extProper` (canonical `u i % p = i+1`), orbit normalisation `not_isExtImproper_of_tightOrbit` / `tight_orbit_extProper` (`unitScale` CRT + `signFlip` + `comp_perm`). **Lemma 4.3:** `linPatterns` Bool in `LinPatterns.lean` (zero-Mathlib); `linPatterns_of_mul_lt` in `LinPatternsBound.lean` (constructive `r = ⌈a p / K⌉`, `p > (K-1)K`); K=19 extras **331, 337** `native_decide` in `LinPatterns/P331.lean` / `P337.lean`; barrel `linPatterns_nineteen` in `LinPatternsNineteen.lean`. Fails every prime `≤ 317`. **Assembly splice** (`TightOrbitAssembly.lean`): `inTightOrbitOf` / `inTightOrbit`; CRT `no_extImproper_mul_of_tight_stage`; k=19 gate `dvd_speedProd_nineteen_of_tight_stage` (`p ≥ 331`); k=11 gate `dvd_speedProd_eleven_of_tight_stage` (`p > 110`). **Stage-1 certificate in:** `FastSieve.fastTightOrbitChainSearch` (same BitSet4 cover engine; empty-step leaf is `fastInTightOrbit`; `fastCoverChainSearch` signature unchanged) + `FastCertChecker` soundness (`fastTightOrbitChainSearch_sound`, `dvd_speedProd_nineteen_of_tight_search` / `_eleven_`). Smoke: `fastTightOrbitChainSearch_three_eleven` (`n = 3`, `p = 11`, `[]`). BitSet4 still requires `p ≤ 509`; `p ≥ 513` fails closed. **Mandatory for `k = 19`** (`K = 19`); also drops the `×(n+1)` lift for `k = 11` (`p > 110` by inclusion). k=18 has composite `K = 18` (Prop 4.1 N/A).
+
+**Legacy leftovers (defs, not files):** `primesNine`, `primesNineFast22`. Old `Checker.lean` / `CoverSound.lean` deleted (M2). `NineRunners` is on FastSieve shards; `lake build LonelyRunner` is still bound by `EightRunners` CoverChecker.
+
+## Open work (priority for `k = 18` / `k = 19`)
+
+Glue (`H₀`, lcm, `posInt_of_primeDivs`) stays `sorry`-free on `[propext, Classical.choice, Quot.sound]`. **User-requested new `k` proofs default to rust-trust for `I_ext` emptiness** (`RustTrust.lean`); do not spend hours on Lean `native_decide` re-search. `k ≤ 11` remains kernel-checked; `k = 12` is rust-trust.
+Run plan (solver side): [`ideas/PLAN_k18_k19.md`](../../ideas/PLAN_k18_k19.md). Combined patch: `ideas/ALL_k18_k19.patch` (O8 + sharding + knuth). CPU (plan v2, ×/÷2): **k=18 ≈ 6.9e6 core-h** (B-failures already dropped), **k=19 ≈ 1.36e8**. Budget **without** p².
+
+1. **Lean O (needed for O-pruned certificates).** `exists_orderly_canonical_improper` without fix0, DFS cuts in `FastSieve` / `fastCoverSearchU64_sound`, later `OP_ORDERLY_CUT` in LRC1 (~450–750 lines). Until then O runs are computational evidence only. (`ALL_k18_k19.patch` + §3.8 M5 Max pilots are now **done** in `tools/solver`.)
+
+2. **k=19 idea B searches (`p ≥ 331`).** Engine + soundness are in; drop-ins still use empty `steps` (`ell = 1`), which is not enough at n=18 (`[2,2]` already gives `tight_only=true` at `p=571`). Next: generalize `dvd_speedProd_*_of_tight_search` to a real `steps` list; pick `ell` coprime to 19 in Rust; shard BitSet4 for the **31** primes in `331…509`. **58** primes `≤ 317`: `linPatterns` fails — `tightgen` / drop-and-replace. **47** primes `≥ 513`: BitSet4 fails closed → LRC1 orbit-leaf replay (emptiness replay already exists). Solver tables go to `p ≤ 1025`.
+
+3. **k=18 cover search & GPU port.** `K = 18` composite: Prop 4.1 N/A and `steps=[5]` is infeasible (~3.2 s/cover), **but direct `[2,3,3]` (`ell=18`) with Idea L kills the tight orbit directly at `p ≥ 307`** (avoiding composite-K B / `B_tightgen` on mid/high primes). Small primes (`19..61`) fail B and have many non-tight `[2,2,3,3]` survivors (e.g. `p=211` leaves 14/17 divisible by 36). GPU port (Metal/CUDA) + better `H₀` to make ~1.85e6 M5-core-h (`k=18`) / ~3.7e7 M5-core-h (`k=19`) tractable.
+
+4. **Zonotope wiring / `L₄` splice — DONE (`ZonotopeAssembly.lean` + `BOUNDS.md`):** Freeze-6 18-point `ρ = 4/5` (`ProductBoundRho.lean` / `KannanCover.lean`) is **disproved** — do not retry it. Both Tier 1 (`DualCap+V2` `k = 7..19`) and Tier 2 (unconditional 5-bucket `S`-split `L₄` at `k = 18, 19`) are now proved, compiled, axiom-verified, and documented in [`BOUNDS.md`](BOUNDS.md) and [`HANDOFF_ZONOTOPE.md`](HANDOFF_ZONOTOPE.md): `posInt_seventeen_l4_of_primeDivs` (`primesSeventeenDual`, max `709`, drops `p = 719`) and `posInt_eighteen_l4_of_primeDivs` (`primesEighteenL4`, max `823`, drops `p = 827`). Optional future follow-up: fold `PrimePowerGate` extra prime powers into `ZonotopeAssembly` thresholds to drop 2 more top primes once small-prime-power emptiness certs exist. Do not edit Euclidean `weighted_flag_bound` in `ProductBound.lean`.
+
+Do not: replay Allikvere/Toner searches; chase p² / idea C; recertify published `H₀`; change `fastCoverChainSearch`'s type signature; set `LR_ORDERLY` when emitting Lean certificates.
+
+## Conventions (easy to get wrong)
+
+- Lean `LonelyRunnerConjecture k` = **`k` total runners**. `HasLR` / `PosInt n` = **`n` moving**, gap `1 / (n + 1)`. Papers' `k` = Lean `n`.
+- `hasLR_of_gcdExcept` takes `v : Fin (n+1) → ℕ` and `PosInt n`. Prime gate on `Fin n` needs `PosInt (n-1)` and `n ≥ 3`.
+- `lonelyRunnerConjecture_of_posInt n` : `PosInt` for all `m ≤ n` ⇒ `LonelyRunnerConjecture (n+1)`.
+- `module` + `public import` + `@[expose] public section`, `namespace LonelyRunner`, `open scoped BigOperators`.
+- Toolchain: `leanprover v4.37.0-rc1`. Build with `lake` (not bun).
+- `native_decide` of another module's def needs `public meta import` of that module. FastSieve shards: `public meta import FastSieve` (dylib auto-loaded).
+- Freeze `let` bindings before `ring` / `field_simp`.
+- Per-prime gates for **`k ≤ 11`:** one zero-Mathlib shard file each so `lake` compiles `native_decide` in parallel. For **new `k`:** `tools/emit_rust_trust.py` + `RustTrust.lean`, not new FastSieve shards.
+- Do not both-edit the same `.lean` file as another claimed agent.
+
+## Active notes
+
+- **Zonotope (`ZonotopeL4.lean` + `ZonotopeAssembly.lean` landed; claim released):** Euclidean `weighted_flag_bound` is frozen, and freeze-6 18-point `ρ = 4/5` (`ProductBoundRho.lean` / `KannanCover.lean`) is **disproved**. Both `ZonotopeL4.lean` (6,734 lines) and `ZonotopeAssembly.lean` (7,123 lines) are proved, compiled, zero-`sorry`, zero-warning, strictly standard axioms (`[propext, Classical.choice, Quot.sound]`, zero `native_decide`). All 26 exported bounds & assemblers cover `DualCap+V2` (`k = 7..19`) and unconditional `L₄` (`k = 15..19`, completing `k = 7..19` since `L₄` adds `+0.00` at `k = 7..14`): `posInt_{fourteen..eighteen}_l4_of_primeDivs` (or `posInt_of_primeDivs_pow` for custom non-greedy lists). Details: [`HANDOFF_ZONOTOPE.md`](HANDOFF_ZONOTOPE.md).
+- **`k = 12` (proved, rust-trust):** `primesElevenTrust` = 42 primes, `[2,2,3]` (`ell = 12`). Greedy `primesEleven` is not live (`13..43`, `59`, `61`, `73`, `89` are survivors). Log from `emit_rust_trust.py`; axiom `rustEmptyLog_sound`.
+- **`k = 11` (proved):** `primesTenB` = `primesTenFast` with `19` replaced by `263` (`p = 19` has `half < n`, so injective FastSieve is unsound). Small primes `31..109` use `fastCoverChainSearch` on `[2,2,2,2,11]` (`ell = 176`); `p > 110` reuse finished `fastTightOrbitChainSearch` shards (`ell = 16`). Stored LRC1 `cert` trees OOM at n=10; emptiness search is the Lean cert. Live list is `primesTenB` in `ExtAssemblyEleven.lean`. **Postmortem:** an earlier attempt `native_decide`d idea-B shards on `257–281` (not on the rust-empty list). That is the failure mode `RustTrust` / `.cursor/rules/sieve-proofs.mdc` exist to block.
+- **`k = 18` / `k = 19`:** n = 17 / 18. `k = 19` has prime `K = 19`, so idea B is the only way to avoid a `19^{17}` lift (`p ≥ 331` for `linPatterns`; BitSet4 only to 509). `k = 18` has composite `K = 18`; Prop 4.1 N/A, and the composite-K criterion already fails at several small primes (plan §3.5). Idea O is the next search multiplier; p² is parked.

@@ -1,0 +1,2243 @@
+//! 18-core multithreaded modular sieve solver, CRT splitter, prime surveyor,
+//! and verified `CoverCert` / `LiftCert` generator.
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::bitset::BitSet;
+use crate::cert::{CoverCert, LiftCert};
+use crate::math::{CoverTables, LevelTables, MAX_N, compute_fix0_schedule, gcd};
+
+/// Capacity pruning level for `cover_dfs` (0 = off, 1 = top-`rem` capacity cut,
+/// 2 = additionally the weighted-dual cut). Overridden by env `LR_CAP` in `main.rs`.
+pub static CAP_PRUNE: AtomicUsize = AtomicUsize::new(2);
+/// Apply the capacity cuts only at nodes with at least this many speeds still to choose
+/// (env `LR_CAP_MIN_REM`, default 2 = everywhere it can help).
+pub static CAP_MIN_REM: AtomicUsize = AtomicUsize::new(2);
+/// Lift-subtree prune (default on; env `LR_LIFT_PRUNE=0` disables).
+pub static LIFT_PRUNE: AtomicBool = AtomicBool::new(true);
+
+#[derive(Clone, Debug)]
+pub struct SolveConfig {
+    pub n: usize,
+    pub p: u32,
+    pub steps: Vec<u32>,
+    pub use_ext: bool,
+    pub threads: usize,
+    /// Stop once this many survivors are collected (`1` = fast emptiness check).
+    pub max_survivors: usize,
+    /// Optional time budget (returns `timed_out = true` if exceeded).
+    pub timeout: Option<Duration>,
+    /// Optional work-splitting depth for multi-core parallelism (default 2).
+    pub split_depth: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SolveStats {
+    pub empty: bool,
+    pub timed_out: bool,
+    pub cover_nodes: u64,
+    pub cap_prunes: u64,
+    pub lift_prunes: u64,
+    pub level1_covers: u64,
+    pub lift_checks: u64,
+    pub fast_witness_hits: u64,
+    pub full_witness_hits: u64,
+    pub gcd_hits: u64,
+    pub few_except_hits: u64,
+    pub survivors: Vec<Vec<u32>>,
+    pub elapsed: Duration,
+    pub ell: u32,
+    pub ell_fix: u32,
+}
+
+#[derive(Default)]
+struct LocalStats {
+    cap_prunes: u64,
+    lift_prunes: u64,
+    cover_nodes: u64,
+    level1_covers: u64,
+    lift_checks: u64,
+    fast_witness_hits: u64,
+    full_witness_hits: u64,
+    gcd_hits: u64,
+    few_except_hits: u64,
+    survivors: Vec<Vec<u32>>,
+    // O3 per-root-subtree forbid tables (cached per thread)
+    of_valid: bool,
+    of_rho: u16,
+    of: Vec<BitSet>,
+    leaf_dups: u64,
+}
+
+struct ChainContext {
+    ct: CoverTables,
+    steps: Vec<u32>,
+    fix0: Vec<bool>,
+    levels: Vec<LevelTables>,
+    use_ext: bool,
+    ell: u32,
+    ell_fix: u32,
+    // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
+    orderly: bool,
+    root_rank: Vec<u16>,
+    inv: Vec<u32>,
+    // Round 8 (LR_ORDERLY=3: + forbid propagation, =4: + second-level tie-break; LR_ORDERLY_LEAF=1: exact leaf dedupe)
+    orderly_lvl: u32,
+    orderly_leaf: bool,
+    root_t0: usize,
+    rank1: Vec<Vec<u16>>,
+    ratio: Vec<u16>,
+    hp1: usize,
+}
+
+impl ChainContext {
+    fn new(n: usize, p: u32, steps: &[u32], use_ext: bool) -> Self {
+        let orderly_lvl: u32 = std::env::var("LR_ORDERLY")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0);
+        let orderly_leaf = orderly_lvl >= 1
+            && std::env::var("LR_ORDERLY_LEAF")
+                .map(|x| x != "0" && !x.is_empty())
+                .unwrap_or(false);
+        Self::new_with_orderly(n, p, steps, use_ext, orderly_lvl, orderly_leaf)
+    }
+
+    fn new_with_orderly(
+        n: usize,
+        p: u32,
+        steps: &[u32],
+        use_ext: bool,
+        orderly_lvl: u32,
+        orderly_leaf: bool,
+    ) -> Self {
+        let ct = CoverTables::new(n, p);
+        let orderly = orderly_lvl >= 1;
+        let orderly_leaf = orderly && orderly_leaf;
+        if orderly {
+            assert!(
+                crate::math::is_prime(p),
+                "LR_ORDERLY requires prime modulus p (got composite p={p})"
+            );
+        }
+        let (_q, _k, mut ell_fix, _ell_rem, mut fix0) = compute_fix0_schedule(p, steps);
+        // The orderly rule picks, per unit-orbit, the copy s^{-1}T with the smallest root rank. fix0 instead requires
+        // the coordinate scaled to 1 to be a unit mod q^k, which an arbitrary s need not be, so the two
+        // normalisations are incompatible (round 8: survivor orbits are lost with both on). Orderly => no fix0.
+        if orderly {
+            fix0 = vec![false; steps.len()];
+            ell_fix = 1;
+        }
+        let mut levels = Vec::with_capacity(steps.len() + 1);
+        let mut cur_ell = 1u32;
+        levels.push(LevelTables::new(n, 1, p));
+        for &c in steps {
+            cur_ell *= c;
+            levels.push(LevelTables::new(n, cur_ell, p));
+        }
+        let mut root_t0 = usize::MAX;
+        let half = ct.half;
+        let mut root_rank = vec![u16::MAX; half + 1];
+        let mut inv = vec![0u32; half + 1];
+        if orderly {
+            // rank of each speed among the coverers of the root MRV time (same choice cover_dfs makes at depth 1)
+            if let Some((t0, _)) = pick_mrv_time(&ct, &ct.masks[1], &BitSet::ZERO) {
+                root_t0 = t0;
+                for (i, &v16) in ct.coverers[t0].iter().enumerate() {
+                    root_rank[v16 as usize] = i as u16;
+                }
+            }
+            for v in 1..=half as u64 {
+                let (mut b, mut e, mut r) = (v % p as u64, p as u64 - 2, 1u64);
+                while e > 0 {
+                    if e & 1 == 1 { r = r * b % p as u64; }
+                    b = b * b % p as u64;
+                    e >>= 1;
+                }
+                inv[v as usize] = r as u32;
+            }
+        }
+        let mut rank1 = Vec::new();
+        if orderly_lvl >= 4 && root_t0 != usize::MAX {
+            // depth-2 MRV time of each root subtree rho (state depends only on rho: covered = m1|m_r, forb = R_<rho)
+            let mut f = BitSet::ZERO;
+            for &r16 in ct.coverers[root_t0].iter() {
+                let r = r16 as usize;
+                let cov = ct.masks[1].or(&ct.masks[r], ct.nw);
+                let mut rk = vec![u16::MAX; half + 1];
+                if let Some((t, _)) = pick_mrv_time(&ct, &cov, &f) {
+                    for (i, &v16) in ct.coverers[t].iter().enumerate() { rk[v16 as usize] = i as u16; }
+                }
+                rank1.push(rk);
+                f.set(r);
+            }
+        }
+        let hp1 = half + 1;
+        let mut ratio = Vec::new();
+        if orderly {
+            ratio = vec![0u16; hp1 * hp1];
+            for a in 1..=half { for b in 1..=half {
+                ratio[a * hp1 + b] = fold_mod(a as u64 * inv[b] as u64, p as u64) as u16;
+            } }
+        }
+        Self {
+            orderly_lvl,
+            orderly_leaf,
+            root_t0,
+            rank1,
+            ratio,
+            hp1,
+            orderly,
+            root_rank,
+            inv,
+            ct,
+            steps: steps.to_vec(),
+            fix0,
+            levels,
+            use_ext,
+            ell: cur_ell,
+            ell_fix,
+        }
+    }
+}
+
+/// Choose MRV uncovered time `t < half` minimizing non-forbidden coverers.
+/// Returns `Some((best_t, best_deg))`, or `None` if all `half` bits are covered.
+#[inline(always)]
+fn pick_mrv_time(ct: &CoverTables, covered: &BitSet, forb: &BitSet) -> Option<(usize, u32)> {
+    let mut best_t = usize::MAX;
+    let mut best_deg = u32::MAX;
+    for w in 0..ct.nw {
+        let mut uncov_w = ct.full.w[w] & !covered.w[w];
+        while uncov_w != 0 {
+            let bit = uncov_w.trailing_zeros() as usize;
+            uncov_w &= uncov_w - 1;
+            let t = (w << 6) + bit;
+            let deg = ct.coverer_bits[t].count_and_not(forb, ct.cov_nw);
+            if deg < best_deg {
+                best_deg = deg;
+                best_t = t;
+                if deg <= 1 {
+                    return Some((best_t, best_deg));
+                }
+            }
+        }
+    }
+    if best_t == usize::MAX {
+        None
+    } else {
+        Some((best_t, best_deg))
+    }
+}
+
+/// Suffix masks for idea L: `suf[j]` is the set of fast-filter times good for every lift
+/// of every parent coordinate `≥ j`. All-zero when `LIFT_PRUNE` is off.
+#[inline(always)]
+fn lift_suffix_masks(
+    n: usize,
+    c: u32,
+    q_old: u32,
+    v_parent: &[u32; MAX_N],
+    lvl: &LevelTables,
+) -> [[u64; 4]; MAX_N + 1] {
+    let mut suf = [[0u64; 4]; MAX_N + 1];
+    if !LIFT_PRUNE.load(Ordering::Relaxed) {
+        return suf;
+    }
+    suf[n] = [u64::MAX; 4];
+    for j in (0..n).rev() {
+        let mut ag = [u64::MAX; 4];
+        for a in 0..c {
+            let g = unsafe { *lvl.good4.get_unchecked((v_parent[j] + a * q_old) as usize) };
+            ag[0] &= g[0];
+            ag[1] &= g[1];
+            ag[2] &= g[2];
+            ag[3] &= g[3];
+        }
+        suf[j][0] = suf[j + 1][0] & ag[0];
+        suf[j][1] = suf[j + 1][1] & ag[1];
+        suf[j][2] = suf[j + 1][2] & ag[2];
+        suf[j][3] = suf[j + 1][3] & ag[3];
+    }
+    suf
+}
+
+/// Core recursive fiber-lift check with 256-bit (`[u64; 4]`) incremental witness filtering
+/// and specialized innermost-coordinate loop for maximum ARM64 throughput.
+#[inline(always)]
+fn lift_step_search(
+    ctx: &ChainContext,
+    step_idx: usize,
+    v_parent: &[u32; MAX_N],
+    u_buf: &mut [u32; MAX_N],
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+) -> bool {
+    let n = ctx.ct.n;
+    let c = ctx.steps[step_idx];
+    let fix0 = ctx.fix0[step_idx];
+    let q_old = ctx.levels[step_idx].q;
+    let lvl = &ctx.levels[step_idx + 1];
+    let is_last_step = step_idx + 1 == ctx.steps.len();
+
+    #[allow(clippy::too_many_arguments)]
+    fn coord_rec(
+        ctx: &ChainContext,
+        step_idx: usize,
+        lvl: &LevelTables,
+        c: u32,
+        q_old: u32,
+        is_last_step: bool,
+        coord: usize,
+        v_parent: &[u32; MAX_N],
+        u_buf: &mut [u32; MAX_N],
+        m0: u64,
+        m1: u64,
+        m2: u64,
+        m3: u64,
+        suf: &[[u64; 4]; MAX_N + 1],
+        stats: &mut LocalStats,
+        stop: &AtomicBool,
+        max_surv: usize,
+        deadline: Option<Instant>,
+    ) -> bool {
+        let n = ctx.ct.n;
+        let base = v_parent[coord];
+        // Lift-subtree prune: a witness time good for the chosen coordinates and for every
+        // lift of every remaining coordinate makes all completions proper.
+        if LIFT_PRUNE.load(Ordering::Relaxed) {
+            let sf = &suf[coord];
+            if ((m0 & sf[0]) | (m1 & sf[1]) | (m2 & sf[2]) | (m3 & sf[3])) != 0 {
+                stats.lift_prunes += 1;
+                return true;
+            }
+        }
+        if coord + 1 == n {
+            // Specialized innermost coordinate loop (no recursion overhead)
+            if (stats.lift_checks & 0x3FFF) == 0 {
+                if stop.load(Ordering::Relaxed) {
+                    return false;
+                }
+                if let Some(dl) = deadline {
+                    if Instant::now() >= dl {
+                        stop.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                }
+            }
+            let any_hot = (m0 | m1 | m2 | m3) != 0;
+            for a in 0..c {
+                let ui = base + a * q_old;
+                u_buf[coord] = ui;
+                stats.lift_checks += 1;
+                if any_hot {
+                    let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+                    if ((m0 & g[0]) | (m1 & g[1]) | (m2 & g[2]) | (m3 & g[3])) != 0 {
+                        stats.fast_witness_hits += 1;
+                        continue;
+                    }
+                }
+                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], ctx.use_ext) {
+                    if is_few {
+                        stats.few_except_hits += 1;
+                    } else {
+                        stats.gcd_hits += 1;
+                    }
+                    continue;
+                }
+                if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u_buf[..n], 4).is_some() {
+                    stats.full_witness_hits += 1;
+                    continue;
+                }
+                // Survived this level!
+                if is_last_step {
+                    stats.survivors.push(u_buf[..n].to_vec());
+                    if max_surv == 1 || stats.survivors.len() >= max_surv {
+                        stop.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                } else {
+                    let next_parent = *u_buf;
+                    let mut child_buf = [0u32; MAX_N];
+                    if !lift_step_search(
+                        ctx,
+                        step_idx + 1,
+                        &next_parent,
+                        &mut child_buf,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                    ) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        for a in 0..c {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let ui = base + a * q_old;
+            u_buf[coord] = ui;
+            let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+            if !coord_rec(
+                ctx,
+                step_idx,
+                lvl,
+                c,
+                q_old,
+                is_last_step,
+                coord + 1,
+                v_parent,
+                u_buf,
+                m0 & g[0],
+                m1 & g[1],
+                m2 & g[2],
+                m3 & g[3],
+                suf,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+
+    let suf = lift_suffix_masks(n, c, q_old, v_parent, lvl);
+    if fix0 {
+        let ui = v_parent[0];
+        u_buf[0] = ui;
+        let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+        if n == 1 {
+            // Degenerate n=1 (not used in practice, n >= 2)
+            return true;
+        }
+        coord_rec(
+            ctx,
+            step_idx,
+            lvl,
+            c,
+            q_old,
+            is_last_step,
+            1,
+            v_parent,
+            u_buf,
+            g[0],
+            g[1],
+            g[2],
+            g[3],
+            &suf,
+            stats,
+            stop,
+            max_surv,
+            deadline,
+        )
+    } else {
+        coord_rec(
+            ctx,
+            step_idx,
+            lvl,
+            c,
+            q_old,
+            is_last_step,
+            0,
+            v_parent,
+            u_buf,
+            u64::MAX,
+            u64::MAX,
+            u64::MAX,
+            u64::MAX,
+            &suf,
+            stats,
+            stop,
+            max_surv,
+            deadline,
+        )
+    }
+}
+
+/// Check a completed level-1 cover tuple `acc[..n]` through the entire lift chain.
+#[inline(always)]
+fn check_level1_tuple(
+    ctx: &ChainContext,
+    acc: &[u32; MAX_N],
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+) -> bool {
+    let n = ctx.ct.n;
+    if ctx.orderly_leaf && !leaf_is_canonical(ctx, acc, n) {
+        stats.leaf_dups += 1;
+        return true;
+    }
+    stats.level1_covers += 1;
+    if ctx.steps.is_empty() {
+        // Check level-1 witness / obstruction directly
+        let lvl = &ctx.levels[0];
+        if lvl.find_witness(&acc[..n]).is_some() {
+            stats.fast_witness_hits += 1;
+            return true;
+        }
+        if lvl.check_div_obstruction(&acc[..n], ctx.use_ext).is_some() {
+            stats.gcd_hits += 1;
+            return true;
+        }
+        stats.survivors.push(acc[..n].to_vec());
+        if max_surv == 1 || stats.survivors.len() >= max_surv {
+            stop.store(true, Ordering::Relaxed);
+            return false;
+        }
+        return true;
+    }
+    let mut u_buf = [0u32; MAX_N];
+    lift_step_search(ctx, 0, acc, &mut u_buf, stats, stop, max_surv, deadline)
+}
+
+#[inline(always)]
+fn fold_mod(x: u64, p: u64) -> usize {
+    let r = (x % p) as usize;
+    let p = p as usize;
+    if r * 2 > p { p - r } else { r }
+}
+
+/// Orderly root rule: the partial cover acc[0..depth] (acc[0] = 1, acc[1] = root choice r_rho) can be cut if some
+/// ratio acc[i]/acc[j] (mod p, up to sign) is a root coverer r_i with i < rho: scaling by acc[j]^{-1} maps the
+/// tuple to a unit-equivalent one containing 1 and r_i, which is enumerated in the earlier root subtree.
+/// full = check all pairs; otherwise only pairs involving the newest element acc[depth-1].
+#[inline(always)]
+fn orderly_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
+    if depth < 2 { return false; }
+    let rho = ctx.root_rank[acc[1] as usize];
+    let lo = if full { 1 } else { depth - 1 };
+    let hp1 = ctx.hp1;
+    let rr = &ctx.root_rank;
+    let ra = &ctx.ratio;
+    for j in lo..depth {
+        let b = acc[j] as usize;
+        for i in 0..j {
+            let a = acc[i] as usize;
+            if rr[ra[a * hp1 + b] as usize] < rho || rr[ra[b * hp1 + a] as usize] < rho { return true; }
+        }
+    }
+    false
+}
+
+/// O3: a canonical cover T avoids F_s = s*R_<rho ∪ s*R_<rho^{-1} for every s in T (else x/s or s/x would be a root
+/// coverer of rank < rho and the copy s^{-1}T or x^{-1}T would sit in an earlier root subtree). So choosing s may add
+/// F_s to the forbidden set of its own subtree (never to its siblings).
+fn ensure_of(ctx: &ChainContext, rho: u16, stats: &mut LocalStats) {
+    if stats.of_valid && stats.of_rho == rho { return; }
+    let ct = &ctx.ct;
+    let p = ct.p as u64;
+    let r = &ct.coverers[ctx.root_t0][..rho as usize];
+    let mut of = std::mem::take(&mut stats.of);
+    of.clear();
+    of.resize(ct.half + 1, BitSet::ZERO);
+    for v in 1..=ct.half {
+        let mut f = BitSet::ZERO;
+        for &r16 in r {
+            f.set(fold_mod(v as u64 * r16 as u64, p));
+            f.set(fold_mod(v as u64 * ctx.inv[r16 as usize] as u64, p));
+        }
+        of[v] = f;
+    }
+    stats.of = of;
+    stats.of_valid = true;
+    stats.of_rho = rho;
+}
+
+/// O4: canonical key (rho, sigma), sigma = min rank of the cover among coverers of tau1(rho), the depth-2 MRV time of
+/// root subtree rho. A copy U = s^{-1}T ties at the root iff fold(s*r_rho) is in T; if that element is in the prefix and
+/// some prefix a has rank1(a/s) < sigma(T) = rank1(acc[2]), U has a smaller key: cut. Requires split depth >= 2.
+#[inline(always)]
+fn o4_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
+    if depth < 3 { return false; }
+    let rho = ctx.root_rank[acc[1] as usize] as usize;
+    if rho >= ctx.rank1.len() { return false; }
+    let rk = &ctx.rank1[rho];
+    let sigma = rk[acc[2] as usize];
+    if sigma == u16::MAX { return false; }
+    let hp1 = ctx.hp1;
+    let ra = &ctx.ratio;
+    let ir = fold_mod(ctx.inv[acc[1] as usize] as u64, ctx.ct.p as u64);
+    let lo = if full { 0 } else { depth - 1 };
+    let mut pre = BitSet::ZERO;
+    for i in 0..depth { pre.set(acc[i] as usize); }
+    for si in 0..depth {
+        let s = acc[si] as usize;
+        if s == 1 { continue; }
+        let b = ra[s * hp1 + ir] as usize; // fold(s * r_rho)
+        if !pre.test(b) { continue; }
+        let mut bnew = false;
+        if !full && si < lo { for i in lo..depth { if acc[i] as usize == b { bnew = true; } } }
+        let a_lo = if full || si >= lo || bnew { 0 } else { lo };
+        for ai in a_lo..depth {
+            if rk[ra[acc[ai] as usize * hp1 + s] as usize] < sigma { return true; }
+        }
+    }
+    false
+}
+
+/// Exact leaf dedupe: keep the cover T only if its key (rho, sigma [if O4], sorted tuple) is minimal among the copies
+/// s^{-1}T, s in T. Exactly one leaf per unit-orbit.
+fn leaf_is_canonical(ctx: &ChainContext, acc: &[u32; MAX_N], n: usize) -> bool {
+    let hp1 = ctx.hp1;
+    let rho = ctx.root_rank[acc[1] as usize];
+    let mut key_t: [u32; MAX_N] = [0; MAX_N];
+    key_t[..n].copy_from_slice(&acc[..n]);
+    key_t[..n].sort_unstable();
+    for j in 1..n {
+        if acc[j] == 1 { continue; }
+        let s = acc[j] as usize;
+        let mut u: [u32; MAX_N] = [0; MAX_N];
+        let mut ru = u16::MAX;
+        for i in 0..n {
+            let y = ctx.ratio[acc[i] as usize * hp1 + s];
+            u[i] = y as u32;
+            ru = ru.min(ctx.root_rank[y as usize]);
+        }
+        if ru < rho { return false; }
+        if ru == rho {
+            if ctx.orderly_lvl >= 4 && (rho as usize) < ctx.rank1.len() {
+                let rk = &ctx.rank1[rho as usize];
+                let (mut st, mut su) = (u16::MAX, u16::MAX);
+                for i in 0..n { st = st.min(rk[acc[i] as usize]); su = su.min(rk[u[i] as usize]); }
+                if su < st { return false; }
+                if su > st { continue; }
+            }
+            u[..n].sort_unstable();
+            if u[..n] < key_t[..n] { return false; }
+        }
+    }
+    true
+}
+
+/// Level-1 cover search (recursive DFS on a worker thread).
+fn cover_dfs(
+    ctx: &ChainContext,
+    rem: usize,
+    covered: BitSet,
+    forb: BitSet,
+    acc: &mut [u32; MAX_N],
+    depth: usize,
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+) -> bool {
+    stats.cover_nodes += 1;
+    if (stats.cover_nodes & 0xFFF) == 0 {
+        if stop.load(Ordering::Relaxed) {
+            return false;
+        }
+        if let Some(dl) = deadline {
+            if Instant::now() >= dl {
+                stop.store(true, Ordering::Relaxed);
+                return false;
+            }
+        }
+    }
+    if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
+        return true;
+    }
+    if ctx.orderly_lvl >= 4 && o4_cut(ctx, acc, depth, false) {
+        return true;
+    }
+    let ct = &ctx.ct;
+    if rem == 0 {
+        if covered.is_subset_of(&ct.full, ct.nw) && ct.full.is_subset_of(&covered, ct.nw) {
+            return check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline);
+        }
+        return true;
+    }
+    if rem == 1 {
+        if let Some(t) = ct.full.first_diff(&covered, ct.nw) {
+            let uncov = ct.full.and_not(&covered, ct.nw);
+            for &v16 in &ct.coverers[t] {
+                let v = v16 as usize;
+                if forb.test(v) {
+                    continue;
+                }
+                if uncov.is_subset_of(&ct.masks[v], ct.nw) {
+                    acc[depth] = v as u32;
+                    if !check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+        // Already fully covered with `rem == 1`: extend with any non-forbidden `v in 1..=half`
+        for v in 1..=ct.half {
+            if forb.test(v) {
+                continue;
+            }
+            acc[depth] = v as u32;
+            if !check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Capacity pruning (sound relaxation; never removes a level-1 cover).
+    // Any completion adds at most `rem` further allowed speeds v (1 <= v <= half, v not in `forb`).
+    // Speed v covers at most c_v = |mask_v ∩ U| of the uncovered times U, so
+    //  (cut 1) a completion needs (sum of the `rem` largest c_v) >= |U|;
+    //  (cut 2) y_t = 1 / max_{allowed v ∋ t} c_v is feasible for the dual of fractional set cover
+    //          (sum_{t in mask_v ∩ U} y_t <= 1), hence #further speeds >= sum_t y_t;
+    //          prune if sum_t y_t > rem.
+    let cap = CAP_PRUNE.load(Ordering::Relaxed);
+    let mut need = 0u32;
+    let mut cv = [0u16; 513];
+    let mut top = [0u32; MAX_N];
+    let mut have_cap = false;
+    if cap >= 1 && rem >= CAP_MIN_REM.load(Ordering::Relaxed).max(2) {
+        have_cap = true;
+        let uncov = ct.full.and_not(&covered, ct.nw);
+        for i in 0..ct.nw {
+            need += uncov.w[i].count_ones();
+        }
+        for v in 1..=ct.half {
+            if forb.test(v) {
+                continue;
+            }
+            let m = &ct.masks[v];
+            let mut c = 0u32;
+            for i in 0..ct.nw {
+                c += (m.w[i] & uncov.w[i]).count_ones();
+            }
+            cv[v] = c as u16;
+            if c > top[rem - 1] {
+                let mut j = rem - 1;
+                while j > 0 && top[j - 1] < c {
+                    top[j] = top[j - 1];
+                    j -= 1;
+                }
+                top[j] = c;
+            }
+        }
+        let tot: u32 = top[..rem].iter().sum();
+        if tot < need {
+            stats.cap_prunes += 1;
+            return true;
+        }
+        if cap >= 2 && rem >= 3 {
+            let mut lb = 0f64;
+            for w in 0..ct.nw {
+                let mut bits = uncov.w[w];
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let t = (w << 6) + b;
+                    let mut mx = 0u16;
+                    for &v16 in &ct.coverers[t] {
+                        let c = cv[v16 as usize];
+                        if c > mx {
+                            mx = c;
+                        }
+                    }
+                    if mx == 0 {
+                        stats.cap_prunes += 1;
+                        return true;
+                    }
+                    lb += 1.0 / (mx as f64);
+                }
+            }
+            if lb > rem as f64 + 1e-9 {
+                stats.cap_prunes += 1;
+                return true;
+            }
+        }
+    }
+
+    match pick_mrv_time(ct, &covered, &forb) {
+        Some((t, deg)) => {
+            if deg == 0 {
+                return true;
+            }
+            let mut cur_forb = forb;
+            for &v16 in &ct.coverers[t] {
+                let v = v16 as usize;
+                if cur_forb.test(v) {
+                    continue;
+                }
+                if have_cap {
+                    // Look-ahead (cut 1 for the child, from the parent's counts): the child's
+                    // uncovered set is U \ mask_v, its allowed set is a subset of ours and its
+                    // counts are ≤ ours, so it needs (rem-1) speeds covering need - c_v times
+                    // with at most top[0..rem-1].
+                    let need2 = need.saturating_sub(cv[v] as u32);
+                    let ub: u32 = top[..rem - 1].iter().sum();
+                    if need2 > ub {
+                        stats.cap_prunes += 1;
+                        cur_forb.set(v);
+                        continue;
+                    }
+                }
+                let next_cov = covered.or(&ct.masks[v], ct.nw);
+                acc[depth] = v as u32;
+                let child_forb = if ctx.orderly_lvl >= 3 { cur_forb.or(&stats.of[v], ct.cov_nw) } else { cur_forb };
+                if !cover_dfs(
+                    ctx,
+                    rem - 1,
+                    next_cov,
+                    child_forb,
+                    acc,
+                    depth + 1,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                ) {
+                    return false;
+                }
+                cur_forb.set(v);
+            }
+            true
+        }
+        None => {
+            // All times already covered with `rem >= 2`: non-strict extension
+            let mut cur_forb = forb;
+            for v in 1..=ct.half {
+                if cur_forb.test(v) {
+                    continue;
+                }
+                acc[depth] = v as u32;
+                if !cover_dfs(
+                    ctx,
+                    rem - 1,
+                    covered,
+                    cur_forb,
+                    acc,
+                    depth + 1,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                ) {
+                    return false;
+                }
+                cur_forb.set(v);
+            }
+            true
+        }
+    }
+}
+
+#[derive(Clone)]
+struct WorkItem {
+    rem: usize,
+    covered: BitSet,
+    forb: BitSet,
+    acc: [u32; MAX_N],
+    depth: usize,
+}
+
+fn collect_work_items(
+    ct: &CoverTables,
+    rem: usize,
+    covered: BitSet,
+    forb: BitSet,
+    acc: &mut [u32; MAX_N],
+    depth: usize,
+    target_depth: usize,
+    out: &mut Vec<WorkItem>,
+) {
+    if depth >= target_depth || rem <= 1 {
+        out.push(WorkItem {
+            rem,
+            covered,
+            forb,
+            acc: *acc,
+            depth,
+        });
+        return;
+    }
+    match pick_mrv_time(ct, &covered, &forb) {
+        Some((t, deg)) => {
+            if deg == 0 {
+                return;
+            }
+            let mut cur_forb = forb;
+            for &v16 in &ct.coverers[t] {
+                let v = v16 as usize;
+                if cur_forb.test(v) {
+                    continue;
+                }
+                let next_cov = covered.or(&ct.masks[v], ct.nw);
+                acc[depth] = v as u32;
+                collect_work_items(
+                    ct,
+                    rem - 1,
+                    next_cov,
+                    cur_forb,
+                    acc,
+                    depth + 1,
+                    target_depth,
+                    out,
+                );
+                cur_forb.set(v);
+            }
+        }
+        None => {
+            let mut cur_forb = forb;
+            for v in 1..=ct.half {
+                if cur_forb.test(v) {
+                    continue;
+                }
+                acc[depth] = v as u32;
+                collect_work_items(
+                    ct,
+                    rem - 1,
+                    covered,
+                    cur_forb,
+                    acc,
+                    depth + 1,
+                    target_depth,
+                    out,
+                );
+                cur_forb.set(v);
+            }
+        }
+    }
+}
+
+/// Multithreaded search for `I_ext(n, ell, p)` (or `I(n, ell, p)` when `use_ext == false`).
+pub fn solve_prime(cfg: &SolveConfig) -> SolveStats {
+    solve_prime_with_opts(cfg, None, None, None)
+}
+
+/// Multithreaded search with explicit orderly / shard overrides (when `None`, falls back to env vars).
+pub fn solve_prime_with_opts(
+    cfg: &SolveConfig,
+    orderly_lvl_opt: Option<u32>,
+    orderly_leaf_opt: Option<bool>,
+    shard_opt: Option<(usize, usize)>,
+) -> SolveStats {
+    let start = Instant::now();
+    let deadline = cfg.timeout.map(|d| start + d);
+
+    // Cluster sharding (env LR_SPLIT_DEPTH=d, LR_SHARD=i/N): the work-item list is deterministic,
+    // so shard i keeps items with index % N == i. The union of all N shards is exactly the unsharded search.
+    let split_env: Option<usize> = std::env::var("LR_SPLIT_DEPTH").ok().and_then(|x| x.parse().ok());
+    let split_depth = split_env.unwrap_or(cfg.split_depth).min(cfg.n.saturating_sub(1)).max(1);
+
+    let mut orderly_lvl = orderly_lvl_opt.unwrap_or_else(|| {
+        std::env::var("LR_ORDERLY")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0)
+    });
+    // O4 requires split_depth >= 2 so acc[2] is fixed in the work item.
+    if orderly_lvl >= 4 && split_depth < 2 {
+        orderly_lvl = 3;
+    }
+    let orderly_leaf = orderly_leaf_opt.unwrap_or_else(|| {
+        orderly_lvl >= 1
+            && std::env::var("LR_ORDERLY_LEAF")
+                .map(|x| x != "0" && !x.is_empty())
+                .unwrap_or(false)
+    });
+
+    let ctx = ChainContext::new_with_orderly(
+        cfg.n,
+        cfg.p,
+        &cfg.steps,
+        cfg.use_ext,
+        orderly_lvl,
+        orderly_leaf,
+    );
+    let mut root_acc = [0u32; MAX_N];
+    root_acc[0] = 1;
+
+    let mut work = Vec::new();
+    collect_work_items(
+        &ctx.ct,
+        cfg.n - 1,
+        ctx.ct.masks[1],
+        BitSet::ZERO,
+        &mut root_acc,
+        1,
+        1 + split_depth,
+        &mut work,
+    );
+    let shard = shard_opt.or_else(|| {
+        std::env::var("LR_SHARD").ok().map(|sh| {
+            let mut it = sh.split('/');
+            let si: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SHARD=i/N");
+            let sn: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SHARD=i/N");
+            (si, sn)
+        })
+    });
+    if let Some((si, sn)) = shard {
+        assert!(sn >= 1 && si < sn, "LR_SHARD=i/N needs 0 <= i < N");
+        let total = work.len();
+        work = work.into_iter().enumerate().filter(|(k, _)| k % sn == si).map(|(_, w)| w).collect();
+        if std::env::var("LR_SHARD_INFO").is_ok() {
+            eprintln!("SHARD {si}/{sn}: {} of {total} work items (split_depth={split_depth})", work.len());
+        }
+    }
+
+    let threads = cfg.threads.max(1).min(work.len().max(1));
+    let next_idx = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let total_cover = AtomicU64::new(0);
+    let total_l1 = AtomicU64::new(0);
+    let total_lifts = AtomicU64::new(0);
+    let total_fast = AtomicU64::new(0);
+    let total_full = AtomicU64::new(0);
+    let total_gcd = AtomicU64::new(0);
+    let total_few = AtomicU64::new(0);
+    let total_cap = AtomicU64::new(0);
+    let total_lift_prunes = AtomicU64::new(0);
+
+    let per_thread_survivors: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
+        let mut handles = Vec::with_capacity(threads);
+        for _ in 0..threads {
+            let ctx_ref = &ctx;
+            let work_ref = &work;
+            let next_ref = &next_idx;
+            let stop_ref = &stop;
+            let tc = &total_cover;
+            let tl1 = &total_l1;
+            let tli = &total_lifts;
+            let tfa = &total_fast;
+            let tfu = &total_full;
+            let tgc = &total_gcd;
+            let tfe = &total_few;
+            let tcap = &total_cap;
+            let tlp = &total_lift_prunes;
+            let max_s = cfg.max_survivors;
+            handles.push(s.spawn(move || {
+                let mut ls = LocalStats::default();
+                while !stop_ref.load(Ordering::Relaxed) {
+                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if idx >= work_ref.len() {
+                        break;
+                    }
+                    let mut item = work_ref[idx].clone();
+                    if ctx_ref.orderly && orderly_cut(ctx_ref, &item.acc, item.depth, true) {
+                        continue;
+                    }
+                    if ctx_ref.orderly_lvl >= 4 && o4_cut(ctx_ref, &item.acc, item.depth, true) {
+                        continue;
+                    }
+                    if ctx_ref.orderly_lvl >= 3 && item.depth >= 2 {
+                        ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls);
+                        let nw = ctx_ref.ct.cov_nw;
+                        for j in 0..item.depth {
+                            item.forb = item.forb.or(&ls.of[item.acc[j] as usize], nw);
+                        }
+                    }
+                    cover_dfs(
+                        ctx_ref,
+                        item.rem,
+                        item.covered,
+                        item.forb,
+                        &mut item.acc,
+                        item.depth,
+                        &mut ls,
+                        stop_ref,
+                        max_s,
+                        deadline,
+                    );
+                }
+                tc.fetch_add(ls.cover_nodes, Ordering::Relaxed);
+                tl1.fetch_add(ls.level1_covers, Ordering::Relaxed);
+                tli.fetch_add(ls.lift_checks, Ordering::Relaxed);
+                tfa.fetch_add(ls.fast_witness_hits, Ordering::Relaxed);
+                tfu.fetch_add(ls.full_witness_hits, Ordering::Relaxed);
+                tgc.fetch_add(ls.gcd_hits, Ordering::Relaxed);
+                tfe.fetch_add(ls.few_except_hits, Ordering::Relaxed);
+                tcap.fetch_add(ls.cap_prunes, Ordering::Relaxed);
+                tlp.fetch_add(ls.lift_prunes, Ordering::Relaxed);
+                ls.survivors
+            }));
+        }
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+
+    let mut survivors = Vec::new();
+    for sv in per_thread_survivors {
+        survivors.extend(sv);
+        if survivors.len() >= cfg.max_survivors {
+            survivors.truncate(cfg.max_survivors);
+            break;
+        }
+    }
+
+    let elapsed = start.elapsed();
+    let timed_out =
+        survivors.is_empty() && deadline.is_some_and(|dl| Instant::now() >= dl) && stop.load(Ordering::Relaxed);
+
+    SolveStats {
+        empty: survivors.is_empty() && !timed_out,
+        timed_out,
+        cover_nodes: total_cover.load(Ordering::Relaxed),
+        cap_prunes: total_cap.load(Ordering::Relaxed),
+        lift_prunes: total_lift_prunes.load(Ordering::Relaxed),
+        level1_covers: total_l1.load(Ordering::Relaxed),
+        lift_checks: total_lifts.load(Ordering::Relaxed),
+        fast_witness_hits: total_fast.load(Ordering::Relaxed),
+        full_witness_hits: total_full.load(Ordering::Relaxed),
+        gcd_hits: total_gcd.load(Ordering::Relaxed),
+        few_except_hits: total_few.load(Ordering::Relaxed),
+        survivors,
+        elapsed,
+        ell: ctx.ell,
+        ell_fix: ctx.ell_fix,
+    }
+}
+
+// ============================================================================
+// CRT Factoring Solver (Allikvere Lemma 4.5 / `CompositeElim.crt_lift_factors_extImproper`)
+// ============================================================================
+
+#[allow(dead_code)]
+#[derive(Debug)]
+pub struct CrtResult {
+    pub empty: bool,
+    pub f1: u32,
+    pub f2: u32,
+    pub stats1: SolveStats,
+    pub stats2: Option<SolveStats>,
+    pub modp_f1: usize,
+    pub modp_f2: usize,
+    pub modp_intersection: usize,
+    pub combined_survivors: Vec<Vec<u32>>,
+    pub elapsed: Duration,
+}
+
+fn canonical_modp_key(v: &[u32], p: u32) -> Vec<u32> {
+    let mut k: Vec<u32> = v
+        .iter()
+        .map(|&x| {
+            let r = x % p;
+            r.min(p - r)
+        })
+        .collect();
+    k.sort_unstable();
+    k
+}
+
+/// Solve `I_ext(n, f1 * f2, p)` by CRT factoring (`gcd(f1, f2) == 1`):
+/// 1. Collect all surviving tuples at `f1`; if empty, done!
+/// 2. Collect all surviving tuples at `f2`; if empty, done!
+/// 3. Intersect their canonical folded mod-`p` signatures!
+/// 4. If intersection is empty → `I_ext(n, f1 * f2, p) = ∅` by `crt_lift_factors_extImproper`!
+/// 5. Otherwise lift only the matching `(f1, f2)` survivors via CRT to `f1 * f2` and check!
+pub fn solve_crt(
+    n: usize,
+    p: u32,
+    steps1: &[u32],
+    steps2: &[u32],
+    use_ext: bool,
+    threads: usize,
+) -> CrtResult {
+    let start = Instant::now();
+    let f1: u32 = steps1.iter().product();
+    let f2: u32 = steps2.iter().product();
+    assert!(gcd(f1, f2) == 1, "CRT factors must be coprime: f1={f1}, f2={f2}");
+
+    let max_collect = 200_000;
+    let stats1 = solve_prime(&SolveConfig {
+        n,
+        p,
+        steps: steps1.to_vec(),
+        use_ext,
+        threads,
+        max_survivors: max_collect,
+        timeout: None,
+        split_depth: 2,
+    });
+    if stats1.empty {
+        return CrtResult {
+            empty: true,
+            f1,
+            f2,
+            stats1,
+            stats2: None,
+            modp_f1: 0,
+            modp_f2: 0,
+            modp_intersection: 0,
+            combined_survivors: Vec::new(),
+            elapsed: start.elapsed(),
+        };
+    }
+
+    let keys1: HashSet<Vec<u32>> = stats1
+        .survivors
+        .iter()
+        .map(|v| canonical_modp_key(v, p))
+        .collect();
+
+    let stats2 = solve_prime(&SolveConfig {
+        n,
+        p,
+        steps: steps2.to_vec(),
+        use_ext,
+        threads,
+        max_survivors: max_collect,
+        timeout: None,
+        split_depth: 2,
+    });
+    if stats2.empty {
+        return CrtResult {
+            empty: true,
+            f1,
+            f2,
+            stats1,
+            stats2: Some(stats2),
+            modp_f1: keys1.len(),
+            modp_f2: 0,
+            modp_intersection: 0,
+            combined_survivors: Vec::new(),
+            elapsed: start.elapsed(),
+        };
+    }
+
+    let keys2: HashSet<Vec<u32>> = stats2
+        .survivors
+        .iter()
+        .map(|v| canonical_modp_key(v, p))
+        .collect();
+
+    let inter: HashSet<Vec<u32>> = keys1.intersection(&keys2).cloned().collect();
+    if inter.is_empty() {
+        return CrtResult {
+            empty: true,
+            f1,
+            f2,
+            stats1,
+            stats2: Some(stats2),
+            modp_f1: keys1.len(),
+            modp_f2: keys2.len(),
+            modp_intersection: 0,
+            combined_survivors: Vec::new(),
+            elapsed: start.elapsed(),
+        };
+    }
+
+    // Lift whichever side has smaller estimated remaining lift work (`survivors * f_other^n`)
+    let est1 = (stats1.survivors.len() as f64) * (f2 as f64).powi(n as i32);
+    let est2 = (stats2.survivors.len() as f64) * (f1 as f64).powi(n as i32);
+    let (base_steps, rem_steps, base_survivors) = if est2 < est1 {
+        (steps2, steps1, &stats2.survivors)
+    } else {
+        (steps1, steps2, &stats1.survivors)
+    };
+    let mut combined_steps = base_steps.to_vec();
+    combined_steps.extend_from_slice(rem_steps);
+    let ctx = ChainContext::new(n, p, &combined_steps, use_ext);
+    let step_start = base_steps.len();
+    let mut ls = LocalStats::default();
+    let stop = AtomicBool::new(false);
+    for vb in base_survivors {
+        if !inter.contains(&canonical_modp_key(vb, p)) {
+            continue;
+        }
+        let mut parent = [0u32; MAX_N];
+        for (i, &x) in vb.iter().enumerate() {
+            parent[i] = x;
+        }
+        let mut u_buf = [0u32; MAX_N];
+        lift_step_search(&ctx, step_start, &parent, &mut u_buf, &mut ls, &stop, 1, None);
+        if !ls.survivors.is_empty() {
+            break;
+        }
+    }
+
+    let empty = ls.survivors.is_empty();
+    CrtResult {
+        empty,
+        f1,
+        f2,
+        stats1,
+        stats2: Some(stats2),
+        modp_f1: keys1.len(),
+        modp_f2: keys2.len(),
+        modp_intersection: inter.len(),
+        combined_survivors: ls.survivors,
+        elapsed: start.elapsed(),
+    }
+}
+
+// ============================================================================
+// Orbit-Deduplicated CRT Lift (`steps1` -> dedup mod unit-scaling/sign/perm -> parallel `× q2`)
+// ============================================================================
+
+fn mod_inv(a: u32, m: u32) -> Option<u32> {
+    let (mut t, mut new_t) = (0i64, 1i64);
+    let (mut r, mut new_r) = (m as i64, (a % m) as i64);
+    while new_r != 0 {
+        let q = r / new_r;
+        let tmp_t = t - q * new_t;
+        t = new_t;
+        new_t = tmp_t;
+        let tmp_r = r - q * new_r;
+        r = new_r;
+        new_r = tmp_r;
+    }
+    if r != 1 {
+        return None;
+    }
+    if t < 0 {
+        t += m as i64;
+    }
+    Some(t as u32)
+}
+
+/// Canonical orbit key of `v` mod `q` under permutation, per-coordinate sign flip (`x <-> q - x`),
+/// and global unit scaling (`λ ∈ (Z/qZ)^×`).
+fn canonical_orbit_key(v: &[u32], q: u32) -> Vec<u32> {
+    let q64 = q as u64;
+    let mut best: Option<Vec<u32>> = None;
+    for &vi in v {
+        if let Some(inv) = mod_inv(vi % q, q) {
+            let inv64 = inv as u64;
+            let mut cand: Vec<u32> = v
+                .iter()
+                .map(|&x| {
+                    let y = ((x as u64) * inv64 % q64) as u32;
+                    y.min(q - y)
+                })
+                .collect();
+            cand.sort_unstable();
+            if best.as_ref().is_none_or(|b| cand < *b) {
+                best = Some(cand);
+            }
+        }
+    }
+    best.unwrap_or_else(|| {
+        let mut cand: Vec<u32> = v
+            .iter()
+            .map(|&x| {
+                let y = x % q;
+                y.min(q - y)
+            })
+            .collect();
+        cand.sort_unstable();
+        cand
+    })
+}
+
+#[allow(dead_code)]
+#[derive(Debug)]
+pub struct OrbitLiftResult {
+    pub empty: bool,
+    pub timed_out: bool,
+    pub ell1: u32,
+    pub q2: u32,
+    pub stage1_elapsed: Duration,
+    pub stage2_elapsed: Duration,
+    pub stage1_cover_nodes: u64,
+    pub stage1_l1_covers: u64,
+    pub stage1_survivors: usize,
+    pub unique_orbits: usize,
+    pub stage2_lifts: u64,
+    pub stage2_fast: u64,
+    pub stage2_full: u64,
+    pub stage2_gcd: u64,
+    pub stage2_few: u64,
+    pub orbit_examples: Vec<Vec<u32>>,
+    pub final_survivors: Vec<Vec<u32>>,
+}
+
+/// Two-stage orbit-deduplicated CRT lift:
+/// 1. Exhaustively solve `steps1` (`ell1`), collecting all survivors.
+/// 2. Deduplicate survivors modulo `(Z/(ell1*p)Z)^×` scaling, sign flips, and permutations.
+/// 3. For each unique orbit representative `r`, lift by prime `q2` (`gcd(q2, ell1*p) = 1`)
+///    in parallel across all `threads` using exact CRT first-non-divisible normalization
+///    (`u_j ≡ 0 mod q2` for `j < first_nz`, `u_{first_nz} ≡ 1 mod q2`, total `(q2^n - 1)/(q2 - 1)` lifts!).
+pub fn solve_orbit_lift(
+    n: usize,
+    p: u32,
+    steps1: &[u32],
+    q2: u32,
+    use_ext: bool,
+    threads: usize,
+    timeout: Option<Duration>,
+) -> OrbitLiftResult {
+    let t0 = Instant::now();
+    let deadline = timeout.map(|d| t0 + d);
+    let ell1: u32 = steps1.iter().product();
+    let q1 = ell1 * p;
+    assert!(
+        crate::math::is_prime(q2) && gcd(q2, q1) == 1,
+        "q2={q2} must be prime coprime to ell1*p={q1}"
+    );
+
+    let max_collect = 50_000;
+    let st1 = solve_prime(&SolveConfig {
+        n,
+        p,
+        steps: steps1.to_vec(),
+        use_ext,
+        threads,
+        max_survivors: max_collect,
+        timeout,
+        split_depth: 2,
+    });
+    let stage1_elapsed = t0.elapsed();
+
+    if st1.empty {
+        return OrbitLiftResult {
+            empty: true,
+            timed_out: false,
+            ell1,
+            q2,
+            stage1_elapsed,
+            stage2_elapsed: Duration::ZERO,
+            stage1_cover_nodes: st1.cover_nodes,
+            stage1_l1_covers: st1.level1_covers,
+            stage1_survivors: 0,
+            unique_orbits: 0,
+            stage2_lifts: 0,
+            stage2_fast: 0,
+            stage2_full: 0,
+            stage2_gcd: 0,
+            stage2_few: 0,
+            orbit_examples: Vec::new(),
+            final_survivors: Vec::new(),
+        };
+    }
+
+    if st1.timed_out || st1.survivors.len() >= max_collect {
+        return OrbitLiftResult {
+            empty: false,
+            timed_out: true,
+            ell1,
+            q2,
+            stage1_elapsed,
+            stage2_elapsed: Duration::ZERO,
+            stage1_cover_nodes: st1.cover_nodes,
+            stage1_l1_covers: st1.level1_covers,
+            stage1_survivors: st1.survivors.len(),
+            unique_orbits: 0,
+            stage2_lifts: 0,
+            stage2_fast: 0,
+            stage2_full: 0,
+            stage2_gcd: 0,
+            stage2_few: 0,
+            orbit_examples: Vec::new(),
+            final_survivors: Vec::new(),
+        };
+    }
+
+    // Deduplicate stage-1 survivors into canonical orbits mod `q1`
+    let mut seen_keys: HashSet<Vec<u32>> = HashSet::new();
+    let mut orbits: Vec<Vec<u32>> = Vec::new();
+    for v in &st1.survivors {
+        let key = canonical_orbit_key(v, q1);
+        if seen_keys.insert(key.clone()) {
+            orbits.push(key);
+        }
+    }
+
+    let t2 = Instant::now();
+    let lvl = crate::math::LevelTables::new(n, ell1 * q2, p);
+    let q1_inv_q2 = mod_inv(q1 % q2, q2).expect("gcd(q1, q2) = 1");
+
+    // Helper: unique `a in 0..q2` such that `(r + q1 * a) % q2 == target`
+    let fix_a = |r: u32, target: u32| -> u32 {
+        let diff = (target + q2 - (r % q2)) % q2;
+        (diff * q1_inv_q2) % q2
+    };
+
+    #[derive(Clone)]
+    struct LiftWork {
+        r: [u32; MAX_N],
+        u_pref: [u32; MAX_N],
+        start_coord: usize,
+        m0: u64,
+        m1: u64,
+        m2: u64,
+        m3: u64,
+    }
+
+    let mut work: Vec<LiftWork> = Vec::new();
+    for orb in &orbits {
+        let mut r = [0u32; MAX_N];
+        for i in 0..n {
+            r[i] = orb[i];
+        }
+        for first_nz in 0..n {
+            let mut u_pref = [0u32; MAX_N];
+            let mut m0 = u64::MAX;
+            let mut m1 = u64::MAX;
+            let mut m2 = u64::MAX;
+            let mut m3 = u64::MAX;
+            for j in 0..first_nz {
+                let a = fix_a(r[j], 0);
+                let ui = r[j] + a * q1;
+                u_pref[j] = ui;
+                let g = lvl.good4[ui as usize];
+                m0 &= g[0];
+                m1 &= g[1];
+                m2 &= g[2];
+                m3 &= g[3];
+            }
+            {
+                let a = fix_a(r[first_nz], 1);
+                let ui = r[first_nz] + a * q1;
+                u_pref[first_nz] = ui;
+                let g = lvl.good4[ui as usize];
+                m0 &= g[0];
+                m1 &= g[1];
+                m2 &= g[2];
+                m3 &= g[3];
+            }
+            let free_start = first_nz + 1;
+            let rem_free = n - free_start;
+            if rem_free >= 3 {
+                // Split next 2 coordinates into `q2^2` work items for 18-core parallelism!
+                for a1 in 0..q2 {
+                    let u1 = r[free_start] + a1 * q1;
+                    let g1 = lvl.good4[u1 as usize];
+                    let (n0, n1, n2, n3) = (m0 & g1[0], m1 & g1[1], m2 & g1[2], m3 & g1[3]);
+                    for a2 in 0..q2 {
+                        let u2 = r[free_start + 1] + a2 * q1;
+                        let g2 = lvl.good4[u2 as usize];
+                        let mut up = u_pref;
+                        up[free_start] = u1;
+                        up[free_start + 1] = u2;
+                        work.push(LiftWork {
+                            r,
+                            u_pref: up,
+                            start_coord: free_start + 2,
+                            m0: n0 & g2[0],
+                            m1: n1 & g2[1],
+                            m2: n2 & g2[2],
+                            m3: n3 & g2[3],
+                        });
+                    }
+                }
+            } else {
+                work.push(LiftWork {
+                    r,
+                    u_pref,
+                    start_coord: free_start,
+                    m0,
+                    m1,
+                    m2,
+                    m3,
+                });
+            }
+        }
+    }
+
+    fn dfs_orbit_lift(
+        n: usize,
+        q1: u32,
+        q2: u32,
+        use_ext: bool,
+        lvl: &crate::math::LevelTables,
+        r: &[u32; MAX_N],
+        u_buf: &mut [u32; MAX_N],
+        coord: usize,
+        m0: u64,
+        m1: u64,
+        m2: u64,
+        m3: u64,
+        ls: &mut LocalStats,
+        stop: &AtomicBool,
+        deadline: Option<Instant>,
+    ) -> bool {
+        if coord == n {
+            ls.lift_checks += 1;
+            if (m0 | m1 | m2 | m3) != 0 {
+                ls.fast_witness_hits += 1;
+                return true;
+            }
+            if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext) {
+                if is_few {
+                    ls.few_except_hits += 1;
+                } else {
+                    ls.gcd_hits += 1;
+                }
+                return true;
+            }
+            if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u_buf[..n], 4).is_some() {
+                ls.full_witness_hits += 1;
+                return true;
+            }
+            ls.survivors.push(u_buf[..n].to_vec());
+            stop.store(true, Ordering::Relaxed);
+            return false;
+        }
+        let base = r[coord];
+        if coord + 1 == n {
+            if (ls.lift_checks & 0x3FFF) == 0 {
+                if stop.load(Ordering::Relaxed) {
+                    return false;
+                }
+                if let Some(dl) = deadline {
+                    if Instant::now() >= dl {
+                        stop.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                }
+            }
+            let any_hot = (m0 | m1 | m2 | m3) != 0;
+            for a in 0..q2 {
+                let ui = base + a * q1;
+                u_buf[coord] = ui;
+                ls.lift_checks += 1;
+                if any_hot {
+                    let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+                    if ((m0 & g[0]) | (m1 & g[1]) | (m2 & g[2]) | (m3 & g[3])) != 0 {
+                        ls.fast_witness_hits += 1;
+                        continue;
+                    }
+                }
+                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext) {
+                    if is_few {
+                        ls.few_except_hits += 1;
+                    } else {
+                        ls.gcd_hits += 1;
+                    }
+                    continue;
+                }
+                if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u_buf[..n], 4).is_some() {
+                    ls.full_witness_hits += 1;
+                    continue;
+                }
+                ls.survivors.push(u_buf[..n].to_vec());
+                stop.store(true, Ordering::Relaxed);
+                return false;
+            }
+            return true;
+        }
+        for a in 0..q2 {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let ui = base + a * q1;
+            u_buf[coord] = ui;
+            let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+            if !dfs_orbit_lift(
+                n,
+                q1,
+                q2,
+                use_ext,
+                lvl,
+                r,
+                u_buf,
+                coord + 1,
+                m0 & g[0],
+                m1 & g[1],
+                m2 & g[2],
+                m3 & g[3],
+                ls,
+                stop,
+                deadline,
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+
+    let next_idx = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let tot_lifts = AtomicU64::new(0);
+    let tot_fast = AtomicU64::new(0);
+    let tot_full = AtomicU64::new(0);
+    let tot_gcd = AtomicU64::new(0);
+    let tot_few = AtomicU64::new(0);
+    let n_threads = threads.max(1).min(work.len().max(1));
+
+    let per_thread_surv: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
+        let mut handles = Vec::with_capacity(n_threads);
+        for _ in 0..n_threads {
+            let work_ref = &work;
+            let lvl_ref = &lvl;
+            let next_ref = &next_idx;
+            let stop_ref = &stop;
+            let tli = &tot_lifts;
+            let tfa = &tot_fast;
+            let tfu = &tot_full;
+            let tgc = &tot_gcd;
+            let tfe = &tot_few;
+            handles.push(s.spawn(move || {
+                let mut ls = LocalStats::default();
+                while !stop_ref.load(Ordering::Relaxed) {
+                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if idx >= work_ref.len() {
+                        break;
+                    }
+                    let item = &work_ref[idx];
+                    let mut u_buf = item.u_pref;
+                    dfs_orbit_lift(
+                        n,
+                        q1,
+                        q2,
+                        use_ext,
+                        lvl_ref,
+                        &item.r,
+                        &mut u_buf,
+                        item.start_coord,
+                        item.m0,
+                        item.m1,
+                        item.m2,
+                        item.m3,
+                        &mut ls,
+                        stop_ref,
+                        deadline,
+                    );
+                }
+                tli.fetch_add(ls.lift_checks, Ordering::Relaxed);
+                tfa.fetch_add(ls.fast_witness_hits, Ordering::Relaxed);
+                tfu.fetch_add(ls.full_witness_hits, Ordering::Relaxed);
+                tgc.fetch_add(ls.gcd_hits, Ordering::Relaxed);
+                tfe.fetch_add(ls.few_except_hits, Ordering::Relaxed);
+                ls.survivors
+            }));
+        }
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+
+    let mut final_survivors = Vec::new();
+    for v in per_thread_surv {
+        final_survivors.extend(v);
+    }
+    let stage2_elapsed = t2.elapsed();
+    let timed_out = final_survivors.is_empty()
+        && deadline.is_some_and(|dl| Instant::now() >= dl)
+        && stop.load(Ordering::Relaxed);
+
+    OrbitLiftResult {
+        empty: final_survivors.is_empty() && !timed_out,
+        timed_out,
+        ell1,
+        q2,
+        stage1_elapsed,
+        stage2_elapsed,
+        stage1_cover_nodes: st1.cover_nodes,
+        stage1_l1_covers: st1.level1_covers,
+        stage1_survivors: st1.survivors.len(),
+        unique_orbits: orbits.len(),
+        stage2_lifts: tot_lifts.load(Ordering::Relaxed),
+        stage2_fast: tot_fast.load(Ordering::Relaxed),
+        stage2_full: tot_full.load(Ordering::Relaxed),
+        stage2_gcd: tot_gcd.load(Ordering::Relaxed),
+        stage2_few: tot_few.load(Ordering::Relaxed),
+        orbit_examples: orbits,
+        final_survivors,
+    }
+}
+
+// ============================================================================
+// Verified Certificate Generator (matches `CertChecker.verifyCert` 1-to-1!)
+// ============================================================================
+
+#[derive(Clone, Debug)]
+pub struct CertGenConfig {
+    pub n: usize,
+    pub p: u32,
+    pub steps: Vec<u32>,
+    pub use_ext: bool,
+    /// When `true`, emit `.liftAuto` at a lifting node whenever ordinary `I(n, ell, p)` (no `fewExcept`)
+    /// closes the remaining steps (keeps Lean certificates tiny in hybrid mode!).
+    pub hybrid_auto: bool,
+    pub threads: usize,
+}
+
+fn lift_step_cert(
+    ctx: &ChainContext,
+    step_idx: usize,
+    v: &[u32],
+    hybrid_auto: bool,
+) -> Option<LiftCert> {
+    let lvl = &ctx.levels[step_idx];
+    // 1. Check witness at current level (instant leaf!)
+    if let Some(t) = lvl.find_witness(v) {
+        return Some(LiftCert::Witness(t));
+    }
+    // 2. Check GCD or fewExcept at current level
+    if let Some((is_few, skip, d)) = lvl.check_div_obstruction(v, ctx.use_ext) {
+        return Some(if is_few {
+            LiftCert::FewExcept(d)
+        } else {
+            LiftCert::GcdFail {
+                skip: skip as u32,
+                d,
+            }
+        });
+    }
+    if step_idx >= ctx.steps.len() {
+        return None; // Surviving improper tuple!
+    }
+
+    // Optional hybrid delegation: if ordinary `isImproper` (no `fewExcept`) closes the remaining chain,
+    // emit a 1-node `.liftAuto`!
+    if hybrid_auto {
+        let mut v_arr = [0u32; MAX_N];
+        for (i, &x) in v.iter().enumerate() {
+            v_arr[i] = x;
+        }
+        let mut u_buf = [0u32; MAX_N];
+        let mut ls = LocalStats::default();
+        let stop = AtomicBool::new(false);
+        // Check with `use_ext = false` so `CoverChecker.fastLiftChain` is guaranteed to pass!
+        let ctx_no_ext_ok = lift_step_search_no_ext(ctx, step_idx, &v_arr, &mut u_buf, &mut ls, &stop);
+        if ctx_no_ext_ok {
+            let rem_steps: Vec<(u32, bool)> = ctx.steps[step_idx..]
+                .iter()
+                .zip(ctx.fix0[step_idx..].iter())
+                .map(|(&c, &f)| (c, f))
+                .collect();
+            return Some(LiftCert::LiftAuto(rem_steps));
+        }
+    }
+
+    // Explicit `liftSplit` matching `CertChecker.fiberLiftsAux` exact lexicographic order
+    let c = ctx.steps[step_idx];
+    let fix0 = ctx.fix0[step_idx];
+    let q_old = lvl.q;
+    let mut children = Vec::new();
+    let mut cur = vec![0u32; v.len()];
+
+    fn gen_children(
+        ctx: &ChainContext,
+        step_idx: usize,
+        v: &[u32],
+        c: u32,
+        q_old: u32,
+        fix0: bool,
+        coord: usize,
+        cur: &mut [u32],
+        hybrid_auto: bool,
+        out: &mut Vec<LiftCert>,
+    ) -> bool {
+        if coord == v.len() {
+            match lift_step_cert(ctx, step_idx + 1, cur, hybrid_auto) {
+                Some(sub) => {
+                    out.push(sub);
+                    true
+                }
+                None => false,
+            }
+        } else if coord == 0 && fix0 {
+            cur[0] = v[0];
+            gen_children(ctx, step_idx, v, c, q_old, fix0, 1, cur, hybrid_auto, out)
+        } else {
+            for a in 0..c {
+                cur[coord] = v[coord] + a * q_old;
+                if !gen_children(
+                    ctx,
+                    step_idx,
+                    v,
+                    c,
+                    q_old,
+                    fix0,
+                    coord + 1,
+                    cur,
+                    hybrid_auto,
+                    out,
+                ) {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+
+    if !gen_children(
+        ctx,
+        step_idx,
+        v,
+        c,
+        q_old,
+        fix0,
+        0,
+        &mut cur,
+        hybrid_auto,
+        &mut children,
+    ) {
+        return None;
+    }
+
+    Some(LiftCert::LiftSplit { c, fix0, children })
+}
+
+/// Fast non-ext lift check (identical to `lift_step_search` with `use_ext = false`)
+/// used to decide whether `.liftAuto` is valid in hybrid cert mode.
+fn lift_step_search_no_ext(
+    ctx: &ChainContext,
+    step_idx: usize,
+    v_parent: &[u32; MAX_N],
+    u_buf: &mut [u32; MAX_N],
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+) -> bool {
+    let n = ctx.ct.n;
+    let c = ctx.steps[step_idx];
+    let fix0 = ctx.fix0[step_idx];
+    let q_old = ctx.levels[step_idx].q;
+    let lvl = &ctx.levels[step_idx + 1];
+    let is_last_step = step_idx + 1 == ctx.steps.len();
+
+    #[allow(clippy::too_many_arguments)]
+    fn coord_rec(
+        ctx: &ChainContext,
+        step_idx: usize,
+        lvl: &LevelTables,
+        c: u32,
+        q_old: u32,
+        is_last_step: bool,
+        coord: usize,
+        v_parent: &[u32; MAX_N],
+        u_buf: &mut [u32; MAX_N],
+        m0: u64,
+        m1: u64,
+        m2: u64,
+        m3: u64,
+        suf: &[[u64; 4]; MAX_N + 1],
+        stats: &mut LocalStats,
+        stop: &AtomicBool,
+    ) -> bool {
+        let n = ctx.ct.n;
+        let base = v_parent[coord];
+        if LIFT_PRUNE.load(Ordering::Relaxed) {
+            let sf = &suf[coord];
+            if ((m0 & sf[0]) | (m1 & sf[1]) | (m2 & sf[2]) | (m3 & sf[3])) != 0 {
+                stats.lift_prunes += 1;
+                return true;
+            }
+        }
+        if coord + 1 == n {
+            let any_hot = (m0 | m1 | m2 | m3) != 0;
+            for a in 0..c {
+                let ui = base + a * q_old;
+                u_buf[coord] = ui;
+                if any_hot {
+                    let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+                    if ((m0 & g[0]) | (m1 & g[1]) | (m2 & g[2]) | (m3 & g[3])) != 0 {
+                        continue;
+                    }
+                }
+                if lvl.check_div_obstruction(&u_buf[..n], false).is_some() {
+                    continue;
+                }
+                if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u_buf[..n], 4).is_some() {
+                    continue;
+                }
+                if is_last_step {
+                    stop.store(true, Ordering::Relaxed);
+                    return false;
+                } else {
+                    let next_parent = *u_buf;
+                    let mut child_buf = [0u32; MAX_N];
+                    if !lift_step_search_no_ext(ctx, step_idx + 1, &next_parent, &mut child_buf, stats, stop) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+        for a in 0..c {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let ui = base + a * q_old;
+            u_buf[coord] = ui;
+            let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+            if !coord_rec(
+                ctx,
+                step_idx,
+                lvl,
+                c,
+                q_old,
+                is_last_step,
+                coord + 1,
+                v_parent,
+                u_buf,
+                m0 & g[0],
+                m1 & g[1],
+                m2 & g[2],
+                m3 & g[3],
+                suf,
+                stats,
+                stop,
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+
+    let suf = lift_suffix_masks(n, c, q_old, v_parent, lvl);
+    if fix0 {
+        let ui = v_parent[0];
+        u_buf[0] = ui;
+        let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+        coord_rec(ctx, step_idx, lvl, c, q_old, is_last_step, 1, v_parent, u_buf, g[0], g[1], g[2], g[3], &suf, stats, stop)
+    } else {
+        coord_rec(ctx, step_idx, lvl, c, q_old, is_last_step, 0, v_parent, u_buf, u64::MAX, u64::MAX, u64::MAX, u64::MAX, &suf, stats, stop)
+    }
+}
+
+fn cover_cert_rec(
+    ctx: &ChainContext,
+    rem: usize,
+    covered: BitSet,
+    forb: BitSet,
+    acc: &mut [u32; MAX_N],
+    depth: usize,
+    hybrid_auto: bool,
+    stop: &AtomicBool,
+) -> Option<CoverCert> {
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    let ct = &ctx.ct;
+    if rem == 0 {
+        if let Some(t) = ct.full.first_diff(&covered, ct.nw) {
+            return Some(CoverCert::Uncov(t as u32));
+        }
+        let lc = lift_step_cert(ctx, 0, &acc[..ct.n], hybrid_auto)?;
+        return Some(CoverCert::Lift(lc));
+    }
+
+    match pick_mrv_time(ct, &covered, &forb) {
+        Some((t, _deg)) => {
+            let mut cur_forb = forb;
+            let mut children = Vec::new();
+            for &v16 in &ct.coverers[t] {
+                let v = v16 as usize;
+                if cur_forb.test(v) {
+                    continue;
+                }
+                let next_cov = covered.or(&ct.masks[v], ct.nw);
+                acc[depth] = v as u32;
+                let sub = cover_cert_rec(
+                    ctx,
+                    rem - 1,
+                    next_cov,
+                    cur_forb,
+                    acc,
+                    depth + 1,
+                    hybrid_auto,
+                    stop,
+                )?;
+                children.push(sub);
+                cur_forb.set(v);
+            }
+            Some(CoverCert::Split {
+                t: t as u32,
+                children,
+            })
+        }
+        None => {
+            let mut cur_forb = forb;
+            let mut children = Vec::new();
+            for v in 1..=ct.half {
+                if cur_forb.test(v) {
+                    continue;
+                }
+                acc[depth] = v as u32;
+                let sub = cover_cert_rec(
+                    ctx,
+                    rem - 1,
+                    covered,
+                    cur_forb,
+                    acc,
+                    depth + 1,
+                    hybrid_auto,
+                    stop,
+                )?;
+                children.push(sub);
+                cur_forb.set(v);
+            }
+            Some(CoverCert::Extend(children))
+        }
+    }
+}
+
+/// Public canonical unit/sign/perm orbit key of `v` modulo `q`.
+#[allow(dead_code)]
+pub fn canonical_orbit_key_pub(v: &[u32], q: u32) -> Vec<u32> {
+    canonical_orbit_key(v, q)
+}
+
+/// True iff `v mod p` lies in the signed unit-orbit of `(1, 2, ..., n)` modulo `p` (Idea B tight orbit).
+pub fn is_tight_orbit_mod_p(v: &[u32], p: u32) -> bool {
+    let tight: Vec<u32> = (1..=(v.len() as u32)).collect();
+    canonical_orbit_key(v, p) == canonical_orbit_key(&tight, p)
+}
+
+/// Reusable single-leaf lift evaluator for `knuth::run_lift` (`klift`).
+pub struct LiftEvaluator {
+    ctx: ChainContext,
+    tight_key: Vec<u32>,
+}
+
+#[allow(dead_code)]
+pub struct LeafLiftStats {
+    pub canonical: bool,
+    pub lifts: u64,
+    pub lift_prunes: u64,
+    pub survivors: usize,
+    pub non_tight: usize,
+    pub elapsed_ns: u64,
+}
+
+impl LiftEvaluator {
+    pub fn new(n: usize, p: u32, steps: &[u32], use_ext: bool, orderly_lvl: u32, orderly_leaf: bool) -> Self {
+        let ctx = ChainContext::new_with_orderly(n, p, steps, use_ext, orderly_lvl, orderly_leaf);
+        let tight: Vec<u32> = (1..=(n as u32)).collect();
+        let tight_key = canonical_orbit_key(&tight, p);
+        Self { ctx, tight_key }
+    }
+
+    pub fn ell(&self) -> u32 {
+        self.ctx.ell
+    }
+
+    pub fn ell_fix(&self) -> u32 {
+        self.ctx.ell_fix
+    }
+
+    pub fn eval_leaf(&self, acc: &[u32; MAX_N], max_surv: usize) -> LeafLiftStats {
+        let t0 = Instant::now();
+        let mut ls = LocalStats::default();
+        let stop = AtomicBool::new(false);
+        check_level1_tuple(&self.ctx, acc, &mut ls, &stop, max_surv, None);
+        let elapsed_ns = t0.elapsed().as_nanos() as u64;
+        let canonical = ls.leaf_dups == 0;
+        let p = self.ctx.ct.p;
+        let non_tight = ls
+            .survivors
+            .iter()
+            .filter(|v| canonical_orbit_key(v, p) != self.tight_key)
+            .count();
+        LeafLiftStats {
+            canonical,
+            lifts: ls.lift_checks,
+            lift_prunes: ls.lift_prunes,
+            survivors: ls.survivors.len(),
+            non_tight,
+            elapsed_ns,
+        }
+    }
+}
+
+/// Generate a complete verified `CoverCert` in parallel across top-level branches.
+/// Always forces `orderly = 0` so Lean certificates keep sound `fix0` normalization.
+pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
+    let ctx = ChainContext::new_with_orderly(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, 0, false);
+    let ct = &ctx.ct;
+    let stop = AtomicBool::new(false);
+
+    if cfg.n <= 2 || cfg.threads <= 1 {
+        let mut acc = [0u32; MAX_N];
+        acc[0] = 1;
+        let cert = cover_cert_rec(
+            &ctx,
+            cfg.n - 1,
+            ct.masks[1],
+            BitSet::ZERO,
+            &mut acc,
+            1,
+            cfg.hybrid_auto,
+            &stop,
+        )?;
+        return Some((ctx.ell, ctx.ell_fix, cert));
+    }
+
+    // Parallelize across root's immediate children (exact deterministic ordering preserved!)
+    let root_cov = ct.masks[1];
+    let (is_split, root_t, cands): (bool, usize, Vec<usize>) =
+        match pick_mrv_time(ct, &root_cov, &BitSet::ZERO) {
+            Some((t, _)) => (
+                true,
+                t,
+                ct.coverers[t].iter().map(|&v| v as usize).collect(),
+            ),
+            None => (false, 0, (1..=ct.half).collect()),
+        };
+
+    // Precompute `(v, cur_forb)` for every root child in exact progressive-forbidding order
+    let mut tasks = Vec::with_capacity(cands.len());
+    let mut cur_forb = BitSet::ZERO;
+    for v in cands {
+        if cur_forb.test(v) {
+            continue;
+        }
+        tasks.push((v, cur_forb));
+        cur_forb.set(v);
+    }
+
+    let n_tasks = tasks.len();
+    let threads = cfg.threads.min(n_tasks.max(1));
+    let next_idx = AtomicUsize::new(0);
+    let results: Vec<std::sync::Mutex<Option<CoverCert>>> =
+        (0..n_tasks).map(|_| std::sync::Mutex::new(None)).collect();
+
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            let ctx_ref = &ctx;
+            let tasks_ref = &tasks;
+            let next_ref = &next_idx;
+            let res_ref = &results;
+            let stop_ref = &stop;
+            let hybrid = cfg.hybrid_auto;
+            let n = cfg.n;
+            s.spawn(move || {
+                while !stop_ref.load(Ordering::Relaxed) {
+                    let i = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if i >= tasks_ref.len() {
+                        break;
+                    }
+                    let (v, forb_i) = tasks_ref[i];
+                    let mut acc = [0u32; MAX_N];
+                    acc[0] = 1;
+                    acc[1] = v as u32;
+                    let next_cov = ctx_ref.ct.masks[1].or(&ctx_ref.ct.masks[v], ctx_ref.ct.nw);
+                    match cover_cert_rec(ctx_ref, n - 2, next_cov, forb_i, &mut acc, 2, hybrid, stop_ref)
+                    {
+                        Some(sub) => {
+                            *res_ref[i].lock().unwrap() = Some(sub);
+                        }
+                        None => {
+                            stop_ref.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+
+    let mut children = Vec::with_capacity(n_tasks);
+    for r in results {
+        children.push(r.into_inner().unwrap()?);
+    }
+
+    let root = if is_split {
+        CoverCert::Split {
+            t: root_t as u32,
+            children,
+        }
+    } else {
+        CoverCert::Extend(children)
+    };
+    Some((ctx.ell, ctx.ell_fix, root))
+}

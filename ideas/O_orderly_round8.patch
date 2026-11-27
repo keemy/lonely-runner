@@ -1,0 +1,299 @@
+diff -ru orig/src/solver.rs new/src/solver.rs
+--- orig/src/solver.rs	2026-11-26 18:07:55.269618454 +0800
++++ new/src/solver.rs	2026-11-26 18:07:55.293618223 +0800
+@@ -51,6 +51,11 @@
+     gcd_hits: u64,
+     few_except_hits: u64,
+     survivors: Vec<Vec<u32>>,
++    // O3 per-root-subtree forbid tables (cached per thread)
++    of_valid: bool,
++    of_rho: u16,
++    of: Vec<BitSet>,
++    leaf_dups: u64,
+ }
+ 
+ struct ChainContext {
+@@ -61,12 +66,30 @@
+     use_ext: bool,
+     ell: u32,
+     ell_fix: u32,
++    // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
++    orderly: bool,
++    root_rank: Vec<u16>,
++    inv: Vec<u32>,
++    // Round 8 (LR_ORDERLY=3: + forbid propagation, =4: + second-level tie-break; LR_ORDERLY_LEAF=1: exact leaf dedupe)
++    orderly_lvl: u32,
++    orderly_leaf: bool,
++    root_t0: usize,
++    rank1: Vec<Vec<u16>>,
++    ratio: Vec<u16>,
++    hp1: usize,
+ }
+ 
+ impl ChainContext {
+     fn new(n: usize, p: u32, steps: &[u32], use_ext: bool) -> Self {
+         let ct = CoverTables::new(n, p);
+-        let (_q, _k, ell_fix, _ell_rem, fix0) = compute_fix0_schedule(p, steps);
++        let (_q, _k, mut ell_fix, _ell_rem, mut fix0) = compute_fix0_schedule(p, steps);
++        // The orderly rule picks, per unit-orbit, the copy s^{-1}T with the smallest root rank. fix0 instead requires
++        // the coordinate scaled to 1 to be a unit mod q^k, which an arbitrary s need not be, so the two
++        // normalisations are incompatible (round 8: survivor orbits are lost with both on). Orderly => no fix0.
++        if std::env::var("LR_ORDERLY").map(|x| x != "0").unwrap_or(false) {
++            fix0 = vec![false; steps.len()];
++            ell_fix = 1;
++        }
+         let mut levels = Vec::with_capacity(steps.len() + 1);
+         let mut cur_ell = 1u32;
+         levels.push(LevelTables::new(n, 1, p));
+@@ -74,7 +97,64 @@
+             cur_ell *= c;
+             levels.push(LevelTables::new(n, cur_ell, p));
+         }
++        let orderly_lvl: u32 = std::env::var("LR_ORDERLY").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++        let orderly = orderly_lvl >= 1;
++        let orderly_leaf = orderly && std::env::var("LR_ORDERLY_LEAF").map(|x| x != "0").unwrap_or(false);
++        let mut root_t0 = usize::MAX;
++        let half = ct.half;
++        let mut root_rank = vec![u16::MAX; half + 1];
++        let mut inv = vec![0u32; half + 1];
++        if orderly {
++            // rank of each speed among the coverers of the root MRV time (same choice cover_dfs makes at depth 1)
++            if let Some((t0, _)) = pick_mrv_time(&ct, &ct.masks[1], &BitSet::ZERO) {
++                root_t0 = t0;
++                for (i, &v16) in ct.coverers[t0].iter().enumerate() {
++                    root_rank[v16 as usize] = i as u16;
++                }
++            }
++            for v in 1..=half as u64 {
++                let (mut b, mut e, mut r) = (v % p as u64, p as u64 - 2, 1u64);
++                while e > 0 {
++                    if e & 1 == 1 { r = r * b % p as u64; }
++                    b = b * b % p as u64;
++                    e >>= 1;
++                }
++                inv[v as usize] = r as u32;
++            }
++        }
++        let mut rank1 = Vec::new();
++        if orderly_lvl >= 4 && root_t0 != usize::MAX {
++            // depth-2 MRV time of each root subtree rho (state depends only on rho: covered = m1|m_r, forb = R_<rho)
++            let mut f = BitSet::ZERO;
++            for &r16 in ct.coverers[root_t0].iter() {
++                let r = r16 as usize;
++                let cov = ct.masks[1].or(&ct.masks[r], ct.nw);
++                let mut rk = vec![u16::MAX; half + 1];
++                if let Some((t, _)) = pick_mrv_time(&ct, &cov, &f) {
++                    for (i, &v16) in ct.coverers[t].iter().enumerate() { rk[v16 as usize] = i as u16; }
++                }
++                rank1.push(rk);
++                f.set(r);
++            }
++        }
++        let hp1 = half + 1;
++        let mut ratio = Vec::new();
++        if orderly {
++            ratio = vec![0u16; hp1 * hp1];
++            for a in 1..=half { for b in 1..=half {
++                ratio[a * hp1 + b] = fold_mod(a as u64 * inv[b] as u64, p as u64) as u16;
++            } }
++        }
+         Self {
++            orderly_lvl,
++            orderly_leaf,
++            root_t0,
++            rank1,
++            ratio,
++            hp1,
++            orderly,
++            root_rank,
++            inv,
+             ct,
+             steps: steps.to_vec(),
+             fix0,
+@@ -313,8 +393,12 @@
+     max_surv: usize,
+     deadline: Option<Instant>,
+ ) -> bool {
+-    stats.level1_covers += 1;
+     let n = ctx.ct.n;
++    if ctx.orderly_leaf && !leaf_is_canonical(ctx, acc, n) {
++        stats.leaf_dups += 1;
++        return true;
++    }
++    stats.level1_covers += 1;
+     if ctx.steps.is_empty() {
+         // Check level-1 witness / obstruction directly
+         let lvl = &ctx.levels[0];
+@@ -337,6 +421,125 @@
+     lift_step_search(ctx, 0, acc, &mut u_buf, stats, stop, max_surv, deadline)
+ }
+ 
++#[inline(always)]
++fn fold_mod(x: u64, p: u64) -> usize {
++    let r = (x % p) as usize;
++    let p = p as usize;
++    if r * 2 > p { p - r } else { r }
++}
++
++/// Orderly root rule: the partial cover acc[0..depth] (acc[0] = 1, acc[1] = root choice r_rho) can be cut if some
++/// ratio acc[i]/acc[j] (mod p, up to sign) is a root coverer r_i with i < rho: scaling by acc[j]^{-1} maps the
++/// tuple to a unit-equivalent one containing 1 and r_i, which is enumerated in the earlier root subtree.
++/// full = check all pairs; otherwise only pairs involving the newest element acc[depth-1].
++#[inline(always)]
++fn orderly_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
++    if depth < 2 { return false; }
++    let rho = ctx.root_rank[acc[1] as usize];
++    let lo = if full { 1 } else { depth - 1 };
++    let hp1 = ctx.hp1;
++    let rr = &ctx.root_rank;
++    let ra = &ctx.ratio;
++    for j in lo..depth {
++        let b = acc[j] as usize;
++        for i in 0..j {
++            let a = acc[i] as usize;
++            if rr[ra[a * hp1 + b] as usize] < rho || rr[ra[b * hp1 + a] as usize] < rho { return true; }
++        }
++    }
++    false
++}
++
++/// O3: a canonical cover T avoids F_s = s*R_<rho ∪ s*R_<rho^{-1} for every s in T (else x/s or s/x would be a root
++/// coverer of rank < rho and the copy s^{-1}T or x^{-1}T would sit in an earlier root subtree). So choosing s may add
++/// F_s to the forbidden set of its own subtree (never to its siblings).
++fn ensure_of(ctx: &ChainContext, rho: u16, stats: &mut LocalStats) {
++    if stats.of_valid && stats.of_rho == rho { return; }
++    let ct = &ctx.ct;
++    let p = ct.p as u64;
++    let r = &ct.coverers[ctx.root_t0][..rho as usize];
++    let mut of = std::mem::take(&mut stats.of);
++    of.clear();
++    of.resize(ct.half + 1, BitSet::ZERO);
++    for v in 1..=ct.half {
++        let mut f = BitSet::ZERO;
++        for &r16 in r {
++            f.set(fold_mod(v as u64 * r16 as u64, p));
++            f.set(fold_mod(v as u64 * ctx.inv[r16 as usize] as u64, p));
++        }
++        of[v] = f;
++    }
++    stats.of = of;
++    stats.of_valid = true;
++    stats.of_rho = rho;
++}
++
++/// O4: canonical key (rho, sigma), sigma = min rank of the cover among coverers of tau1(rho), the depth-2 MRV time of
++/// root subtree rho. A copy U = s^{-1}T ties at the root iff fold(s*r_rho) is in T; if that element is in the prefix and
++/// some prefix a has rank1(a/s) < sigma(T) = rank1(acc[2]), U has a smaller key: cut. Requires split depth >= 2.
++#[inline(always)]
++fn o4_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
++    if depth < 3 { return false; }
++    let rho = ctx.root_rank[acc[1] as usize] as usize;
++    if rho >= ctx.rank1.len() { return false; }
++    let rk = &ctx.rank1[rho];
++    let sigma = rk[acc[2] as usize];
++    if sigma == u16::MAX { return false; }
++    let hp1 = ctx.hp1;
++    let ra = &ctx.ratio;
++    let ir = fold_mod(ctx.inv[acc[1] as usize] as u64, ctx.ct.p as u64);
++    let lo = if full { 0 } else { depth - 1 };
++    let mut pre = BitSet::ZERO;
++    for i in 0..depth { pre.set(acc[i] as usize); }
++    for si in 0..depth {
++        let s = acc[si] as usize;
++        if s == 1 { continue; }
++        let b = ra[s * hp1 + ir] as usize; // fold(s * r_rho)
++        if !pre.test(b) { continue; }
++        let mut bnew = false;
++        if !full && si < lo { for i in lo..depth { if acc[i] as usize == b { bnew = true; } } }
++        let a_lo = if full || si >= lo || bnew { 0 } else { lo };
++        for ai in a_lo..depth {
++            if rk[ra[acc[ai] as usize * hp1 + s] as usize] < sigma { return true; }
++        }
++    }
++    false
++}
++
++/// Exact leaf dedupe: keep the cover T only if its key (rho, sigma [if O4], sorted tuple) is minimal among the copies
++/// s^{-1}T, s in T. Exactly one leaf per unit-orbit.
++fn leaf_is_canonical(ctx: &ChainContext, acc: &[u32; MAX_N], n: usize) -> bool {
++    let hp1 = ctx.hp1;
++    let rho = ctx.root_rank[acc[1] as usize];
++    let mut key_t: [u32; MAX_N] = [0; MAX_N];
++    key_t[..n].copy_from_slice(&acc[..n]);
++    key_t[..n].sort_unstable();
++    for j in 1..n {
++        if acc[j] == 1 { continue; }
++        let s = acc[j] as usize;
++        let mut u: [u32; MAX_N] = [0; MAX_N];
++        let mut ru = u16::MAX;
++        for i in 0..n {
++            let y = ctx.ratio[acc[i] as usize * hp1 + s];
++            u[i] = y as u32;
++            ru = ru.min(ctx.root_rank[y as usize]);
++        }
++        if ru < rho { return false; }
++        if ru == rho {
++            if ctx.orderly_lvl >= 4 && (rho as usize) < ctx.rank1.len() {
++                let rk = &ctx.rank1[rho as usize];
++                let (mut st, mut su) = (u16::MAX, u16::MAX);
++                for i in 0..n { st = st.min(rk[acc[i] as usize]); su = su.min(rk[u[i] as usize]); }
++                if su < st { return false; }
++                if su > st { continue; }
++            }
++            u[..n].sort_unstable();
++            if u[..n] < key_t[..n] { return false; }
++        }
++    }
++    true
++}
++
+ /// Level-1 cover search (recursive DFS on a worker thread).
+ fn cover_dfs(
+     ctx: &ChainContext,
+@@ -362,6 +565,12 @@
+             }
+         }
+     }
++    if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
++        return true;
++    }
++    if ctx.orderly_lvl >= 4 && o4_cut(ctx, acc, depth, false) {
++        return true;
++    }
+     let ct = &ctx.ct;
+     if rem == 0 {
+         if covered.is_subset_of(&ct.full, ct.nw) && ct.full.is_subset_of(&covered, ct.nw) {
+@@ -412,11 +621,12 @@
+                 }
+                 let next_cov = covered.or(&ct.masks[v], ct.nw);
+                 acc[depth] = v as u32;
++                let child_forb = if ctx.orderly_lvl >= 3 { cur_forb.or(&stats.of[v], ct.cov_nw) } else { cur_forb };
+                 if !cover_dfs(
+                     ctx,
+                     rem - 1,
+                     next_cov,
+-                    cur_forb,
++                    child_forb,
+                     acc,
+                     depth + 1,
+                     stats,
+@@ -592,6 +802,19 @@
+                         break;
+                     }
+                     let mut item = work_ref[idx].clone();
++                    if ctx_ref.orderly && orderly_cut(ctx_ref, &item.acc, item.depth, true) {
++                        continue;
++                    }
++                    if ctx_ref.orderly_lvl >= 4 && o4_cut(ctx_ref, &item.acc, item.depth, true) {
++                        continue;
++                    }
++                    if ctx_ref.orderly_lvl >= 3 && item.depth >= 2 {
++                        ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls);
++                        let nw = ctx_ref.ct.cov_nw;
++                        for j in 0..item.depth {
++                            item.forb = item.forb.or(&ls.of[item.acc[j] as usize], nw);
++                        }
++                    }
+                     cover_dfs(
+                         ctx_ref,
+                         item.rem,

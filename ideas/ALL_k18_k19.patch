@@ -1,0 +1,632 @@
+diff -ruN a/src/knuth.rs b/src/knuth.rs
+--- a/src/knuth.rs	1970-01-01 08:00:00.000000000 +0800
++++ b/src/knuth.rs	2026-11-27 16:18:01.692482097 +0800
+@@ -0,0 +1,275 @@
++//! Knuth random-probe estimator of the size of the level-1 cover DFS tree (mirrors solver.rs:
++//! split region without cuts for depth < 1+split, then cover_dfs with CAP=2 + look-ahead).
++use crate::bitset::BitSet;
++use crate::math::{CoverTables, MAX_N};
++
++struct Rng(u64);
++impl Rng {
++    fn next(&mut self) -> u64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        self.0
++    }
++    fn below(&mut self, k: usize) -> usize {
++        ((self.next() >> 11) % (k as u64)) as usize
++    }
++}
++
++fn mrv(ct: &CoverTables, covered: &BitSet, forb: &BitSet) -> Option<(usize, u32)> {
++    let mut best_t = usize::MAX;
++    let mut best_deg = u32::MAX;
++    for w in 0..ct.nw {
++        let mut u = ct.full.w[w] & !covered.w[w];
++        while u != 0 {
++            let b = u.trailing_zeros() as usize;
++            u &= u - 1;
++            let t = (w << 6) + b;
++            let d = ct.coverer_bits[t].count_and_not(forb, ct.cov_nw);
++            if d < best_deg {
++                best_deg = d;
++                best_t = t;
++                if d <= 1 {
++                    return Some((t, d));
++                }
++            }
++        }
++    }
++    if best_t == usize::MAX { None } else { Some((best_t, best_deg)) }
++}
++
++
++pub struct Ord {
++    pub lvl: u32,
++    pub t0: usize,
++    pub root_rank: Vec<u16>,
++    pub inv: Vec<u32>,
++    pub rank1: Vec<Vec<u16>>,
++    pub fr: Vec<Vec<BitSet>>, // fr[rho][v] = F_v for root subtree rho (O3)
++}
++#[inline(always)]
++fn fold(x: u64, p: u64) -> usize { let r = (x % p) as usize; let p = p as usize; if r * 2 > p { p - r } else { r } }
++impl Ord {
++    pub fn new(ct: &CoverTables, lvl: u32) -> Self {
++        let half = ct.half; let p = ct.p as u64;
++        let mut root_rank = vec![u16::MAX; half + 1];
++        let mut inv = vec![0u32; half + 1];
++        let t0 = mrv(ct, &ct.masks[1], &BitSet::ZERO).map(|x| x.0).unwrap_or(usize::MAX);
++        let mut rank1 = Vec::new(); let mut fr = Vec::new();
++        if lvl >= 1 && t0 != usize::MAX {
++            for (i, &v) in ct.coverers[t0].iter().enumerate() { root_rank[v as usize] = i as u16; }
++            for v in 1..=half as u64 { let (mut b, mut e, mut r) = (v, p - 2, 1u64); while e > 0 { if e & 1 == 1 { r = r * b % p; } b = b * b % p; e >>= 1; } inv[v as usize] = r as u32; }
++            let mut f = BitSet::ZERO;
++            for (rho, &r16) in ct.coverers[t0].iter().enumerate() {
++                let r = r16 as usize;
++                let mut rk = vec![u16::MAX; half + 1];
++                if lvl >= 4 {
++                    let cov = ct.masks[1].or(&ct.masks[r], ct.nw);
++                    if let Some((t, _)) = mrv(ct, &cov, &f) { for (i, &v16) in ct.coverers[t].iter().enumerate() { rk[v16 as usize] = i as u16; } }
++                }
++                rank1.push(rk);
++                if lvl >= 3 {
++                    let rs = &ct.coverers[t0][..rho];
++                    let mut tab = vec![BitSet::ZERO; half + 1];
++                    for v in 1..=half { let mut b = BitSet::ZERO; for &q in rs { b.set(fold(v as u64 * q as u64, p)); b.set(fold(v as u64 * inv[q as usize] as u64, p)); } tab[v] = b; }
++                    fr.push(tab);
++                }
++                f.set(r);
++            }
++        }
++        Ord { lvl, t0, root_rank, inv, rank1, fr }
++    }
++    /// pairs/triples involving index >= lo; true = cut
++    fn cut(&self, p: u64, acc: &[u32; MAX_N], depth: usize, lo: usize) -> bool {
++        if self.lvl == 0 || depth < 2 { return false; }
++        let rho = self.root_rank[acc[1] as usize];
++        for j in lo.max(1)..depth { let invn = self.inv[acc[j] as usize] as u64; for i in 0..j {
++            if self.root_rank[fold(acc[i] as u64 * invn, p)] < rho { return true; }
++            if self.root_rank[fold(acc[j] as u64 * self.inv[acc[i] as usize] as u64, p)] < rho { return true; } } }
++        if self.lvl >= 4 && depth >= 3 {
++            let rk = &self.rank1[rho as usize]; let sigma = rk[acc[2] as usize];
++            if sigma != u16::MAX {
++                for si in 0..depth { let s = acc[si] as u64; if s == 1 { continue; }
++                    let b = fold(s * acc[1] as u64, p) as u32;
++                    let mut has_b = false; let mut bnew = false;
++                    for i in 0..depth { if acc[i] == b { has_b = true; if i >= lo { bnew = true; } } }
++                    if !has_b { continue; }
++                    let invs = self.inv[s as usize] as u64;
++                    let a_lo = if si >= lo || bnew { 0 } else { lo };
++                    for ai in a_lo..depth { if rk[fold(acc[ai] as u64 * invs, p)] < sigma { return true; } } }
++            }
++        }
++        false
++    }
++}
++
++pub struct ProbeOut {
++    pub nodes: [f64; MAX_N + 2],
++    pub l1: f64,
++    pub leaf: Option<([u32; MAX_N], f64)>,
++}
++
++pub fn probe(ct: &CoverTables, n: usize, split: usize, seed: u64) -> ProbeOut { probe_o(ct, n, split, seed, None) }
++pub fn probe_o(ct: &CoverTables, n: usize, split: usize, seed: u64, ord: Option<&Ord>) -> ProbeOut {
++    let mut rng = Rng(seed | 1);
++    for _ in 0..4 { rng.next(); }
++    let mut out = ProbeOut { nodes: [0.0; MAX_N + 2], l1: 0.0, leaf: None };
++    let mut acc = [0u32; MAX_N];
++    acc[0] = 1;
++    let mut rem = n - 1;
++    let mut covered = ct.masks[1];
++    let mut forb = BitSet::ZERO;
++    let mut depth = 1usize;
++    let mut w = 1.0f64;
++    let target = 1 + split.min(n - 1).max(1);
++    let mut kids: Vec<(usize, BitSet)> = Vec::with_capacity(512);
++    let mut entered = false;
++    let pp = ct.p as u64;
++    loop {
++        kids.clear();
++        let in_split = depth < target && rem > 1;
++        if !in_split {
++            if let Some(o) = ord {
++                if !entered {
++                    if o.cut(pp, &acc, depth, 0) { return out; }
++                    if o.lvl >= 3 && depth >= 2 { let rho = o.root_rank[acc[1] as usize] as usize; for j in 0..depth { forb = forb.or(&o.fr[rho][acc[j] as usize], ct.cov_nw); } }
++                }
++            }
++            out.nodes[depth] += w;
++            if let Some(o) = ord { if entered && o.cut(pp, &acc, depth, depth - 1) { return out; } }
++            entered = true;
++            if rem == 0 {
++                if ct.full.is_subset_of(&covered, ct.nw) { out.l1 += w; out.leaf = Some((acc, w)); }
++                return out;
++            }
++            if rem == 1 {
++                let uncov = ct.full.and_not(&covered, ct.nw);
++                let mut cand: Vec<u32> = Vec::new();
++                if let Some(t) = ct.full.first_diff(&covered, ct.nw) {
++                    for &v16 in &ct.coverers[t] {
++                        let v = v16 as usize;
++                        if !forb.test(v) && uncov.is_subset_of(&ct.masks[v], ct.nw) { cand.push(v as u32); }
++                    }
++                } else {
++                    for v in 1..=ct.half { if !forb.test(v) { cand.push(v as u32); } }
++                }
++                let c = cand.len();
++                out.l1 += w * c as f64;
++                if c > 0 { let mut a = acc; a[depth] = cand[rng.below(c)]; out.leaf = Some((a, w * c as f64)); }
++                return out;
++            }
++        }
++        // capacity cuts (only in cover_dfs region)
++        let mut need = 0u32;
++        let mut cv = [0u16; 513];
++        let mut top = [0u32; MAX_N];
++        let have_cap = !in_split;
++        if have_cap {
++            let uncov = ct.full.and_not(&covered, ct.nw);
++            for i in 0..ct.nw { need += uncov.w[i].count_ones(); }
++            for v in 1..=ct.half {
++                if forb.test(v) { continue; }
++                let m = &ct.masks[v];
++                let mut c = 0u32;
++                for i in 0..ct.nw { c += (m.w[i] & uncov.w[i]).count_ones(); }
++                cv[v] = c as u16;
++                if c > top[rem - 1] {
++                    let mut j = rem - 1;
++                    while j > 0 && top[j - 1] < c { top[j] = top[j - 1]; j -= 1; }
++                    top[j] = c;
++                }
++            }
++            let tot: u32 = top[..rem].iter().sum();
++            if tot < need { return out; }
++            if rem >= 3 {
++                let mut lb = 0f64;
++                for ww in 0..ct.nw {
++                    let mut bits = uncov.w[ww];
++                    while bits != 0 {
++                        let b = bits.trailing_zeros() as usize;
++                        bits &= bits - 1;
++                        let t = (ww << 6) + b;
++                        let mut mx = 0u16;
++                        for &v16 in &ct.coverers[t] { let c = cv[v16 as usize]; if c > mx { mx = c; } }
++                        if mx == 0 { return out; }
++                        lb += 1.0 / (mx as f64);
++                    }
++                }
++                if lb > rem as f64 + 1e-9 { return out; }
++            }
++        }
++        match mrv(ct, &covered, &forb) {
++            Some((t, deg)) => {
++                if deg == 0 { return out; }
++                let mut cf = forb;
++                for &v16 in &ct.coverers[t] {
++                    let v = v16 as usize;
++                    if cf.test(v) { continue; }
++                    if have_cap {
++                        let need2 = need - cv[v] as u32;
++                        let ub: u32 = top[..rem - 1].iter().sum();
++                        if need2 > ub { cf.set(v); continue; }
++                    }
++                    kids.push((v, cf));
++                    cf.set(v);
++                }
++                if kids.is_empty() { return out; }
++                let i = rng.below(kids.len());
++                w *= kids.len() as f64;
++                let (v, f) = kids[i];
++                covered = covered.or(&ct.masks[v], ct.nw);
++                forb = f;
++                if let Some(o) = ord { if o.lvl >= 3 && entered && depth >= 2 { forb = forb.or(&o.fr[o.root_rank[acc[1] as usize] as usize][v], ct.cov_nw); } }
++                acc[depth] = v as u32;
++            }
++            None => {
++                let mut cf = forb;
++                for v in 1..=ct.half { if !cf.test(v) { kids.push((v, cf)); cf.set(v); } }
++                if kids.is_empty() { return out; }
++                let i = rng.below(kids.len());
++                w *= kids.len() as f64;
++                forb = kids[i].1;
++                acc[depth] = kids[i].0 as u32;
++            }
++        }
++        rem -= 1;
++        depth += 1;
++    }
++}
++
++pub fn run(n: usize, p: u32, probes: u64, threads: usize, seed: u64) {
++    let ct = CoverTables::new(n, p);
++    let lvl: u32 = std::env::var("LR_ORDERLY").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++    let ordv = Ord::new(&ct, lvl);
++    let per = probes / threads as u64;
++    let res: Vec<(Vec<f64>, f64, f64, f64)> = std::thread::scope(|s| {
++        let hs: Vec<_> = (0..threads).map(|th| {
++            let ct = &ct;
++            let ordr = if lvl > 0 { Some(&ordv) } else { None };
++            s.spawn(move || {
++                let mut nd = vec![0f64; MAX_N + 2];
++                let (mut l1, mut sum, mut sq) = (0f64, 0f64, 0f64);
++                for i in 0..per {
++                    let sd = seed.wrapping_mul(0x9E3779B97F4A7C15) ^ ((th as u64) << 40) ^ i.wrapping_mul(0xD1B54A32D192ED03);
++                    let o = probe_o(ct, n, 2, sd, ordr);
++                    let tot: f64 = o.nodes.iter().sum();
++                    for d in 0..MAX_N + 2 { nd[d] += o.nodes[d]; }
++                    l1 += o.l1; sum += tot; sq += tot * tot;
++                }
++                (nd, l1, sum, sq)
++            })
++        }).collect();
++        hs.into_iter().map(|h| h.join().unwrap()).collect()
++    });
++    let m = (per * threads as u64) as f64;
++    let mut nd = vec![0f64; MAX_N + 2];
++    let (mut l1, mut sum, mut sq) = (0f64, 0f64, 0f64);
++    for (a, b, c, d) in res { for i in 0..nd.len() { nd[i] += a[i]; } l1 += b; sum += c; sq += d; }
++    let mean = sum / m;
++    let var = (sq / m - mean * mean).max(0.0);
++    let se = (var / m).sqrt();
++    print!("KNUTH n={} p={} probes={} nodes={:.4e} se={:.2e} rel_se={:.3} l1={:.3e} depth:", n, p, m as u64, mean, se, se / mean, l1 / m);
++    for d in 0..n + 1 { if nd[d] > 0.0 { print!(" {}:{:.2e}", d, nd[d] / m); } }
++    println!();
++}
++
+diff -ruN a/src/main.rs b/src/main.rs
+--- a/src/main.rs	2026-11-27 16:18:01.688482121 +0800
++++ b/src/main.rs	2026-11-27 16:18:01.688482121 +0800
+@@ -1,6 +1,7 @@
+ //! `lr-solver`: Multithreaded Rust solver & verified certificate generator for
+ //! the Lonely Runner Conjecture modular sieve (`k = 7..14`).
+ 
++mod knuth;
+ mod bitset;
+ mod cert;
+ mod math;
+@@ -667,6 +668,12 @@
+         "cert" => cmd_cert(&args[1..]),
+         "verify" => cmd_verify(&args[1..]),
+         "bench" => cmd_bench(&args[1..]),
++        // Knuth random-probe tree-size estimator for the level-1 cover DFS (A cuts, orderly O1/O3/O4 mirrored
++        // when LR_ORDERLY is set). Usage: lr-solver knuth <n> <p> <probes> <threads> [seed]
++        "knuth" => {
++            let a = &args[1..];
++            knuth::run(a[0].parse().unwrap(), a[1].parse().unwrap(), a[2].parse().unwrap(), a[3].parse().unwrap(), a.get(4).map(|x| x.parse().unwrap()).unwrap_or(12345));
++        }
+         "-h" | "--help" | "help" => print_usage(),
+         other => {
+             eprintln!("Unknown subcommand: {other}");
+diff -ruN a/src/solver.rs b/src/solver.rs
+--- a/src/solver.rs	2026-11-27 16:18:01.688482121 +0800
++++ b/src/solver.rs	2026-11-27 16:18:01.688482121 +0800
+@@ -64,6 +64,11 @@
+     gcd_hits: u64,
+     few_except_hits: u64,
+     survivors: Vec<Vec<u32>>,
++    // O3 per-root-subtree forbid tables (cached per thread)
++    of_valid: bool,
++    of_rho: u16,
++    of: Vec<BitSet>,
++    leaf_dups: u64,
+ }
+ 
+ struct ChainContext {
+@@ -74,12 +79,30 @@
+     use_ext: bool,
+     ell: u32,
+     ell_fix: u32,
++    // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
++    orderly: bool,
++    root_rank: Vec<u16>,
++    inv: Vec<u32>,
++    // Round 8 (LR_ORDERLY=3: + forbid propagation, =4: + second-level tie-break; LR_ORDERLY_LEAF=1: exact leaf dedupe)
++    orderly_lvl: u32,
++    orderly_leaf: bool,
++    root_t0: usize,
++    rank1: Vec<Vec<u16>>,
++    ratio: Vec<u16>,
++    hp1: usize,
+ }
+ 
+ impl ChainContext {
+     fn new(n: usize, p: u32, steps: &[u32], use_ext: bool) -> Self {
+         let ct = CoverTables::new(n, p);
+-        let (_q, _k, ell_fix, _ell_rem, fix0) = compute_fix0_schedule(p, steps);
++        let (_q, _k, mut ell_fix, _ell_rem, mut fix0) = compute_fix0_schedule(p, steps);
++        // The orderly rule picks, per unit-orbit, the copy s^{-1}T with the smallest root rank. fix0 instead requires
++        // the coordinate scaled to 1 to be a unit mod q^k, which an arbitrary s need not be, so the two
++        // normalisations are incompatible (round 8: survivor orbits are lost with both on). Orderly => no fix0.
++        if std::env::var("LR_ORDERLY").map(|x| x != "0").unwrap_or(false) {
++            fix0 = vec![false; steps.len()];
++            ell_fix = 1;
++        }
+         let mut levels = Vec::with_capacity(steps.len() + 1);
+         let mut cur_ell = 1u32;
+         levels.push(LevelTables::new(n, 1, p));
+@@ -87,7 +110,64 @@
+             cur_ell *= c;
+             levels.push(LevelTables::new(n, cur_ell, p));
+         }
++        let orderly_lvl: u32 = std::env::var("LR_ORDERLY").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++        let orderly = orderly_lvl >= 1;
++        let orderly_leaf = orderly && std::env::var("LR_ORDERLY_LEAF").map(|x| x != "0").unwrap_or(false);
++        let mut root_t0 = usize::MAX;
++        let half = ct.half;
++        let mut root_rank = vec![u16::MAX; half + 1];
++        let mut inv = vec![0u32; half + 1];
++        if orderly {
++            // rank of each speed among the coverers of the root MRV time (same choice cover_dfs makes at depth 1)
++            if let Some((t0, _)) = pick_mrv_time(&ct, &ct.masks[1], &BitSet::ZERO) {
++                root_t0 = t0;
++                for (i, &v16) in ct.coverers[t0].iter().enumerate() {
++                    root_rank[v16 as usize] = i as u16;
++                }
++            }
++            for v in 1..=half as u64 {
++                let (mut b, mut e, mut r) = (v % p as u64, p as u64 - 2, 1u64);
++                while e > 0 {
++                    if e & 1 == 1 { r = r * b % p as u64; }
++                    b = b * b % p as u64;
++                    e >>= 1;
++                }
++                inv[v as usize] = r as u32;
++            }
++        }
++        let mut rank1 = Vec::new();
++        if orderly_lvl >= 4 && root_t0 != usize::MAX {
++            // depth-2 MRV time of each root subtree rho (state depends only on rho: covered = m1|m_r, forb = R_<rho)
++            let mut f = BitSet::ZERO;
++            for &r16 in ct.coverers[root_t0].iter() {
++                let r = r16 as usize;
++                let cov = ct.masks[1].or(&ct.masks[r], ct.nw);
++                let mut rk = vec![u16::MAX; half + 1];
++                if let Some((t, _)) = pick_mrv_time(&ct, &cov, &f) {
++                    for (i, &v16) in ct.coverers[t].iter().enumerate() { rk[v16 as usize] = i as u16; }
++                }
++                rank1.push(rk);
++                f.set(r);
++            }
++        }
++        let hp1 = half + 1;
++        let mut ratio = Vec::new();
++        if orderly {
++            ratio = vec![0u16; hp1 * hp1];
++            for a in 1..=half { for b in 1..=half {
++                ratio[a * hp1 + b] = fold_mod(a as u64 * inv[b] as u64, p as u64) as u16;
++            } }
++        }
+         Self {
++            orderly_lvl,
++            orderly_leaf,
++            root_t0,
++            rank1,
++            ratio,
++            hp1,
++            orderly,
++            root_rank,
++            inv,
+             ct,
+             steps: steps.to_vec(),
+             fix0,
+@@ -372,8 +452,12 @@
+     max_surv: usize,
+     deadline: Option<Instant>,
+ ) -> bool {
+-    stats.level1_covers += 1;
+     let n = ctx.ct.n;
++    if ctx.orderly_leaf && !leaf_is_canonical(ctx, acc, n) {
++        stats.leaf_dups += 1;
++        return true;
++    }
++    stats.level1_covers += 1;
+     if ctx.steps.is_empty() {
+         // Check level-1 witness / obstruction directly
+         let lvl = &ctx.levels[0];
+@@ -396,6 +480,125 @@
+     lift_step_search(ctx, 0, acc, &mut u_buf, stats, stop, max_surv, deadline)
+ }
+ 
++#[inline(always)]
++fn fold_mod(x: u64, p: u64) -> usize {
++    let r = (x % p) as usize;
++    let p = p as usize;
++    if r * 2 > p { p - r } else { r }
++}
++
++/// Orderly root rule: the partial cover acc[0..depth] (acc[0] = 1, acc[1] = root choice r_rho) can be cut if some
++/// ratio acc[i]/acc[j] (mod p, up to sign) is a root coverer r_i with i < rho: scaling by acc[j]^{-1} maps the
++/// tuple to a unit-equivalent one containing 1 and r_i, which is enumerated in the earlier root subtree.
++/// full = check all pairs; otherwise only pairs involving the newest element acc[depth-1].
++#[inline(always)]
++fn orderly_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
++    if depth < 2 { return false; }
++    let rho = ctx.root_rank[acc[1] as usize];
++    let lo = if full { 1 } else { depth - 1 };
++    let hp1 = ctx.hp1;
++    let rr = &ctx.root_rank;
++    let ra = &ctx.ratio;
++    for j in lo..depth {
++        let b = acc[j] as usize;
++        for i in 0..j {
++            let a = acc[i] as usize;
++            if rr[ra[a * hp1 + b] as usize] < rho || rr[ra[b * hp1 + a] as usize] < rho { return true; }
++        }
++    }
++    false
++}
++
++/// O3: a canonical cover T avoids F_s = s*R_<rho ∪ s*R_<rho^{-1} for every s in T (else x/s or s/x would be a root
++/// coverer of rank < rho and the copy s^{-1}T or x^{-1}T would sit in an earlier root subtree). So choosing s may add
++/// F_s to the forbidden set of its own subtree (never to its siblings).
++fn ensure_of(ctx: &ChainContext, rho: u16, stats: &mut LocalStats) {
++    if stats.of_valid && stats.of_rho == rho { return; }
++    let ct = &ctx.ct;
++    let p = ct.p as u64;
++    let r = &ct.coverers[ctx.root_t0][..rho as usize];
++    let mut of = std::mem::take(&mut stats.of);
++    of.clear();
++    of.resize(ct.half + 1, BitSet::ZERO);
++    for v in 1..=ct.half {
++        let mut f = BitSet::ZERO;
++        for &r16 in r {
++            f.set(fold_mod(v as u64 * r16 as u64, p));
++            f.set(fold_mod(v as u64 * ctx.inv[r16 as usize] as u64, p));
++        }
++        of[v] = f;
++    }
++    stats.of = of;
++    stats.of_valid = true;
++    stats.of_rho = rho;
++}
++
++/// O4: canonical key (rho, sigma), sigma = min rank of the cover among coverers of tau1(rho), the depth-2 MRV time of
++/// root subtree rho. A copy U = s^{-1}T ties at the root iff fold(s*r_rho) is in T; if that element is in the prefix and
++/// some prefix a has rank1(a/s) < sigma(T) = rank1(acc[2]), U has a smaller key: cut. Requires split depth >= 2.
++#[inline(always)]
++fn o4_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
++    if depth < 3 { return false; }
++    let rho = ctx.root_rank[acc[1] as usize] as usize;
++    if rho >= ctx.rank1.len() { return false; }
++    let rk = &ctx.rank1[rho];
++    let sigma = rk[acc[2] as usize];
++    if sigma == u16::MAX { return false; }
++    let hp1 = ctx.hp1;
++    let ra = &ctx.ratio;
++    let ir = fold_mod(ctx.inv[acc[1] as usize] as u64, ctx.ct.p as u64);
++    let lo = if full { 0 } else { depth - 1 };
++    let mut pre = BitSet::ZERO;
++    for i in 0..depth { pre.set(acc[i] as usize); }
++    for si in 0..depth {
++        let s = acc[si] as usize;
++        if s == 1 { continue; }
++        let b = ra[s * hp1 + ir] as usize; // fold(s * r_rho)
++        if !pre.test(b) { continue; }
++        let mut bnew = false;
++        if !full && si < lo { for i in lo..depth { if acc[i] as usize == b { bnew = true; } } }
++        let a_lo = if full || si >= lo || bnew { 0 } else { lo };
++        for ai in a_lo..depth {
++            if rk[ra[acc[ai] as usize * hp1 + s] as usize] < sigma { return true; }
++        }
++    }
++    false
++}
++
++/// Exact leaf dedupe: keep the cover T only if its key (rho, sigma [if O4], sorted tuple) is minimal among the copies
++/// s^{-1}T, s in T. Exactly one leaf per unit-orbit.
++fn leaf_is_canonical(ctx: &ChainContext, acc: &[u32; MAX_N], n: usize) -> bool {
++    let hp1 = ctx.hp1;
++    let rho = ctx.root_rank[acc[1] as usize];
++    let mut key_t: [u32; MAX_N] = [0; MAX_N];
++    key_t[..n].copy_from_slice(&acc[..n]);
++    key_t[..n].sort_unstable();
++    for j in 1..n {
++        if acc[j] == 1 { continue; }
++        let s = acc[j] as usize;
++        let mut u: [u32; MAX_N] = [0; MAX_N];
++        let mut ru = u16::MAX;
++        for i in 0..n {
++            let y = ctx.ratio[acc[i] as usize * hp1 + s];
++            u[i] = y as u32;
++            ru = ru.min(ctx.root_rank[y as usize]);
++        }
++        if ru < rho { return false; }
++        if ru == rho {
++            if ctx.orderly_lvl >= 4 && (rho as usize) < ctx.rank1.len() {
++                let rk = &ctx.rank1[rho as usize];
++                let (mut st, mut su) = (u16::MAX, u16::MAX);
++                for i in 0..n { st = st.min(rk[acc[i] as usize]); su = su.min(rk[u[i] as usize]); }
++                if su < st { return false; }
++                if su > st { continue; }
++            }
++            u[..n].sort_unstable();
++            if u[..n] < key_t[..n] { return false; }
++        }
++    }
++    true
++}
++
+ /// Level-1 cover search (recursive DFS on a worker thread).
+ fn cover_dfs(
+     ctx: &ChainContext,
+@@ -421,6 +624,12 @@
+             }
+         }
+     }
++    if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
++        return true;
++    }
++    if ctx.orderly_lvl >= 4 && o4_cut(ctx, acc, depth, false) {
++        return true;
++    }
+     let ct = &ctx.ct;
+     if rem == 0 {
+         if covered.is_subset_of(&ct.full, ct.nw) && ct.full.is_subset_of(&covered, ct.nw) {
+@@ -555,11 +764,12 @@
+                 }
+                 let next_cov = covered.or(&ct.masks[v], ct.nw);
+                 acc[depth] = v as u32;
++                let child_forb = if ctx.orderly_lvl >= 3 { cur_forb.or(&stats.of[v], ct.cov_nw) } else { cur_forb };
+                 if !cover_dfs(
+                     ctx,
+                     rem - 1,
+                     next_cov,
+-                    cur_forb,
++                    child_forb,
+                     acc,
+                     depth + 1,
+                     stats,
+@@ -688,7 +898,10 @@
+     let mut root_acc = [0u32; MAX_N];
+     root_acc[0] = 1;
+ 
+-    let split_depth = cfg.split_depth.min(cfg.n.saturating_sub(1)).max(1);
++    // Cluster sharding (env LR_SPLIT_DEPTH=d, LR_SHARD=i/N): the work-item list is deterministic,
++    // so shard i keeps items with index % N == i. The union of all N shards is exactly the unsharded search.
++    let split_env: Option<usize> = std::env::var("LR_SPLIT_DEPTH").ok().and_then(|x| x.parse().ok());
++    let split_depth = split_env.unwrap_or(cfg.split_depth).min(cfg.n.saturating_sub(1)).max(1);
+     let mut work = Vec::new();
+     collect_work_items(
+         &ctx.ct,
+@@ -700,6 +913,17 @@
+         1 + split_depth,
+         &mut work,
+     );
++    if let Ok(sh) = std::env::var("LR_SHARD") {
++        let mut it = sh.split('/');
++        let si: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SHARD=i/N");
++        let sn: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SHARD=i/N");
++        assert!(sn >= 1 && si < sn, "LR_SHARD=i/N needs 0 <= i < N");
++        let total = work.len();
++        work = work.into_iter().enumerate().filter(|(k, _)| k % sn == si).map(|(_, w)| w).collect();
++        if std::env::var("LR_SHARD_INFO").is_ok() {
++            eprintln!("SHARD {si}/{sn}: {} of {total} work items (split_depth={split_depth})", work.len());
++        }
++    }
+ 
+     let threads = cfg.threads.max(1).min(work.len().max(1));
+     let next_idx = AtomicUsize::new(0);
+@@ -739,6 +963,19 @@
+                         break;
+                     }
+                     let mut item = work_ref[idx].clone();
++                    if ctx_ref.orderly && orderly_cut(ctx_ref, &item.acc, item.depth, true) {
++                        continue;
++                    }
++                    if ctx_ref.orderly_lvl >= 4 && o4_cut(ctx_ref, &item.acc, item.depth, true) {
++                        continue;
++                    }
++                    if ctx_ref.orderly_lvl >= 3 && item.depth >= 2 {
++                        ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls);
++                        let nw = ctx_ref.ct.cov_nw;
++                        for j in 0..item.depth {
++                            item.forb = item.forb.or(&ls.of[item.acc[j] as usize], nw);
++                        }
++                    }
+                     cover_dfs(
+                         ctx_ref,
+                         item.rem,

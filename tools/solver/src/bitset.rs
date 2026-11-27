@@ -1,0 +1,108 @@
+//! Fixed-width stack-allocated bitsets (`BitSet8`, 512 bits, covering primes up to `p ≤ 1025`).
+//! Uses `BitSet4` (256 bits, `p ≤ 513`) internally when `half ≤ 256` via active word count `nw`,
+//! keeping all hot cover-search bitmaps in ARM64/x86_64 registers with zero heap allocation.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct BitSet {
+    pub w: [u64; 8],
+}
+
+#[allow(dead_code)]
+impl BitSet {
+    pub const ZERO: Self = Self { w: [0; 8] };
+
+    #[inline(always)]
+    pub fn full(nbits: usize) -> Self {
+        debug_assert!(nbits <= 512);
+        let mut s = Self::ZERO;
+        let full_words = nbits / 64;
+        let rem = nbits % 64;
+        for i in 0..full_words {
+            s.w[i] = u64::MAX;
+        }
+        if rem > 0 {
+            s.w[full_words] = (1u64 << rem) - 1;
+        }
+        s
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, bit: usize) {
+        self.w[bit >> 6] |= 1u64 << (bit & 63);
+    }
+
+    #[inline(always)]
+    pub fn test(&self, bit: usize) -> bool {
+        (self.w[bit >> 6] & (1u64 << (bit & 63))) != 0
+    }
+
+    #[inline(always)]
+    pub fn is_zero(&self, nw: usize) -> bool {
+        let mut acc = 0u64;
+        for i in 0..nw {
+            acc |= self.w[i];
+        }
+        acc == 0
+    }
+
+    #[inline(always)]
+    pub fn or(&self, other: &Self, nw: usize) -> Self {
+        let mut out = Self::ZERO;
+        for i in 0..nw {
+            out.w[i] = self.w[i] | other.w[i];
+        }
+        out
+    }
+
+    #[inline(always)]
+    pub fn and_not(&self, other: &Self, nw: usize) -> Self {
+        let mut out = Self::ZERO;
+        for i in 0..nw {
+            out.w[i] = self.w[i] & !other.w[i];
+        }
+        out
+    }
+
+    /// True iff `self` is a subset of `other` (i.e. `self & !other == 0`).
+    #[inline(always)]
+    pub fn is_subset_of(&self, other: &Self, nw: usize) -> bool {
+        let mut diff = 0u64;
+        for i in 0..nw {
+            diff |= self.w[i] & !other.w[i];
+        }
+        diff == 0
+    }
+
+    /// Index of the lowest set bit, or `None` if zero.
+    #[inline(always)]
+    pub fn first_one(&self, nw: usize) -> Option<usize> {
+        for i in 0..nw {
+            if self.w[i] != 0 {
+                return Some((i << 6) + self.w[i].trailing_zeros() as usize);
+            }
+        }
+        None
+    }
+
+    /// Index of the lowest bit set in `self` and NOT set in `other`.
+    #[inline(always)]
+    pub fn first_diff(&self, other: &Self, nw: usize) -> Option<usize> {
+        for i in 0..nw {
+            let d = self.w[i] & !other.w[i];
+            if d != 0 {
+                return Some((i << 6) + d.trailing_zeros() as usize);
+            }
+        }
+        None
+    }
+
+    /// Popcount of `self & !other`.
+    #[inline(always)]
+    pub fn count_and_not(&self, other: &Self, nw: usize) -> u32 {
+        let mut c = 0u32;
+        for i in 0..nw {
+            c += (self.w[i] & !other.w[i]).count_ones();
+        }
+        c
+    }
+}
