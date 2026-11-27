@@ -1,0 +1,144 @@
+diff -ruN a/tools/solver/src/main.rs b/tools/solver/src/main.rs
+--- a/tools/solver/src/main.rs	2026-11-26 07:22:24.925978527 +0800
++++ b/tools/solver/src/main.rs	2026-11-26 07:22:24.933978401 +0800
+@@ -637,6 +637,18 @@
+ }
+ 
+ fn main() {
++    if let Ok(x) = env::var("LR_CAP") {
++        solver::CAP_PRUNE.store(
++            x.parse().expect("invalid LR_CAP"),
++            std::sync::atomic::Ordering::Relaxed,
++        );
++    }
++    if let Ok(x) = env::var("LR_CAP_MIN_REM") {
++        solver::CAP_MIN_REM.store(
++            x.parse().expect("invalid LR_CAP_MIN_REM"),
++            std::sync::atomic::Ordering::Relaxed,
++        );
++    }
+     let args: Vec<String> = env::args().skip(1).collect();
+     if args.is_empty() {
+         print_usage();
+diff -ruN a/tools/solver/src/solver.rs b/tools/solver/src/solver.rs
+--- a/tools/solver/src/solver.rs	2026-11-26 07:22:24.929978464 +0800
++++ b/tools/solver/src/solver.rs	2026-11-26 07:22:24.933978401 +0800
+@@ -5,6 +5,13 @@
+ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+ use std::time::{Duration, Instant};
+ 
++/// Capacity pruning level for `cover_dfs` (0 = off, 1 = top-`rem` capacity cut,
++/// 2 = additionally the weighted-dual cut). Overridden by env `LR_CAP` in `main.rs`.
++pub static CAP_PRUNE: AtomicUsize = AtomicUsize::new(2);
++/// Apply the capacity cuts only at nodes with at least this many speeds still to choose
++/// (env `LR_CAP_MIN_REM`, default 2 = everywhere it can help).
++pub static CAP_MIN_REM: AtomicUsize = AtomicUsize::new(2);
++
+ use crate::bitset::BitSet;
+ use crate::cert::{CoverCert, LiftCert};
+ use crate::math::{CoverTables, LevelTables, MAX_N, compute_fix0_schedule, gcd};
+@@ -43,6 +50,7 @@
+ 
+ #[derive(Default)]
+ struct LocalStats {
++    cap_prunes: u64,
+     cover_nodes: u64,
+     level1_covers: u64,
+     lift_checks: u64,
+@@ -399,6 +407,77 @@
+         return true;
+     }
+ 
++    // ---- Capacity pruning (sound relaxation; never removes a level-1 cover) ----
++    // Any completion adds at most `rem` further allowed speeds v (1 <= v <= half, v not in `forb`).
++    // Speed v covers at most c_v = |mask_v ∩ U| of the uncovered times U, so
++    //  (cut 1) a completion needs  (sum of the `rem` largest c_v) >= |U|;
++    //  (cut 2) y_t = 1 / max_{allowed v ∋ t} c_v is feasible for the dual of fractional set cover
++    //          (sum_{t in mask_v ∩ U} y_t <= c_v / c_v = 1), hence #further speeds >= sum_t y_t;
++    //          prune if sum_t y_t > rem.  (An uncovered t with no allowed coverer is also a prune.)
++    let cap = CAP_PRUNE.load(Ordering::Relaxed);
++    let mut need = 0u32;
++    let mut cv = [0u16; 513];
++    let mut top = [0u32; MAX_N];
++    let mut have_cap = false;
++    if cap >= 1 && rem >= CAP_MIN_REM.load(Ordering::Relaxed).max(2) {
++        have_cap = true;
++        let uncov = ct.full.and_not(&covered, ct.nw);
++        for i in 0..ct.nw {
++            need += uncov.w[i].count_ones();
++        }
++        for v in 1..=ct.half {
++            if forb.test(v) {
++                continue;
++            }
++            let m = &ct.masks[v];
++            let mut c = 0u32;
++            for i in 0..ct.nw {
++                c += (m.w[i] & uncov.w[i]).count_ones();
++            }
++            cv[v] = c as u16;
++            if c > top[rem - 1] {
++                let mut j = rem - 1;
++                while j > 0 && top[j - 1] < c {
++                    top[j] = top[j - 1];
++                    j -= 1;
++                }
++                top[j] = c;
++            }
++        }
++        let tot: u32 = top[..rem].iter().sum();
++        if tot < need {
++            stats.cap_prunes += 1;
++            return true;
++        }
++        if cap >= 2 && rem >= 3 {
++            let mut lb = 0f64;
++            for w in 0..ct.nw {
++                let mut bits = uncov.w[w];
++                while bits != 0 {
++                    let b = bits.trailing_zeros() as usize;
++                    bits &= bits - 1;
++                    let t = (w << 6) + b;
++                    let mut mx = 0u16;
++                    for &v16 in &ct.coverers[t] {
++                        let c = cv[v16 as usize];
++                        if c > mx {
++                            mx = c;
++                        }
++                    }
++                    if mx == 0 {
++                        stats.cap_prunes += 1;
++                        return true;
++                    }
++                    lb += 1.0 / (mx as f64);
++                }
++            }
++            if lb > rem as f64 + 1e-9 {
++                stats.cap_prunes += 1;
++                return true;
++            }
++        }
++    }
++
+     match pick_mrv_time(ct, &covered, &forb) {
+         Some((t, deg)) => {
+             if deg == 0 {
+@@ -410,6 +489,18 @@
+                 if cur_forb.test(v) {
+                     continue;
+                 }
++                if have_cap {
++                    // Look-ahead (cut 1 for the child, from the parent's counts): the child's uncovered
++                    // set is U \ mask_v, its allowed set is a subset of ours and its counts are <= ours,
++                    // so it needs (rem-1) speeds covering need - c_v times with at most top[0..rem-1].
++                    let need2 = need - cv[v] as u32;
++                    let ub: u32 = top[..rem - 1].iter().sum();
++                    if need2 > ub {
++                        stats.cap_prunes += 1;
++                        cur_forb.set(v);
++                        continue;
++                    }
++                }
+                 let next_cov = covered.or(&ct.masks[v], ct.nw);
+                 acc[depth] = v as u32;
+                 if !cover_dfs(

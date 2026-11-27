@@ -1,0 +1,12 @@
+[package]
+name = "lr-solver"
+version = "0.1.0"
+edition = "2024"
+description = "Multithreaded Lonely Runner modular sieve solver & Lean certificate generator"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = false

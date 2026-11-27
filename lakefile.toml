@@ -1,0 +1,25 @@
+name = "LonelyRunner"
+version = "0.1.0"
+keywords = ["math"]
+defaultTargets = ["LonelyRunner"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4.git"
+
+[[lean_lib]]
+name = "FastSieve"
+precompileModules = true
+
+[[lean_lib]]
+name = "LonelyRunner"
+
+[[lean_exe]]
+name = "gate"
+root = "GateMain"
+supportInterpreter = true

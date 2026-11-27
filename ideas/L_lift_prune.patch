@@ -1,0 +1,92 @@
+diff -ru a/tools/solver/src/main.rs b/tools/solver/src/main.rs
+--- a/tools/solver/src/main.rs	2026-11-26 15:07:43.141996311 +0800
++++ b/tools/solver/src/main.rs	2026-11-26 15:07:43.177995827 +0800
+@@ -637,6 +637,9 @@
+ }
+ 
+ fn main() {
++    if let Ok(x) = env::var("LR_LIFT_PRUNE") {
++        solver::LIFT_PRUNE.store(x != "0", std::sync::atomic::Ordering::Relaxed);
++    }
+     if let Ok(x) = env::var("LR_CAP") {
+         solver::CAP_PRUNE.store(
+             x.parse().expect("invalid LR_CAP"),
+diff -ru a/tools/solver/src/solver.rs b/tools/solver/src/solver.rs
+--- a/tools/solver/src/solver.rs	2026-11-26 15:07:43.141996311 +0800
++++ b/tools/solver/src/solver.rs	2026-11-26 15:07:43.173995880 +0800
+@@ -11,6 +11,8 @@
+ /// Apply the capacity cuts only at nodes with at least this many speeds still to choose
+ /// (env `LR_CAP_MIN_REM`, default 2 = everywhere it can help).
+ pub static CAP_MIN_REM: AtomicUsize = AtomicUsize::new(2);
++/// Lift-subtree prune (default on; env `LR_LIFT_PRUNE=0` disables).
++pub static LIFT_PRUNE: AtomicBool = AtomicBool::new(true);
+ 
+ use crate::bitset::BitSet;
+ use crate::cert::{CoverCert, LiftCert};
+@@ -158,6 +160,7 @@
+         m1: u64,
+         m2: u64,
+         m3: u64,
++        suf: &[[u64; 4]; MAX_N + 1],
+         stats: &mut LocalStats,
+         stop: &AtomicBool,
+         max_surv: usize,
+@@ -165,6 +168,14 @@
+     ) -> bool {
+         let n = ctx.ct.n;
+         let base = v_parent[coord];
++        // Lift-subtree prune: a witness time good for the chosen coordinates and for every lift of
++        // every remaining coordinate makes all completions proper.
++        if LIFT_PRUNE.load(Ordering::Relaxed) {
++            let sf = &suf[coord];
++            if ((m0 & sf[0]) | (m1 & sf[1]) | (m2 & sf[2]) | (m3 & sf[3])) != 0 {
++                return true;
++            }
++        }
+         if coord + 1 == n {
+             // Specialized innermost coordinate loop (no recursion overhead)
+             if (stats.lift_checks & 0x3FFF) == 0 {
+@@ -250,6 +261,7 @@
+                 m1 & g[1],
+                 m2 & g[2],
+                 m3 & g[3],
++                suf,
+                 stats,
+                 stop,
+                 max_surv,
+@@ -261,6 +273,19 @@
+         true
+     }
+ 
++    // suf[j] = times (among the 256 fast-filter witness times) good for every lift of every coordinate >= j.
++    let mut suf = [[0u64; 4]; MAX_N + 1];
++    if LIFT_PRUNE.load(Ordering::Relaxed) {
++        suf[n] = [u64::MAX; 4];
++        for j in (0..n).rev() {
++            let mut ag = [u64::MAX; 4];
++            for a in 0..c {
++                let g = unsafe { *lvl.good4.get_unchecked((v_parent[j] + a * q_old) as usize) };
++                for w in 0..4 { ag[w] &= g[w]; }
++            }
++            for w in 0..4 { suf[j][w] = suf[j + 1][w] & ag[w]; }
++        }
++    }
+     if fix0 {
+         let ui = v_parent[0];
+         u_buf[0] = ui;
+@@ -283,6 +308,7 @@
+             g[1],
+             g[2],
+             g[3],
++            &suf,
+             stats,
+             stop,
+             max_surv,
+@@ -303,6 +329,7 @@
+             u64::MAX,
+             u64::MAX,
+             u64::MAX,
++            &suf,
+             stats,
+             stop,
+             max_surv,

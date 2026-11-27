@@ -1,0 +1,26 @@
+diff -ru a/src/math.rs b/src/math.rs
+--- a/tools/solver/src/math.rs	2026-11-26 16:18:32.652868325 +0800
++++ b/tools/solver/src/math.rs	2026-11-26 16:18:32.668867140 +0800
+@@ -141,7 +141,9 @@
+ 
+ impl CoverTables {
+     pub fn new(n: usize, p: u32) -> Self {
+-        assert!(p >= 3 && is_prime(p), "p must be an odd prime, got {p}");
++        // Odd prime powers / odd composites are allowed (PrimePowerGate: any modulus m > 0 works).
++        // The cover tables only use the time grid mod p, so nothing else here assumes primality.
++        assert!(p >= 3 && p % 2 == 1, "p must be an odd modulus, got {p}");
+         let half = ((p - 1) / 2) as usize;
+         assert!(half <= 512, "p too large for 512-bit BitSet (max p = 1025), got {p}");
+         let nw = (half + 63) / 64;
+@@ -267,7 +269,10 @@
+             }
+         }
+ 
+-        let ell_primes = prime_divisors(ell);
++        // Lean `hasFewExceptionPrime` / `isProper` use primes d | ell*p. For prime p the extra d = p never
++        // fires (all coordinates are units mod p); for composite p = q^e the d = q rules are needed,
++        // otherwise spurious survivors appear (round-6 audit, ideas/M_composite_moduli.md).
++        let ell_primes = prime_divisors(ell * p);
+         let ell_few_max = ell_primes
+             .iter()
+             .map(|&d| few_except_max_e(n as u32, d))

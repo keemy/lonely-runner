@@ -1,0 +1,117 @@
+diff -ru orig/src/solver.rs new/src/solver.rs
+--- orig/src/solver.rs	2026-11-26 16:52:54.821755063 +0800
++++ new/src/solver.rs	2026-11-26 17:46:02.172726121 +0800
+@@ -61,12 +61,23 @@
+     use_ext: bool,
+     ell: u32,
+     ell_fix: u32,
++    // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
++    orderly: bool,
++    root_rank: Vec<u16>,
++    inv: Vec<u32>,
+ }
+ 
+ impl ChainContext {
+     fn new(n: usize, p: u32, steps: &[u32], use_ext: bool) -> Self {
+         let ct = CoverTables::new(n, p);
+-        let (_q, _k, ell_fix, _ell_rem, fix0) = compute_fix0_schedule(p, steps);
++        let (_q, _k, mut ell_fix, _ell_rem, mut fix0) = compute_fix0_schedule(p, steps);
++        // The orderly rule picks, per unit-orbit, the copy s^{-1}T with the smallest root rank. fix0 instead requires
++        // the coordinate scaled to 1 to be a unit mod q^k, which an arbitrary s need not be, so the two
++        // normalisations are incompatible (round 8: survivor orbits are lost with both on). Orderly => no fix0.
++        if std::env::var("LR_ORDERLY").map(|x| x != "0").unwrap_or(false) {
++            fix0 = vec![false; steps.len()];
++            ell_fix = 1;
++        }
+         let mut levels = Vec::with_capacity(steps.len() + 1);
+         let mut cur_ell = 1u32;
+         levels.push(LevelTables::new(n, 1, p));
+@@ -74,7 +85,31 @@
+             cur_ell *= c;
+             levels.push(LevelTables::new(n, cur_ell, p));
+         }
++        let orderly = std::env::var("LR_ORDERLY").map(|x| x != "0").unwrap_or(false);
++        let half = ct.half;
++        let mut root_rank = vec![u16::MAX; half + 1];
++        let mut inv = vec![0u32; half + 1];
++        if orderly {
++            // rank of each speed among the coverers of the root MRV time (same choice cover_dfs makes at depth 1)
++            if let Some((t0, _)) = pick_mrv_time(&ct, &ct.masks[1], &BitSet::ZERO) {
++                for (i, &v16) in ct.coverers[t0].iter().enumerate() {
++                    root_rank[v16 as usize] = i as u16;
++                }
++            }
++            for v in 1..=half as u64 {
++                let (mut b, mut e, mut r) = (v % p as u64, p as u64 - 2, 1u64);
++                while e > 0 {
++                    if e & 1 == 1 { r = r * b % p as u64; }
++                    b = b * b % p as u64;
++                    e >>= 1;
++                }
++                inv[v as usize] = r as u32;
++            }
++        }
+         Self {
++            orderly,
++            root_rank,
++            inv,
+             ct,
+             steps: steps.to_vec(),
+             fix0,
+@@ -337,6 +372,36 @@
+     lift_step_search(ctx, 0, acc, &mut u_buf, stats, stop, max_surv, deadline)
+ }
+ 
++#[inline(always)]
++fn fold_mod(x: u64, p: u64) -> usize {
++    let r = (x % p) as usize;
++    let p = p as usize;
++    if r * 2 > p { p - r } else { r }
++}
++
++/// Orderly root rule: the partial cover acc[0..depth] (acc[0] = 1, acc[1] = root choice r_rho) can be cut if some
++/// ratio acc[i]/acc[j] (mod p, up to sign) is a root coverer r_i with i < rho: scaling by acc[j]^{-1} maps the
++/// tuple to a unit-equivalent one containing 1 and r_i, which is enumerated in the earlier root subtree.
++/// full = check all pairs; otherwise only pairs involving the newest element acc[depth-1].
++#[inline(always)]
++fn orderly_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> bool {
++    if depth < 2 { return false; }
++    let p = ctx.ct.p as u64;
++    let rho = ctx.root_rank[acc[1] as usize];
++    let lo = if full { 1 } else { depth - 1 };
++    for j in lo..depth {
++        let new = acc[j] as u64;
++        let invn = ctx.inv[acc[j] as usize] as u64;
++        for i in 0..j {
++            let x = acc[i] as u64;
++            if ctx.root_rank[fold_mod(x * invn, p)] < rho { return true; }
++            let invs = ctx.inv[acc[i] as usize] as u64;
++            if ctx.root_rank[fold_mod(new * invs, p)] < rho { return true; }
++        }
++    }
++    false
++}
++
+ /// Level-1 cover search (recursive DFS on a worker thread).
+ fn cover_dfs(
+     ctx: &ChainContext,
+@@ -362,6 +427,9 @@
+             }
+         }
+     }
++    if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
++        return true;
++    }
+     let ct = &ctx.ct;
+     if rem == 0 {
+         if covered.is_subset_of(&ct.full, ct.nw) && ct.full.is_subset_of(&covered, ct.nw) {
+@@ -592,6 +660,9 @@
+                         break;
+                     }
+                     let mut item = work_ref[idx].clone();
++                    if ctx_ref.orderly && orderly_cut(ctx_ref, &item.acc, item.depth, true) {
++                        continue;
++                    }
+                     cover_dfs(
+                         ctx_ref,
+                         item.rem,

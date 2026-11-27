@@ -1,0 +1,19 @@
+---
+description: Fast sieve proofs — rust discovers emptiness; Lean does not re-search
+alwaysApply: true
+---
+
+# Sieve proofs (k ≥ 12, and any new k)
+
+k=11 burned hours because Lean `native_decide` re-ran idea-B searches on primes **not** on the rust-empty list (`257–281` vs `primesTenFast` ending at 251). Never do that.
+
+**When asked to prove `LonelyRunnerConjecture k`:**
+
+1. `n = k - 1`. Run `tools/solver/target/release/lr-solver survey <n>` (and/or `solve` / `orbit-crt`). The primes and chains that print `EMPTY` are the only legal list.
+2. Do **not** take `ExtAssemblyHigh` greedy lists (`primesEleven`, …) as live until rust emptied each `p`. Threshold lists are not certificates.
+3. Do **not** start `native_decide` FastSieve / CoverChecker shards for a new `k`. Do **not** invent replacement primes to make idea B apply.
+4. Emit the log with `python3 tools/emit_rust_trust.py` (fails unless every `p` is `EMPTY`). Assemble with `rustEmptyLog_sound` / `dvd_speedProd_of_rustEmpty` in `LonelyRunner/Sieve/RustTrust.lean`. Glue (`H₀`, lcm, `posInt_of_primeDivs`) stays proved.
+5. Keep `LonelyRunner.lean` axiom-free through `k ≤ 11`. Import a new `k` runners file only when that `k` is requested.
+6. If rust says `SURVIVOR` / `TIMEOUT`, drop that prime or change `steps`. Do not “check in Lean”.
+
+Forbidden: picking `p` from BOUNDS and kicking off lake `native_decide`. Do not edit `FastSieve.lean`, `ProductBound.lean`, `ZonotopeKannan.lean`, `ProductBoundQ.lean`. Do not recertify published `H₀`.
