@@ -107,7 +107,9 @@ def require_tight(
         raise SystemExit(f"could not parse ell from solver output:\n{first}")
     ell = int(m_ell.group(1))
     ms = float(m_time.group(1)) if m_time else 0.0
-    if status == "TIMEOUT" or ms >= 0.95 * timeout_ms:
+    # Incomplete runs print SURVIVOR at time == timeout_ms (see p=443). A finish
+    # strictly under the limit is complete even if it is close (p=409 at 293s/300s).
+    if status == "TIMEOUT" or ms >= timeout_ms:
         raise SystemExit(
             f"refusing to trust n={n} p={p} steps={steps}: search did not complete\n{out}"
         )
@@ -285,14 +287,16 @@ def main() -> None:
         if key not in seen:
             triples.append(key)
             seen.add(key)
-        print(f"{tag} n={args.n} ell={ell} p={p}")
+        print(f"{tag} n={args.n} ell={ell} p={p}", flush=True)
+        triples.sort()
+        if args.mode == "tight":
+            write_tight_log(triples)
+        else:
+            write_log(triples)
 
-    triples.sort()
     if args.mode == "tight":
-        write_tight_log(triples)
         print(f"wrote {len(triples)} triples to {TIGHT_LOG.relative_to(ROOT)}")
     else:
-        write_log(triples)
         print(f"wrote {len(triples)} triples to {LOG.relative_to(ROOT)}")
 
 
