@@ -43,8 +43,8 @@ Lonely Runner Conjecture, using strictly standard axioms
    `primesEighteenRR` (`p ≤ 821`, drops `827, 823`) with ready-to-use `posInt_*_rr_of_primeDivs`.
 -/
 
-set_option maxHeartbeats 1200000
-set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
 
 namespace LonelyRunner
 
@@ -5465,12 +5465,12 @@ theorem pair_weight3_even_counts {n : ℕ} {v : Fin n → ℕ}
         by rw [vecQ_neg]; exact Submodule.neg_mem _ hw_props.2.2.1,
         by rw [l1Weight_neg, hw_props.2.2.2]⟩
 
+open Classical in
 /-- **Elementary `[3, 3, 3]` Cap (`Riesz(T_3) ≤ (5/8)δ + 7/4` + `T_3` even caps):**
 If `h : Fin 3 → Fin n → ℤ` are 3 linearly independent weight-3 ternary relations, then inside
 `T_3 = {x ∈ T | vecQ x ∈ span_ℚ(h)}`:
 1. `∑_{x ∈ O_3} (δ + ‖x‖₁)/2^‖x‖₁ - ∑_{x ∈ E_3} (δ + ‖x‖₁)/2^‖x‖₁ ≤ (5/8)δ + 7/4` for all `δ ≥ 0`;
 2. `|E_{3, 4}| ≤ 6`, `|E_{3, 6}| ≤ 24`, `|E_{3, 8}| ≤ 24`, and `∀ x ∈ T_3, l1Weight x ≤ 9`. -/
-open Classical in
 theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
     (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
     {h : Fin 3 → Fin n → ℤ}
@@ -5511,20 +5511,14 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       have := hh_wt a; rw [h0', l1Weight_zero] at this; omega
     have hnot_ab : h b ≠ h a ∧ h b ≠ -h a := by
       constructor <;> intro heq'
-      · have hcomb : (1 : ℚ) • vecQ (h b) + (-1 : ℚ) • vecQ (h a) = 0 := by simp [heq']
-        have := Fintype.linearIndependent_iff.mp hh_li (fun i => if i = b then 1 else if i = a then -1 else 0)
-          (by
-            rw [Finset.sum_eq_add b a hab.symm (by intro c _ hcb hca; simp [hcb, hca])
-              (fun h' => absurd (Finset.mem_univ b) h') (fun h' => absurd (Finset.mem_univ a) h')]
-            simp [hab.symm, hcomb]) b
-        simp at this
-      · have hcomb : (1 : ℚ) • vecQ (h b) + (1 : ℚ) • vecQ (h a) = 0 := by simp [heq', vecQ_neg]
-        have := Fintype.linearIndependent_iff.mp hh_li (fun i => if i = b then 1 else if i = a then 1 else 0)
-          (by
-            rw [Finset.sum_eq_add b a hab.symm (by intro c _ hcb hca; simp [hcb, hca])
-              (fun h' => absurd (Finset.mem_univ b) h') (fun h' => absurd (Finset.mem_univ a) h')]
-            simp [hab.symm, hcomb]) b
-        simp at this
+      · have h0 := Fintype.linearIndependent_iff.mp hh_li
+          (fun i => if i = b then (1 : ℚ) else if i = a then -1 else 0)
+          (by fin_cases a <;> fin_cases b <;> simp_all [Fin.sum_univ_three]) b
+        simp at h0
+      · have h0 := Fintype.linearIndependent_iff.mp hh_li
+          (fun i => if i = b then (1 : ℚ) else if i = a then 1 else 0)
+          (by fin_cases a <;> fin_cases b <;> simp_all [Fin.sum_univ_three, vecQ_neg]) b
+        simp at h0
     have h3 : ({h a, -h a, h b} : Finset (Fin n → ℤ)).card = 3 := by
       rw [Finset.card_insert_of_notMem, Finset.card_pair]
       · exact fun h' => hnot_ab.2 h'.symm
@@ -5659,7 +5653,8 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
             · rcases zmod2_cases (mod2Parity u) with hp | hp
               · exact Or.inr ⟨hm, hu0', hp⟩
               · exact Or.inl (Or.inl ⟨hm, hp⟩)
-        rw [← hunion, Finset.card_union_of_disjoint hdisj2, Finset.card_union_of_disjoint hdisj1,
+        conv_lhs => rw [← hunion]
+        rw [Finset.card_union_of_disjoint hdisj2, Finset.card_union_of_disjoint hdisj1,
           Finset.card_singleton]
       omega
     exact (Finset.eq_of_subset_of_card_le hsub (by omega)).symm
@@ -5673,11 +5668,12 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       intro i hi
       rw [Submodule.mem_span_range_iff_exists_fun] at hxV
       obtain ⟨c, hc⟩ := hxV
-      have hxi : (x i : ℚ) ≠ 0 := by exact_mod_cast (Finset.mem_filter.mp hi).2
+      have hxi : vecQ x i ≠ 0 := by
+        dsimp only [vecQ]; exact_mod_cast (Finset.mem_filter.mp hi).2
       rw [← congrFun hc i] at hxi
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, vecQ, Fin.sum_univ_three] at hxi
       by_contra hnot
-      simp only [Finset.mem_union, not_or, S0, S1, S2, supp, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hnot
+      simp only [Finset.mem_union, not_or, S0, S1, S2, supp, Finset.mem_filter, Finset.mem_univ, true_and, not_not, h0, h1, h2] at hnot
       rw [hnot.1.1, hnot.1.2, hnot.2] at hxi; simp at hxi
     rw [← supp_card_eq_l1Weight hxb]
     calc (supp x).card ≤ (S0 ∪ S1 ∪ S2).card := Finset.card_le_card hsub
@@ -5953,32 +5949,40 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
         · intro x hx; simp at hx; rcases hx with rfl | rfl | rfl <;> assumption
         · rw [hcS2, Finset.card_insert_of_notMem, Finset.card_pair hcd]; simp [hca.symm, hda.symm]
       let g0 := h0 a • h0; let g1 := h1 a • h1; let g2 := h2 a • h2
-      have hga : ∀ (x : Fin n → ℤ), x ∈ ternaryBox n → a ∈ supp x → x a * x a = 1 := by
-        intro x hxb ha'; have := (Finset.mem_filter.mp ha').2
-        rcases mem_ternaryBox.mp hxb a with h' | h' | h' <;> simp [h'] at this ⊢
+      have hga : ∀ (x : Fin n → ℤ) (idx : Fin n), x ∈ ternaryBox n → idx ∈ supp x → x idx * x idx = 1 := by
+        intro x idx hxb hidx; have := (Finset.mem_filter.mp hidx).2
+        rcases mem_ternaryBox.mp hxb idx with h' | h' | h' <;> simp [h'] at this ⊢
       have hs01 := overlap_two_signs hv_pos hv_inj (hh_rels 0) (hh_rels 1) (hh_wt 0) (hh_wt 1) hba.symm ha0 hb0 ha1 hb1 hS01
       have hs02 := overlap_two_signs hv_pos hv_inj (hh_rels 0) (hh_rels 2) (hh_wt 0) (hh_wt 2) hca.symm ha0 hc0 ha2 hc2 hS02
       have hs12 := overlap_two_signs hv_pos hv_inj (hh_rels 1) (hh_rels 2) (hh_wt 1) (hh_wt 2) hda.symm ha1 hd1 ha2 hd2 hS12
-      have h0a1 := hga h0 hb0 ha0; have h1a1 := hga h1 hb1 ha1; have h2a1 := hga h2 hb2 ha2
+      have h0a1 := hga h0 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 0)).1) ha0
+      have h1a1 := hga h1 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 1)).1) ha1
+      have h2a1 := hga h2 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 2)).1) ha2
+      have h0b1 := hga h0 b (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 0)).1) hb0
+      have h0c1 := hga h0 c (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 0)).1) hc0
+      have h1d1 := hga h1 d (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 1)).1) hd1
       have hsum_all : ∀ i : Fin n, (g0 + g1 + g2) i = if i = a then 3 else 0 := by
         intro i
         have hz : ∀ (x : Fin n → ℤ), i ∉ supp x → x i = 0 := fun x hnot => by
           by_contra hne; exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩)
         by_cases hia : i = a
         · subst hia; simp [g0, g1, g2]; linarith
-        · simp only [hia, ↓reduceIte, Pi.add_apply, Pi.smul_apply, zsmul_eq_mul, g0, g1, g2]
+        · simp only [hia, ↓reduceIte, Pi.add_apply, Pi.smul_apply, smul_eq_mul, g0, g1, g2]
           by_cases hib : i = b
-          · subst hib; have h2b : h2 b = 0 := hz h2 (by rw [show supp h2 = S2 from rfl, hS2_eq]; simp [hba, hbc, hbd])
-            rw [h2b, mul_zero, add_zero]
-            have : h0 a * h0 b + h1 a * h1 b = (h0 a * h1 a) * (h0 a * h1 a * (h0 a * h0 b + h1 a * h1 b)) := by
-              nlinarith
-            nlinarith
+          · have h2b : h2 i = 0 := hz h2 (by rw [hib, show supp h2 = S2 from rfl, hS2_eq]; simp [hba, hbc, hbd])
+            rw [h2b, mul_zero, add_zero, hib]
+            dsimp only [h0, h1] at h1a1 h0b1 ⊢
+            linear_combination h 1 a * h 0 b * hs01 - h 0 a * h 0 b * h1a1 - h 1 a * h 1 b * h0b1
           · by_cases hic : i = c
-            · subst hic; have h1c : h1 c = 0 := hz h1 (by rw [show supp h1 = S1 from rfl, hS1_eq]; simp [hca, hbc.symm, hcd])
-              rw [h1c, mul_zero, add_zero]; nlinarith
+            · have h1c : h1 i = 0 := hz h1 (by rw [hic, show supp h1 = S1 from rfl, hS1_eq]; simp [hca, hbc.symm, hcd])
+              rw [h1c, mul_zero, add_zero, hic]
+              dsimp only [h0, h2] at h2a1 h0c1 ⊢
+              linear_combination h 2 a * h 0 c * hs02 - h 0 a * h 0 c * h2a1 - h 2 a * h 2 c * h0c1
             · by_cases hid : i = d
-              · subst hid; have h0d : h0 d = 0 := hz h0 (by rw [show supp h0 = S0 from rfl, hS0_eq]; simp [hda, hbd.symm, hcd.symm])
-                rw [h0d, mul_zero, zero_add]; nlinarith
+              · have h0d : h0 i = 0 := hz h0 (by rw [hid, show supp h0 = S0 from rfl, hS0_eq]; simp [hda, hbd.symm, hcd.symm])
+                rw [h0d, mul_zero, zero_add, hid]
+                dsimp only [h1, h2] at h2a1 h1d1 ⊢
+                linear_combination h 2 a * h 1 d * hs12 - h 1 a * h 1 d * h2a1 - h 2 a * h 2 d * h1d1
               · have h0i : h0 i = 0 := hz h0 (by rw [show supp h0 = S0 from rfl, hS0_eq]; simp [hia, hib, hic])
                 have h1i : h1 i = 0 := hz h1 (by rw [show supp h1 = S1 from rfl, hS1_eq]; simp [hia, hib, hid])
                 have h2i : h2 i = 0 := hz h2 (by rw [show supp h2 = S2 from rfl, hS2_eq]; simp [hia, hic, hid])
@@ -6019,10 +6023,23 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       have hsq : ∀ (x : Fin n → ℤ) (i : Fin n), x ∈ ternaryBox n → i ∈ supp x → x i * x i = 1 := by
         intro x i hxb hi; have := (Finset.mem_filter.mp hi).2
         rcases mem_ternaryBox.mp hxb i with h' | h' | h' <;> simp [h'] at this ⊢
-      have h0a := hsq h0 a hb0 ha0; have h0b := hsq h0 b hb0 hb0
-      have h1a := hsq h1 a hb1 ha1; have h1b := hsq h1 b hb1 hb1
-      have h2a := hsq h2 a hb2 ha2; have h2b := hsq h2 b hb2 hb2
-      nlinarith
+      have h0a := hsq h0 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 0)).1) ha0
+      have h0b := hsq h0 b (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 0)).1) hb0
+      have h1a := hsq h1 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 1)).1) ha1
+      have h1b := hsq h1 b (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 1)).1) hb1
+      have h2a := hsq h2 a (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 2)).1) ha2
+      have h2b := hsq h2 b (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh_rels 2)).1) hb2
+      have h12_eq : h1 a * h2 a = h1 b * h2 b := by
+        have hm1 : (h0 a * h1 a) * (h0 a * h2 a) = (h0 b * h1 b) * (h0 b * h2 b) := by
+          have e1 : h0 a * h1 a = -(h0 b * h1 b) := by linarith
+          have e2 : h0 a * h2 a = -(h0 b * h2 b) := by linarith
+          rw [e1, e2]; ring
+        linear_combination hm1 - h1 a * h2 a * h0a + h1 b * h2 b * h0b
+      have h12_zero : h1 a * h2 a = 0 := by linarith
+      have h12_sq : (h1 a * h2 a) * (h1 a * h2 a) = 1 := by
+        calc (h1 a * h2 a) * (h1 a * h2 a) = (h1 a * h1 a) * (h2 a * h2 a) := by ring
+          _ = 1 := by rw [h1a, h2a, mul_one]
+      rw [h12_zero, mul_zero] at h12_sq; omega
   -- Helper: if some pair `(i, j)` has overlap `2` and `o012 = 0`, then `H3 u3 = ∅`!
   have hH3_empty_of_disj2 : ∀ (i j k : Fin 3), i ≠ j → i ≠ k → j ≠ k →
       (supp (h i) ∩ supp (h j)).card = 2 → o012 = 0 → H3 u3 = ∅ := by
@@ -6043,7 +6060,7 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       have hmem : y ∈ S0 ∩ S1 ∩ S2 := by
         fin_cases i <;> fin_cases j <;> fin_cases k <;> simp at hij hik hjk ⊢ <;>
           simp only [Finset.mem_inter] at hy ⊢ <;> tauto
-      rw [Finset.card_eq_zero.mp h123_0] at hmem; exact hmem
+      rw [Finset.card_eq_zero.mp h123_0] at hmem; exact Finset.notMem_empty y hmem
     have hak : a ∉ supp (h k) := hnotk a (by rw [hSij]; simp)
     have hbk : b ∉ supp (h k) := hnotk b (by rw [hSij]; simp)
     have hperm : ∀ y, (u3 y : ZMod 2) = suppVec (h i) y + suppVec (h j) y + suppVec (h k) y := by
@@ -6099,11 +6116,14 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       intro a' y hy; have := (Finset.mem_filter.mp hy).2
       rcases (mem_ternaryRels.mp (hh_rels a')).1 y with h' | h' | h' <;> simp [h'] at this ⊢
     have hi_a2 := hsqQ i a hai; have hi_b2 := hsqQ i b hbi
-    have hci0 : c i = 0 := by nlinarith
+    have hj_a2 := hsqQ j a haj; have hj_b2 := hsqQ j b hbj
     have hcj0 : c j = 0 := by
-      rw [hci0, zero_mul, zero_add] at heqa
-      have hj_a2 := hsqQ j a haj
-      nlinarith
+      have h2 : 2 * c j = 0 := by
+        linear_combination (h j a : ℚ) * heqa + (h j b : ℚ) * heqb - c i * hsignQ - c j * hj_a2 - c j * hj_b2
+      linarith
+    have hci0 : c i = 0 := by
+      rw [hcj0, zero_mul, add_zero] at heqa
+      linear_combination (h i a : ℚ) * heqa - c i * hi_a2
     have hck_ne : c k ≠ 0 := by
       intro hck0
       have hx0 : x = 0 := by
@@ -6152,12 +6172,15 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
       constructor
       · intro hz; by_cases hza : z = a; exact Or.inl hza
         exact Or.inr (Finset.mem_singleton.mp (hy ▸ Finset.mem_erase.mpr ⟨hza, hz⟩))
-      · rintro (rfl | rfl); exact haAB; exact Finset.mem_of_mem_erase (hy ▸ Finset.mem_singleton_self y)
+      · rintro (hza | hzy)
+        · rw [hza]; exact haAB
+        · rw [hzy]; exact Finset.mem_of_mem_erase (hy ▸ Finset.mem_singleton_self y)
     obtain ⟨b, hba, hSij⟩ := hpair_a (supp (h i)) (supp (h j)) hoij ha_all.1 ha_all.2.1
     obtain ⟨c, hca, hSik⟩ := hpair_a (supp (h i)) (supp (h k)) hoik ha_all.1 ha_all.2.2
     have hSjk : supp (h j) ∩ supp (h k) = {a} := by
       have ha_jk : a ∈ supp (h j) ∩ supp (h k) := Finset.mem_inter.mpr ⟨ha_all.2.1, ha_all.2.2⟩
-      exact (Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr ha_jk) (by omega)).symm
+      exact (Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr ha_jk)
+        (by rw [Finset.card_singleton]; omega)).symm
     have hbi : b ∈ supp (h i) := (Finset.mem_inter.mp (by rw [hSij]; simp)).1
     have hbj : b ∈ supp (h j) := (Finset.mem_inter.mp (by rw [hSij]; simp)).2
     have hbk : b ∉ supp (h k) := fun hbk' => hba (Finset.mem_singleton.mp (hSjk ▸ Finset.mem_inter.mpr ⟨hbj, hbk'⟩))
@@ -6207,9 +6230,13 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
     have hxd_sq : (x d : ℚ) * (x d : ℚ) = 1 := by
       rcases (mem_ternaryRels.mp hxR).1 d with h' | h' | h' <;> simp [h'] at hxd_ne ⊢
     have hcfj_sq : cf j * cf j = 1 := by
-      have hd_eq := hsum_ijk d; rw [hz i d hdi, hz k d hdk] at hd_eq; simp at hd_eq
+      have hd_eq : (x d : ℚ) = cf j * (h j d : ℚ) := by
+        have := hsum_ijk d; rw [hz i d hdi, hz k d hdk] at this; simp at this; exact this
       have hdj2 := hsqQ j d hdj
-      nlinarith
+      calc cf j * cf j = (cf j * (h j d : ℚ)) * (cf j * (h j d : ℚ)) := by
+            linear_combination -cf j * cf j * hdj2
+        _ = (x d : ℚ) * (x d : ℚ) := by rw [← hd_eq]
+        _ = 1 := hxd_sq
     have hsij := overlap_two_signs hv_pos hv_inj (hh_rels i) (hh_rels j) (hh_wt i) (hh_wt j) hba.symm ha_all.1 hbi ha_all.2.1 hbj hSij
     have hsik := overlap_two_signs hv_pos hv_inj (hh_rels i) (hh_rels k) (hh_wt i) (hh_wt k) hca.symm ha_all.1 hci ha_all.2.2 hck hSik
     have hsijQ : (h i a : ℚ) * (h j a : ℚ) + (h i b : ℚ) * (h j b : ℚ) = 0 := by exact_mod_cast hsij
@@ -6221,11 +6248,27 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
     have hi_a2 := hsqQ i a ha_all.1; have hi_b2 := hsqQ i b hbi; have hi_c2 := hsqQ i c hci
     have hj_a2 := hsqQ j a ha_all.2.1; have hj_b2 := hsqQ j b hbj
     have hk_a2 := hsqQ k a ha_all.2.2; have hk_c2 := hsqQ k c hck
-    have hcj_eq : cf j * (h j a : ℚ) = cf i * (h i a : ℚ) := by nlinarith
-    have hck_eq : cf k * (h k a : ℚ) = cf i * (h i a : ℚ) := by nlinarith
+    have hcj_eq : cf j * (h j a : ℚ) = cf i * (h i a : ℚ) := by
+      have h1 : cf i * (h i b : ℚ) * (h j b : ℚ) + cf j = 0 := by
+        linear_combination (h j b : ℚ) * heqb - cf j * hj_b2
+      have h2 : cf i * (h i a : ℚ) * (h j a : ℚ) = cf j := by
+        linear_combination -h1 + cf i * hsijQ
+      linear_combination (h j a : ℚ) * h2.symm + cf i * (h i a : ℚ) * hj_a2
+    have hck_eq : cf k * (h k a : ℚ) = cf i * (h i a : ℚ) := by
+      have h1 : cf i * (h i c : ℚ) * (h k c : ℚ) + cf k = 0 := by
+        linear_combination (h k c : ℚ) * heqc - cf k * hk_c2
+      have h2 : cf i * (h i a : ℚ) * (h k a : ℚ) = cf k := by
+        linear_combination -h1 + cf i * hsikQ
+      linear_combination (h k a : ℚ) * h2.symm + cf i * (h i a : ℚ) * hk_a2
     have hxa_eq : (x a : ℚ) = 3 * (cf i * (h i a : ℚ)) := by
       have := hsum_ijk a; linarith
-    have hxa_sq : (x a : ℚ) * (x a : ℚ) = 9 := by nlinarith
+    have hsq1 : (cf i * (h i a : ℚ)) * (cf i * (h i a : ℚ)) = 1 := by
+      rw [← hcj_eq]
+      calc (cf j * (h j a : ℚ)) * (cf j * (h j a : ℚ))
+          = (cf j * cf j) * ((h j a : ℚ) * (h j a : ℚ)) := by ring
+        _ = 1 := by rw [hcfj_sq, hj_a2, mul_one]
+    have hxa_sq : (x a : ℚ) * (x a : ℚ) = 9 := by
+      rw [hxa_eq]; linear_combination 9 * hsq1
     rcases (mem_ternaryRels.mp hxR).1 a with h' | h' | h' <;> simp [h'] at hxa_sq
   -- Split the `O3` and `E3` sums cleanly into `u0, u1, u2, u3` and `e01, e02, e12`!
   have hO3_sum : ∑ x ∈ O3, wfn (l1Weight x) ≤ 6 * wfn 3 + ∑ x ∈ H3 u3, wfn (l1Weight x) := by
@@ -6263,35 +6306,42 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
   have ho12_le : o12 ≤ 2 := ho_le2.2.2
   have ho012_le : o012 ≤ o01 ∧ o012 ≤ o02 ∧ o012 ≤ o12 :=
     ⟨Finset.card_le_card Finset.inter_subset_left,
-     Finset.card_le_card (by intro x hx; simp at hx ⊢; exact ⟨hx.1.1, hx.2⟩),
-     Finset.card_le_card (by intro x hx; simp at hx ⊢; exact ⟨hx.1.2, hx.2⟩)⟩
+     Finset.card_le_card (fun x hx => by rw [Finset.mem_inter] at hx ⊢; exact ⟨(Finset.mem_inter.mp hx.1).1, hx.2⟩),
+     Finset.card_le_card (fun x hx => by rw [Finset.mem_inter] at hx ⊢; exact ⟨(Finset.mem_inter.mp hx.1).2, hx.2⟩)⟩
   -- Also `o01 + o02 ≤ 3 + o012` (since `(S0 ∩ S1) ∪ (S0 ∩ S2) ⊆ S0`) and symmetrically!
   have htri0 : o01 + o02 ≤ 3 + o012 := by
     have h1 := Finset.card_union_add_card_inter (S0 ∩ S1) (S0 ∩ S2)
     have h2 : ((S0 ∩ S1) ∪ (S0 ∩ S2)).card ≤ S0.card :=
       Finset.card_le_card (Finset.union_subset Finset.inter_subset_left Finset.inter_subset_left)
-    have h3 : (S0 ∩ S1) ∩ (S0 ∩ S2) = S0 ∩ S1 ∩ S2 := by ext i; simp; tauto
+    have h3 : (S0 ∩ S1) ∩ (S0 ∩ S2) = S0 ∩ S1 ∩ S2 := by
+      ext i; simp only [Finset.mem_inter]
+      exact ⟨fun ⟨⟨p, q⟩, ⟨_, r⟩⟩ => ⟨⟨p, q⟩, r⟩, fun ⟨⟨p, q⟩, r⟩ => ⟨⟨p, q⟩, ⟨p, r⟩⟩⟩
     rw [h3] at h1; omega
   have htri1 : o01 + o12 ≤ 3 + o012 := by
     have h1 := Finset.card_union_add_card_inter (S0 ∩ S1) (S1 ∩ S2)
     have h2 : ((S0 ∩ S1) ∪ (S1 ∩ S2)).card ≤ S1.card :=
       Finset.card_le_card (Finset.union_subset Finset.inter_subset_right Finset.inter_subset_left)
-    have h3 : (S0 ∩ S1) ∩ (S1 ∩ S2) = S0 ∩ S1 ∩ S2 := by ext i; simp; tauto
+    have h3 : (S0 ∩ S1) ∩ (S1 ∩ S2) = S0 ∩ S1 ∩ S2 := by
+      ext i; simp only [Finset.mem_inter]
+      exact ⟨fun ⟨⟨p, q⟩, ⟨_, r⟩⟩ => ⟨⟨p, q⟩, r⟩, fun ⟨⟨p, q⟩, r⟩ => ⟨⟨p, q⟩, ⟨q, r⟩⟩⟩
     rw [h3] at h1; omega
   have htri2 : o02 + o12 ≤ 3 + o012 := by
     have h1 := Finset.card_union_add_card_inter (S0 ∩ S2) (S1 ∩ S2)
     have h2 : ((S0 ∩ S2) ∪ (S1 ∩ S2)).card ≤ S2.card :=
       Finset.card_le_card (Finset.union_subset Finset.inter_subset_right Finset.inter_subset_right)
-    have h3 : (S0 ∩ S2) ∩ (S1 ∩ S2) = S0 ∩ S1 ∩ S2 := by ext i; simp; tauto
+    have h3 : (S0 ∩ S2) ∩ (S1 ∩ S2) = S0 ∩ S1 ∩ S2 := by
+      ext i; simp only [Finset.mem_inter]
+      exact ⟨fun ⟨⟨p, r⟩, ⟨q, _⟩⟩ => ⟨⟨p, q⟩, r⟩, fun ⟨⟨p, q⟩, r⟩ => ⟨⟨p, r⟩, ⟨q, r⟩⟩⟩
     rw [h3] at h1; omega
-  -- Helper to close linear inequalities in `δ` once `∑ H3 u3` and `∑ E` bounds are known!
+  -- Fast case dispatch on `(o01, o02, o12, o012)` (avoiding slow `interval_cases` on `let`-defs)!
   have hclose_empty : H3 u3 = ∅ →
       (2 * wfn 4 ≤ ∑ x ∈ E3, wfn (l1Weight x) ∨ 8 * wfn 6 ≤ ∑ x ∈ E3, wfn (l1Weight x)) →
       (∑ x ∈ O3, wfn (l1Weight x)) - (∑ x ∈ E3, wfn (l1Weight x)) ≤ (5 / 8 : ℝ) * δ + 7 / 4 := by
     intro hemp hE
     have h0' : ∑ x ∈ H3 u3, wfn (l1Weight x) = 0 := by rw [hemp, Finset.sum_empty]
-    rcases hE with hE4 | hE6 <;>
-    · dsimp only [wfn] at hO3_sum hE4 hE6 ⊢; norm_num at hO3_sum hE4 hE6 ⊢; linarith
+    rcases hE with hE4 | hE6
+    · dsimp only [wfn] at hO3_sum hE4 ⊢; norm_num at hO3_sum hE4 ⊢; linarith only [hO3_sum, h0', hE4, hδ]
+    · dsimp only [wfn] at hO3_sum hE6 ⊢; norm_num at hO3_sum hE6 ⊢; linarith only [hO3_sum, h0', hE6, hδ]
   have hS3_le1_empty : S3.card ≤ 2 → H3 u3 = ∅ := fun hs2 => by
     rw [Finset.eq_empty_iff_forall_notMem]
     intro x hx
@@ -6302,92 +6352,4922 @@ theorem riesz_T3_bound {n : ℕ} (hn : 3 ≤ n) {v : Fin n → ℕ}
     have hge3 := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hxR hx_ne
     have hwt := hwt_u3 x hx
     omega
-  -- Exhaust the finite tuples `(o01, o02, o12, o012) ∈ {0,1,2}^4`!
-  interval_cases o01 <;> interval_cases o02 <;> interval_cases o12 <;> interval_cases o012
-  all_goals try omega
-  all_goals try (exfalso; exact hno_222 ⟨rfl, rfl, rfl⟩)
-  -- Now only the exact 10 valid overlap configurations (and their permutations) remain!
-  -- Each one is closed cleanly by `hclose_empty` or direct `linarith`!
-  all_goals first
-    | ( -- `S3.card = 1` (so `H3 u3 = ∅`) and some `o_ij = 1`
-      have hS3 : S3.card = 1 := by omega
-      apply hclose_empty (hS3_le1_empty (by omega))
-      left; rw [hE3_sum]
-      first | linarith [hE01.2 rfl, hE_nn.2.1, hE_nn.2.2]
-            | linarith [hE02.2 rfl, hE_nn.1, hE_nn.2.2]
-            | linarith [hE12.2 rfl, hE_nn.1, hE_nn.2.1])
-    | ( -- `o012 = 0` and some `o_ij = 2` and another `o = 1`: `H3 u3 = ∅`, `e4 ≥ 1`
-      have hemp : H3 u3 = ∅ := by
-        first | exact hH3_empty_of_disj2 0 1 2 (by decide) (by decide) (by decide) rfl rfl
-              | exact hH3_empty_of_disj2 0 2 1 (by decide) (by decide) (by decide) rfl rfl
-              | exact hH3_empty_of_disj2 1 2 0 (by decide) (by decide) (by decide) rfl rfl
-      apply hclose_empty hemp
-      left; rw [hE3_sum]
-      first | linarith [hE01.2 rfl, hE_nn.2.1, hE_nn.2.2]
-            | linarith [hE02.2 rfl, hE_nn.1, hE_nn.2.2]
-            | linarith [hE12.2 rfl, hE_nn.1, hE_nn.2.1])
-    | ( -- `o012 = 0` and `(0, 0, 2)`: `H3 u3 = ∅`, `e6 ≥ 4` (8 vectors)
-      have hemp : H3 u3 = ∅ := by
-        first | exact hH3_empty_of_disj2 0 1 2 (by decide) (by decide) (by decide) rfl rfl
-              | exact hH3_empty_of_disj2 0 2 1 (by decide) (by decide) (by decide) rfl rfl
-              | exact hH3_empty_of_disj2 1 2 0 (by decide) (by decide) (by decide) rfl rfl
-      apply hclose_empty hemp
-      right; rw [hE3_sum]
-      first | linarith [hE01.1 rfl, hE02.1 rfl, hE_nn.2.2]
-            | linarith [hE01.1 rfl, hE12.1 rfl, hE_nn.2.1]
-            | linarith [hE02.1 rfl, hE12.1 rfl, hE_nn.1])
-    | ( -- `o012 = 1` and `(1, 2, 2)`: `H3 u3 = ∅`, `e4 ≥ 1`
-      have hemp : H3 u3 = ∅ := by
-        first | exact hH3_empty_of_221 0 1 2 (by decide) (by decide) (by decide) rfl rfl rfl rfl
-              | exact hH3_empty_of_221 1 0 2 (by decide) (by decide) (by decide) (by rw [Finset.inter_comm]; exact rfl) rfl (by rw [Finset.inter_comm]; exact rfl) rfl
-              | exact hH3_empty_of_221 2 0 1 (by decide) (by decide) (by decide) (by rw [Finset.inter_comm]; exact rfl) (by rw [Finset.inter_comm]; exact rfl) rfl rfl
-      apply hclose_empty hemp
-      left; rw [hE3_sum]
-      first | linarith [hE01.2 rfl, hE_nn.2.1, hE_nn.2.2]
-            | linarith [hE02.2 rfl, hE_nn.1, hE_nn.2.2]
-            | linarith [hE12.2 rfl, hE_nn.1, hE_nn.2.1])
-    | ( -- `S3.card = 3`, `(1, 1, 1), o012 = 0`: `|H3 u3| ≤ 2`, `e4 ≥ 3` (6 vectors)
-      have hS3 : S3.card = 3 := by omega
-      have hu3s := hH3_u3_sum 2 (hH3_u3_le2 (by omega))
-      rw [hS3] at hu3s
-      have hEs : 6 * wfn 4 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
-        rw [hE3_sum]; linarith [hE01.2 rfl, hE02.2 rfl, hE12.2 rfl]
-      dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢; linarith)
-    | ( -- `S3.card = 5`, `(0, 1, 1)` or `(1, 1, 2)`: `|H3 u3| ≤ 2`, `e4 ≥ 2` (4 vectors)
-      have hS3 : S3.card = 5 := by omega
-      have hu3s := hH3_u3_sum 2 (hH3_u3_le2 (by omega))
-      rw [hS3] at hu3s
-      have hEs : 4 * wfn 4 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
-        rw [hE3_sum]
-        first | linarith [hE01.2 rfl, hE02.2 rfl, hE_nn.2.2]
-              | linarith [hE01.2 rfl, hE12.2 rfl, hE_nn.2.1]
-              | linarith [hE02.2 rfl, hE12.2 rfl, hE_nn.1]
-      dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢; linarith)
-    | ( -- `S3.card = 7`, `(0, 0, 1)`: `|H3 u3| ≤ 8`, `e4 ≥ 1` (2 vecs) + `e6 ≥ 4` (8 vecs)
-      have hS3 : S3.card = 7 := by omega
-      have hu3s := hH3_u3_sum 8 (hH3_pivot u3)
-      rw [hS3] at hu3s
-      have hEs : 2 * wfn 4 + 8 * wfn 6 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
-        rw [hE3_sum]
-        first | linarith [hE01.1 rfl, hE02.1 rfl, hE12.2 rfl]
-              | linarith [hE01.1 rfl, hE02.2 rfl, hE12.1 rfl]
-              | linarith [hE01.2 rfl, hE02.1 rfl, hE12.1 rfl]
-      dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢; linarith)
-    | ( -- `S3.card = 7`, `(1, 1, 1), o012 = 1`: `|H3 u3| ≤ 8`, `e4 ≥ 3` (6 vecs)
-      have hS3 : S3.card = 7 := by omega
-      have hu3s := hH3_u3_sum 8 (hH3_pivot u3)
-      rw [hS3] at hu3s
-      have hEs : 6 * wfn 4 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
-        rw [hE3_sum]; linarith [hE01.2 rfl, hE02.2 rfl, hE12.2 rfl]
-      dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢; linarith)
-    | ( -- `S3.card = 9`, `(0, 0, 0)`: `|H3 u3| ≤ 8`, `e6 ≥ 6` (12 vecs)
-      have hS3 : S3.card = 9 := by omega
-      have hu3s := hH3_u3_sum 8 (hH3_pivot u3)
-      rw [hS3] at hu3s
-      have hEs : 12 * wfn 6 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
-        rw [hE3_sum]; linarith [hE01.1 rfl, hE02.1 rfl, hE12.1 rfl]
-      dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢; linarith)
+  -- Direct case split on `o01, o02, o12, o012` using `Nat` values!
+  have hdispatch : ∀ a01 a02 a12 a123 : ℕ,
+      o01 = a01 → o02 = a02 → o12 = a12 → o012 = a123 →
+      a01 ≤ 2 → a02 ≤ 2 → a12 ≤ 2 → a123 ≤ a01 → a123 ≤ a02 → a123 ≤ a12 →
+      a01 + a02 ≤ 3 + a123 → a01 + a12 ≤ 3 + a123 → a02 + a12 ≤ 3 + a123 →
+      (∑ x ∈ O3, wfn (l1Weight x)) - (∑ x ∈ E3, wfn (l1Weight x)) ≤ (5 / 8 : ℝ) * δ + 7 / 4 := by
+    intro a01 a02 a12 a123 ha01 ha02 ha12 ha123 h1 h2 h3 h4 h5 h6 h7 h8 h9
+    by_cases h222 : a01 = 2 ∧ a02 = 2 ∧ a12 = 2
+    · exfalso; exact hno_222 ⟨ha01.trans h222.1, ha02.trans h222.2.1, ha12.trans h222.2.2⟩
+    let n1 : ℕ := (if a01 = 1 then 1 else 0) + (if a02 = 1 then 1 else 0) + (if a12 = 1 then 1 else 0)
+    let n0 : ℕ := (if a01 = 0 then 1 else 0) + (if a02 = 0 then 1 else 0) + (if a12 = 0 then 1 else 0)
+    let n2 : ℕ := (if a01 = 2 then 1 else 0) + (if a02 = 2 then 1 else 0) + (if a12 = 2 then 1 else 0)
+    have hpart : ∀ x : ℕ, x ≤ 2 →
+        (if x = 0 then 1 else 0) + (if x = 1 then 1 else 0) + (if x = 2 then 1 else 0) = 1 ∧
+        (if x = 1 then 1 else 0) + 2 * (if x = 2 then 1 else 0) = x := fun x hx => by
+      interval_cases x <;> decide
+    have hn_rel : n0 + n1 + n2 = 3 ∧ n1 + 2 * n2 = a01 + a02 + a12 := by
+      have p01 := hpart a01 h1; have p02 := hpart a02 h2; have p12 := hpart a12 h3
+      dsimp only [n0, n1, n2]; omega
+    have hn_tri : a123 = 0 → n2 ≤ 1 := by
+      intro h0
+      dsimp only [n2]
+      by_cases c01 : a01 = 2 <;> by_cases c02 : a02 = 2 <;> by_cases c12 : a12 = 2 <;>
+        simp only [c01, c02, c12, ↓reduceIte] <;> omega
+    have hn1_eq3 : n1 = 3 ↔ (a01 = 1 ∧ a02 = 1 ∧ a12 = 1) := by
+      dsimp only [n1]
+      by_cases c01 : a01 = 1 <;> by_cases c02 : a02 = 1 <;> by_cases c12 : a12 = 1 <;>
+        simp [c01, c02, c12]
+    have hE_sum_lb : (2 * (n1 : ℝ)) * wfn 4 + (4 * (n0 : ℝ)) * wfn 6 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by
+      have hb01 : (if a01 = 1 then (2 : ℝ) * wfn 4 else 0) + (if a01 = 0 then (4 : ℝ) * wfn 6 else 0) ≤
+          ∑ x ∈ H3 e01, wfn (l1Weight x) := by
+        by_cases c1 : a01 = 1
+        · simp [c1]; exact hE01.2 (ha01.trans c1)
+        · by_cases c0 : a01 = 0
+          · simp [c0]; exact hE01.1 (ha01.trans c0)
+          · simp [c1, c0]; exact hE_nn.1
+      have hb02 : (if a02 = 1 then (2 : ℝ) * wfn 4 else 0) + (if a02 = 0 then (4 : ℝ) * wfn 6 else 0) ≤
+          ∑ x ∈ H3 e02, wfn (l1Weight x) := by
+        by_cases c1 : a02 = 1
+        · simp [c1]; exact hE02.2 (ha02.trans c1)
+        · by_cases c0 : a02 = 0
+          · simp [c0]; exact hE02.1 (ha02.trans c0)
+          · simp [c1, c0]; exact hE_nn.2.1
+      have hb12 : (if a12 = 1 then (2 : ℝ) * wfn 4 else 0) + (if a12 = 0 then (4 : ℝ) * wfn 6 else 0) ≤
+          ∑ x ∈ H3 e12, wfn (l1Weight x) := by
+        by_cases c1 : a12 = 1
+        · simp [c1]; exact hE12.2 (ha12.trans c1)
+        · by_cases c0 : a12 = 0
+          · simp [c0]; exact hE12.1 (ha12.trans c0)
+          · simp [c1, c0]; exact hE_nn.2.2
+      have hcast1 : (n1 : ℝ) = (if a01 = 1 then 1 else 0) + (if a02 = 1 then 1 else 0) + (if a12 = 1 then 1 else 0) := by
+        dsimp only [n1]; push_cast; rfl
+      have hcast0 : (n0 : ℝ) = (if a01 = 0 then 1 else 0) + (if a02 = 0 then 1 else 0) + (if a12 = 0 then 1 else 0) := by
+        dsimp only [n0]; push_cast; rfl
+      have hf : ∀ (P : Prop) [Decidable P] (c : ℝ), (if P then (1 : ℝ) else 0) * c = if P then c else 0 := by
+        intro P _ c; by_cases hP : P <;> simp [hP]
+      have h1_id : (2 * (n1 : ℝ)) * wfn 4 =
+          (if a01 = 1 then (2 : ℝ) * wfn 4 else 0) + (if a02 = 1 then (2 : ℝ) * wfn 4 else 0) +
+          (if a12 = 1 then (2 : ℝ) * wfn 4 else 0) := by
+        rw [hcast1]
+        calc (2 * ((if a01 = 1 then (1 : ℝ) else 0) + (if a02 = 1 then 1 else 0) + (if a12 = 1 then 1 else 0))) * wfn 4
+            = (if a01 = 1 then (1 : ℝ) else 0) * (2 * wfn 4) + (if a02 = 1 then (1 : ℝ) else 0) * (2 * wfn 4) +
+              (if a12 = 1 then (1 : ℝ) else 0) * (2 * wfn 4) := by ring
+          _ = _ := by rw [hf, hf, hf]
+      have h0_id : (4 * (n0 : ℝ)) * wfn 6 =
+          (if a01 = 0 then (4 : ℝ) * wfn 6 else 0) + (if a02 = 0 then (4 : ℝ) * wfn 6 else 0) +
+          (if a12 = 0 then (4 : ℝ) * wfn 6 else 0) := by
+        rw [hcast0]
+        calc (4 * ((if a01 = 0 then (1 : ℝ) else 0) + (if a02 = 0 then 1 else 0) + (if a12 = 0 then 1 else 0))) * wfn 6
+            = (if a01 = 0 then (1 : ℝ) else 0) * (4 * wfn 6) + (if a02 = 0 then (1 : ℝ) else 0) * (4 * wfn 6) +
+              (if a12 = 0 then (1 : ℝ) else 0) * (4 * wfn 6) := by ring
+          _ = _ := by rw [hf, hf, hf]
+      rw [hE3_sum, h1_id, h0_id]
+      linarith only [hb01, hb02, hb12]
+    have hS3_eq : S3.card + 2 * (a01 + a02 + a12) = 9 + 4 * a123 := by omega
+    have h4nn := hwfn_nn 4; have h6nn := hwfn_nn 6
+    by_cases hS1 : S3.card ≤ 2
+    · apply hclose_empty (hS3_le1_empty hS1)
+      left
+      have hn1_ge1 : 1 ≤ n1 := by
+        have h0' : a123 = 0 := by omega
+        have := hn_tri h0'
+        omega
+      have hn1R : (1 : ℝ) ≤ (n1 : ℝ) := by exact_mod_cast hn1_ge1
+      have h1' : 2 * wfn 4 ≤ (2 * (n1 : ℝ)) * wfn 4 := by nlinarith only [hn1R, h4nn]
+      have h2' : (0 : ℝ) ≤ (4 * (n0 : ℝ)) * wfn 6 := by positivity
+      linarith only [h1', h2', hE_sum_lb]
+    · by_cases hS3 : S3.card = 3
+      · by_cases h111 : a01 = 1 ∧ a02 = 1 ∧ a12 = 1
+        · have hu3s := hH3_u3_sum 2 (hH3_u3_le2 (by omega))
+          rw [hS3] at hu3s
+          have hn1_3 : n1 = 3 := by simp [n1, h111.1, h111.2.1, h111.2.2]
+          have hn0_0 : n0 = 0 := by omega
+          rw [hn1_3, hn0_0] at hE_sum_lb
+          dsimp only [wfn] at hO3_sum hu3s hE_sum_lb ⊢; norm_num at hO3_sum hu3s hE_sum_lb ⊢
+          linarith only [hO3_sum, hu3s, hE_sum_lb, hδ]
+        · have hemp : H3 u3 = ∅ := by
+            by_cases h123_0 : a123 = 0
+            · have hhas2 : a01 = 2 ∨ a02 = 2 ∨ a12 = 2 := by omega
+              rcases hhas2 with h2' | h2' | h2'
+              · exact hH3_empty_of_disj2 0 1 2 (by decide) (by decide) (by decide) (ha01.trans h2') (ha123.trans h123_0)
+              · exact hH3_empty_of_disj2 0 2 1 (by decide) (by decide) (by decide) (ha02.trans h2') (ha123.trans h123_0)
+              · exact hH3_empty_of_disj2 1 2 0 (by decide) (by decide) (by decide) (ha12.trans h2') (ha123.trans h123_0)
+            · have h123_1 : a123 = 1 := by omega
+              have hcases : (a01 = 2 ∧ a02 = 2 ∧ a12 = 1) ∨ (a01 = 2 ∧ a12 = 2 ∧ a02 = 1) ∨ (a02 = 2 ∧ a12 = 2 ∧ a01 = 1) := by omega
+              rcases hcases with ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩ | ⟨c1, c2, c3⟩
+              · exact hH3_empty_of_221 0 1 2 (by decide) (by decide) (by decide) (ha01.trans c1) (ha02.trans c2) (ha12.trans c3) (ha123.trans h123_1)
+              · exact hH3_empty_of_221 1 0 2 (by decide) (by decide) (by decide) (by rw [Finset.inter_comm]; exact ha01.trans c1) (ha12.trans c2) (ha02.trans c3) (ha123.trans h123_1)
+              · exact hH3_empty_of_221 2 0 1 (by decide) (by decide) (by decide) (by rw [Finset.inter_comm]; exact ha02.trans c1) (by rw [Finset.inter_comm]; exact ha12.trans c2) (ha01.trans c3) (ha123.trans h123_1)
+          apply hclose_empty hemp
+          left
+          have hn1_ge1 : 1 ≤ n1 := by
+            have hn1_ne3 : n1 ≠ 3 := mt hn1_eq3.mp h111
+            by_cases h0' : a123 = 0
+            · have := hn_tri h0'; omega
+            · omega
+          have hn1R : (1 : ℝ) ≤ (n1 : ℝ) := by exact_mod_cast hn1_ge1
+          have h1' : 2 * wfn 4 ≤ (2 * (n1 : ℝ)) * wfn 4 := by nlinarith only [hn1R, h4nn]
+          have h2' : (0 : ℝ) ≤ (4 * (n0 : ℝ)) * wfn 6 := by positivity
+          linarith only [h1', h2', hE_sum_lb]
+      · by_cases hS5 : S3.card = 5
+        · by_cases hn1_2 : n1 = 2
+          · have hu3s := hH3_u3_sum 2 (hH3_u3_le2 (by omega))
+            rw [hS5] at hu3s
+            rw [hn1_2] at hE_sum_lb
+            have h2' : (0 : ℝ) ≤ (4 * (n0 : ℝ)) * wfn 6 := by positivity
+            have hEs : 4 * wfn 4 ≤ ∑ x ∈ E3, wfn (l1Weight x) := by norm_num at hE_sum_lb; linarith only [h2', hE_sum_lb]
+            dsimp only [wfn] at hO3_sum hu3s hEs ⊢; norm_num at hO3_sum hu3s hEs ⊢
+            linarith only [hO3_sum, hu3s, hEs, hδ]
+          · have h123_0 : a123 = 0 := by
+              by_contra hne0
+              have hn0_0 : n0 = 0 := by
+                dsimp only [n0]; simp [show a01 ≠ 0 by omega, show a02 ≠ 0 by omega, show a12 ≠ 0 by omega]
+              omega
+            have hhas2 : a01 = 2 ∨ a02 = 2 ∨ a12 = 2 := by
+              have hn2_1 : n2 = 1 := by omega
+              dsimp only [n2] at hn2_1
+              by_cases c01 : a01 = 2 <;> by_cases c02 : a02 = 2 <;> by_cases c12 : a12 = 2 <;>
+                simp [c01, c02, c12] at hn2_1 ⊢
+            have hemp : H3 u3 = ∅ := by
+              rcases hhas2 with h2' | h2' | h2'
+              · exact hH3_empty_of_disj2 0 1 2 (by decide) (by decide) (by decide) (ha01.trans h2') (ha123.trans h123_0)
+              · exact hH3_empty_of_disj2 0 2 1 (by decide) (by decide) (by decide) (ha02.trans h2') (ha123.trans h123_0)
+              · exact hH3_empty_of_disj2 1 2 0 (by decide) (by decide) (by decide) (ha12.trans h2') (ha123.trans h123_0)
+            apply hclose_empty hemp
+            right
+            have hn0_2 : n0 = 2 := by omega
+            have hn1_0 : n1 = 0 := by omega
+            rw [hn1_0, hn0_2] at hE_sum_lb
+            norm_num at hE_sum_lb; linarith only [hE_sum_lb]
+        · by_cases hS7 : S3.card = 7
+          · have hu3s := hH3_u3_sum 8 (hH3_pivot u3)
+            rw [hS7] at hu3s
+            by_cases h111 : a01 = 1 ∧ a02 = 1 ∧ a12 = 1
+            · have hn1_3 : n1 = 3 := by simp [n1, h111.1, h111.2.1, h111.2.2]
+              have hn0_0 : n0 = 0 := by omega
+              rw [hn1_3, hn0_0] at hE_sum_lb
+              dsimp only [wfn] at hO3_sum hu3s hE_sum_lb ⊢; norm_num at hO3_sum hu3s hE_sum_lb ⊢
+              linarith only [hO3_sum, hu3s, hE_sum_lb, hδ]
+            · have hn1_1 : n1 = 1 := by omega
+              have hn0_2 : n0 = 2 := by omega
+              rw [hn1_1, hn0_2] at hE_sum_lb
+              dsimp only [wfn] at hO3_sum hu3s hE_sum_lb ⊢; norm_num at hO3_sum hu3s hE_sum_lb ⊢
+              linarith only [hO3_sum, hu3s, hE_sum_lb, hδ]
+          · have hS9 : S3.card = 9 := by omega
+            have hu3s := hH3_u3_sum 8 (hH3_pivot u3)
+            rw [hS9] at hu3s
+            have hn0_3 : n0 = 3 := by omega
+            have hn1_0 : n1 = 0 := by omega
+            rw [hn1_0, hn0_3] at hE_sum_lb
+            dsimp only [wfn] at hO3_sum hu3s hE_sum_lb ⊢; norm_num at hO3_sum hu3s hE_sum_lb ⊢
+            linarith only [hO3_sum, hu3s, hE_sum_lb, hδ]
+  exact hdispatch o01 o02 o12 o012 rfl rfl rfl rfl ho01_le ho02_le ho12_le
+    ho012_le.1 ho012_le.2.1 ho012_le.2.2 htri0 htri1 htri2
 
 end TierACombinatorics
+
+
+section TierADP
+
+/-! #### 4.5 Pure-`Nat`/`Bool` Computable Odd-Only DP (Pure-Kernel `by decide`) -/
+
+@[inline] def natMin (a b : ℕ) : ℕ := if Nat.ble a b then a else b
+@[inline] def natMax (a b : ℕ) : ℕ := if Nat.ble a b then b else a
+
+def dpScale : ℕ := 131072
+
+def pow2 : ℕ → ℕ
+  | 0 => 1 | 1 => 2 | 2 => 4 | 3 => 8 | 4 => 16 | 5 => 32 | 6 => 64 | 7 => 128 | 8 => 256 | _ => 0
+
+def wScaledA : ℕ → ℕ
+  | 3 => 32768 | 4 => 16384 | 5 => 8192 | 6 => 4096 | 7 => 2048 | 8 => 1024
+  | 9 => 512   | 10 => 256  | 11 => 128 | 12 => 64  | 13 => 32  | 14 => 16
+  | 15 => 8    | 16 => 4    | 17 => 2   | 18 => 1   | _ => 0
+
+def wScaledB (s : ℕ) : ℕ := s * wScaledA s
+
+def lfLeDlo (a1 b1 a2 b2 d_num d_den : ℕ) : Bool :=
+  Nat.ble a1 a2 && Nat.ble (a1 * d_num + b1 * d_den) (a2 * d_num + b2 * d_den)
+
+def lfPasses (a b d_num d_den : ℕ) : Bool :=
+  Nat.ble a dpScale && Nat.ble (a * d_num + b * d_den) (dpScale * d_num)
+
+def countLe : List ℕ → ℕ → ℕ
+  | [], _ => 0
+  | x :: xs, w => if Nat.ble x w then countLe xs w + 1 else countLe xs w
+
+def countLeTake : List ℕ → ℕ → ℕ → ℕ
+  | _, 0, _ => 0
+  | [], _, _ => 0
+  | x :: xs, k + 1, w => if Nat.ble x w then countLeTake xs k w + 1 else countLeTake xs k w
+
+def listGetD : List ℕ → ℕ → ℕ → ℕ
+  | [], _, d => d
+  | x :: _, 0, _ => x
+  | _ :: xs, k + 1, d => listGetD xs k d
+
+def oddListGo (n s : ℕ) : ℕ → List ℕ
+  | 0 => []
+  | fuel + 1 => if Nat.ble s n then s :: oddListGo n (s + 2) fuel else []
+
+def oddList (n : ℕ) : List ℕ := oddListGo n 3 9
+
+def evenListGo (hi j : ℕ) : ℕ → List ℕ
+  | 0 => []
+  | fuel + 1 => if Nat.ble j hi then j :: evenListGo hi (j + 2) fuel else []
+
+def evenList (hi : ℕ) : List ℕ := evenListGo hi 4 9
+
+def memNat : List ℕ → ℕ → Bool
+  | [], _ => false
+  | x :: xs, y => if Nat.beq x y then true else memNat xs y
+
+def lookupOdd : List (ℕ × ℕ) → ℕ → ℕ
+  | [], _ => 0
+  | (w, c) :: xs, u => if Nat.beq w u then c else lookupOdd xs u
+
+def sumOddBelow : List (ℕ × ℕ) → ℕ → ℕ
+  | [], _ => 0
+  | (w, c) :: xs, hi => if Nat.ble w hi then c + sumOddBelow xs hi else sumOddBelow xs hi
+
+def buildNOddGo (seq : List ℕ) : List ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
+  | [], acc => acc
+  | w :: ws, acc =>
+    let kw := countLe seq w
+    let nw :=
+      if Nat.beq kw 0 then 0
+      else if Nat.ble w 5 then pow2 (kw - 1)
+      else
+        let sPrev := sumOddBelow acc (w - 4)
+        let mw := natMin (1 + sPrev) (pow2 (kw - 1))
+        pow2 (kw - 1) * mw
+    buildNOddGo seq ws ((w, nw) :: acc)
+
+def buildNOdd (seq : List ℕ) (n : ℕ) : List (ℕ × ℕ) :=
+  buildNOddGo seq (oddList n) []
+
+def sumLayersGo : List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
+  | [], _, _, aa, ab => (aa, ab)
+  | sk :: xs, k, kLo, aa, ab =>
+    if Nat.ble (kLo + 1) k then
+      let numNew := if Nat.beq k 1 then 1 else pow2 (k - 2)
+      sumLayersGo xs (k + 1) kLo (aa + numNew * wScaledA sk) (ab + numNew * wScaledB sk)
+    else
+      sumLayersGo xs (k + 1) kLo aa ab
+
+def aCoeffGen (seq : List ℕ) (n j : ℕ) : ℕ × ℕ :=
+  let s1 := listGetD seq 0 0
+  let thresh := j + s1
+  let kLo := countLe seq thresh
+  let (baseA, baseB) :=
+    if Nat.ble 1 kLo && Nat.ble thresh n then
+      let m35 := countLeTake seq kLo 5
+      let availLo := pow2 (kLo - 1) - m35
+      (availLo * wScaledA thresh, availLo * wScaledB thresh)
+    else (0, 0)
+  sumLayersGo seq 1 kLo baseA baseB
+
+def aCoeff333 (seq : List ℕ) (n j : ℕ) : ℕ × ℕ :=
+  let thresh := j + 3
+  let kLo := natMax 3 (countLe seq thresh)
+  let (baseA, baseB) :=
+    if Nat.ble thresh n then
+      let availLo := pow2 (kLo - 1) - 4
+      (availLo * wScaledA thresh, availLo * wScaledB thresh)
+    else (0, 0)
+  sumLayersGo seq 1 kLo baseA baseB
+
+def sumNonG (nOdd : List (ℕ × ℕ)) (gSet : List ℕ) (s : ℕ) : List ℕ → ℕ → ℕ
+  | [], acc => acc
+  | j :: js, acc =>
+    if memNat gSet j then sumNonG nOdd gSet s js acc
+    else sumNonG nOdd gSet s js (acc + lookupOdd nOdd (s - j))
+
+def cosetEntry (seq : List ℕ) (nOdd : List (ℕ × ℕ)) (s1 : ℕ) (gSet : List ℕ) (s : ℕ) : ℕ × ℕ :=
+  let kw := countLe seq s
+  if Nat.beq kw 0 then (0, 0)
+  else
+    let nonG := if Nat.ble (s1 + 4) s then sumNonG nOdd gSet s (evenList (s - s1)) 0 else 0
+    let mk := natMin (1 + nonG) (pow2 (kw - 1))
+    (mk * wScaledA s, mk * wScaledB s)
+
+def buildCosetTable (seq : List ℕ) (nOdd : List (ℕ × ℕ)) (n s1 : ℕ) (gSet : List ℕ) :
+    List (ℕ × ℕ × ℕ) :=
+  (oddList n).map fun s =>
+    let (a, b) := cosetEntry seq nOdd s1 gSet s
+    (s, a, b)
+
+def bestCosetGo (loS : ℕ) : List (ℕ × ℕ × ℕ) → ℕ → ℕ → ℕ × ℕ
+  | [], ma, mb => (ma, mb)
+  | (s, a, b) :: xs, ma, mb =>
+    if Nat.ble loS s then bestCosetGo loS xs (natMax ma a) (natMax mb b)
+    else bestCosetGo loS xs ma mb
+
+def bestCosetFromTable (tbl : List (ℕ × ℕ × ℕ)) (loS : ℕ) : ℕ × ℕ :=
+  bestCosetGo loS tbl 0 0
+
+def suffixMaxList : List ℕ → List ℕ
+  | [] => []
+  | [x] => [x]
+  | x :: xs =>
+    match suffixMaxList xs with
+    | [] => [x]
+    | m :: ms => natMax x m :: m :: ms
+
+def abelCapSumAux : List ℕ → List ℕ → ℕ
+  | [], _ => 0
+  | _, [] => 0
+  | [c], [d] => c * d
+  | c :: cs, d :: d' :: ds => c * (d - d') + abelCapSumAux cs (d' :: ds)
+  | c :: _, [d] => c * d
+
+def prodSliceGo : List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+  | [], _, _, _, acc => acc
+  | x :: xs, idx, lo, hi, acc =>
+    if Nat.ble lo idx && Nat.ble (idx + 1) hi then
+      prodSliceGo xs (idx + 1) lo hi (acc * x)
+    else
+      prodSliceGo xs (idx + 1) lo hi acc
+
+def anyNatRange (f : ℕ → Bool) (lo : ℕ) : ℕ → Bool
+  | 0 => false
+  | fuel + 1 => if f lo then true else anyNatRange f (lo + 1) fuel
+
+def findNatRange (f : ℕ → Bool) (lo : ℕ) : ℕ → Option ℕ
+  | 0 => none
+  | fuel + 1 => if f lo then some lo else findNatRange f (lo + 1) fuel
+
+def schurKills (seq : List ℕ) (Dmax : ℕ → ℕ) (s1 W0 k t kw0 : ℕ) : Bool :=
+  let R := seq.length
+  let loR := natMax (natMax k kw0) 3
+  if Nat.ble loR R then
+    anyNatRange (fun r =>
+      let pRest := prodSliceGo seq 0 (t + 1) r 1
+      Nat.ble ((s1 * W0 - 1) ^ t * pRest) (Dmax r * s1 ^ (t - 1))) loR (R - loR + 1)
+  else false
+
+def schurCapK (seq : List ℕ) (Dmax : ℕ → ℕ) (s1 W0 k kw0 : ℕ) : ℕ :=
+  let qMax :=
+    if Nat.ble 2 k then
+      match findNatRange (fun t => schurKills seq Dmax s1 W0 k t kw0) 1 (k - 1) with
+      | some t => pow2 (t - 1) - 1
+      | none => pow2 (k - 1) - 1
+    else pow2 (k - 1) - 1
+  natMin (pow2 (k - 1) - 1) (pow2 (k - 2) + qMax)
+
+def sumTail333 (tbl : List (ℕ × ℕ × ℕ)) : List ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
+  | [], _, ta, tb => (ta, tb)
+  | sk :: xs, k, ta, tb =>
+    if Nat.ble 4 k then
+      let numNew := pow2 (k - 2)
+      let (ba, bb) := bestCosetFromTable tbl sk
+      sumTail333 tbl xs (k + 1) (ta + numNew * ba) (tb + numNew * bb)
+    else
+      sumTail333 tbl xs (k + 1) ta tb
+
+def checkSeq333 (n : ℕ) (seq : List ℕ) (d_num d_den : ℕ) : Bool :=
+  let R := seq.length
+  if Nat.beq R 3 then
+    lfPasses (5 * 16384) (7 * 32768) d_num d_den
+  else if Nat.ble (listGetD seq 3 0) 9 then
+    false
+  else
+    let nOdd := buildNOdd seq n
+    let gSet := (evenList (n - 3)).filter fun j =>
+      let (aa, ab) := aCoeff333 seq n j
+      lfLeDlo aa ab (wScaledA j) (wScaledB j) d_num d_den
+    let tbl := buildCosetTable seq nOdd n 3 gSet
+    let addE3 := fun (ta tb j cap : ℕ) =>
+      if memNat gSet j then
+        let (aa, ab) := aCoeff333 seq n j
+        (ta + cap * aa, tb + cap * ab)
+      else (ta, tb)
+    let (e1a, e1b) := addE3 (5 * 16384) (7 * 32768) 4 3
+    let (e2a, e2b) := addE3 e1a e1b 6 12
+    let (e3a, e3b) := addE3 e2a e2b 8 12
+    let (totA, totB) := sumTail333 tbl seq 1 e3a e3b
+    lfPasses totA totB d_num d_den
+
+def schurCollect (seq : List ℕ) (Dmax : ℕ → ℕ) (s1 W0 kw0 : ℕ)
+    (tbl : List (ℕ × ℕ × ℕ)) : List ℕ → List (ℕ × ℕ) → ℕ →
+    ℕ × ℕ × List ℕ × List ℕ × List ℕ
+  | sk :: xs', (la, lb) :: vs', k =>
+    let numNew := pow2 (k - 2)
+    let forcedS := natMax sk (W0 + 2)
+    let (ha, hb) := bestCosetFromTable tbl forcedS
+    let cap := schurCapK seq Dmax s1 W0 k kw0
+    let (ra, rb, caps, das, dbs) := schurCollect seq Dmax s1 W0 kw0 tbl xs' vs' (k + 1)
+    (numNew * ha + ra, numNew * hb + rb, cap :: caps, (la - ha) :: das, (lb - hb) :: dbs)
+  | _, _, _ => (0, 0, [], [], [])
+
+def checkSeqSchurW0 (seq : List ℕ) (Dmax : ℕ → ℕ) (d_num d_den s1 : ℕ)
+    (tbl : List (ℕ × ℕ × ℕ)) (vLo : List (ℕ × ℕ)) (W0 : ℕ) : Bool :=
+  let kw0 := countLe seq W0
+  match seq, vLo with
+  | _ :: xs, (v1a, v1b) :: vs =>
+    let (hiA, hiB, caps, dAs, dBs) := schurCollect seq Dmax s1 W0 kw0 tbl xs vs 2
+    let totA := v1a + hiA + abelCapSumAux caps (suffixMaxList dAs)
+    let totB := v1b + hiB + abelCapSumAux caps (suffixMaxList dBs)
+    lfPasses totA totB d_num d_den
+  | _, _ => false
+
+def sumBaseGen : List (ℕ × ℕ) → ℕ → ℕ → ℕ → ℕ × ℕ
+  | [], _, ta, tb => (ta, tb)
+  | (ba, bb) :: xs, k, ta, tb =>
+    let numNew := if Nat.beq k 1 then 1 else pow2 (k - 2)
+    sumBaseGen xs (k + 1) (ta + numNew * ba) (tb + numNew * bb)
+
+def trySchurW0 (n : ℕ) (seq : List ℕ) (Dmax : ℕ → ℕ) (d_num d_den s1 : ℕ)
+    (tbl : List (ℕ × ℕ × ℕ)) (vLo : List (ℕ × ℕ)) (W0 : ℕ) : ℕ → Bool
+  | 0 => false
+  | fuel + 1 =>
+    if Nat.ble (W0 + 1) n then
+      if checkSeqSchurW0 seq Dmax d_num d_den s1 tbl vLo W0 then true
+      else trySchurW0 n seq Dmax d_num d_den s1 tbl vLo (W0 + 2) fuel
+    else false
+
+def checkSeqGen (n : ℕ) (seq : List ℕ) (Dmax : ℕ → ℕ) (d_num d_den : ℕ) : Bool :=
+  let s1 := listGetD seq 0 0
+  let nOdd := buildNOdd seq n
+  let gSet := (evenList (n - s1)).filter fun j =>
+    let (aa, ab) := aCoeffGen seq n j
+    lfLeDlo aa ab (wScaledA j) (wScaledB j) d_num d_den
+  let tbl := buildCosetTable seq nOdd n s1 gSet
+  let vLo := seq.map fun sk => bestCosetFromTable tbl sk
+  let (baseA, baseB) := sumBaseGen vLo 1 0 0
+  if lfPasses baseA baseB d_num d_den then
+    true
+  else if Nat.ble seq.length 1 then
+    false
+  else
+    trySchurW0 n seq Dmax d_num d_den s1 tbl vLo s1 9
+
+def checkSeq (n : ℕ) (seq : List ℕ) (Dmax : ℕ → ℕ) (d_num d_den : ℕ) : Bool :=
+  match seq with
+  | [] => true
+  | 3 :: 3 :: 3 :: _ => checkSeq333 n seq d_num d_den
+  | _ => checkSeqGen n seq Dmax d_num d_den
+
+def allOddFrom (n s : ℕ) (f : ℕ → Bool) : ℕ → Bool
+  | 0 => true
+  | fuel + 1 =>
+    if Nat.ble s n then
+      if f s then allOddFrom n (s + 2) f fuel else false
+    else true
+
+def checkOddDPAux (n : ℕ) (Dmax : ℕ → ℕ) (d_num d_den : ℕ)
+    (seq : List ℕ) (r prodSoFar start : ℕ) : ℕ → Bool
+  | 0 => checkSeq n seq Dmax d_num d_den
+  | rem + 1 =>
+    if checkSeq n seq Dmax d_num d_den then
+      let nr := r + 1
+      allOddFrom n start (fun s =>
+        let np := prodSoFar * s
+        if Nat.ble 3 nr && Nat.ble np (Dmax nr) then true
+        else checkOddDPAux n Dmax d_num d_den (seq ++ [s]) nr np s rem) 9
+    else false
+
+def checkOddDP (n maxR : ℕ) (Dmax : ℕ → ℕ) (d_num d_den : ℕ) : Bool :=
+  checkOddDPAux n Dmax d_num d_den [] 0 1 3 maxR
+
+/-! #### 4.6 Basic Helper Specifications -/
+
+theorem ble_iff (a b : ℕ) : Nat.ble a b = true ↔ a ≤ b := by rw [Nat.ble_eq]
+theorem beq_iff (a b : ℕ) : Nat.beq a b = true ↔ a = b := by rw [Nat.beq_eq]
+
+theorem natMin_eq (a b : ℕ) : natMin a b = min a b := by
+  unfold natMin
+  cases h : Nat.ble a b
+  · have hlt : b < a := by have := (ble_iff a b).not.mp (by simp [h]); omega
+    simp [Nat.min_eq_right (le_of_lt hlt)]
+  · have hle : a ≤ b := (ble_iff a b).mp h
+    simp [Nat.min_eq_left hle]
+
+theorem natMax_eq (a b : ℕ) : natMax a b = max a b := by
+  unfold natMax
+  cases h : Nat.ble a b
+  · have hlt : b < a := by have := (ble_iff a b).not.mp (by simp [h]); omega
+    simp [Nat.max_eq_left (le_of_lt hlt)]
+  · have hle : a ≤ b := (ble_iff a b).mp h
+    simp [Nat.max_eq_right hle]
+
+theorem pow2_eq {k : ℕ} (hk : k ≤ 8) : pow2 k = 2 ^ k := by
+  interval_cases k <;> decide
+
+theorem wScaled_eq {s : ℕ} (hs3 : 3 ≤ s) (hs18 : s ≤ 18) (δ : ℝ) :
+    ((wScaledA s : ℝ) * δ + (wScaledB s : ℝ)) / (dpScale : ℝ) =
+      2 * ((δ + (s : ℝ)) / (2 : ℝ) ^ s) := by
+  interval_cases s <;> simp [wScaledA, wScaledB, dpScale] <;> ring
+
+theorem wScaled_anti {s₁ s₂ : ℕ} (h3 : 3 ≤ s₁) (hle : s₁ ≤ s₂) (h18 : s₂ ≤ 18) :
+    wScaledA s₂ ≤ wScaledA s₁ ∧ wScaledB s₂ ≤ wScaledB s₁ := by
+  have hs1 : s₁ ≤ 18 := by omega
+  interval_cases s₁ <;> interval_cases s₂ <;> first | omega | decide
+
+theorem lfLeDlo_sound {a1 b1 a2 b2 d_num d_den : ℕ} {δ : ℝ}
+    (hden : 0 < d_den) (hδ : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : lfLeDlo a1 b1 a2 b2 d_num d_den = true) :
+    (a1 : ℝ) * δ + (b1 : ℝ) ≤ (a2 : ℝ) * δ + (b2 : ℝ) := by
+  unfold lfLeDlo at hchk
+  rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq] at hchk
+  have h1 : (a1 : ℝ) ≤ (a2 : ℝ) := by exact_mod_cast hchk.1
+  have h2 : (a1 : ℝ) * (d_num : ℝ) + (b1 : ℝ) * (d_den : ℝ) ≤
+      (a2 : ℝ) * (d_num : ℝ) + (b2 : ℝ) * (d_den : ℝ) := by exact_mod_cast hchk.2
+  have hdenR : (0 : ℝ) < (d_den : ℝ) := Nat.cast_pos.mpr hden
+  have hmul : (d_num : ℝ) ≤ δ * (d_den : ℝ) := (div_le_iff₀ hdenR).mp hδ
+  have hstep : ((a2 : ℝ) - (a1 : ℝ)) * (d_num : ℝ) ≤ ((a2 : ℝ) - (a1 : ℝ)) * (δ * (d_den : ℝ)) :=
+    mul_le_mul_of_nonneg_left hmul (by linarith)
+  nlinarith
+
+theorem lfPasses_sound {a b d_num d_den : ℕ} {δ : ℝ}
+    (hden : 0 < d_den) (hδ : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : lfPasses a b d_num d_den = true) :
+    ((a : ℝ) * δ + (b : ℝ)) / (dpScale : ℝ) ≤ δ := by
+  have hle : lfLeDlo a b dpScale 0 d_num d_den = true := by
+    unfold lfPasses at hchk; unfold lfLeDlo; simpa using hchk
+  have h := lfLeDlo_sound hden hδ hle
+  rw [div_le_iff₀ (by norm_num [dpScale] : (0 : ℝ) < (dpScale : ℝ))]
+  simp only [Nat.cast_zero, add_zero] at h
+  linarith
+
+theorem memNat_iff (l : List ℕ) (y : ℕ) : memNat l y = true ↔ y ∈ l := by
+  induction l with
+  | nil => simp [memNat]
+  | cons x xs ih =>
+    unfold memNat
+    cases h : Nat.beq x y
+    · have hne : y ≠ x := fun heq => by
+        have := (beq_iff x y).mpr heq.symm; rw [h] at this; cases this
+      simp [ih, hne]
+    · have heq : x = y := (beq_iff x y).mp h
+      subst heq; simp
+
+theorem listGetD_eq_getElem {l : List ℕ} {i d : ℕ} (hi : i < l.length) :
+    listGetD l i d = l[i] := by
+  induction l generalizing i with
+  | nil => simp at hi
+  | cons x xs ih =>
+    cases i with
+    | zero => rfl
+    | succ k =>
+      simp only [listGetD, List.getElem_cons_succ]
+      exact ih (by simpa using hi)
+
+theorem listGetD_ofFn {R : ℕ} (f : Fin R → ℕ) {i d : ℕ} (hi : i < R) :
+    listGetD (List.ofFn f) i d = f ⟨i, hi⟩ := by
+  rw [listGetD_eq_getElem (by simp [hi]), List.getElem_ofFn]
+
+theorem countLe_eq_countP (l : List ℕ) (w : ℕ) :
+    countLe l w = l.countP (fun x => Nat.ble x w) := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [countLe, List.countP_cons, ih]
+    cases Nat.ble x w <;> simp
+
+theorem countLe_ofFn {R : ℕ} (f : Fin R → ℕ) (w : ℕ) :
+    countLe (List.ofFn f) w = (Finset.univ.filter fun a : Fin R => f a ≤ w).card := by
+  induction R with
+  | zero => simp [countLe]
+  | succ R ih =>
+    rw [List.ofFn_succ, countLe]
+    have hcard : (Finset.univ.filter fun a : Fin (R + 1) => f a ≤ w).card =
+        (if f 0 ≤ w then 1 else 0) +
+        (Finset.univ.filter fun a : Fin R => f a.succ ≤ w).card := by
+      let S := Finset.univ.filter fun a : Fin (R + 1) => f a ≤ w
+      let S' := Finset.univ.filter fun a : Fin R => f a.succ ≤ w
+      have hbij : (S.erase 0).card = S'.card := by
+        refine Finset.card_bij (fun a ha => a.pred (Finset.mem_erase.mp ha).1) ?_ ?_ ?_
+        · intro a ha
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have haf := (Finset.mem_filter.mp (Finset.mem_erase.mp ha).2).2
+          rw [Finset.mem_filter]
+          exact ⟨Finset.mem_univ _, by simpa [Fin.succ_pred] using haf⟩
+        · intro a ha b hb heq
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hb0 := (Finset.mem_erase.mp hb).1
+          have := congrArg Fin.succ heq
+          simpa [Fin.succ_pred, ha0, hb0] using this
+        · intro b hb
+          refine ⟨b.succ, Finset.mem_erase.mpr ⟨Fin.succ_ne_zero b,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hb).2⟩⟩, by simp⟩
+      change S.card = (if f 0 ≤ w then 1 else 0) + S'.card
+      by_cases h0 : f 0 ≤ w
+      · have hmem : (0 : Fin (R + 1)) ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0⟩
+        have hc := Finset.card_erase_add_one hmem
+        simp [h0]; omega
+      · have hnot : (0 : Fin (R + 1)) ∉ S := fun hm => h0 (Finset.mem_filter.mp hm).2
+        rw [Finset.erase_eq_of_notMem hnot] at hbij
+        simp [h0, hbij]
+    rw [ih (fun a => f a.succ), hcard]
+    cases hb : Nat.ble (f 0) w
+    · have hnot : ¬ f 0 ≤ w := (ble_iff (f 0) w).not.mp (by simp [hb])
+      simp [hnot]
+    · have hle : f 0 ≤ w := (ble_iff (f 0) w).mp hb
+      simp [hle]; omega
+
+theorem countLeTake_eq_countLe_take (l : List ℕ) (k w : ℕ) :
+    countLeTake l k w = countLe (l.take k) w := by
+  induction l generalizing k with
+  | nil => cases k <;> rfl
+  | cons x xs ih =>
+    cases k with
+    | zero => rfl
+    | succ k' =>
+      simp only [countLeTake, List.take_succ_cons, countLe, ih]
+
+theorem countLeTake_ofFn {R : ℕ} (f : Fin R → ℕ) {k : ℕ} (hk : k ≤ R) (w : ℕ) :
+    countLeTake (List.ofFn f) k w =
+      (Finset.univ.filter fun a : Fin k => f ⟨a.1, by omega⟩ ≤ w).card := by
+  rw [countLeTake_eq_countLe_take]
+  have htake : (List.ofFn f).take k = List.ofFn (fun a : Fin k => f ⟨a.1, by omega⟩) := by
+    apply List.ext_getElem
+    · simp [Nat.min_eq_left hk]
+    · intro i h1 h2; simp
+  rw [htake, countLe_ofFn]
+
+theorem oddListGo_spec (n s fuel : ℕ) :
+    (∀ x ∈ oddListGo n s fuel, s ≤ x ∧ x ≤ n ∧ x % 2 = s % 2) ∧
+    (oddListGo n s fuel).Nodup ∧
+    (∀ x, s ≤ x → x ≤ n → x % 2 = s % 2 → x < s + 2 * fuel → x ∈ oddListGo n s fuel) := by
+  induction fuel generalizing s with
+  | zero =>
+    refine ⟨by simp [oddListGo], by simp [oddListGo], fun x h1 _ _ hlt => by omega⟩
+  | succ fuel ih =>
+    unfold oddListGo
+    cases hb : Nat.ble s n
+    · have hgt : n < s := by have := (ble_iff s n).not.mp (by simp [hb]); omega
+      exact ⟨by simp, by simp, fun x h1 h2 _ _ => by omega⟩
+    · have hle : s ≤ n := (ble_iff s n).mp hb
+      simp only [↓reduceIte]
+      have ⟨hmem, hnd, hcomp⟩ := ih (s + 2)
+      refine ⟨?_, ?_, ?_⟩
+      · intro x hx
+        simp only [List.mem_cons] at hx
+        rcases hx with rfl | hx'
+        · exact ⟨le_rfl, hle, rfl⟩
+        · obtain ⟨a, b, c⟩ := hmem x hx'
+          exact ⟨by omega, b, by omega⟩
+      · rw [List.nodup_cons]
+        refine ⟨fun hself => ?_, hnd⟩
+        have := (hmem s hself).1; omega
+      · intro x h1 h2 h3 hlt
+        simp only [List.mem_cons]
+        by_cases heq : x = s
+        · exact Or.inl heq
+        · exact Or.inr (hcomp x (by omega) h2 (by omega) (by omega))
+
+theorem mem_oddList {n : ℕ} (hn : n ≤ 18) (x : ℕ) :
+    x ∈ oddList n ↔ Odd x ∧ 3 ≤ x ∧ x ≤ n := by
+  have ⟨hmem, _, hcomp⟩ := oddListGo_spec n 3 9
+  constructor
+  · intro hx
+    obtain ⟨h1, h2, h3⟩ := hmem x hx
+    exact ⟨Nat.odd_iff.mpr h3, h1, h2⟩
+  · rintro ⟨hodd, h1, h2⟩
+    exact hcomp x h1 h2 (Nat.odd_iff.mp hodd) (by omega)
+
+theorem nodup_oddList (n : ℕ) : (oddList n).Nodup := (oddListGo_spec n 3 9).2.1
+
+theorem evenListGo_spec (hi j fuel : ℕ) :
+    (∀ x ∈ evenListGo hi j fuel, j ≤ x ∧ x ≤ hi ∧ x % 2 = j % 2) ∧
+    (evenListGo hi j fuel).Nodup ∧
+    (∀ x, j ≤ x → x ≤ hi → x % 2 = j % 2 → x < j + 2 * fuel → x ∈ evenListGo hi j fuel) := by
+  induction fuel generalizing j with
+  | zero =>
+    refine ⟨by simp [evenListGo], by simp [evenListGo], fun x h1 _ _ hlt => by omega⟩
+  | succ fuel ih =>
+    unfold evenListGo
+    cases hb : Nat.ble j hi
+    · have hgt : hi < j := by have := (ble_iff j hi).not.mp (by simp [hb]); omega
+      exact ⟨by simp, by simp, fun x h1 h2 _ _ => by omega⟩
+    · have hle : j ≤ hi := (ble_iff j hi).mp hb
+      simp only [↓reduceIte]
+      have ⟨hmem, hnd, hcomp⟩ := ih (j + 2)
+      refine ⟨?_, ?_, ?_⟩
+      · intro x hx
+        simp only [List.mem_cons] at hx
+        rcases hx with rfl | hx'
+        · exact ⟨le_rfl, hle, rfl⟩
+        · obtain ⟨a, b, c⟩ := hmem x hx'
+          exact ⟨by omega, b, by omega⟩
+      · rw [List.nodup_cons]
+        refine ⟨fun hself => ?_, hnd⟩
+        have := (hmem j hself).1; omega
+      · intro x h1 h2 h3 hlt
+        simp only [List.mem_cons]
+        by_cases heq : x = j
+        · exact Or.inl heq
+        · exact Or.inr (hcomp x (by omega) h2 (by omega) (by omega))
+
+theorem mem_evenList {hi : ℕ} (hhi : hi ≤ 18) (j : ℕ) :
+    j ∈ evenList hi ↔ Even j ∧ 4 ≤ j ∧ j ≤ hi := by
+  have ⟨hmem, _, hcomp⟩ := evenListGo_spec hi 4 9
+  constructor
+  · intro hj
+    obtain ⟨h1, h2, h3⟩ := hmem j hj
+    exact ⟨Nat.even_iff.mpr h3, h1, h2⟩
+  · rintro ⟨hev, h1, h2⟩
+    exact hcomp j h1 h2 (Nat.even_iff.mp hev) (by omega)
+
+theorem nodup_evenList (hi : ℕ) : (evenList hi).Nodup := (evenListGo_spec hi 4 9).2.1
+
+theorem lookupOdd_spec {acc : List (ℕ × ℕ)} (hnd : (acc.map Prod.fst).Nodup)
+    {w c : ℕ} (hmem : (w, c) ∈ acc) : lookupOdd acc w = c := by
+  induction acc with
+  | nil => simp at hmem
+  | cons p xs ih =>
+    rcases p with ⟨w', c'⟩
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    simp only [List.mem_cons] at hmem
+    unfold lookupOdd
+    rcases hmem with ⟨rfl, rfl⟩ | hmem'
+    · simp
+    · have hne : w' ≠ w := by
+        intro heq; subst heq
+        exact hnd.1 (List.mem_map.mpr ⟨(w', c), hmem', rfl⟩)
+      cases hb : Nat.beq w' w
+      · exact ih hnd.2 hmem'
+      · exact absurd ((beq_iff w' w).mp hb) hne
+
+theorem sumOddBelow_ge_sum {acc : List (ℕ × ℕ)} (hnd : (acc.map Prod.fst).Nodup)
+    (f : ℕ → ℕ) (hf : ∀ p ∈ acc, f p.1 ≤ p.2) (hi : ℕ) :
+    ∑ w ∈ (acc.map Prod.fst).toFinset.filter (· ≤ hi), f w ≤ sumOddBelow acc hi := by
+  induction acc with
+  | nil => simp [sumOddBelow]
+  | cons p xs ih =>
+    rcases p with ⟨w, c⟩
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    have hwf : f w ≤ c := hf (w, c) (List.mem_cons_self ..)
+    have hih := ih hnd.2 (fun q hq => hf q (List.mem_cons_of_mem _ hq))
+    have hnot : w ∉ (xs.map Prod.fst).toFinset := by simpa using hnd.1
+    simp only [List.map_cons, List.toFinset_cons, Finset.filter_insert]
+    unfold sumOddBelow
+    cases hb : Nat.ble w hi
+    · have hnotle : ¬ w ≤ hi := (ble_iff w hi).not.mp (by simp [hb])
+      simp [hnotle]; exact hih
+    · have hle : w ≤ hi := (ble_iff w hi).mp hb
+      simp only [hle, ↓reduceIte]
+      rw [Finset.sum_insert (fun hm => hnot (Finset.mem_filter.mp hm).1)]
+      omega
+
+theorem sumNonG_eq_add (nOdd : List (ℕ × ℕ)) (gSet : List ℕ) (s : ℕ) (js : List ℕ) (acc : ℕ) :
+    sumNonG nOdd gSet s js acc = acc + sumNonG nOdd gSet s js 0 := by
+  induction js generalizing acc with
+  | nil => simp [sumNonG]
+  | cons j js ih =>
+    unfold sumNonG
+    cases memNat gSet j
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ih (acc + lookupOdd nOdd (s - j)), ih (0 + lookupOdd nOdd (s - j))]
+      omega
+    · simp only [↓reduceIte]
+      exact ih acc
+
+theorem sumNonG_ge_sum (nOdd : List (ℕ × ℕ)) (gSet : List ℕ) (s : ℕ)
+    {js : List ℕ} (hnd : js.Nodup) (f : ℕ → ℕ)
+    (hf : ∀ j ∈ js, memNat gSet j = false → f j ≤ lookupOdd nOdd (s - j)) :
+    ∑ j ∈ js.toFinset.filter (fun j => memNat gSet j = false), f j ≤
+      sumNonG nOdd gSet s js 0 := by
+  induction js with
+  | nil => simp [sumNonG]
+  | cons j js ih =>
+    rw [List.nodup_cons] at hnd
+    have hih := ih hnd.2 (fun x hx hng => hf x (List.mem_cons_of_mem _ hx) hng)
+    simp only [List.toFinset_cons, Finset.filter_insert]
+    unfold sumNonG
+    cases hg : memNat gSet j
+    · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
+      rw [sumNonG_eq_add, Finset.sum_insert (fun hm => hnd.1 (List.mem_toFinset.mp (Finset.mem_filter.mp hm).1))]
+      have hfj := hf j (List.mem_cons_self ..) hg
+      omega
+    · simp only [↓reduceIte, Bool.true_eq_false]
+      exact hih
+
+theorem bestCosetGo_le_init (loS : ℕ) (tbl : List (ℕ × ℕ × ℕ)) (ma mb : ℕ) :
+    ma ≤ (bestCosetGo loS tbl ma mb).1 ∧ mb ≤ (bestCosetGo loS tbl ma mb).2 := by
+  induction tbl generalizing ma mb with
+  | nil => exact ⟨le_rfl, le_rfl⟩
+  | cons e xs ih =>
+    rcases e with ⟨s, a, b⟩
+    unfold bestCosetGo
+    cases Nat.ble loS s
+    · exact ih ma mb
+    · simp only [↓reduceIte, natMax_eq]
+      have ⟨h1, h2⟩ := ih (max ma a) (max mb b)
+      exact ⟨le_trans (le_max_left _ _) h1, le_trans (le_max_left _ _) h2⟩
+
+theorem bestCosetGo_mem_le (loS : ℕ) (tbl : List (ℕ × ℕ × ℕ)) (ma mb : ℕ)
+    {s a b : ℕ} (hmem : (s, a, b) ∈ tbl) (hlo : loS ≤ s) :
+    a ≤ (bestCosetGo loS tbl ma mb).1 ∧ b ≤ (bestCosetGo loS tbl ma mb).2 := by
+  induction tbl generalizing ma mb with
+  | nil => simp at hmem
+  | cons e xs ih =>
+    rcases e with ⟨s', a', b'⟩
+    simp only [List.mem_cons] at hmem
+    unfold bestCosetGo
+    rcases hmem with heq | hmem'
+    · rcases heq with ⟨rfl, rfl, rfl⟩
+      have hb : Nat.ble loS s = true := (ble_iff loS s).mpr hlo
+      rw [hb]; simp only [↓reduceIte, natMax_eq]
+      have ⟨h1, h2⟩ := bestCosetGo_le_init loS xs (max ma a) (max mb b)
+      exact ⟨le_trans (le_max_right _ _) h1, le_trans (le_max_right _ _) h2⟩
+    · cases Nat.ble loS s'
+      · exact ih ma mb hmem'
+      · exact ih (natMax ma a') (natMax mb b') hmem'
+
+theorem bestCosetGo_mono_init (loS : ℕ) (tbl : List (ℕ × ℕ × ℕ))
+    {ma₁ mb₁ ma₂ mb₂ : ℕ} (ha : ma₁ ≤ ma₂) (hb : mb₁ ≤ mb₂) :
+    (bestCosetGo loS tbl ma₁ mb₁).1 ≤ (bestCosetGo loS tbl ma₂ mb₂).1 ∧
+    (bestCosetGo loS tbl ma₁ mb₁).2 ≤ (bestCosetGo loS tbl ma₂ mb₂).2 := by
+  induction tbl generalizing ma₁ mb₁ ma₂ mb₂ with
+  | nil => exact ⟨ha, hb⟩
+  | cons e xs ih =>
+    rcases e with ⟨s, a, b⟩
+    unfold bestCosetGo
+    cases Nat.ble loS s
+    · exact ih ha hb
+    · refine ih ?_ ?_
+      · rw [natMax_eq, natMax_eq]; exact max_le_max_right a ha
+      · rw [natMax_eq, natMax_eq]; exact max_le_max_right b hb
+
+theorem bestCosetFromTable_anti (tbl : List (ℕ × ℕ × ℕ)) {lo₁ lo₂ : ℕ} (hle : lo₁ ≤ lo₂) :
+    (bestCosetFromTable tbl lo₂).1 ≤ (bestCosetFromTable tbl lo₁).1 ∧
+    (bestCosetFromTable tbl lo₂).2 ≤ (bestCosetFromTable tbl lo₁).2 := by
+  suffices ∀ (ma₁ mb₁ ma₂ mb₂ : ℕ), ma₂ ≤ ma₁ → mb₂ ≤ mb₁ →
+      (bestCosetGo lo₂ tbl ma₂ mb₂).1 ≤ (bestCosetGo lo₁ tbl ma₁ mb₁).1 ∧
+      (bestCosetGo lo₂ tbl ma₂ mb₂).2 ≤ (bestCosetGo lo₁ tbl ma₁ mb₁).2 by
+    exact this 0 0 0 0 le_rfl le_rfl
+  induction tbl with
+  | nil => intro ma₁ mb₁ ma₂ mb₂ ha hb; exact ⟨ha, hb⟩
+  | cons e xs ih =>
+    intro ma₁ mb₁ ma₂ mb₂ ha hb
+    rcases e with ⟨s, a, b⟩
+    unfold bestCosetGo
+    cases h2 : Nat.ble lo₂ s
+    · cases h1 : Nat.ble lo₁ s
+      · exact ih ma₁ mb₁ ma₂ mb₂ ha hb
+      · refine ih (natMax ma₁ a) (natMax mb₁ b) ma₂ mb₂ ?_ ?_
+        · rw [natMax_eq]; exact le_trans ha (le_max_left _ _)
+        · rw [natMax_eq]; exact le_trans hb (le_max_left _ _)
+    · have h2le : lo₂ ≤ s := (ble_iff lo₂ s).mp h2
+      have h1 : Nat.ble lo₁ s = true := (ble_iff lo₁ s).mpr (le_trans hle h2le)
+      rw [h1]; simp only [↓reduceIte]
+      refine ih (natMax ma₁ a) (natMax mb₁ b) (natMax ma₂ a) (natMax mb₂ b) ?_ ?_
+      · rw [natMax_eq, natMax_eq]; exact max_le_max_right a ha
+      · rw [natMax_eq, natMax_eq]; exact max_le_max_right b hb
+
+/-- Antitone property for `suffixMaxList` (pure structural induction, zero `Fin`!). -/
+def isAntitoneList : List ℕ → Prop
+  | [] => True
+  | [_] => True
+  | a :: b :: xs => b ≤ a ∧ isAntitoneList (b :: xs)
+
+theorem suffixMaxList_length (l : List ℕ) : (suffixMaxList l).length = l.length := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    cases xs with
+    | nil => rfl
+    | cons y ys =>
+      cases hsm : suffixMaxList (y :: ys) with
+      | nil => rw [hsm] at ih; simp at ih
+      | cons m ms =>
+        have hEq : suffixMaxList (x :: y :: ys) = natMax x m :: m :: ms := by
+          simp [suffixMaxList, hsm]
+        rw [hEq, List.length_cons, ← hsm, ih]; rfl
+
+theorem suffixMaxList_props (l : List ℕ) :
+    (suffixMaxList l).length = l.length ∧
+    isAntitoneList (suffixMaxList l) ∧
+    (∀ i (hi : i < l.length), l[i] ≤ (suffixMaxList l)[i]'(by rw [suffixMaxList_length]; exact hi)) := by
+  induction l with
+  | nil => exact ⟨rfl, trivial, fun _ hi => by simp at hi⟩
+  | cons x xs ih =>
+    cases xs with
+    | nil =>
+      refine ⟨rfl, trivial, fun i hi => ?_⟩
+      simp at hi; subst hi; exact le_rfl
+    | cons y ys =>
+      obtain ⟨hlen, hanti, hpt⟩ := ih
+      have hne : suffixMaxList (y :: ys) ≠ [] := by
+        intro h0; rw [h0] at hlen; simp at hlen
+      cases hsm : suffixMaxList (y :: ys) with
+      | nil => exact absurd hsm hne
+      | cons m ms =>
+        have hanti' : isAntitoneList (m :: ms) := hsm ▸ hanti
+        have hEq : suffixMaxList (x :: y :: ys) = natMax x m :: m :: ms := by
+          simp [suffixMaxList, hsm]
+        refine ⟨suffixMaxList_length (x :: y :: ys), ?_, ?_⟩
+        · rw [hEq]; exact ⟨by rw [natMax_eq]; exact le_max_right x m, hanti'⟩
+        · intro i hi
+          cases i with
+          | zero =>
+            simp only [hEq, List.getElem_cons_zero, natMax_eq]
+            exact le_max_left x m
+          | succ k =>
+            have hk : k < (y :: ys).length := by simpa using hi
+            have hk' := hpt k hk
+            simp only [hEq, List.getElem_cons_succ]
+            simpa [hsm] using hk'
+
+/-- **Exact 10-Line Abel Summation with Prefix Caps (`abel_sum_cap`):**
+For any running prefix sum `S` and lists `P, cap, suf` of equal length with `suf` antitone
+and `∀ i, S + (P.take (i+1)).sum ≤ cap[i]`,
+`S * suf.headD 0 + (List.zipWith (· * ·) P suf).sum ≤ abelCapSumAux cap suf`. -/
+theorem abel_sum_cap_aux : ∀ (P cap suf : List ℕ) (S : ℕ),
+    P.length = cap.length → suf.length = cap.length →
+    isAntitoneList suf →
+    (∀ i (hi : i < cap.length), S + (P.take (i + 1)).sum ≤ cap[i]) →
+    S * suf.headD 0 + (List.zipWith (· * ·) P suf).sum ≤ abelCapSumAux cap suf
+  | [], [], [], _, _, _, _, _ => by simp [abelCapSumAux]
+  | [p], [c], [d], S, _, _, _, hcap => by
+    have h0 := hcap 0 (by simp)
+    simp only [List.take_succ_cons, List.take_zero, List.sum_cons, List.sum_nil, add_zero,
+      List.getElem_cons_zero] at h0
+    simp only [List.headD_cons, List.zipWith_cons_cons, List.zipWith_nil_left, List.sum_cons,
+      List.sum_nil, add_zero, abelCapSumAux]
+    calc S * d + p * d = (S + p) * d := by ring
+      _ ≤ c * d := Nat.mul_le_mul_right d h0
+  | p :: p' :: ps, c :: c' :: cs, d :: d' :: ds, S, hPc, hsc, hanti, hcap => by
+    have hd_le : d' ≤ d := hanti.1
+    have h0 := hcap 0 (by simp)
+    simp only [List.take_succ_cons, List.take_zero, List.sum_cons, List.sum_nil, add_zero,
+      List.getElem_cons_zero] at h0
+    have hih := abel_sum_cap_aux (p' :: ps) (c' :: cs) (d' :: ds) (S + p)
+      (by simpa using hPc) (by simpa using hsc) hanti.2 (fun i hi => by
+        have hi' := hcap (i + 1) (by simp only [List.length_cons] at hi ⊢; omega)
+        simp only [List.take_succ_cons, List.sum_cons, List.getElem_cons_succ] at hi' ⊢
+        omega)
+    simp only [List.headD_cons, List.zipWith_cons_cons, List.sum_cons, abelCapSumAux] at hih ⊢
+    have hdecomp : (S + p) * d = (S + p) * (d - d') + (S + p) * d' := by
+      rw [← Nat.mul_add, Nat.sub_add_cancel hd_le]
+    have hmul : (S + p) * (d - d') ≤ c * (d - d') := Nat.mul_le_mul_right _ h0
+    have hsp : S * d + p * d = (S + p) * d := by ring
+    omega
+  | [], _ :: _, _, _, hPc, _, _, _ => by simp at hPc
+  | _ :: _, [], _, _, hPc, _, _, _ => by simp at hPc
+  | [_], _ :: _ :: _, _, _, hPc, _, _, _ => by simp at hPc
+  | _ :: _ :: _, [_], _, _, hPc, _, _, _ => by simp at hPc
+  | [_], [_], [], _, _, hsc, _, _ => by simp at hsc
+  | [_], [_], _ :: _ :: _, _, _, hsc, _, _ => by simp at hsc
+  | _ :: _ :: _, _ :: _ :: _, [], _, _, hsc, _, _ => by simp at hsc
+  | _ :: _ :: _, _ :: _ :: _, [_], _, _, hsc, _, _ => by simp at hsc
+
+theorem abel_sum_cap (P cap Δ : List ℕ)
+    (hPc : P.length = cap.length) (hDc : Δ.length = cap.length)
+    (hcap : ∀ i (hi : i < cap.length), (P.take (i + 1)).sum ≤ cap[i]) :
+    (List.zipWith (· * ·) P Δ).sum ≤ abelCapSumAux cap (suffixMaxList Δ) := by
+  obtain ⟨hlen, hanti, hpt⟩ := suffixMaxList_props Δ
+  have h1 := abel_sum_cap_aux P cap (suffixMaxList Δ) 0 hPc (hlen.trans hDc) hanti
+    (fun i hi => by simpa using hcap i hi)
+  simp only [zero_mul, zero_add] at h1
+  have hzip_le : ∀ (A B C : List ℕ) (_hAB : A.length = B.length) (hBC : B.length = C.length),
+      (∀ i (hi : i < B.length), B[i] ≤ C[i]'(by omega)) →
+      (List.zipWith (· * ·) A B).sum ≤ (List.zipWith (· * ·) A C).sum := by
+    intro A; induction A with
+    | nil => intro B C _ _ _; simp
+    | cons a as ih =>
+      intro B C hAB hBC hle
+      cases B with
+      | nil => simp at hAB
+      | cons b bs =>
+        cases C with
+        | nil => simp at hBC
+        | cons c cs =>
+          simp only [List.zipWith_cons_cons, List.sum_cons]
+          have h0 : b ≤ c := hle 0 (by simp)
+          have hrest := ih bs cs (by simpa using hAB) (by simpa using hBC)
+            (fun i hi => hle (i + 1) (by simp only [List.length_cons] at hi ⊢; omega))
+          have hm : a * b ≤ a * c := Nat.mul_le_mul_left a h0
+          omega
+  exact le_trans (hzip_le P Δ (suffixMaxList Δ) (hPc.trans hDc.symm) hlen.symm hpt) h1
+
+theorem anyNatRange_spec (f : ℕ → Bool) (lo fuel : ℕ)
+    (h : anyNatRange f lo fuel = true) :
+    ∃ r, lo ≤ r ∧ r < lo + fuel ∧ f r = true := by
+  induction fuel generalizing lo with
+  | zero => simp [anyNatRange] at h
+  | succ fuel ih =>
+    unfold anyNatRange at h
+    cases hf : f lo
+    · simp [hf] at h
+      obtain ⟨r, h1, h2, h3⟩ := ih (lo + 1) h
+      exact ⟨r, by omega, by omega, h3⟩
+    · exact ⟨lo, le_rfl, by omega, hf⟩
+
+theorem findNatRange_spec (f : ℕ → Bool) (lo fuel t : ℕ)
+    (h : findNatRange f lo fuel = some t) :
+    lo ≤ t ∧ t < lo + fuel ∧ f t = true := by
+  induction fuel generalizing lo with
+  | zero => simp [findNatRange] at h
+  | succ fuel ih =>
+    unfold findNatRange at h
+    cases hf : f lo
+    · simp [hf] at h
+      obtain ⟨h1, h2, h3⟩ := ih (lo + 1) h
+      exact ⟨by omega, by omega, h3⟩
+    · simp [hf] at h; subst h
+      exact ⟨le_rfl, by omega, hf⟩
+
+theorem trySchurW0_spec (n : ℕ) (seq : List ℕ) (Dmax : ℕ → ℕ) (d_num d_den s1 : ℕ)
+    (tbl : List (ℕ × ℕ × ℕ)) (vLo : List (ℕ × ℕ)) (W0 fuel : ℕ)
+    (hodd : Odd W0)
+    (h : trySchurW0 n seq Dmax d_num d_den s1 tbl vLo W0 fuel = true) :
+    ∃ W, Odd W ∧ W0 ≤ W ∧ W < n ∧ checkSeqSchurW0 seq Dmax d_num d_den s1 tbl vLo W = true := by
+  induction fuel generalizing W0 with
+  | zero => simp [trySchurW0] at h
+  | succ fuel ih =>
+    unfold trySchurW0 at h
+    cases hb : Nat.ble (W0 + 1) n
+    · simp [hb] at h
+    · have hlt : W0 < n := by have := (ble_iff (W0 + 1) n).mp hb; omega
+      simp only [hb, ↓reduceIte] at h
+      cases hc : checkSeqSchurW0 seq Dmax d_num d_den s1 tbl vLo W0
+      · simp [hc] at h
+        have hodd2 : Odd (W0 + 2) := by rcases hodd with ⟨m, rfl⟩; exact ⟨m + 1, by ring⟩
+        obtain ⟨W, ho, h1, h2, h3⟩ := ih (W0 + 2) hodd2 h
+        exact ⟨W, ho, by omega, h2, h3⟩
+      · exact ⟨W0, hodd, le_rfl, hlt, hc⟩
+
+theorem allOddFrom_spec (n start : ℕ) (f : ℕ → Bool) (fuel : ℕ)
+    (h : allOddFrom n start f fuel = true) :
+    ∀ s, start ≤ s → s ≤ n → s % 2 = start % 2 → s < start + 2 * fuel → f s = true := by
+  induction fuel generalizing start with
+  | zero => intro s h1 _ _ hlt; omega
+  | succ fuel ih =>
+    unfold allOddFrom at h
+    cases hb : Nat.ble start n
+    · intro s h1 h2 _ _
+      have := (ble_iff start n).not.mp (by simp [hb]); omega
+    · simp only [hb, ↓reduceIte] at h
+      cases hf : f start
+      · simp [hf] at h
+      · simp only [hf, ↓reduceIte] at h
+        intro s h1 h2 h3 hlt
+        by_cases heq : s = start
+        · exact heq ▸ hf
+        · exact ih (start + 2) h s (by omega) h2 (by omega) (by omega)
+
+theorem prodSliceGo_mul (l : List ℕ) (idx lo hi acc : ℕ) :
+    prodSliceGo l idx lo hi acc = acc * prodSliceGo l idx lo hi 1 := by
+  induction l generalizing idx acc with
+  | nil => simp [prodSliceGo]
+  | cons x xs ih =>
+    unfold prodSliceGo
+    cases (Nat.ble lo idx && Nat.ble (idx + 1) hi)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ih (idx + 1) acc
+    · simp only [↓reduceIte]
+      rw [ih (idx + 1) (acc * x), ih (idx + 1) (1 * x)]
+      ring
+
+theorem prodSliceGo_ofFn {R : ℕ} (f : Fin R → ℕ) (lo hi : ℕ) :
+    prodSliceGo (List.ofFn f) 0 lo hi 1 =
+      ∏ a ∈ Finset.univ.filter (fun a : Fin R => lo ≤ a.1 ∧ a.1 < hi), f a := by
+  suffices ∀ (k : ℕ) (g : Fin k → ℕ) (base : ℕ),
+      prodSliceGo (List.ofFn g) base lo hi 1 =
+        ∏ a ∈ Finset.univ.filter (fun a : Fin k => lo ≤ base + a.1 ∧ base + a.1 < hi), g a by
+    simpa using this R f 0
+  intro k
+  induction k with
+  | zero => intro g base; simp [prodSliceGo]
+  | succ k ih =>
+    intro g base
+    rw [List.ofFn_succ, prodSliceGo]
+    have hsplit : ∏ a ∈ Finset.univ.filter (fun a : Fin (k + 1) => lo ≤ base + a.1 ∧ base + a.1 < hi), g a =
+        (if lo ≤ base ∧ base < hi then g 0 else 1) *
+        ∏ a ∈ Finset.univ.filter (fun a : Fin k => lo ≤ (base + 1) + a.1 ∧ (base + 1) + a.1 < hi), g a.succ := by
+      let S := Finset.univ.filter fun a : Fin (k + 1) => lo ≤ base + a.1 ∧ base + a.1 < hi
+      let S' := Finset.univ.filter fun a : Fin k => lo ≤ (base + 1) + a.1 ∧ (base + 1) + a.1 < hi
+      have hbij : ∏ a ∈ S.erase 0, g a = ∏ a ∈ S', g a.succ := by
+        refine Finset.prod_bij (fun a ha => a.pred (Finset.mem_erase.mp ha).1) ?_ ?_ ?_ ?_
+        · intro a ha
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hcond := (Finset.mem_filter.mp (Finset.mem_erase.mp ha).2).2
+          rw [Finset.mem_filter]
+          refine ⟨Finset.mem_univ _, ?_⟩
+          have hv : (a.pred ha0).1 + 1 = a.1 := by
+            cases a using Fin.cases with
+            | zero => exact absurd rfl ha0
+            | succ b => simp
+          omega
+        · intro a ha b hb heq
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hb0 := (Finset.mem_erase.mp hb).1
+          have := congrArg Fin.succ heq
+          simpa [Fin.succ_pred, ha0, hb0] using this
+        · intro b hb
+          have hcond := (Finset.mem_filter.mp hb).2
+          refine ⟨b.succ, Finset.mem_erase.mpr ⟨Fin.succ_ne_zero b,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩⟩, by simp⟩
+        · intro a ha; simp [Fin.succ_pred]
+      change ∏ a ∈ S, g a = (if lo ≤ base ∧ base < hi then g 0 else 1) * ∏ a ∈ S', g a.succ
+      by_cases h0 : lo ≤ base ∧ base < hi
+      · have hm : (0 : Fin (k + 1)) ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa using h0⟩
+        rw [← Finset.mul_prod_erase S g hm, hbij]; simp [h0]
+      · have hnot : (0 : Fin (k + 1)) ∉ S := fun hm => h0 (by simpa using (Finset.mem_filter.mp hm).2)
+        rw [Finset.erase_eq_of_notMem hnot] at hbij
+        simp [h0]; exact hbij
+    rw [hsplit, ← ih (fun a => g a.succ) (base + 1)]
+    cases hb : (Nat.ble lo base && Nat.ble (base + 1) hi)
+    · have hnot : ¬ (lo ≤ base ∧ base < hi) := by
+        intro ⟨h1, h2⟩
+        have ht : (Nat.ble lo base && Nat.ble (base + 1) hi) = true := by
+          rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq]; omega
+        rw [ht] at hb; cases hb
+      simp [hnot]
+    · rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq] at hb
+      have hcond : lo ≤ base ∧ base < hi := by omega
+      simp only [hcond.1, hcond.2, and_self, ↓reduceIte, one_mul]
+      rw [prodSliceGo_mul]
+
+/-! #### 4.7 Greedy Basis Geometry, `buildNOdd_sound`, Steinitz Exchange & Schur `m = 1` -/
+
+/-- Exact helper: `sumLayersGo` sums `(if k = 1 then 1 else pow2 (k - 2)) * (wScaledA sk, wScaledB sk)`
+for all `1 ≤ k ≤ R` with `kLo < k`. -/
+theorem sumLayersGo_add (l : List ℕ) (k kLo aa ab : ℕ) :
+    sumLayersGo l k kLo aa ab =
+      (aa + (sumLayersGo l k kLo 0 0).1, ab + (sumLayersGo l k kLo 0 0).2) := by
+  induction l generalizing k aa ab with
+  | nil => simp [sumLayersGo]
+  | cons sk xs ih =>
+    unfold sumLayersGo
+    cases Nat.ble (kLo + 1) k
+    · exact ih (k + 1) aa ab
+    · simp only [↓reduceIte]
+      rw [ih (k + 1), ih (k + 1) (0 + _) (0 + _)]
+      ext <;> dsimp <;> omega
+
+theorem sumLayersGo_ofFn {R : ℕ} (f : Fin R → ℕ) (kLo : ℕ) :
+    (sumLayersGo (List.ofFn f) 1 kLo 0 0).1 =
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+        (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (f a) ∧
+    (sumLayersGo (List.ofFn f) 1 kLo 0 0).2 =
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+        (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (f a) := by
+  suffices ∀ (m : ℕ) (g : Fin m → ℕ) (base : ℕ),
+      (sumLayersGo (List.ofFn g) (base + 1) kLo 0 0).1 =
+        ∑ a ∈ Finset.univ.filter (fun a : Fin m => kLo ≤ base + a.1),
+          (if base + a.1 = 0 then 1 else pow2 (base + a.1 - 1)) * wScaledA (g a) ∧
+      (sumLayersGo (List.ofFn g) (base + 1) kLo 0 0).2 =
+        ∑ a ∈ Finset.univ.filter (fun a : Fin m => kLo ≤ base + a.1),
+          (if base + a.1 = 0 then 1 else pow2 (base + a.1 - 1)) * wScaledB (g a) by
+    simpa using this R f 0
+  intro m
+  induction m with
+  | zero => intro g base; simp [sumLayersGo]
+  | succ m ih =>
+    intro g base
+    have hsplit : ∀ (val : Fin (m + 1) → ℕ),
+        ∑ a ∈ Finset.univ.filter (fun a : Fin (m + 1) => kLo ≤ base + a.1), val a =
+          (if kLo ≤ base then val 0 else 0) +
+          ∑ a ∈ Finset.univ.filter (fun a : Fin m => kLo ≤ (base + 1) + a.1), val a.succ := by
+      intro val
+      let S := Finset.univ.filter fun a : Fin (m + 1) => kLo ≤ base + a.1
+      let S' := Finset.univ.filter fun a : Fin m => kLo ≤ (base + 1) + a.1
+      have hbij : ∑ a ∈ S.erase 0, val a = ∑ a ∈ S', val a.succ := by
+        refine Finset.sum_bij (fun a ha => a.pred (Finset.mem_erase.mp ha).1) ?_ ?_ ?_ ?_
+        · intro a ha
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hcond := (Finset.mem_filter.mp (Finset.mem_erase.mp ha).2).2
+          rw [Finset.mem_filter]
+          refine ⟨Finset.mem_univ _, ?_⟩
+          have hv : (a.pred ha0).1 + 1 = a.1 := by
+            cases a using Fin.cases with
+            | zero => exact absurd rfl ha0
+            | succ b => simp
+          omega
+        · intro a ha b hb heq
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hb0 := (Finset.mem_erase.mp hb).1
+          have := congrArg Fin.succ heq
+          simpa [Fin.succ_pred, ha0, hb0] using this
+        · intro b hb
+          have hcond := (Finset.mem_filter.mp hb).2
+          refine ⟨b.succ, Finset.mem_erase.mpr ⟨Fin.succ_ne_zero b,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩⟩, by simp⟩
+        · intro a ha; simp [Fin.succ_pred]
+      change ∑ a ∈ S, val a = (if kLo ≤ base then val 0 else 0) + ∑ a ∈ S', val a.succ
+      by_cases h0 : kLo ≤ base
+      · have hm : (0 : Fin (m + 1)) ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa using h0⟩
+        rw [← Finset.add_sum_erase S val hm, hbij]; simp [h0]
+      · have hnot : (0 : Fin (m + 1)) ∉ S := fun hm => h0 (by simpa using (Finset.mem_filter.mp hm).2)
+        rw [Finset.erase_eq_of_notMem hnot] at hbij
+        simp [h0]; exact hbij
+    have hih := ih (fun a => g a.succ) (base + 1)
+    rw [List.ofFn_succ, sumLayersGo]
+    cases hb : Nat.ble (kLo + 1) (base + 1)
+    · have hnot : ¬ kLo ≤ base := by have := (ble_iff (kLo + 1) (base + 1)).not.mp (by simp [hb]); omega
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      constructor
+      · rw [hih.1, hsplit]; simp [hnot]
+      · rw [hih.2, hsplit]; simp [hnot]
+    · have hle : kLo ≤ base := by have := (ble_iff (kLo + 1) (base + 1)).mp hb; omega
+      simp only [↓reduceIte, zero_add]
+      rw [sumLayersGo_add]
+      constructor
+      · dsimp; rw [hih.1, hsplit]; simp [hle]
+      · dsimp; rw [hih.2, hsplit]; simp [hle]
+
+theorem sumTail333_add (tbl : List (ℕ × ℕ × ℕ)) (l : List ℕ) (k ta tb : ℕ) :
+    sumTail333 tbl l k ta tb =
+      (ta + (sumTail333 tbl l k 0 0).1, tb + (sumTail333 tbl l k 0 0).2) := by
+  induction l generalizing k ta tb with
+  | nil => simp [sumTail333]
+  | cons sk xs ih =>
+    unfold sumTail333
+    cases Nat.ble 4 k
+    · exact ih (k + 1) ta tb
+    · simp only [↓reduceIte]
+      rw [ih (k + 1), ih (k + 1) (0 + _) (0 + _)]
+      ext <;> dsimp <;> omega
+
+theorem sumTail333_ofFn (tbl : List (ℕ × ℕ × ℕ)) {R : ℕ} (f : Fin R → ℕ) :
+    (sumTail333 tbl (List.ofFn f) 1 0 0).1 =
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        pow2 (a.1 - 1) * (bestCosetFromTable tbl (f a)).1 ∧
+    (sumTail333 tbl (List.ofFn f) 1 0 0).2 =
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        pow2 (a.1 - 1) * (bestCosetFromTable tbl (f a)).2 := by
+  suffices ∀ (m : ℕ) (g : Fin m → ℕ) (base : ℕ),
+      (sumTail333 tbl (List.ofFn g) (base + 1) 0 0).1 =
+        ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          pow2 (base + a.1 - 1) * (bestCosetFromTable tbl (g a)).1 ∧
+      (sumTail333 tbl (List.ofFn g) (base + 1) 0 0).2 =
+        ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          pow2 (base + a.1 - 1) * (bestCosetFromTable tbl (g a)).2 by
+    simpa using this R f 0
+  intro m
+  induction m with
+  | zero => intro g base; simp [sumTail333]
+  | succ m ih =>
+    intro g base
+    have hsplit : ∀ (val : Fin (m + 1) → ℕ),
+        ∑ a ∈ Finset.univ.filter (fun a : Fin (m + 1) => 3 ≤ base + a.1), val a =
+          (if 3 ≤ base then val 0 else 0) +
+          ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ (base + 1) + a.1), val a.succ := by
+      intro val
+      let S := Finset.univ.filter fun a : Fin (m + 1) => 3 ≤ base + a.1
+      let S' := Finset.univ.filter fun a : Fin m => 3 ≤ (base + 1) + a.1
+      have hbij : ∑ a ∈ S.erase 0, val a = ∑ a ∈ S', val a.succ := by
+        refine Finset.sum_bij (fun a ha => a.pred (Finset.mem_erase.mp ha).1) ?_ ?_ ?_ ?_
+        · intro a ha
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hcond := (Finset.mem_filter.mp (Finset.mem_erase.mp ha).2).2
+          rw [Finset.mem_filter]
+          refine ⟨Finset.mem_univ _, ?_⟩
+          have hv : (a.pred ha0).1 + 1 = a.1 := by
+            cases a using Fin.cases with
+            | zero => exact absurd rfl ha0
+            | succ b => simp
+          omega
+        · intro a ha b hb heq
+          have ha0 := (Finset.mem_erase.mp ha).1
+          have hb0 := (Finset.mem_erase.mp hb).1
+          have := congrArg Fin.succ heq
+          simpa [Fin.succ_pred, ha0, hb0] using this
+        · intro b hb
+          have hcond := (Finset.mem_filter.mp hb).2
+          refine ⟨b.succ, Finset.mem_erase.mpr ⟨Fin.succ_ne_zero b,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩⟩, by simp⟩
+        · intro a ha; simp [Fin.succ_pred]
+      change ∑ a ∈ S, val a = (if 3 ≤ base then val 0 else 0) + ∑ a ∈ S', val a.succ
+      by_cases h0 : 3 ≤ base
+      · have hm : (0 : Fin (m + 1)) ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa using h0⟩
+        rw [← Finset.add_sum_erase S val hm, hbij]; simp [h0]
+      · have hnot : (0 : Fin (m + 1)) ∉ S := fun hm => h0 (by simpa using (Finset.mem_filter.mp hm).2)
+        rw [Finset.erase_eq_of_notMem hnot] at hbij
+        simp [h0, hbij]
+    have hih := ih (fun a => g a.succ) (base + 1)
+    rw [List.ofFn_succ, sumTail333]
+    cases hb : Nat.ble 4 (base + 1)
+    · have hnot : ¬ 3 ≤ base := by have := (ble_iff 4 (base + 1)).not.mp (by simp [hb]); omega
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      constructor
+      · rw [hih.1, hsplit]; simp [hnot]
+      · rw [hih.2, hsplit]; simp [hnot]
+    · have hle : 3 ≤ base := by have := (ble_iff 4 (base + 1)).mp hb; omega
+      simp only [↓reduceIte, zero_add]
+      rw [sumTail333_add]
+      have hsub : base + 1 - 2 = base - 1 := by omega
+      constructor
+      · dsimp; rw [hih.1, hsplit]; simp [hle, hsub]
+      · dsimp; rw [hih.2, hsplit]; simp [hle, hsub]
+
+theorem sumBaseGen_add (l : List (ℕ × ℕ)) (k ta tb : ℕ) :
+    sumBaseGen l k ta tb =
+      (ta + (sumBaseGen l k 0 0).1, tb + (sumBaseGen l k 0 0).2) := by
+  induction l generalizing k ta tb with
+  | nil => simp [sumBaseGen]
+  | cons p xs ih =>
+    rcases p with ⟨ba, bb⟩
+    unfold sumBaseGen
+    rw [ih (k + 1), ih (k + 1) (0 + _) (0 + _)]
+    ext <;> dsimp <;> omega
+
+theorem sumBaseGen_ofFn {R : ℕ} (v : Fin R → ℕ × ℕ) :
+    (sumBaseGen (List.ofFn v) 1 0 0).1 =
+      ∑ a : Fin R, (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * (v a).1 ∧
+    (sumBaseGen (List.ofFn v) 1 0 0).2 =
+      ∑ a : Fin R, (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * (v a).2 := by
+  suffices ∀ (m : ℕ) (g : Fin m → ℕ × ℕ) (base : ℕ),
+      (sumBaseGen (List.ofFn g) (base + 1) 0 0).1 =
+        ∑ a : Fin m, (if base + a.1 = 0 then 1 else pow2 (base + a.1 - 1)) * (g a).1 ∧
+      (sumBaseGen (List.ofFn g) (base + 1) 0 0).2 =
+        ∑ a : Fin m, (if base + a.1 = 0 then 1 else pow2 (base + a.1 - 1)) * (g a).2 by
+    simpa using this R v 0
+  intro m
+  induction m with
+  | zero => intro g base; simp [sumBaseGen]
+  | succ m ih =>
+    intro g base
+    have hih := ih (fun a => g a.succ) (base + 1)
+    rw [List.ofFn_succ, sumBaseGen]
+    rw [sumBaseGen_add]
+    constructor
+    · dsimp; rw [hih.1, Fin.sum_univ_succ]; simp [Nat.add_comm, Nat.add_left_comm]
+    · dsimp; rw [hih.2, Fin.sum_univ_succ]; simp [Nat.add_comm, Nat.add_left_comm]
+
+/-- Weight-`≤ 5` basis vectors have pairwise distinct mod-2 supports (6 lines via `halfSum_halfDiff_props`). -/
+theorem suppVec_inj_of_le_five {R n : ℕ} {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ} (hh_rels : ∀ a, h a ∈ ternaryRels v)
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    {a b : Fin R} (ha5 : l1Weight (h a) ≤ 5)
+    (hsupp : suppVec (h a) = suppVec (h b)) : a = b := by
+  by_contra hne
+  have hnot_eq : h b ≠ h a := by
+    intro heq
+    have hcomb : (1 : ℚ) • vecQ (h b) + (-1 : ℚ) • vecQ (h a) = 0 := by rw [heq]; simp
+    have hsum : ∑ i : Fin R, (if i = b then (1 : ℚ) else if i = a then -1 else 0) • vecQ (h i) = 0 := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ b)]
+      have ha_er : a ∈ Finset.univ.erase b := Finset.mem_erase.mpr ⟨hne, Finset.mem_univ a⟩
+      rw [← Finset.add_sum_erase _ _ ha_er]
+      have hrest : ∑ i ∈ (Finset.univ.erase b).erase a,
+          (if i = b then (1 : ℚ) else if i = a then -1 else 0) • vecQ (h i) = 0 := by
+        refine Finset.sum_eq_zero fun i hi => ?_
+        have hia := (Finset.mem_erase.mp hi).1
+        have hib := (Finset.mem_erase.mp (Finset.mem_erase.mp hi).2).1
+        simp [hib, hia]
+      rw [hrest, add_zero]
+      simp only [↓reduceIte, hne, hcomb]
+    have h0 := Fintype.linearIndependent_iff.mp hh_li _ hsum b
+    simp at h0
+  have hnot_neg : h b ≠ -h a := by
+    intro heq
+    have hcomb : (1 : ℚ) • vecQ (h b) + (1 : ℚ) • vecQ (h a) = 0 := by rw [heq, vecQ_neg]; simp
+    have hsum : ∑ i : Fin R, (if i = b then (1 : ℚ) else if i = a then 1 else 0) • vecQ (h i) = 0 := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ b)]
+      have ha_er : a ∈ Finset.univ.erase b := Finset.mem_erase.mpr ⟨hne, Finset.mem_univ a⟩
+      rw [← Finset.add_sum_erase _ _ ha_er]
+      have hrest : ∑ i ∈ (Finset.univ.erase b).erase a,
+          (if i = b then (1 : ℚ) else if i = a then 1 else 0) • vecQ (h i) = 0 := by
+        refine Finset.sum_eq_zero fun i hi => ?_
+        have hia := (Finset.mem_erase.mp hi).1
+        have hib := (Finset.mem_erase.mp (Finset.mem_erase.mp hi).2).1
+        simp [hib, hia]
+      rw [hrest, add_zero]
+      simp only [↓reduceIte, hne, hcomb]
+    have h0 := Fintype.linearIndependent_iff.mp hh_li _ hsum b
+    simp at h0
+  have hp := halfSum_halfDiff_props (hh_rels a) (hh_rels b) hsupp.symm
+  have hs_ne : halfSum (h a) (h b) ≠ 0 := mt hp.2.2.2.1.mp hnot_neg
+  have hd_ne : halfDiff (h a) (h b) ≠ 0 := mt hp.2.2.2.2.1.mp hnot_eq
+  have hws : 3 ≤ l1Weight (halfSum (h a) (h b)) := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hp.1 hs_ne
+  have hwd : 3 ≤ l1Weight (halfDiff (h a) (h b)) := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hp.2.1 hd_ne
+  omega
+
+/-- Greedy membership: for any `x ∈ O`, `vecQ x` lies in `span_ℚ(h 0 .. h (kw - 1))`
+where `kw = countLe seq (l1Weight x)`. -/
+theorem mem_span_countLe_of_greedy {R n : ℕ} {v : Fin n → ℕ}
+    {h : Fin R → Fin n → ℤ}
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    {x : Fin n → ℤ} (hx : x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    {w : ℕ} (hxw : l1Weight x ≤ w) :
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    let kw := countLe seq w
+    ∃ hkw : kw ≤ R,
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin kw => vecQ (h ⟨a.1, by omega⟩)) := by
+  intro seq kw
+  have hkw_eq : kw = (Finset.univ.filter fun a : Fin R => l1Weight (h a) ≤ w).card :=
+    countLe_ofFn (fun a : Fin R => l1Weight (h a)) w
+  have hkw_le : kw ≤ R := by
+    rw [hkw_eq]
+    calc (Finset.univ.filter fun a : Fin R => l1Weight (h a) ≤ w).card
+        ≤ (Finset.univ : Finset (Fin R)).card := Finset.card_le_card (Finset.filter_subset _ _)
+      _ = R := by simp
+  refine ⟨hkw_le, ?_⟩
+  by_cases heq : kw = R
+  · have hsp := hh_span x hx
+    convert hsp using 2
+    ext y; simp only [Set.mem_range]
+    exact ⟨fun ⟨a, ha⟩ => ⟨⟨a.1, by omega⟩, ha⟩, fun ⟨a, ha⟩ => ⟨⟨a.1, by omega⟩, ha⟩⟩
+  · have hlt : kw < R := by omega
+    -- Show `l1Weight (h ⟨kw, hlt⟩) > w`!
+    have hgt : w < l1Weight (h ⟨kw, hlt⟩) := by
+      by_contra hle
+      push Not at hle
+      have hsub : (Finset.univ.filter fun a : Fin R => a.1 ≤ kw) ⊆
+          Finset.univ.filter fun a : Fin R => l1Weight (h a) ≤ w := by
+        intro a ha
+        have ha_le : a.1 ≤ kw := (Finset.mem_filter.mp ha).2
+        have hmon : l1Weight (h a) ≤ l1Weight (h ⟨kw, hlt⟩) :=
+          hh_mono a ⟨kw, hlt⟩ (Fin.le_iff_val_le_val.mpr ha_le)
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ a, le_trans hmon hle⟩
+      have hcard_ge : kw + 1 ≤ (Finset.univ.filter fun a : Fin R => a.1 ≤ kw).card := by
+        have hbij : (Finset.univ.filter fun a : Fin R => a.1 ≤ kw).card = (Finset.univ : Finset (Fin (kw + 1))).card := by
+          refine Finset.card_bij (fun a ha => ⟨a.1, by have := (Finset.mem_filter.mp ha).2; omega⟩)
+            (fun _ _ => Finset.mem_univ _)
+            (fun a _ b _ heq' => Fin.ext (by simpa using congrArg Fin.val heq'))
+            (fun j _ => ⟨⟨j.1, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp; omega⟩, rfl⟩)
+        rw [hbij]; simp
+      have hc := Finset.card_le_card hsub
+      omega
+    by_contra hnot
+    have hgr := hh_greedy ⟨kw, hlt⟩ x hx hnot
+    omega
+
+/-- **Soundness of `buildNOdd` (`|O_w| ≤ 2 * lookupOdd (buildNOdd seq n) w`):**
+Proved by strong induction along `oddList n`. -/
+theorem buildNOdd_sound {R n : ℕ} (hn18 : n ≤ 18) (hR8 : R ≤ 8) {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (hRn : R ≤ n) :
+    let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    ∀ w, Odd w → 3 ≤ w → w ≤ n →
+      (O.filter fun x => l1Weight x = w).card ≤ 2 * lookupOdd (buildNOdd seq n) w := by
+  classical
+  intro O seq
+  let Owt : ℕ → Finset (Fin n → ℤ) := fun w => O.filter fun x => l1Weight x = w
+  -- Prove invariant of `buildNOddGo seq ws acc`:
+  have hstep : ∀ (ws : List ℕ) (acc : List (ℕ × ℕ)),
+      ws.Nodup →
+      (acc.map Prod.fst).Nodup →
+      (∀ w ∈ ws, Odd w ∧ 3 ≤ w ∧ w ≤ n) →
+      (∀ w ∈ ws, w ∉ acc.map Prod.fst) →
+      (∀ w ∈ ws, ∀ u, Odd u → 3 ≤ u → u + 4 ≤ w → u ∈ acc.map Prod.fst ∨ (u ∈ ws ∧ u < w)) →
+      (∀ p ∈ acc, (Owt p.1).card ≤ 2 * p.2) →
+      (∀ w ∈ ws, ∀ u ∈ ws, u < w → (∃ ws1 ws2, ws = ws1 ++ u :: ws2 ∧ w ∈ ws2)) →
+      ((buildNOddGo seq ws acc).map Prod.fst).Nodup ∧
+      (∀ p ∈ buildNOddGo seq ws acc, (Owt p.1).card ≤ 2 * p.2) ∧
+      (∀ w ∈ ws, ∃ c, (w, c) ∈ buildNOddGo seq ws acc) ∧
+      (∀ p ∈ acc, p ∈ buildNOddGo seq ws acc) := by
+    intro ws
+    induction ws with
+    | nil =>
+      intro acc _ hnd_acc _ _ _ hacc _
+      exact ⟨hnd_acc, hacc, by simp, fun p hp => hp⟩
+    | cons w ws' ih =>
+      intro acc hnd_ws hnd_acc hws_odd hws_disj hprev_cov hacc hord
+      rw [List.nodup_cons] at hnd_ws
+      have hw_odd : Odd w := (hws_odd w (List.mem_cons_self ..)).1
+      have hw_ge3 : 3 ≤ w := (hws_odd w (List.mem_cons_self ..)).2.1
+      have hw_le : w ≤ n := (hws_odd w (List.mem_cons_self ..)).2.2
+      -- Every odd `u` with `3 ≤ u ≤ w - 4` is ALREADY in `acc.map Prod.fst`!
+      have hu_in_acc : ∀ u, Odd u → 3 ≤ u → u + 4 ≤ w → u ∈ acc.map Prod.fst := by
+        intro u hu_odd hu3 hu4
+        rcases hprev_cov w (List.mem_cons_self ..) u hu_odd hu3 hu4 with h1 | ⟨hmem, hlt⟩
+        · exact h1
+        · exfalso
+          obtain ⟨ws1, ws2, hEq, hw2⟩ := hord w (List.mem_cons_self ..) u hmem hlt
+          cases ws1 with
+          | nil =>
+            simp only [List.nil_append, List.cons.injEq] at hEq
+            omega
+          | cons a as =>
+            simp only [List.cons_append, List.cons.injEq] at hEq
+            have hw_in_ws' : w ∈ ws' := by
+              rw [hEq.2]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hw2)
+            exact hnd_ws.1 hw_in_ws'
+      -- Bound `(Owt w).card ≤ 2 * nw`!
+      let kw := countLe seq w
+      let nw :=
+        if Nat.beq kw 0 then 0
+        else if Nat.ble w 5 then pow2 (kw - 1)
+        else
+          let sPrev := sumOddBelow acc (w - 4)
+          let mw := natMin (1 + sPrev) (pow2 (kw - 1))
+          pow2 (kw - 1) * mw
+      have hnw_bound : (Owt w).card ≤ 2 * nw := by
+        have hkw_le_R : kw ≤ R := by
+          dsimp only [kw, seq]; rw [countLe_ofFn]
+          calc (Finset.univ.filter fun a : Fin R => l1Weight (h a) ≤ w).card
+              ≤ (Finset.univ : Finset (Fin R)).card := Finset.card_le_card (Finset.filter_subset _ _)
+            _ = R := by simp
+        by_cases hkw0 : kw = 0
+        · have hbeq : Nat.beq kw 0 = true := (beq_iff kw 0).mpr hkw0
+          have hnw0 : nw = 0 := by dsimp only [nw]; rw [hbeq]; simp
+          rw [hnw0, mul_zero]
+          have hemp : Owt w = ∅ := by
+            rw [Finset.eq_empty_iff_forall_notMem]
+            intro x hx
+            have hxO : x ∈ O := (Finset.mem_filter.mp hx).1
+            have hxw : l1Weight x = w := (Finset.mem_filter.mp hx).2
+            obtain ⟨_, hxV⟩ := mem_span_countLe_of_greedy hh_mono hh_span hh_greedy hxO (le_of_eq hxw)
+            have hbot : Submodule.span ℚ (Set.range fun a : Fin kw => vecQ (h ⟨a.1, by omega⟩)) = ⊥ := by
+              rw [Set.range_eq_empty_iff.mpr ⟨fun a => Fin.elim0 (hkw0 ▸ a)⟩, Submodule.span_empty]
+            rw [hbot] at hxV
+            have hx0 : x = 0 := by
+              funext i; have := congrFun hxV i; dsimp only [vecQ, Pi.zero_apply] at this; exact_mod_cast this
+            have hodd0 := (Finset.mem_filter.mp hxO).2
+            rw [hx0, l1Weight_zero] at hodd0
+            exact Nat.not_odd_zero hodd0
+          rw [hemp, Finset.card_empty]
+        · have hkw_pos : 1 ≤ kw := by omega
+          have hbeq : Nat.beq kw 0 = false := by
+            cases hb : Nat.beq kw 0; rfl; exact absurd ((beq_iff kw 0).mp hb) hkw0
+          let hk : Fin kw → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+          have hk_li : LinearIndependent ℚ (fun a => vecQ (hk a)) :=
+            hh_li.comp (fun a : Fin kw => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+          have hL_card : (oddCosets hk).card = 2 ^ (kw - 1) := by
+            have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin kw => vecQ (hk a)) :=
+              Submodule.subset_span ⟨⟨0, hkw_pos⟩, rfl⟩
+            have h0_odd : mod2Parity (suppVec (h ⟨0, by omega⟩)) = 1 :=
+              (mod2Parity_eq_one_iff_odd (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1)).mpr
+                (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2
+            exact card_oddCosets_eq hkw_pos (by omega) hk_li h0_mem h0_odd
+          have hpow : pow2 (kw - 1) = 2 ^ (kw - 1) := pow2_eq (by omega)
+          -- Partition `Owt w` by `u ∈ oddCosets hk`
+          have hpart : (Owt w).card = ∑ u ∈ oddCosets hk, ((Owt w).filter fun x => suppVec x = u).card := by
+            rw [← Finset.card_biUnion]
+            · congr 1; ext x
+              simp only [Finset.mem_biUnion, Finset.mem_filter]
+              constructor
+              · intro hx
+                have hxO : x ∈ O := (Finset.mem_filter.mp hx).1
+                have hxw : l1Weight x = w := (Finset.mem_filter.mp hx).2
+                obtain ⟨_, hxV⟩ := mem_span_countLe_of_greedy hh_mono hh_span hh_greedy hxO (le_of_eq hxw)
+                have hbox : x ∈ ternaryBox n := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+                refine ⟨suppVec x, mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hxV, rfl⟩,
+                  (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩, hx, rfl⟩
+              · rintro ⟨_, _, hx, _⟩; exact hx
+            · intro u₁ _ u₂ _ hne
+              change Disjoint _ _; rw [Finset.disjoint_left]; intro x h1 h2
+              exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+          by_cases hw5 : w ≤ 5
+          · have hble : Nat.ble w 5 = true := (ble_iff w 5).mpr hw5
+            have hnw_eq : nw = 2 ^ (kw - 1) := by dsimp only [nw]; rw [hbeq, hble]; simp [hpow]
+            rw [hnw_eq, hpart]
+            calc ∑ u ∈ oddCosets hk, ((Owt w).filter fun x => suppVec x = u).card
+                ≤ ∑ _u ∈ oddCosets hk, 2 := Finset.sum_le_sum fun u _ =>
+                  card_H_S_le_two_of_le_five hv_pos hv_inj u _
+                    (fun x hx => (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1).1)
+                    (fun x hx => (Finset.mem_filter.mp hx).2)
+                    (fun x hx => by have := (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2; omega)
+              _ = 2 * 2 ^ (kw - 1) := by rw [Finset.sum_const, smul_eq_mul, hL_card, mul_comm]
+          · have hble : Nat.ble w 5 = false := by
+              cases hb : Nat.ble w 5; rfl; exact absurd ((ble_iff w 5).mp hb) hw5
+            have hnw_eq : nw = 2 ^ (kw - 1) * min (1 + sumOddBelow acc (w - 4)) (2 ^ (kw - 1)) := by
+              dsimp only [nw]; rw [hbeq, hble]; simp [natMin_eq, hpow]
+            rw [hnw_eq, hpart]
+            have hfiber : ∀ u ∈ oddCosets hk,
+                ((Owt w).filter fun x => suppVec x = u).card ≤
+                  2 * min (1 + sumOddBelow acc (w - 4)) (2 ^ (kw - 1)) := by
+              intro u _
+              let Hu := (Owt w).filter fun x => suppVec x = u
+              have h1 : Hu.card ≤ 2 * 2 ^ (kw - 1) := by
+                have hpiv := card_H_S_le_two_pow (fun a : Fin kw => vecQ (hk a)) u Hu
+                  (fun x hx => mem_ternaryBox.mpr (mem_ternaryRels.mp
+                    (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1).1).1)
+                  (fun x hx => (Finset.mem_filter.mp hx).2)
+                  (fun x hx => by
+                    have hxO := (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1
+                    have hxw := (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2
+                    exact (mem_span_countLe_of_greedy hh_mono hh_span hh_greedy hxO (le_of_eq hxw)).2)
+                have h2k : 2 ^ kw = 2 * 2 ^ (kw - 1) := by
+                  have : kw = (kw - 1) + 1 := by omega
+                  conv_lhs => rw [this, pow_succ, mul_comm]
+                omega
+              have h2 : Hu.card ≤ 2 * (1 + sumOddBelow acc (w - 4)) := by
+                have hsplit := card_H_S_split_bound hv_pos hv_inj u w 3 hw_odd
+                  (fun x hx => by
+                    have hxR := (Finset.mem_filter.mp hx).1
+                    have hxOdd := (Finset.mem_filter.mp hx).2
+                    have hx_ne : x ≠ 0 := by rintro rfl; rw [l1Weight_zero] at hxOdd; exact Nat.not_odd_zero hxOdd
+                    exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos hxR hx_ne)
+                  Hu
+                  (fun x hx => (Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1).1)
+                  (fun x hx => (Finset.mem_filter.mp hx).2)
+                  (fun x hx => (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2)
+                  ∅
+                dsimp only at hsplit
+                simp only [Finset.notMem_empty, Finset.filter_false, Finset.sum_empty, add_zero,
+                  not_false_eq_true, Finset.filter_true] at hsplit
+                -- Reindex `j ↦ w - j` into `(acc.map Prod.fst).toFinset.filter (· ≤ w - 4)`!
+                have hsum_le :
+                    ∑ j ∈ (Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w),
+                      ((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = w - j).card ≤
+                    ∑ u' ∈ (acc.map Prod.fst).toFinset.filter (· ≤ w - 4), (Owt u').card := by
+                  have hsub : ((Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w)).image (fun j => w - j) ⊆
+                      (acc.map Prod.fst).toFinset.filter (· ≤ w - 4) := by
+                    intro u' hu'
+                    obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hu'
+                    rcases (Finset.mem_filter.mp hj).2 with ⟨hj_ev, hj4, hjw⟩
+                    have hu_odd : Odd (w - j) := by
+                      rcases hw_odd with ⟨a, ha⟩; rcases hj_ev with ⟨b, hb⟩; exact ⟨a - b, by omega⟩
+                    rw [Finset.mem_filter, List.mem_toFinset]
+                    exact ⟨hu_in_acc (w - j) hu_odd (by omega) (by omega), by omega⟩
+                  have hinj : Set.InjOn (fun j => w - j)
+                      ((Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w)) := by
+                    intro j₁ hj₁ j₂ hj₂ heq
+                    have h1' := (Finset.mem_filter.mp hj₁).2.2.2
+                    have h2' := (Finset.mem_filter.mp hj₂).2.2.2
+                    dsimp only at heq; omega
+                  calc ∑ j ∈ (Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w),
+                          ((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = w - j).card
+                      = ∑ j ∈ (Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w),
+                          (Owt (w - j)).card := by
+                        refine Finset.sum_congr rfl fun j _ => ?_
+                        congr 1; ext x; simp [Owt, O, and_assoc]
+                    _ = ∑ u' ∈ ((Finset.range (w + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ w)).image (fun j => w - j),
+                          (Owt u').card :=
+                        (Finset.sum_image (f := fun u' => (Owt u').card) (fun a ha b hb h => hinj ha hb h)).symm
+                    _ ≤ ∑ u' ∈ (acc.map Prod.fst).toFinset.filter (· ≤ w - 4), (Owt u').card :=
+                        Finset.sum_le_sum_of_subset hsub
+                have hsum2 : ∑ u' ∈ (acc.map Prod.fst).toFinset.filter (· ≤ w - 4), (Owt u').card ≤
+                    2 * sumOddBelow acc (w - 4) := by
+                  have hsb := sumOddBelow_ge_sum hnd_acc (fun u' => ((Owt u').card + 1) / 2)
+                    (fun p hp => by have := hacc p hp; omega) (w - 4)
+                  have h2x : ∑ u' ∈ (acc.map Prod.fst).toFinset.filter (· ≤ w - 4), (Owt u').card ≤
+                      ∑ u' ∈ (acc.map Prod.fst).toFinset.filter (· ≤ w - 4), 2 * (((Owt u').card + 1) / 2) :=
+                    Finset.sum_le_sum fun u' _ => by omega
+                  rw [← Finset.mul_sum] at h2x
+                  omega
+                omega
+              by_cases hcmp : 1 + sumOddBelow acc (w - 4) ≤ 2 ^ (kw - 1)
+              · rw [Nat.min_eq_left hcmp]; exact h2
+              · rw [Nat.min_eq_right (by omega)]; exact h1
+            calc ∑ u ∈ oddCosets hk, ((Owt w).filter fun x => suppVec x = u).card
+                ≤ ∑ _u ∈ oddCosets hk, (2 * min (1 + sumOddBelow acc (w - 4)) (2 ^ (kw - 1))) :=
+                  Finset.sum_le_sum hfiber
+              _ = 2 * (2 ^ (kw - 1) * min (1 + sumOddBelow acc (w - 4)) (2 ^ (kw - 1))) := by
+                  rw [Finset.sum_const, smul_eq_mul, hL_card]; ring
+      -- Step inductive hypothesis to `ws'` and `(w, nw) :: acc`!
+      have hih := ih ((w, nw) :: acc) hnd_ws.2
+        (by rw [List.map_cons, List.nodup_cons]; exact ⟨hws_disj w (List.mem_cons_self ..), hnd_acc⟩)
+        (fun x hx => hws_odd x (List.mem_cons_of_mem _ hx))
+        (fun x hx => by
+          rw [List.map_cons, List.mem_cons]; push Not
+          exact ⟨fun heq => by subst heq; exact hnd_ws.1 hx, hws_disj x (List.mem_cons_of_mem _ hx)⟩)
+        (fun x hx u hu_odd hu3 hu4 => by
+          rcases hprev_cov x (List.mem_cons_of_mem _ hx) u hu_odd hu3 hu4 with h1 | ⟨hmem, hlt⟩
+          · exact Or.inl (by rw [List.map_cons]; exact List.mem_cons_of_mem _ h1)
+          · simp only [List.mem_cons] at hmem
+            rcases hmem with rfl | hmem'
+            · exact Or.inl (by rw [List.map_cons]; exact List.mem_cons_self ..)
+            · exact Or.inr ⟨hmem', hlt⟩)
+        (fun p hp => by
+          simp only [List.mem_cons] at hp
+          rcases hp with rfl | hp'
+          · exact hnw_bound
+          · exact hacc p hp')
+        (fun x hx u hu hlt => by
+          obtain ⟨ws1, ws2, hEq, hx2⟩ := hord x (List.mem_cons_of_mem _ hx) u (List.mem_cons_of_mem _ hu) hlt
+          cases ws1 with
+          | nil =>
+            simp only [List.nil_append, List.cons.injEq] at hEq
+            exact absurd (hEq.1 ▸ hu) hnd_ws.1
+          | cons a as =>
+            simp only [List.cons_append, List.cons.injEq] at hEq
+            exact ⟨as, ws2, hEq.2, hx2⟩)
+      unfold buildNOddGo
+      refine ⟨hih.1, hih.2.1, ?_, fun p hp => hih.2.2.2 p (List.mem_cons_of_mem _ hp)⟩
+      intro x hx
+      simp only [List.mem_cons] at hx
+      rcases hx with rfl | hx'
+      · exact ⟨nw, hih.2.2.2 (x, nw) (List.mem_cons_self ..)⟩
+      · exact hih.2.2.1 x hx'
+  -- Order property of `oddListGo`: strictly increasing!
+  have hord_go : ∀ (s fuel : ℕ),
+      ∀ w ∈ oddListGo n s fuel, ∀ u ∈ oddListGo n s fuel, u < w →
+        ∃ ws1 ws2, oddListGo n s fuel = ws1 ++ u :: ws2 ∧ w ∈ ws2 := by
+    intro s fuel
+    induction fuel generalizing s with
+    | zero => intro w hw; simp [oddListGo] at hw
+    | succ fuel ih =>
+      unfold oddListGo
+      cases hb : Nat.ble s n
+      · intro w hw; simp at hw
+      · simp only [↓reduceIte]
+        intro w hw u hu hlt
+        simp only [List.mem_cons] at hw hu
+        rcases hu with rfl | hu'
+        · rcases hw with rfl | hw'
+          · omega
+          · exact ⟨[], oddListGo n (u + 2) fuel, rfl, hw'⟩
+        · rcases hw with rfl | hw'
+          · have := ((oddListGo_spec n (w + 2) fuel).1 u hu').1; omega
+          · obtain ⟨ws1, ws2, hEq, hw2⟩ := ih (s + 2) w hw' u hu' hlt
+            exact ⟨s :: ws1, ws2, by simp [hEq], hw2⟩
+  have hmain := hstep (oddList n) [] (nodup_oddList n) (by simp)
+    (fun w hw => (mem_oddList hn18 w).mp hw)
+    (fun _ _ => by simp)
+    (fun w hw u hu_odd hu3 hu4 => by
+      have hw_le := ((mem_oddList hn18 w).mp hw).2.2
+      exact Or.inr ⟨(mem_oddList hn18 u).mpr ⟨hu_odd, hu3, by omega⟩, by omega⟩)
+    (by simp)
+    (hord_go 3 9)
+  intro w hw_odd hw3 hwn
+  obtain ⟨c, hc⟩ := hmain.2.2.1 w ((mem_oddList hn18 w).mpr ⟨hw_odd, hw3, hwn⟩)
+  unfold buildNOdd
+  rw [lookupOdd_spec hmain.1 hc]
+  exact hmain.2.1 (w, c) hc
+
+/-- **Steinitz Exchange with Order-Preserving Index Bound (`exists_steinitz_extend`):**
+Given `ℚ`-LI `h : Fin r → Fin n → ℤ` and `ℚ`-LI `w : Fin m → Fin n → ℤ` inside `span_ℚ(h)` (`m ≤ r`),
+there exists a strictly monotone embedding `e : Fin (r - m) ↪o Fin r` such that:
+1. the concatenated family `Fin.append w (h ∘ e)` (of length `m + (r - m) = r`) is `ℚ`-LI;
+2. `∀ i : Fin (r - m), (e i).1 ≤ m + i.1`. -/
+theorem exists_steinitz_extend {r m n : ℕ} (hmr : m ≤ r)
+    {h : Fin r → Fin n → ℤ} (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    {w : Fin m → Fin n → ℤ} (hw_li : LinearIndependent ℚ (fun a => vecQ (w a)))
+    (hw_span : ∀ a : Fin m, vecQ (w a) ∈ Submodule.span ℚ (Set.range fun j : Fin r => vecQ (h j))) :
+    ∃ (e : Fin (r - m) ↪o Fin r),
+      LinearIndependent ℚ (fun a : Fin (m + (r - m)) =>
+        vecQ (Fin.append w (fun i => h (e i)) a)) ∧
+      (∀ i : Fin (r - m), (e i).1 ≤ m + i.1) := by
+  classical
+  -- Step 1: inductively pick `d = r - m` distinct indices `J : Finset (Fin r)` extending `w` to a `ℚ`-LI family!
+  have hpick : ∀ (d : ℕ) (k : ℕ), d + k = r →
+      ∀ (u : Fin k → Fin n → ℤ) (J : Finset (Fin r)),
+        LinearIndependent ℚ (fun a => vecQ (u a)) →
+        (∀ a : Fin k, vecQ (u a) ∈ Submodule.span ℚ (Set.range fun j : Fin r => vecQ (h j))) →
+        (∀ j ∈ J, vecQ (h j) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (u a))) →
+        ∃ (J' : Finset (Fin r)), Disjoint J J' ∧ J'.card = d ∧
+          ∀ (e' : Fin d ≃ J'),
+            LinearIndependent ℚ (fun a : Fin (k + d) =>
+              vecQ (Fin.append u (fun i => h (e' i).1) a)) := by
+    intro d
+    induction d with
+    | zero =>
+      intro k hk u J hu_li _ _
+      refine ⟨∅, Finset.disjoint_empty_right J, by simp, fun e' => ?_⟩
+      rw [Fintype.linearIndependent_iff]
+      intro c hc a
+      have ha_lt : a.1 < k := by have := a.2; omega
+      have hsum : ∑ j : Fin k, c ⟨j.1, by omega⟩ • vecQ (u j) = 0 := by
+        rw [← hc]
+        refine Finset.sum_bij (fun j _ => (⟨j.1, by omega⟩ : Fin (k + 0)))
+          (fun _ _ => Finset.mem_univ _)
+          (fun a1 _ a2 _ heq => Fin.ext (by simpa using congrArg Fin.val heq))
+          (fun b _ => ⟨⟨b.1, by omega⟩, Finset.mem_univ _, Fin.ext rfl⟩)
+          (fun j _ => by
+            have heq : (⟨j.1, by omega⟩ : Fin (k + 0)) = Fin.castAdd 0 j := Fin.ext rfl
+            rw [heq, Fin.append_left])
+      exact Fintype.linearIndependent_iff.mp hu_li _ hsum ⟨a.1, ha_lt⟩
+    | succ d ih =>
+      intro k hk u J hu_li hu_span hJ_in
+      let Vh := Submodule.span ℚ (Set.range fun j : Fin r => vecQ (h j))
+      let Vu := Submodule.span ℚ (Set.range fun a : Fin k => vecQ (u a))
+      have hex : ∃ j₀ : Fin r, vecQ (h j₀) ∉ Vu := by
+        by_contra hall
+        push Not at hall
+        have hle : Vh ≤ Vu := by
+          rw [Submodule.span_le]; rintro _ ⟨j, rfl⟩; exact hall j
+        have hfr1 : Module.finrank ℚ Vh = r := by rw [finrank_span_eq_card hh_li, Fintype.card_fin]
+        have hfr2 : Module.finrank ℚ Vu = k := by rw [finrank_span_eq_card hu_li, Fintype.card_fin]
+        have hfr_le : Module.finrank ℚ Vh ≤ Module.finrank ℚ Vu := Submodule.finrank_mono hle
+        omega
+      obtain ⟨j₀, hj₀_not⟩ := hex
+      have hj₀_notJ : j₀ ∉ J := fun hm => hj₀_not (hJ_in j₀ hm)
+      let u1 : Fin (k + 1) → Fin n → ℤ := Fin.snoc u (h j₀)
+      have hu1_li : LinearIndependent ℚ (fun a => vecQ (u1 a)) := by
+        rw [Fintype.linearIndependent_iff]
+        intro c hc
+        rw [Fin.sum_univ_castSucc] at hc
+        have hlast : c (Fin.last k) = 0 := by
+          by_contra hcne
+          apply hj₀_not
+          have h1 : vecQ (h j₀) = (-(c (Fin.last k))⁻¹) • ∑ i : Fin k, c i.castSucc • vecQ (u i) := by
+            have h2 : c (Fin.last k) • vecQ (h j₀) = -(∑ i : Fin k, c i.castSucc • vecQ (u i)) :=
+              eq_neg_of_add_eq_zero_right (by simpa [u1] using hc)
+            rw [← inv_smul_smul₀ hcne (vecQ (h j₀)), h2, smul_neg, neg_smul]
+          rw [h1]
+          exact Submodule.smul_mem Vu _ (Submodule.sum_mem Vu fun i _ =>
+            Submodule.smul_mem Vu _ (Submodule.subset_span ⟨i, rfl⟩))
+        rw [hlast, zero_smul, add_zero] at hc
+        have hinit : ∀ i : Fin k, c i.castSucc = 0 :=
+          Fintype.linearIndependent_iff.mp hu_li _ (by simpa [u1] using hc)
+        intro a; exact Fin.lastCases hlast hinit a
+      have hu1_span : ∀ a : Fin (k + 1), vecQ (u1 a) ∈ Vh := fun a =>
+        Fin.lastCases (by simpa [u1] using (Submodule.subset_span (Set.mem_range.mpr ⟨j₀, rfl⟩) : vecQ (h j₀) ∈ Vh))
+          (fun i => by simpa [u1] using hu_span i) a
+      have hVu_le : Vu ≤ Submodule.span ℚ (Set.range fun a : Fin (k + 1) => vecQ (u1 a)) := by
+        refine Submodule.span_mono ?_
+        rintro _ ⟨i, rfl⟩; exact ⟨i.castSucc, by simp [u1]⟩
+      obtain ⟨J1, hdisj1, hcard1, hli1⟩ := ih (k + 1) (by omega) u1 (insert j₀ J) hu1_li hu1_span
+        (fun j hj => by
+          rcases Finset.mem_insert.mp hj with rfl | hjJ
+          · exact Submodule.subset_span ⟨Fin.last k, by simp [u1]⟩
+          · exact hVu_le (hJ_in j hjJ))
+      have hj₀_notJ1 : j₀ ∉ J1 := fun hm => Finset.disjoint_left.mp hdisj1 (Finset.mem_insert_self j₀ J) hm
+      refine ⟨insert j₀ J1, ?_, by rw [Finset.card_insert_of_notMem hj₀_notJ1, hcard1], fun e' => ?_⟩
+      · rw [Finset.disjoint_insert_right]
+        exact ⟨hj₀_notJ, Finset.disjoint_of_subset_left (Finset.subset_insert j₀ J) hdisj1⟩
+      · -- Permute `e'` so `j₀` is at index `0`, then reuse `hli1`!
+        let idx₀ : Fin (d + 1) := e'.symm ⟨j₀, Finset.mem_insert_self j₀ J1⟩
+        let σ : Equiv.Perm (Fin (d + 1)) := Equiv.swap 0 idx₀
+        let e1 : Fin d ≃ J1 :=
+          { toFun := fun i =>
+              let p := e' (σ i.succ)
+              ⟨p.1, by
+                have hne : p ≠ ⟨j₀, Finset.mem_insert_self j₀ J1⟩ := by
+                  intro heq
+                  have h1 : σ i.succ = idx₀ := e'.injective (heq.trans (e'.apply_symm_apply _).symm)
+                  have h2 := congrArg σ.symm h1
+                  rw [Equiv.symm_apply_apply] at h2
+                  have h3 : σ.symm idx₀ = 0 := by simp [σ]
+                  exact Fin.succ_ne_zero i (h2.trans h3)
+                exact (Finset.mem_insert.mp p.2).resolve_left (fun h => hne (Subtype.ext h))⟩
+            invFun := fun q =>
+              let idx := σ.symm (e'.symm ⟨q.1, Finset.mem_insert_of_mem q.2⟩)
+              idx.pred (by
+                intro h0
+                have h1 := congrArg σ h0
+                dsimp only [idx] at h1
+                rw [Equiv.apply_symm_apply] at h1
+                simp only [σ, Equiv.swap_apply_left] at h1
+                have h2 := congrArg e' h1
+                simp only [idx₀, Equiv.apply_symm_apply] at h2
+                have h3 : q.1 = j₀ := congrArg Subtype.val h2
+                exact hj₀_notJ1 (h3 ▸ q.2))
+            left_inv := fun i => by
+              ext; dsimp
+              rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply]
+              simp
+            right_inv := fun q => by
+              ext; dsimp
+              have hne0 : σ.symm (e'.symm ⟨q.1, Finset.mem_insert_of_mem q.2⟩) ≠ 0 := by
+                intro h0; have h1 := congrArg σ h0
+                simp only [Equiv.apply_symm_apply, σ, Equiv.swap_apply_left] at h1
+                have h2 := congrArg e' h1
+                simp only [idx₀, Equiv.apply_symm_apply] at h2
+                have h3 : q.1 = j₀ := congrArg Subtype.val h2
+                exact hj₀_notJ1 (h3 ▸ q.2)
+              rw [Fin.succ_pred _ hne0, Equiv.apply_symm_apply, Equiv.apply_symm_apply] }
+        have hli_shifted := hli1 e1
+        -- Build bijection `π : Fin (k + (d + 1)) ≃ Fin ((k + 1) + d)` matching the exact vectors!
+        let fπ : Fin k ⊕ Fin (d + 1) → Fin ((k + 1) + d) := fun s =>
+          match s with
+          | Sum.inl i => Fin.castAdd d i.castSucc
+          | Sum.inr j =>
+            if hj : j = 0 then Fin.castAdd d (Fin.last k)
+            else Fin.natAdd (k + 1) (j.pred hj)
+        let π : Fin (k + (d + 1)) ≃ Fin ((k + 1) + d) :=
+          (finSumFinEquiv.symm.trans (Equiv.sumCongr (Equiv.refl (Fin k)) σ.symm)).trans
+            (Equiv.ofBijective fπ (by
+              constructor
+              · intro s₁ s₂ heq
+                cases s₁ with
+                | inl i₁ =>
+                  cases s₂ with
+                  | inl i₂ =>
+                    dsimp only [fπ] at heq
+                    have := congrArg Fin.val heq; simp at this; exact congrArg Sum.inl (Fin.ext this)
+                  | inr j₂ =>
+                    dsimp only [fπ] at heq
+                    by_cases h2 : j₂ = 0 <;> simp only [h2, ↓reduceDIte] at heq
+                    · have := congrArg Fin.val heq; simp at this; omega
+                    · have := congrArg Fin.val heq; simp at this; omega
+                | inr j₁ =>
+                  cases s₂ with
+                  | inl i₂ =>
+                    dsimp only [fπ] at heq
+                    by_cases h1 : j₁ = 0 <;> simp only [h1, ↓reduceDIte] at heq
+                    · have := congrArg Fin.val heq; simp at this; omega
+                    · have := congrArg Fin.val heq; simp at this; omega
+                  | inr j₂ =>
+                    dsimp only [fπ] at heq
+                    by_cases h1 : j₁ = 0 <;> by_cases h2 : j₂ = 0 <;> simp only [h1, h2, ↓reduceDIte] at heq
+                    · rw [h1, h2]
+                    · have := congrArg Fin.val heq; simp at this; omega
+                    · have := congrArg Fin.val heq; simp at this; omega
+                    · have := congrArg Fin.val heq; simp only [Fin.val_natAdd] at this
+                      have hpred : j₁.pred h1 = j₂.pred h2 := Fin.ext (by omega)
+                      have := congrArg Fin.succ hpred
+                      simp only [Fin.succ_pred] at this; rw [this]
+              · intro y
+                by_cases hy : y.1 < k
+                · exact ⟨Sum.inl ⟨y.1, hy⟩, Fin.ext (by simp [fπ])⟩
+                · by_cases hyk : y.1 = k
+                  · exact ⟨Sum.inr 0, Fin.ext (by simp [fπ, hyk])⟩
+                  · refine ⟨Sum.inr ⟨y.1 - k, by omega⟩, ?_⟩
+                    have hne : (⟨y.1 - k, by omega⟩ : Fin (d + 1)) ≠ 0 := fun h => by
+                      have := congrArg Fin.val h; dsimp at this; omega
+                    dsimp only [fπ]; simp only [hne, ↓reduceDIte]
+                    exact Fin.ext (by simp; omega)))
+        have hcomp : (fun a : Fin (k + (d + 1)) => vecQ (Fin.append u (fun i => h (e' i).1) a)) =
+            (fun b : Fin ((k + 1) + d) => vecQ (Fin.append u1 (fun i => h (e1 i).1) b)) ∘ π := by
+          funext a
+          simp only [Function.comp_apply, π, Equiv.trans_apply]
+          change vecQ (Fin.append u (fun i => h (e' i).1) a) =
+            vecQ (Fin.append u1 (fun i => h (e1 i).1)
+              (fπ ((Equiv.refl (Fin k)).sumCongr σ.symm (finSumFinEquiv.symm a))))
+          cases hs : finSumFinEquiv.symm a with
+          | inl i =>
+            have ha : a = Fin.castAdd (d + 1) i := by
+              have h1 := congrArg finSumFinEquiv hs
+              rw [Equiv.apply_symm_apply] at h1
+              exact h1.trans (finSumFinEquiv_apply_left i)
+            rw [ha, Fin.append_left]
+            simp only [Equiv.sumCongr_apply, Equiv.refl_apply, Sum.map_inl, fπ, Fin.append_left, u1, Fin.snoc_castSucc]
+          | inr j =>
+            have ha : a = Fin.natAdd k j := by
+              have h1 := congrArg finSumFinEquiv hs
+              rw [Equiv.apply_symm_apply] at h1
+              exact h1.trans (finSumFinEquiv_apply_right j)
+            rw [ha, Fin.append_right]
+            simp only [Equiv.sumCongr_apply, Sum.map_inr, fπ]
+            split_ifs with hj0
+            · rw [Fin.append_left]; simp only [u1, Fin.snoc_last]
+              have hjeq : j = idx₀ := by
+                have := congrArg σ hj0; simpa [σ] using this
+              rw [hjeq]; simp [idx₀]
+            · rw [Fin.append_right]
+              change vecQ (h (e' j).1) = vecQ (h (e' (σ (((Equiv.symm σ) j).pred hj0).succ)).1)
+              rw [Fin.succ_pred _ hj0, Equiv.apply_symm_apply]
+        rw [hcomp]
+        exact hli_shifted.comp π π.injective
+  obtain ⟨J, _, hJ_card, hJ_li⟩ := hpick (r - m) m (by omega) w ∅ hw_li hw_span (by simp)
+  let e : Fin (r - m) ↪o Fin r := J.orderEmbOfFin hJ_card
+  let eEquiv : Fin (r - m) ≃ J :=
+    { toFun := fun i => ⟨e i, Finset.orderEmbOfFin_mem J hJ_card i⟩
+      invFun := fun q => (J.orderIsoOfFin hJ_card).symm q
+      left_inv := fun i => (J.orderIsoOfFin hJ_card).symm_apply_apply i
+      right_inv := fun q => (J.orderIsoOfFin hJ_card).apply_symm_apply q }
+  refine ⟨e, hJ_li eEquiv, ?_⟩
+  · -- Prove `(e i).1 ≤ m + i.1` by downward induction on `r - m - 1 - i.1`!
+    have hdown : ∀ (k : ℕ) (i : Fin (r - m)), r - m - 1 - i.1 = k → (e i).1 + k ≤ r - 1 := by
+      intro k; induction k with
+      | zero => intro i _; have := (e i).2; omega
+      | succ k ih =>
+        intro i hi
+        have hnext_lt : i.1 + 1 < r - m := by omega
+        have hlt : (e i).1 < (e ⟨i.1 + 1, hnext_lt⟩).1 :=
+          e.strictMono (Fin.lt_def.mpr (by dsimp; omega))
+        have h2 := ih ⟨i.1 + 1, hnext_lt⟩ (by dsimp; omega)
+        omega
+    intro i
+    have h1 := hdown (r - m - 1 - i.1) i rfl
+    omega
+
+/-- **Schur `m = 1` Coset Cap or Low-Determinant Dual Sublattice (`schur_m1_or_low_det`):**
+If NO `r`-tuple (`3 ≤ r ≤ 8`) in `ternaryRels v` has `LinearIndependent ℝ` and `det Gram ≤ Dmax r`,
+then for every `W0`, `2 ≤ k ≤ R`, `kw0 = countLe seq W0`, the number of odd cosets in
+`oddCosets(h 0 .. h (k-1)) \ {suppVec (h 0)}` realized in `O` with weight `≤ W0` is
+`≤ schurCapK seq Dmax s1 W0 k kw0`! -/
+theorem schur_m1_or_low_det {R n : ℕ} (hRn : R ≤ n) (hR8 : R ≤ 8) {v : Fin n → ℕ}
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (Dmax : ℕ → ℕ)
+    (hno_det : ∀ (r : ℕ), 3 ≤ r → r ≤ 8 →
+      ∀ (g : Fin r → Fin n → ℤ), (∀ a, g a ∈ ternaryRels v) →
+        LinearIndependent ℝ (fun a => vecR (g a)) →
+        (Dmax r : ℝ) < (gramMat (fun a => vecR (g a))).det)
+    (W0 k : ℕ) (hk2 : 2 ≤ k) (hkR : k ≤ R) :
+    let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    let s1 := l1Weight (h ⟨0, by omega⟩)
+    let kw0 := countLe seq W0
+    let Lk := oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+    (Lk.filter fun u => u ≠ suppVec (h ⟨0, by omega⟩) ∧
+      ∃ x ∈ O, suppVec x = u ∧ l1Weight x ≤ W0).card ≤
+      schurCapK seq Dmax s1 W0 k kw0 := by
+  classical
+  intro O seq s1 kw0 Lk
+  let hk : Fin k → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+  have hk_li : LinearIndependent ℚ (fun a => vecQ (hk a)) :=
+    hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R))
+      (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+  have hh0_O := hh_O ⟨0, by omega⟩
+  have hh0_rel : h ⟨0, by omega⟩ ∈ ternaryRels v := (Finset.mem_filter.mp hh0_O).1
+  have hh0_box : h ⟨0, by omega⟩ ∈ ternaryBox n := mem_ternaryBox.mpr (mem_ternaryRels.mp hh0_rel).1
+  have hh0_odd : Odd (l1Weight (h ⟨0, by omega⟩)) := (Finset.mem_filter.mp hh0_O).2
+  have hh0_in_k : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (hk a)) :=
+    Submodule.subset_span ⟨⟨0, by omega⟩, rfl⟩
+  have hLk_card : Lk.card = 2 ^ (k - 1) :=
+    card_oddCosets_eq (by omega) (by omega) hk_li hh0_in_k ((mod2Parity_eq_one_iff_odd hh0_box).mpr hh0_odd)
+  have hu0_mem : suppVec (h ⟨0, by omega⟩) ∈ Lk :=
+    mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨h ⟨0, by omega⟩, hh0_in_k, rfl⟩,
+      (mod2Parity_eq_one_iff_odd hh0_box).mpr hh0_odd⟩
+  let S := Lk.filter fun u => u ≠ suppVec (h ⟨0, by omega⟩) ∧
+    ∃ x ∈ O, suppVec x = u ∧ l1Weight x ≤ W0
+  have hS_le_tot : S.card ≤ 2 ^ (k - 1) - 1 := by
+    have hsub : S ⊆ Lk.erase (suppVec (h ⟨0, by omega⟩)) := by
+      intro u hu
+      have hf := Finset.mem_filter.mp hu
+      exact Finset.mem_erase.mpr ⟨hf.2.1, hf.1⟩
+    have hc := Finset.card_le_card hsub
+    rw [Finset.card_erase_of_mem hu0_mem, hLk_card] at hc
+    exact hc
+  -- Split `S` into `mod2Dot u u0 = 0` (at most `2^(k-2)`) and `mod2Dot u u0 = 1` (`Q`)!
+  let S0 := S.filter fun u => mod2Dot u (suppVec (h ⟨0, by omega⟩)) = 0
+  let Q := S.filter fun u => mod2Dot u (suppVec (h ⟨0, by omega⟩)) = 1
+  have hS_split : S.card = S0.card + Q.card := by
+    rw [← Finset.card_union_of_disjoint]
+    · congr 1; ext u; simp only [S0, Q, Finset.mem_union, Finset.mem_filter]
+      constructor
+      · intro hu; rcases zmod2_cases (mod2Dot u (suppVec (h ⟨0, by omega⟩))) with hz | hz <;> simp [hu, hz]
+      · rintro (⟨hu, _⟩ | ⟨hu, _⟩) <;> exact hu
+    · rw [Finset.disjoint_left]; intro u h1 h2
+      have e1 := (Finset.mem_filter.mp h1).2; have e2 := (Finset.mem_filter.mp h2).2
+      rw [e1] at e2; exact absurd e2 (by decide)
+  have hS0_le : S0.card ≤ 2 ^ (k - 2) := by
+    have hsub : S0 ⊆ Lk.filter fun u => mod2Dot u (suppVec (h ⟨0, by omega⟩)) = 0 := by
+      intro u hu; exact Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp (Finset.mem_filter.mp hu).1).1, (Finset.mem_filter.mp hu).2⟩
+    exact le_trans (Finset.card_le_card hsub)
+      (card_oddCosets_dot_zero_le hk2 (by omega) hk_li hh0_box hh0_in_k hh0_odd)
+  -- Unfold `schurCapK`
+  change S.card ≤ schurCapK seq Dmax s1 W0 k kw0
+  unfold schurCapK
+  have hk2_ble : Nat.ble 2 k = true := (ble_iff 2 k).mpr hk2
+  simp only [hk2_ble, ↓reduceIte, natMin_eq, pow2_eq (by omega : k - 1 ≤ 8),
+    pow2_eq (by omega : k - 2 ≤ 8)]
+  cases hfind : findNatRange (fun t => schurKills seq Dmax s1 W0 k t kw0) 1 (k - 1) with
+  | none =>
+    dsimp only
+    exact le_min hS_le_tot (by omega)
+  | some t =>
+    dsimp only
+    obtain ⟨ht1, htk, hkills⟩ := findNatRange_spec _ 1 (k - 1) t hfind
+    have ht_lt : t < k := by omega
+    rw [pow2_eq (by omega : t - 1 ≤ 8)]
+    refine le_min hS_le_tot ?_
+    -- Show `Q.card ≤ 2^(t - 1) - 1` by contradiction using `schurKills`!
+    suffices hQ_le : Q.card ≤ 2 ^ (t - 1) - 1 by omega
+    by_contra hQ_big
+    push Not at hQ_big
+    have hQ_ge : 2 ^ (t - 1) ≤ Q.card := by
+      have : 1 ≤ 2 ^ (t - 1) := Nat.one_le_pow _ _ (by omega); omega
+    -- Extract `r` from `schurKills`
+    unfold schurKills at hkills
+    have hlenR : seq.length = R := by simp [seq]
+    rw [hlenR, natMax_eq, natMax_eq] at hkills
+    set loR := max (max k kw0) 3
+    cases hlo : Nat.ble loR R
+    · simp [hlo] at hkills
+    · have hloR : loR ≤ R := (ble_iff loR R).mp hlo
+      simp only [hlo, ↓reduceIte] at hkills
+      obtain ⟨r, hr_lo, hr_lt, hdet_chk⟩ := anyNatRange_spec _ loR (R - loR + 1) hkills
+      have hrR : r ≤ R := by omega
+      have hr3 : 3 ≤ r := le_trans (le_max_right _ _) hr_lo
+      have hrk : k ≤ r := le_trans (le_trans (le_max_left _ _) (le_max_left _ _)) hr_lo
+      have hrkw0 : kw0 ≤ r := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hr_lo
+      have hdet_nat : (s1 * W0 - 1) ^ t * prodSliceGo seq 0 (t + 1) r 1 ≤ Dmax r * s1 ^ (t - 1) :=
+        (ble_iff _ _).mp hdet_chk
+      -- Choose representative `rep u ∈ O` for each `u ∈ Q`
+      have hrep_ex : ∀ u ∈ Q, ∃ x ∈ O, suppVec x = u ∧ l1Weight x ≤ W0 := fun u hu =>
+        (Finset.mem_filter.mp (Finset.mem_filter.mp hu).1).2.2
+      -- Inductively pick `t` vectors `b : Fin t → Fin n → ℤ` from `Q` so `Fin.cons (h 0) b` is `ℚ`-LI!
+      have hpick_t : ∀ (m : ℕ), m ≤ t →
+          ∃ b : Fin m → Fin n → ℤ,
+            (∀ i : Fin m, b i ∈ O ∧ suppVec (b i) ∈ Q ∧ l1Weight (b i) ≤ W0) ∧
+            LinearIndependent ℚ (fun a : Fin (m + 1) =>
+              vecQ ((Fin.cons (h ⟨0, by omega⟩) b : Fin (m + 1) → Fin n → ℤ) a)) := by
+        intro m; induction m with
+        | zero =>
+          intro _
+          refine ⟨Fin.elim0, fun i => Fin.elim0 i, ?_⟩
+          rw [Fintype.linearIndependent_iff]
+          intro c hc a
+          have ha0 : a = 0 := Fin.eq_zero a
+          subst ha0
+          rw [Fin.sum_univ_one] at hc
+          have hne0 : vecQ (h ⟨0, by omega⟩) ≠ 0 := by
+            intro h0
+            have hz : h ⟨0, by omega⟩ = 0 := by
+              funext i; have := congrFun h0 i; dsimp [vecQ] at this; exact_mod_cast this
+            rw [hz, l1Weight_zero] at hh0_odd; exact Nat.not_odd_zero hh0_odd
+          exact (smul_eq_zero.mp (by simpa using hc)).resolve_right hne0
+        | succ m ih =>
+          intro hmt
+          obtain ⟨b, hb_props, hb_li⟩ := ih (by omega)
+          let w : Fin (m + 1) → Fin n → ℤ := Fin.cons (h ⟨0, by omega⟩) b
+          have hw_card : (oddCosets w).card = 2 ^ m := by
+            have h0m : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin (m + 1) => vecQ (w a)) :=
+              Submodule.subset_span ⟨0, rfl⟩
+            exact card_oddCosets_eq (by omega) (by omega) hb_li h0m
+              ((mod2Parity_eq_one_iff_odd hh0_box).mpr hh0_odd)
+          have hu0_in_w : suppVec (h ⟨0, by omega⟩) ∈ oddCosets w :=
+            mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨h ⟨0, by omega⟩, Submodule.subset_span ⟨0, rfl⟩, rfl⟩,
+              (mod2Parity_eq_one_iff_odd hh0_box).mpr hh0_odd⟩
+          have hu0_not_Q : suppVec (h ⟨0, by omega⟩) ∉ Q := fun hm =>
+            (Finset.mem_filter.mp (Finset.mem_filter.mp hm).1).2.1 rfl
+          have hQ_sdiff_pos : 0 < (Q \ oddCosets w).card := by
+            have hsub : Q ∩ oddCosets w ⊆ (oddCosets w).erase (suppVec (h ⟨0, by omega⟩)) := by
+              intro u hu
+              have ⟨huQ, huW⟩ := Finset.mem_inter.mp hu
+              exact Finset.mem_erase.mpr ⟨fun heq => hu0_not_Q (heq ▸ huQ), huW⟩
+            have hcap : (Q ∩ oddCosets w).card ≤ 2 ^ m - 1 := by
+              have := Finset.card_le_card hsub
+              rw [Finset.card_erase_of_mem hu0_in_w, hw_card] at this; exact this
+            have hpow_le : 2 ^ m ≤ 2 ^ (t - 1) := Nat.pow_le_pow_right (by omega) (by omega)
+            have h1pow : 1 ≤ 2 ^ m := Nat.one_le_pow _ _ (by omega)
+            have hcard_sdiff := Finset.card_sdiff_add_card_inter Q (oddCosets w)
+            omega
+          obtain ⟨u, hu_sdiff⟩ := Finset.card_pos.mp hQ_sdiff_pos
+          have huQ : u ∈ Q := (Finset.mem_sdiff.mp hu_sdiff).1
+          have hu_notW : u ∉ oddCosets w := (Finset.mem_sdiff.mp hu_sdiff).2
+          obtain ⟨x, hxO, hxu, hxW0⟩ := hrep_ex u huQ
+          have hx_notSpan : vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin (m + 1) => vecQ (w a)) := by
+            intro hin
+            apply hu_notW
+            have hbox : x ∈ ternaryBox n := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+            exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hin, hxu⟩,
+              hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+          let b' : Fin (m + 1) → Fin n → ℤ := Fin.snoc b x
+          refine ⟨b', fun i => Fin.lastCases (by simpa [b'] using ⟨hxO, hxu.symm ▸ huQ, hxW0⟩)
+            (fun j => by simpa [b'] using hb_props j) i, ?_⟩
+          have hcons_eq : (Fin.cons (h ⟨0, by omega⟩) b' : Fin (m + 2) → Fin n → ℤ) =
+              (Fin.snoc w x : Fin (m + 2) → Fin n → ℤ) := by
+            funext a
+            refine Fin.cases ?_ (fun j => ?_) a
+            · simp [b', w]
+            · refine Fin.lastCases ?_ (fun j' => ?_) j
+              · simp [b', w]
+              · dsimp only [b', w]
+                rw [Fin.cons_succ, Fin.snoc_castSucc,
+                  show j'.castSucc.succ = j'.succ.castSucc from Fin.ext rfl,
+                  Fin.snoc_castSucc, Fin.cons_succ]
+          rw [hcons_eq]
+          rw [Fintype.linearIndependent_iff]
+          intro c hc
+          rw [Fin.sum_univ_castSucc] at hc
+          have hlast : c (Fin.last (m + 1)) = 0 := by
+            by_contra hcne
+            apply hx_notSpan
+            have h1 : vecQ x = (-(c (Fin.last (m + 1)))⁻¹) • ∑ i : Fin (m + 1), c i.castSucc • vecQ (w i) := by
+              have h2 : c (Fin.last (m + 1)) • vecQ x = -(∑ i : Fin (m + 1), c i.castSucc • vecQ (w i)) :=
+                eq_neg_of_add_eq_zero_right (by simpa using hc)
+              rw [← inv_smul_smul₀ hcne (vecQ x), h2, smul_neg, neg_smul]
+            rw [h1]
+            exact Submodule.smul_mem _ _ (Submodule.sum_mem _ fun i _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩))
+          rw [hlast, zero_smul, add_zero] at hc
+          have hinit : ∀ i : Fin (m + 1), c i.castSucc = 0 :=
+            Fintype.linearIndependent_iff.mp hb_li _ (by simpa using hc)
+          intro a; exact Fin.lastCases hlast hinit a
+      obtain ⟨b, hb_props, hb_li⟩ := hpick_t t le_rfl
+      -- Every `b i` lies in `V_r` (since `l1Weight (b i) ≤ W0` ⇒ `vecQ (b i) ∈ V_{kw0} ≤ V_r`!)
+      let hr_vec : Fin r → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+      have hr_li : LinearIndependent ℚ (fun a => vecQ (hr_vec a)) :=
+        hh_li.comp (fun a : Fin r => (⟨a.1, by omega⟩ : Fin R))
+          (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+      have hw_in_Vr : ∀ a : Fin (t + 1),
+          vecQ ((Fin.cons (h ⟨0, by omega⟩) b : Fin (t + 1) → Fin n → ℤ) a) ∈
+            Submodule.span ℚ (Set.range fun j : Fin r => vecQ (hr_vec j)) := by
+        intro a
+        refine Fin.cases ?_ (fun i => ?_) a
+        · exact Submodule.subset_span ⟨⟨0, by omega⟩, rfl⟩
+        · obtain ⟨_, hkw_in⟩ := mem_span_countLe_of_greedy hh_mono hh_span hh_greedy (hb_props i).1 (hb_props i).2.2
+          refine Submodule.span_mono ?_ hkw_in
+          rintro _ ⟨j, rfl⟩
+          dsimp only [kw0, seq] at hrkw0
+          exact ⟨⟨j.1, by omega⟩, rfl⟩
+      -- Extend `Fin.cons (h 0) b` to `r` `ℚ`-LI vectors in `ternaryRels v` using `exists_steinitz_extend`!
+      obtain ⟨e, he_li, he_idx⟩ := exists_steinitz_extend (by omega : t + 1 ≤ r) hr_li hb_li hw_in_Vr
+      let castEq : (t + 1) + (r - (t + 1)) = r := by omega
+      let g : Fin r → Fin n → ℤ := fun a =>
+        Fin.append (Fin.cons (h ⟨0, by omega⟩) b : Fin (t + 1) → Fin n → ℤ) (fun i => hr_vec (e i)) (Fin.cast castEq.symm a)
+      have hg_rels : ∀ a : Fin r, g a ∈ ternaryRels v := by
+        intro a
+        dsimp only [g]
+        generalize hb' : Fin.cast castEq.symm a = idx
+        refine Fin.addCases (fun j => ?_) (fun i => ?_) idx
+        · rw [Fin.append_left]
+          refine Fin.cases hh0_rel (fun i' => (Finset.mem_filter.mp (hb_props i').1).1) j
+        · rw [Fin.append_right]
+          exact (Finset.mem_filter.mp (hh_O ⟨(e i).1, by omega⟩)).1
+      have hg_liQ : LinearIndependent ℚ (fun a : Fin r => vecQ (g a)) :=
+        he_li.comp (Fin.cast castEq.symm) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+      have hg_liR : LinearIndependent ℝ (fun a : Fin r => vecR (g a)) :=
+        linearIndependent_real_of_rat hg_liQ
+      -- Apply `gramMat_det_le_schur_first` to `g` (pivoting on `g 0 = h 0`)!
+      let g' : Fin ((r - 1) + 1) → Fin n → ℤ := fun a => g ⟨a.1, by omega⟩
+      have hg'_0 : g' 0 = h ⟨0, by omega⟩ := by
+        dsimp only [g', g]
+        have heq : Fin.cast castEq.symm (⟨(0 : Fin ((r - 1) + 1)).1, by omega⟩ : Fin r) =
+            Fin.castAdd (r - (t + 1)) 0 := Fin.ext rfl
+        rw [heq, Fin.append_left]; rfl
+      have hdet_eq : (gramMat (fun a : Fin r => vecR (g a))).det =
+          (gramMat (fun a : Fin ((r - 1) + 1) => vecR (g' a))).det := by
+        let eqR : Fin ((r - 1) + 1) ≃ Fin r := finCongr (by omega)
+        have hre : gramMat (fun a : Fin ((r - 1) + 1) => vecR (g' a)) =
+            Matrix.reindex eqR.symm eqR.symm (gramMat (fun a : Fin r => vecR (g a))) := by
+          ext a b; rfl
+        rw [hre, Matrix.det_reindex_self]
+      have hg'0_ne : vecR (g' 0) ≠ 0 := by
+        intro h0; rw [hg'_0] at h0
+        have hz : h ⟨0, by omega⟩ = 0 := by
+          funext i; have := congrFun h0 i; dsimp [vecR] at this; exact_mod_cast this
+        rw [hz, l1Weight_zero] at hh0_odd; exact Nat.not_odd_zero hh0_odd
+      have hschur := gramMat_det_le_schur_first (fun a : Fin ((r - 1) + 1) => vecR (g' a)) hg'0_ne
+      rw [← hdet_eq, hg'_0, normSq_vecR_eq_l1Weight hh0_box] at hschur
+      have hs1_pos : (0 : ℝ) < (s1 : ℝ) := by
+        have hpos : 0 < s1 := by
+          by_contra h0; push Not at h0
+          have hs0 : l1Weight (h ⟨0, by omega⟩) = 0 := by omega
+          rw [hs0] at hh0_odd; exact Nat.not_odd_zero hh0_odd
+        exact Nat.cast_pos.mpr hpos
+      have hs1_ge1 : 1 ≤ s1 := by
+        by_contra h0; push Not at h0
+        have hs0 : l1Weight (h ⟨0, by omega⟩) = 0 := by omega
+        rw [hs0] at hh0_odd; exact Nat.not_odd_zero hh0_odd
+      have hW0_ge1 : 1 ≤ W0 := by
+        have h0_in_b := (hb_props ⟨0, by omega⟩).2.2
+        have hb0_odd := (Finset.mem_filter.mp (hb_props ⟨0, by omega⟩).1).2
+        have hb0_pos : 1 ≤ l1Weight (b ⟨0, by omega⟩) := by
+          by_contra h0; push Not at h0
+          have : l1Weight (b ⟨0, by omega⟩) = 0 := by omega
+          rw [this] at hb0_odd; exact Nat.not_odd_zero hb0_odd
+        omega
+      -- Split product over `j : Fin (r - 1)` into `j.1 < t` (from `b`) and `t ≤ j.1` (from `h ∘ e`)!
+      have hprod_bound :
+          ∏ j : Fin (r - 1), (normSq (vecR (g' j.succ)) - (dotVec (vecR (g' j.succ)) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ)) ≤
+            (((s1 * W0 - 1 : ℕ) : ℝ) / (s1 : ℝ)) ^ t *
+              ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ) := by
+        -- Upper bound each factor!
+        let f : Fin (r - 1) → ℝ := fun j =>
+          if hjt : j.1 < t then ((s1 * W0 - 1 : ℕ) : ℝ) / (s1 : ℝ)
+          else (l1Weight (h ⟨j.1 + 1, by omega⟩) : ℝ)
+        have hfac_le : ∀ j : Fin (r - 1),
+            normSq (vecR (g' j.succ)) - (dotVec (vecR (g' j.succ)) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ) ≤ f j := by
+          intro j
+          dsimp only [f]
+          split_ifs with hjt
+          · -- `g' j.succ = b ⟨j.1, hjt⟩`!
+            have hgj : g' j.succ = b ⟨j.1, hjt⟩ := by
+              dsimp only [g', g]
+              have heq : Fin.cast castEq.symm (⟨j.succ.1, by omega⟩ : Fin r) =
+                  Fin.castAdd (r - (t + 1)) (⟨j.1 + 1, by omega⟩ : Fin (t + 1)) := Fin.ext rfl
+              rw [heq, Fin.append_left]; rfl
+            rw [hgj]
+            have hbp := hb_props ⟨j.1, hjt⟩
+            have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hbp.1).1).1
+            rw [normSq_vecR_eq_l1Weight hbox]
+            have hdot1 : (1 : ℝ) ≤ (dotVec (vecR (b ⟨j.1, hjt⟩)) (vecR (h ⟨0, by omega⟩))) ^ 2 :=
+              abs_dotVec_ge_one_of_mod2Dot_one (Finset.mem_filter.mp hbp.2.1).2
+            have hW_le : (l1Weight (b ⟨j.1, hjt⟩) : ℝ) ≤ (W0 : ℝ) := by exact_mod_cast hbp.2.2
+            have hdiv_ge : 1 / (s1 : ℝ) ≤ (dotVec (vecR (b ⟨j.1, hjt⟩)) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ) :=
+              div_le_div_of_nonneg_right hdot1 (le_of_lt hs1_pos)
+            have hsub_cast : ((s1 * W0 - 1 : ℕ) : ℝ) = (s1 : ℝ) * (W0 : ℝ) - 1 := by
+              have h1 : 1 ≤ s1 * W0 := Nat.mul_le_mul hs1_ge1 hW0_ge1
+              rw [Nat.cast_sub h1, Nat.cast_mul, Nat.cast_one]
+            rw [hsub_cast, sub_div, mul_div_cancel_left₀ _ (ne_of_gt hs1_pos)]
+            linarith
+          · -- `g' j.succ = h (e ⟨j.1 - t, _⟩)`!
+            have hgj : g' j.succ = hr_vec (e ⟨j.1 - t, by omega⟩) := by
+              dsimp only [g', g]
+              have heq : Fin.cast castEq.symm (⟨j.succ.1, by omega⟩ : Fin r) =
+                  Fin.natAdd (t + 1) (⟨j.1 - t, by omega⟩ : Fin (r - (t + 1))) := Fin.ext (by simp; omega)
+              rw [heq, Fin.append_right]
+            rw [hgj]
+            have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨(e ⟨j.1 - t, by omega⟩).1, by omega⟩)).1).1
+            rw [normSq_vecR_eq_l1Weight hbox]
+            have hsq_nn : 0 ≤ (dotVec (vecR (hr_vec (e ⟨j.1 - t, by omega⟩))) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ) := by
+              positivity
+            have hidx_le : (e ⟨j.1 - t, by omega⟩).1 ≤ j.1 + 1 := by
+              have := he_idx ⟨j.1 - t, by omega⟩; dsimp at this; omega
+            have hwt_le : l1Weight (hr_vec (e ⟨j.1 - t, by omega⟩)) ≤ l1Weight (h ⟨j.1 + 1, by omega⟩) :=
+              hh_mono ⟨(e ⟨j.1 - t, by omega⟩).1, by omega⟩ ⟨j.1 + 1, by omega⟩ (Fin.le_iff_val_le_val.mpr hidx_le)
+            have hwt_leR : (l1Weight (hr_vec (e ⟨j.1 - t, by omega⟩)) : ℝ) ≤ (l1Weight (h ⟨j.1 + 1, by omega⟩) : ℝ) := by
+              exact_mod_cast hwt_le
+            linarith
+        have hfac_nn : ∀ j : Fin (r - 1),
+            0 ≤ normSq (vecR (g' j.succ)) - (dotVec (vecR (g' j.succ)) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ) := by
+          intro j
+          have hcs := cauchy_schwarz_sq (vecR (g' j.succ)) (vecR (h ⟨0, by omega⟩))
+          rw [normSq_vecR_eq_l1Weight hh0_box] at hcs
+          rw [sub_nonneg, div_le_iff₀ hs1_pos]; exact hcs
+        have hprod1 : ∏ j : Fin (r - 1), (normSq (vecR (g' j.succ)) - (dotVec (vecR (g' j.succ)) (vecR (h ⟨0, by omega⟩))) ^ 2 / (s1 : ℝ)) ≤
+            ∏ j : Fin (r - 1), f j :=
+          prod_le_prod_nonneg Finset.univ (fun j _ => hfac_nn j) (fun j _ => hfac_le j)
+        -- Evaluate `∏ j, f j`!
+        have hf_eq : ∏ j : Fin (r - 1), f j =
+            (((s1 * W0 - 1 : ℕ) : ℝ) / (s1 : ℝ)) ^ t * ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ) := by
+          rw [← Finset.prod_filter_mul_prod_filter_not Finset.univ (fun j : Fin (r - 1) => j.1 < t)]
+          congr 1
+          · have h1 : ∏ j ∈ Finset.univ.filter (fun j : Fin (r - 1) => j.1 < t), f j =
+                ∏ _j ∈ Finset.univ.filter (fun j : Fin (r - 1) => j.1 < t),
+                  (((s1 * W0 - 1 : ℕ) : ℝ) / (s1 : ℝ)) :=
+              Finset.prod_congr rfl fun j hj => by dsimp only [f]; simp [(Finset.mem_filter.mp hj).2]
+            rw [h1, Finset.prod_const]
+            have hcard : (Finset.univ.filter (fun j : Fin (r - 1) => j.1 < t)).card = t := by
+              have hbij : (Finset.univ.filter (fun j : Fin (r - 1) => j.1 < t)).card = (Finset.univ : Finset (Fin t)).card :=
+                Finset.card_bij (fun j hj => ⟨j.1, (Finset.mem_filter.mp hj).2⟩)
+                  (fun _ _ => Finset.mem_univ _)
+                  (fun a _ b _ heq => Fin.ext (by simpa using congrArg Fin.val heq))
+                  (fun i _ => ⟨⟨i.1, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, i.2⟩, rfl⟩)
+              rw [hbij]; simp
+            rw [hcard]
+          · dsimp only [seq]
+            rw [prodSliceGo_ofFn, Nat.cast_prod]
+            refine Finset.prod_bij (fun j hj => (⟨j.1 + 1, by omega⟩ : Fin R))
+              (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+                have := (Finset.mem_filter.mp hj).2; dsimp; omega⟩)
+              (fun a _ b _ heq => Fin.ext (by have := congrArg Fin.val heq; dsimp at this; omega))
+              (fun a ha => ⟨⟨a.1 - 1, by have := (Finset.mem_filter.mp ha).2; omega⟩,
+                Finset.mem_filter.mpr ⟨Finset.mem_univ _, by have := (Finset.mem_filter.mp ha).2; dsimp; omega⟩,
+                Fin.ext (by have := (Finset.mem_filter.mp ha).2; dsimp; omega)⟩)
+              (fun j hj => by
+                have hnot : ¬ j.1 < t := (Finset.mem_filter.mp hj).2
+                dsimp only [f]; simp [hnot])
+        exact le_trans hprod1 (le_of_eq hf_eq)
+      -- Combine `hschur`, `hprod_bound`, `hdet_nat`, and `hno_det` for contradiction!
+      have hdet_le : (gramMat (fun a : Fin r => vecR (g a))).det ≤ (Dmax r : ℝ) := by
+        have hstep1 := le_trans hschur (mul_le_mul_of_nonneg_left hprod_bound (le_of_lt hs1_pos))
+        have hdet_R : (((s1 * W0 - 1 : ℕ) : ℝ) ^ t) * ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ) ≤
+            (Dmax r : ℝ) * (s1 : ℝ) ^ (t - 1) := by exact_mod_cast hdet_nat
+        have hpow_id : (s1 : ℝ) * ((((s1 * W0 - 1 : ℕ) : ℝ) / (s1 : ℝ)) ^ t *
+            ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ)) =
+            (((s1 * W0 - 1 : ℕ) : ℝ) ^ t * ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ)) /
+              (s1 : ℝ) ^ (t - 1) := by
+          have hs1_ne : (s1 : ℝ) ≠ 0 := ne_of_gt hs1_pos
+          have hpow_s1 : (s1 : ℝ) ^ t = (s1 : ℝ) * (s1 : ℝ) ^ (t - 1) := by
+            conv_lhs => rw [show t = (t - 1) + 1 by omega, pow_succ, mul_comm]
+          rw [div_pow, hpow_s1]
+          field_simp [hs1_ne]
+        rw [hpow_id] at hstep1
+        have hdiv_le : (((s1 * W0 - 1 : ℕ) : ℝ) ^ t * ((prodSliceGo seq 0 (t + 1) r 1 : ℕ) : ℝ)) /
+            (s1 : ℝ) ^ (t - 1) ≤ (Dmax r : ℝ) :=
+          (div_le_iff₀ (pow_pos hs1_pos _)).mpr hdet_R
+        exact le_trans hstep1 hdiv_le
+      have hgt := hno_det r hr3 (by omega) g hg_rels hg_liR
+      linarith
+
+/-! #### 4.8 Even-Elimination Master Inequality, `[3, 3, 3]` & General Soundness, and `exists_low_det_of_checkOddDP` -/
+
+/-- Shared per-coset splitting bound for a nonempty odd coset `u` of weight `s`:
+`∑_{x ∈ H_u} wfn (l1Weight x) ≤ ((a_s * δ + b_s) / dpScale) + ∑_{j ∈ js(s) ∩ G} |E_j| * wfn s`,
+where `(a_s, b_s) = cosetEntry seq nOdd s1 gSet s`. -/
+theorem cosetEntry_sound {R n : ℕ} (hn18 : n ≤ 18) (hR8 : R ≤ 8) (hRn : R ≤ n) {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (hR_pos : 1 ≤ R)
+    (gSet : List ℕ) {δ : ℝ} (hδ : 0 ≤ δ)
+    (u : Fin n → ZMod 2) (s : ℕ) (hs_odd : Odd s) (hs3 : 3 ≤ s) (hsn : s ≤ n)
+    (H : Finset (Fin n → ℤ))
+    (hH_sub : ∀ x ∈ H, x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hH_supp : ∀ x ∈ H, suppVec x = u)
+    (hH_wt : ∀ x ∈ H, l1Weight x = s) :
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    let s1 := l1Weight (h ⟨0, hR_pos⟩)
+    let nOdd := buildNOdd seq n
+    let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+    let E_wt : ℕ → Finset (Fin n → ℤ) := fun j =>
+      (ternaryRels v).filter fun x => x ≠ 0 ∧ l1Weight x = j
+    let entry := cosetEntry seq nOdd s1 gSet s
+    ∑ x ∈ H, wfn (l1Weight x) ≤
+      (((entry.1 : ℝ) * δ + (entry.2 : ℝ)) / (dpScale : ℝ)) +
+      ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ s ∧ j ∈ gSet),
+        ((E_wt j).card : ℝ) * wfn s := by
+  classical
+  intro seq s1 nOdd wfn E_wt entry
+  have hwfn_nn : ∀ k, 0 ≤ wfn k := fun k => by dsimp only [wfn]; positivity
+  by_cases hne : H.Nonempty
+  · obtain ⟨x₀, hx₀⟩ := hne
+    have hx₀O := hH_sub x₀ hx₀
+    have hx₀_wt : l1Weight x₀ = s := hH_wt x₀ hx₀
+    -- Every `x ∈ O` has `s1 ≤ l1Weight x`!
+    have hs1_le : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)), s1 ≤ l1Weight x := by
+      intro x hx
+      apply hh_greedy ⟨0, hR_pos⟩ x hx
+      have hbot : Submodule.span ℚ (Set.range fun a : Fin 0 => vecQ (h ⟨a.1, by omega⟩)) = ⊥ := by
+        rw [Set.range_eq_empty, Submodule.span_empty]
+      rw [hbot]; intro h0
+      have hx0 : x = 0 := by funext i; have := congrFun h0 i; dsimp [vecQ] at this; exact_mod_cast this
+      have hodd := (Finset.mem_filter.mp hx).2; rw [hx0, l1Weight_zero] at hodd; exact Nat.not_odd_zero hodd
+    have hs1_le_s : s1 ≤ s := hx₀_wt ▸ hs1_le x₀ hx₀O
+    have hkw_pos : 1 ≤ countLe seq s := by
+      dsimp only [seq]; rw [countLe_ofFn]
+      exact Finset.card_pos.mpr ⟨⟨0, hR_pos⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hs1_le_s⟩⟩
+    have hkw_le_R : countLe seq s ≤ R := by
+      dsimp only [seq]; rw [countLe_ofFn]
+      calc (Finset.univ.filter fun a : Fin R => l1Weight (h a) ≤ s).card
+          ≤ (Finset.univ : Finset (Fin R)).card := Finset.card_le_card (Finset.filter_subset _ _)
+        _ = R := by simp
+    -- Unfold `entry = cosetEntry seq nOdd s1 gSet s`
+    set kw := countLe seq s
+    have hkw_beq : Nat.beq kw 0 = false := by
+      cases hb : Nat.beq kw 0; rfl; have := (beq_iff kw 0).mp hb; omega
+    let nonG := if Nat.ble (s1 + 4) s then sumNonG nOdd gSet s (evenList (s - s1)) 0 else 0
+    have hpow : pow2 (kw - 1) = 2 ^ (kw - 1) := pow2_eq (by omega)
+    have hentry_eq : entry = (min (1 + nonG) (2 ^ (kw - 1)) * wScaledA s,
+        min (1 + nonG) (2 ^ (kw - 1)) * wScaledB s) := by
+      dsimp only [entry, cosetEntry]
+      change (if Nat.beq kw 0 then (0, 0) else
+        let mk := natMin (1 + nonG) (pow2 (kw - 1))
+        (mk * wScaledA s, mk * wScaledB s)) = _
+      rw [hkw_beq]; simp [natMin_eq, hpow]
+    -- Bound 1 (Pivot): `H.card ≤ 2 * 2^(kw - 1)`
+    have hpiv : H.card ≤ 2 * 2 ^ (kw - 1) := by
+      have h1 := card_H_S_le_two_pow (fun a : Fin kw => vecQ (h ⟨a.1, by omega⟩)) u H
+        (fun x hx => mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hH_sub x hx)).1).1)
+        hH_supp
+        (fun x hx => (mem_span_countLe_of_greedy hh_mono hh_span hh_greedy (hH_sub x hx) (le_of_eq (hH_wt x hx))).2)
+      have h2k : 2 ^ kw = 2 * 2 ^ (kw - 1) := by
+        have : kw = (kw - 1) + 1 := by omega
+        conv_lhs => rw [this, pow_succ, mul_comm]
+      omega
+    -- Bound 2 (Splitting): `H.card ≤ 2 * (1 + nonG) + ∑_{j ∈ js ∩ G} |E_j|`
+    let Gfin : Finset ℕ := gSet.toFinset
+    let jsG : Finset ℕ := (Finset.range (n + 1)).filter fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ s ∧ j ∈ gSet
+    have hsplit_card : H.card ≤ 2 * (1 + nonG) + ∑ j ∈ jsG, (E_wt j).card := by
+      have hsp := card_H_S_split_bound hv_pos hv_inj u s s1 hs_odd hs1_le H
+        (fun x hx => (Finset.mem_filter.mp (hH_sub x hx)).1) hH_supp hH_wt Gfin
+      dsimp only at hsp
+      set js := (Finset.range (s + 1)).filter fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ s
+      have hG_eq : js.filter (fun j => j ∈ Gfin) = jsG := by
+        ext j
+        simp only [js, jsG, Gfin, Finset.mem_filter, Finset.mem_range, List.mem_toFinset]
+        constructor
+        · rintro ⟨⟨_, hev, h4, hjs⟩, hg⟩; exact ⟨by omega, hev, h4, hjs, hg⟩
+        · rintro ⟨_, hev, h4, hjs, hg⟩; exact ⟨⟨by omega, hev, h4, hjs⟩, hg⟩
+      rw [hG_eq] at hsp
+      -- Show `∑_{j ∈ js \ Gfin} |O_{s - j}| ≤ 2 * nonG`!
+      have hnonG_le : ∑ j ∈ js.filter (fun j => j ∉ Gfin),
+          ((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = s - j).card ≤ 2 * nonG := by
+        by_cases h4s : s1 + 4 ≤ s
+        · have hble : Nat.ble (s1 + 4) s = true := (ble_iff (s1 + 4) s).mpr h4s
+          have hnonG_eq : nonG = sumNonG nOdd gSet s (evenList (s - s1)) 0 := by
+            dsimp only [nonG]; rw [hble]; simp
+          rw [hnonG_eq]
+          have hset_eq : js.filter (fun j => j ∉ Gfin) =
+              (evenList (s - s1)).toFinset.filter (fun j => memNat gSet j = false) := by
+            ext j
+            simp only [js, Gfin, Finset.mem_filter, Finset.mem_range, List.mem_toFinset,
+              mem_evenList (by omega : s - s1 ≤ 18)]
+            have hm : j ∉ gSet ↔ memNat gSet j = false := by
+              rw [← memNat_iff]; cases memNat gSet j <;> simp
+            rw [hm]; constructor
+            · rintro ⟨⟨_, hev, h4, hjs⟩, hng⟩; exact ⟨⟨hev, h4, by omega⟩, hng⟩
+            · rintro ⟨⟨hev, h4, hjs⟩, hng⟩; exact ⟨⟨by omega, hev, h4, by omega⟩, hng⟩
+          rw [hset_eq]
+          have hnb := buildNOdd_sound hn18 hR8 hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy hRn
+          have hsum_half := sumNonG_ge_sum nOdd gSet s (nodup_evenList (s - s1))
+            (fun j => (((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = s - j).card + 1) / 2)
+            (fun j hj _ => by
+              obtain ⟨hj_ev, hj4, hjle⟩ := (mem_evenList (by omega : s - s1 ≤ 18) j).mp hj
+              have hsj_odd : Odd (s - j) := by
+                rcases hs_odd with ⟨a, ha⟩; rcases hj_ev with ⟨b, hb⟩; exact ⟨a - b, by omega⟩
+              have hs1_3 : 3 ≤ s1 := by
+                have h0r := (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).1
+                have h0o := (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).2
+                have h0ne : h ⟨0, hR_pos⟩ ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at h0o; exact Nat.not_odd_zero h0o
+                exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos h0r h0ne
+              have hb' := hnb (s - j) hsj_odd (by omega) (by omega)
+              have hcard_eq : ((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = s - j).card =
+                  (((ternaryRels v).filter fun z => Odd (l1Weight z)).filter fun x => l1Weight x = s - j).card := by
+                congr 1; ext x; simp [and_assoc]
+              dsimp only [nOdd, seq]; rw [hcard_eq]; omega)
+          have h2x : ∑ j ∈ (evenList (s - s1)).toFinset.filter (fun j => memNat gSet j = false),
+                ((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = s - j).card ≤
+              ∑ j ∈ (evenList (s - s1)).toFinset.filter (fun j => memNat gSet j = false),
+                2 * ((((ternaryRels v).filter fun x => Odd (l1Weight x) ∧ l1Weight x = s - j).card + 1) / 2) :=
+            Finset.sum_le_sum fun j _ => by omega
+          rw [← Finset.mul_sum] at h2x
+          omega
+        · have hemp : js.filter (fun j => j ∉ Gfin) = ∅ := by
+            rw [Finset.eq_empty_iff_forall_notMem]
+            intro j hj; have := (Finset.mem_filter.mp (Finset.mem_filter.mp hj).1).2; omega
+          rw [hemp, Finset.sum_empty]; omega
+      dsimp only [E_wt]; omega
+    -- Combine Bound 1 and Bound 2 with `min`!
+    have hcard_comb : H.card ≤ 2 * min (1 + nonG) (2 ^ (kw - 1)) + ∑ j ∈ jsG, (E_wt j).card := by
+      by_cases hcmp : 1 + nonG ≤ 2 ^ (kw - 1)
+      · rw [Nat.min_eq_left hcmp]; exact hsplit_card
+      · rw [Nat.min_eq_right (by omega)]; omega
+    -- Convert to `ℝ` and multiply by `wfn s`!
+    have hsum_H : ∑ x ∈ H, wfn (l1Weight x) = (H.card : ℝ) * wfn s := by
+      calc ∑ x ∈ H, wfn (l1Weight x) = ∑ _x ∈ H, wfn s := Finset.sum_congr rfl fun x hx => by rw [hH_wt x hx]
+        _ = (H.card : ℝ) * wfn s := by rw [Finset.sum_const, nsmul_eq_mul]
+    have hcardR : (H.card : ℝ) ≤
+        ((min (1 + nonG) (2 ^ (kw - 1)) : ℕ) : ℝ) * 2 + ∑ j ∈ jsG, ((E_wt j).card : ℝ) := by
+      have h1 : (H.card : ℝ) ≤ ((2 * min (1 + nonG) (2 ^ (kw - 1)) + ∑ j ∈ jsG, (E_wt j).card : ℕ) : ℝ) := by
+        exact_mod_cast hcard_comb
+      simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum] at h1
+      linarith only [h1]
+    have hmul := mul_le_mul_of_nonneg_right hcardR (hwfn_nn s)
+    rw [add_mul, Finset.sum_mul, mul_assoc] at hmul
+    rw [hsum_H, hentry_eq]
+    have hscaled : (((min (1 + nonG) (2 ^ (kw - 1)) * wScaledA s : ℕ) : ℝ) * δ +
+        ((min (1 + nonG) (2 ^ (kw - 1)) * wScaledB s : ℕ) : ℝ)) / (dpScale : ℝ) =
+        ((min (1 + nonG) (2 ^ (kw - 1)) : ℕ) : ℝ) * (2 * wfn s) := by
+      simp only [Nat.cast_mul]
+      rw [mul_assoc, ← mul_add, mul_div_assoc, wScaled_eq hs3 (by omega) δ]
+    rw [hscaled]; exact hmul
+  · rw [Finset.not_nonempty_iff_eq_empty] at hne
+    rw [hne, Finset.sum_empty]
+    have h1 : (0 : ℝ) ≤ ((entry.1 : ℝ) * δ + (entry.2 : ℝ)) / (dpScale : ℝ) := by
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      positivity
+    have h2 : (0 : ℝ) ≤ ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ s ∧ j ∈ gSet),
+        ((E_wt j).card : ℝ) * wfn s :=
+      Finset.sum_nonneg fun j _ => mul_nonneg (Nat.cast_nonneg _) (hwfn_nn s)
+    linarith only [h1, h2]
+
+/-- Soundness of `aCoeffGen` (`2 * ∑_{u ∈ L_R, H_u ≠ ∅, j+s1 ≤ wt u} wfn(wt u) ≤ (aa * δ + ab) / dpScale`). -/
+theorem aCoeffGen_sound {R n : ℕ} (hn18 : n ≤ 18) (hR8 : R ≤ 8) (hRn : R ≤ n) {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (_hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (hR_pos : 1 ≤ R)
+    {δ : ℝ} (hδ : 0 ≤ δ) (j : ℕ) (hj4 : 4 ≤ j) :
+    let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    let s1 := l1Weight (h ⟨0, hR_pos⟩)
+    let LR := oddCosets h
+    let wt : (Fin n → ZMod 2) → ℕ := fun u => (Finset.univ.filter fun i : Fin n => u i ≠ 0).card
+    let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+    let ac := aCoeffGen seq n j
+    ∑ u ∈ LR.filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ j + s1 ≤ wt u),
+        2 * wfn (wt u) ≤
+      ((ac.1 : ℝ) * δ + (ac.2 : ℝ)) / (dpScale : ℝ) := by
+  classical
+  intro O seq s1 LR wt wfn ac
+  -- Every `u` in the filtered sum has `j + s1 ≤ wt u ≤ n` and `3 ≤ wt u`!
+  have hs1_3 : 3 ≤ s1 := by
+    have h0r := (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).1
+    have h0o := (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).2
+    have h0ne : h ⟨0, hR_pos⟩ ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at h0o; exact Nat.not_odd_zero h0o
+    exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos h0r h0ne
+  have hwt_le_n : ∀ u : Fin n → ZMod 2, wt u ≤ n := fun u =>
+    le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+  have hwt_eq_l1 : ∀ x ∈ O, wt (suppVec x) = l1Weight x := fun x hx => by
+    have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1
+    rw [← supp_card_eq_l1Weight hbox]
+    dsimp only [wt]; congr 1; ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    exact suppVec_ne_zero_iff_mem_supp hbox i
+  -- Unfold `ac = aCoeffGen seq n j`
+  set thresh := j + s1
+  set kLo := countLe seq thresh
+  have hkLo_le : kLo ≤ R := by
+    dsimp only [kLo, seq]; rw [countLe_ofFn]
+    exact le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+  have hs1_getD : listGetD seq 0 0 = s1 := listGetD_ofFn (fun a : Fin R => l1Weight (h a)) hR_pos
+  -- Sub-cosets `Lsub k = oddCosets (h 0 .. h (k-1))`
+  let Lsub : ∀ k, k ≤ R → Finset (Fin n → ZMod 2) := fun k hk =>
+    oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+  have hLsub_eq : ∀ {k₁ k₂} (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ = k₂ → Lsub k₁ h1 = Lsub k₂ h2 := by
+    rintro _ _ _ _ rfl; rfl
+  have hLsub_mono : ∀ k₁ k₂ (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ ≤ k₂ → Lsub k₁ h1 ⊆ Lsub k₂ h2 := by
+    intro k₁ k₂ h1 h2 hle u hu
+    rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+    rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+    refine ⟨⟨z, ?_, rfl⟩, hp⟩
+    refine Submodule.span_mono ?_ hz
+    rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+  have hLsub_card : ∀ k (hk1 : 1 ≤ k) (hkR : k ≤ R), (Lsub k hkR).card = 2 ^ (k - 1) := by
+    intro k hk1 hkR
+    have hli_k : LinearIndependent ℚ (fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R))
+        (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have h0_mem : vecQ (h ⟨0, hR_pos⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      Submodule.subset_span ⟨⟨0, hk1⟩, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).1).1
+    exact card_oddCosets_eq hk1 (by omega) hli_k h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, hR_pos⟩)).2)
+  have hLsub_R : Lsub R le_rfl = LR := rfl
+  have hLsub_0 : Lsub 0 (Nat.zero_le R) = ∅ := by
+    rw [Finset.eq_empty_iff_forall_notMem]; intro u hu
+    rcases (mem_oddCosets.mp hu) with ⟨hz, hp⟩
+    obtain ⟨z, hz_in, rfl⟩ := mem_mod2Lattice.mp hz
+    have hbot : Submodule.span ℚ (Set.range fun a : Fin 0 => vecQ (h ⟨a.1, by omega⟩)) = ⊥ := by
+      rw [Set.range_eq_empty, Submodule.span_empty]
+    rw [hbot] at hz_in
+    have hz0 : z = 0 := by funext i; have := congrFun hz_in i; dsimp [vecQ] at this; exact_mod_cast this
+    rw [hz0, suppVec_zero] at hp; simp [mod2Parity] at hp
+  -- Partition `U := LR.filter (...)` into `U ∩ Lsub kLo` and `U ∩ (Lsub (a+1) \ Lsub a)` for `kLo ≤ a < R`!
+  let U := LR.filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ thresh ≤ wt u)
+  let U0 := U ∩ Lsub kLo hkLo_le
+  let Ulay : Fin R → Finset (Fin n → ZMod 2) := fun a =>
+    U ∩ (Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+  have hU_part : ∑ u ∈ U, 2 * wfn (wt u) =
+      (∑ u ∈ U0, 2 * wfn (wt u)) +
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u) := by
+    -- Telescope `LR = Lsub kLo ∪ ⋃_{a ≥ kLo} (Lsub (a+1) \ Lsub a)`!
+    have hcover : U = U0 ∪ (Finset.univ.filter (fun a : Fin R => kLo ≤ a.1)).biUnion Ulay := by
+      ext u
+      simp only [U0, Ulay, Finset.mem_union, Finset.mem_inter, Finset.mem_biUnion,
+        Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff]
+      constructor
+      · intro hu
+        by_cases h0 : u ∈ Lsub kLo hkLo_le
+        · exact Or.inl ⟨hu, h0⟩
+        · right
+          have huR : u ∈ Lsub R le_rfl := (Finset.mem_filter.mp hu).1
+          -- Pick smallest `k ≤ R` with `u ∈ Lsub k`
+          have hex : ∃ k : ℕ, ∃ hk : k ≤ R, u ∈ Lsub k hk := ⟨R, le_rfl, huR⟩
+          set kmin := Nat.find hex
+          have hkmin_spec := Nat.find_spec hex
+          obtain ⟨hkmin_le, hu_in⟩ := hkmin_spec
+          have hkmin_gt : kLo < kmin := by
+            by_contra hle; push Not at hle
+            exact h0 (hLsub_mono kmin kLo hkmin_le hkLo_le hle hu_in)
+          have hnot_prev : u ∉ Lsub (kmin - 1) (by omega) := by
+            intro hprev
+            have := Nat.find_min hex (show kmin - 1 < kmin by omega)
+            exact this ⟨by omega, hprev⟩
+          refine ⟨⟨kmin - 1, by omega⟩, by dsimp; omega, hu, ?_, hnot_prev⟩
+          rw [hLsub_eq (by dsimp; omega) hkmin_le (by dsimp; omega)]
+          exact hu_in
+      · rintro (⟨hu, _⟩ | ⟨a, _, hu, _, _⟩) <;> exact hu
+    have hdisj0 : Disjoint U0 ((Finset.univ.filter (fun a : Fin R => kLo ≤ a.1)).biUnion Ulay) := by
+      rw [Finset.disjoint_left]; intro u h0 h1
+      have hu0 : u ∈ Lsub kLo hkLo_le := (Finset.mem_inter.mp h0).2
+      obtain ⟨a, ha, hua⟩ := Finset.mem_biUnion.mp h1
+      have ha_ge : kLo ≤ a.1 := (Finset.mem_filter.mp ha).2
+      have hnot := (Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2).2
+      exact hnot (hLsub_mono kLo a.1 hkLo_le (by omega) ha_ge hu0)
+    have hdisj_lay : Set.PairwiseDisjoint
+        (Finset.univ.filter (fun a : Fin R => kLo ≤ a.1) : Set (Fin R)) Ulay := by
+      intro a _ b _ hab
+      change Disjoint (Ulay a) (Ulay b)
+      rw [Finset.disjoint_left]; intro u hua hub
+      have ha' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2
+      have hb' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hub).2
+      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hab) with hlt | hgt
+      · exact hb'.2 (hLsub_mono (a.1 + 1) b.1 (by omega) (by omega) (by omega) ha'.1)
+      · exact ha'.2 (hLsub_mono (b.1 + 1) a.1 (by omega) (by omega) (by omega) hb'.1)
+    rw [hcover, Finset.sum_union hdisj0, Finset.sum_biUnion hdisj_lay]
+  -- Bound 1: `U0` term ≤ `(baseA * δ + baseB) / dpScale`!
+  let baseA := if Nat.ble 1 kLo && Nat.ble thresh n then (pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledA thresh else 0
+  let baseB := if Nat.ble 1 kLo && Nat.ble thresh n then (pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledB thresh else 0
+  have hU0_bound : ∑ u ∈ U0, 2 * wfn (wt u) ≤ ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) := by
+    by_cases hcond : 1 ≤ kLo ∧ thresh ≤ n
+    · have hble : (Nat.ble 1 kLo && Nat.ble thresh n) = true := by
+        rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq]; exact hcond
+      have hbA : baseA = (2 ^ (kLo - 1) - countLeTake seq kLo 5) * wScaledA thresh := by
+        dsimp only [baseA]; rw [hble, pow2_eq (by omega : kLo - 1 ≤ 8)]; simp
+      have hbB : baseB = (2 ^ (kLo - 1) - countLeTake seq kLo 5) * wScaledB thresh := by
+        dsimp only [baseB]; rw [hble, pow2_eq (by omega : kLo - 1 ≤ 8)]; simp
+      -- Show `U0.card ≤ 2^(kLo - 1) - countLeTake seq kLo 5` using `suppVec_inj_of_le_five`!
+      let S35 := (Finset.univ.filter fun a : Fin kLo => l1Weight (h ⟨a.1, by omega⟩) ≤ 5).image
+        (fun a : Fin kLo => suppVec (h ⟨a.1, by omega⟩))
+      have hS35_sub : S35 ⊆ Lsub kLo hkLo_le := by
+        intro u hu
+        obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp hu
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1).1
+        exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨h ⟨a.1, by omega⟩, Submodule.subset_span ⟨a, rfl⟩, rfl⟩,
+          (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).2⟩
+      have hS35_disj : Disjoint U0 S35 := by
+        rw [Finset.disjoint_left]; intro u hu0 hu35
+        obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hu35
+        have ha5 : l1Weight (h ⟨a.1, by omega⟩) ≤ 5 := (Finset.mem_filter.mp ha).2
+        have hwt_a : wt (suppVec (h ⟨a.1, by omega⟩)) = l1Weight (h ⟨a.1, by omega⟩) :=
+          hwt_eq_l1 _ (hh_O ⟨a.1, by omega⟩)
+        have hge := (Finset.mem_filter.mp (Finset.mem_inter.mp hu0).1).2.2
+        omega
+      have hS35_card : S35.card = countLeTake seq kLo 5 := by
+        dsimp only [seq]; rw [countLeTake_ofFn _ hkLo_le 5]
+        refine Finset.card_image_of_injOn fun a ha b hb heq => ?_
+        have ha5 : l1Weight (h ⟨a.1, by omega⟩) ≤ 5 := (Finset.mem_filter.mp ha).2
+        have heqR := suppVec_inj_of_le_five hv_pos hv_inj (fun i => (Finset.mem_filter.mp (hh_O i)).1) hh_li ha5 heq
+        exact Fin.ext (by simpa using congrArg Fin.val heqR)
+      have hU0_card' : U0.card ≤ 2 ^ (kLo - 1) - countLeTake seq kLo 5 := by
+        have hsub : U0 ∪ S35 ⊆ Lsub kLo hkLo_le := Finset.union_subset Finset.inter_subset_right hS35_sub
+        have hc := Finset.card_le_card hsub
+        rw [Finset.card_union_of_disjoint hS35_disj, hS35_card, hLsub_card kLo hcond.1 hkLo_le] at hc
+        omega
+      -- Every `u ∈ U0` has `2 * wfn (wt u) ≤ (wScaledA thresh * δ + wScaledB thresh) / dpScale`!
+      have hterm : ∀ u ∈ U0, 2 * wfn (wt u) ≤ ((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ) := by
+        intro u hu
+        have hge : thresh ≤ wt u := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2.2
+        have hle18 : wt u ≤ 18 := le_trans (hwt_le_n u) hn18
+        rw [← wScaled_eq (by omega) hle18 δ]
+        have ⟨ha, hb⟩ := wScaled_anti (by omega) hge hle18
+        have haR : (wScaledA (wt u) : ℝ) ≤ (wScaledA thresh : ℝ) := by exact_mod_cast ha
+        have hbR : (wScaledB (wt u) : ℝ) ≤ (wScaledB thresh : ℝ) := by exact_mod_cast hb
+        have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+        exact div_le_div_of_nonneg_right (by nlinarith only [haR, hbR, hδ]) (le_of_lt hS)
+      calc ∑ u ∈ U0, 2 * wfn (wt u)
+          ≤ ∑ _u ∈ U0, ((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ) := Finset.sum_le_sum hterm
+        _ = (U0.card : ℝ) * (((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ)) := by
+            rw [Finset.sum_const, nsmul_eq_mul]
+        _ ≤ ((2 ^ (kLo - 1) - countLeTake seq kLo 5 : ℕ) : ℝ) *
+              (((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ)) := by
+            refine mul_le_mul_of_nonneg_right (by exact_mod_cast hU0_card') ?_
+            have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+            positivity
+        _ = ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) := by
+            rw [hbA, hbB]; push_cast; ring
+    · -- Either `kLo = 0` (so `Lsub 0 = ∅` ⇒ `U0 = ∅`) or `n < thresh` (so `U = ∅` ⇒ `U0 = ∅`)!
+      have hU0_emp : U0 = ∅ := by
+        rw [Finset.eq_empty_iff_forall_notMem]; intro u hu
+        by_cases hk0 : kLo = 0
+        · have huL : u ∈ Lsub kLo hkLo_le := (Finset.mem_inter.mp hu).2
+          have : Lsub kLo hkLo_le = ∅ := (hLsub_eq hkLo_le (Nat.zero_le R) hk0).trans hLsub_0
+          rw [this] at huL; exact Finset.notMem_empty u huL
+        · have hnt : n < thresh := by omega
+          have hge := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2.2
+          have hle := hwt_le_n u
+          omega
+      rw [hU0_emp, Finset.sum_empty]
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      positivity
+  -- Bound 2: Layer `a ≥ kLo` terms ≤ `(sumLayersGo seq 1 kLo 0 0)`!
+  have hLay_bound : ∀ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+      ∑ u ∈ Ulay a, 2 * wfn (wt u) ≤
+        ((((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+         (((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) := by
+    intro a _
+    have hcard_lay : (Ulay a).card ≤ if a.1 = 0 then 1 else pow2 (a.1 - 1) := by
+      have hsub : Ulay a ⊆ Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega) := Finset.inter_subset_right
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (hLsub_mono a.1 (a.1 + 1) (by omega) (by omega) (by omega)),
+        hLsub_card (a.1 + 1) (by omega) (by omega)] at hc
+      by_cases ha0 : a.1 = 0
+      · have h0e : Lsub a.1 (by omega) = ∅ := (hLsub_eq (by omega) (Nat.zero_le R) ha0).trans hLsub_0
+        rw [h0e, Finset.card_empty, ha0] at hc
+        simpa [ha0] using hc
+      · rw [hLsub_card a.1 (by omega) (by omega)] at hc
+        simp only [ha0, ↓reduceIte, pow2_eq (by omega : a.1 - 1 ≤ 8)]
+        simp only [Nat.add_sub_cancel] at hc
+        have h2a : 2 ^ a.1 = 2 * 2 ^ (a.1 - 1) := by
+          have : a.1 = (a.1 - 1) + 1 := by omega
+          conv_lhs => rw [this, pow_succ, mul_comm]
+        omega
+    have ha_wt3 : 3 ≤ l1Weight (h a) := by
+      have h0r := (Finset.mem_filter.mp (hh_O a)).1
+      have h0o := (Finset.mem_filter.mp (hh_O a)).2
+      have h0ne : h a ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at h0o; exact Nat.not_odd_zero h0o
+      exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos h0r h0ne
+    have hterm : ∀ u ∈ Ulay a,
+        2 * wfn (wt u) ≤ ((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ) := by
+      intro u hu
+      have huU := (Finset.mem_inter.mp hu).1
+      have hnot := (Finset.mem_sdiff.mp (Finset.mem_inter.mp hu).2).2
+      obtain ⟨x, hx⟩ := (Finset.mem_filter.mp huU).2.1
+      have hxO := (Finset.mem_filter.mp hx).1
+      have hxu := (Finset.mem_filter.mp hx).2
+      have hx_notV : vecQ x ∉ Submodule.span ℚ (Set.range fun i : Fin a.1 => vecQ (h ⟨i.1, by omega⟩)) := by
+        intro hin; apply hnot
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+        exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hin, hxu⟩,
+          hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+      have hwt_ge : l1Weight (h a) ≤ wt u := by
+        rw [← hxu, hwt_eq_l1 x hxO]
+        exact hh_greedy a x hxO hx_notV
+      have hle18 : wt u ≤ 18 := le_trans (hwt_le_n u) hn18
+      rw [← wScaled_eq (by omega) hle18 δ]
+      have ⟨hA, hB⟩ := wScaled_anti ha_wt3 hwt_ge hle18
+      have hAR : (wScaledA (wt u) : ℝ) ≤ (wScaledA (l1Weight (h a)) : ℝ) := by exact_mod_cast hA
+      have hBR : (wScaledB (wt u) : ℝ) ≤ (wScaledB (l1Weight (h a)) : ℝ) := by exact_mod_cast hB
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      exact div_le_div_of_nonneg_right (by nlinarith only [hAR, hBR, hδ]) (le_of_lt hS)
+    calc ∑ u ∈ Ulay a, 2 * wfn (wt u)
+        ≤ ∑ _u ∈ Ulay a, ((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ) :=
+          Finset.sum_le_sum hterm
+      _ = ((Ulay a).card : ℝ) * (((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ)) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ ((if a.1 = 0 then 1 else pow2 (a.1 - 1) : ℕ) : ℝ) *
+            (((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ)) := by
+          refine mul_le_mul_of_nonneg_right (by exact_mod_cast hcard_lay) ?_
+          have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+          positivity
+      _ = _ := by push_cast; ring
+  -- Combine `hU_part`, `hU0_bound`, `hLay_bound`, and `sumLayersGo_ofFn`!
+  have hac_eq : ac = (baseA + (sumLayersGo seq 1 kLo 0 0).1, baseB + (sumLayersGo seq 1 kLo 0 0).2) := by
+    dsimp only [ac, aCoeffGen]
+    rw [hs1_getD]
+    have h1 : (if (Nat.ble 1 kLo && Nat.ble thresh n) = true then
+        ((pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledA thresh,
+         (pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledB thresh) else (0, 0)).1 = baseA := by
+      dsimp only [baseA]; split_ifs <;> rfl
+    have h2 : (if (Nat.ble 1 kLo && Nat.ble thresh n) = true then
+        ((pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledA thresh,
+         (pow2 (kLo - 1) - countLeTake seq kLo 5) * wScaledB thresh) else (0, 0)).2 = baseB := by
+      dsimp only [baseB]; split_ifs <;> rfl
+    change sumLayersGo seq 1 kLo _ _ = _
+    rw [h1, h2]
+    exact sumLayersGo_add seq 1 kLo baseA baseB
+  have hsumL := sumLayersGo_ofFn (fun a : Fin R => l1Weight (h a)) kLo
+  rw [hU_part, hac_eq]
+  have hsum_lay : ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u) ≤
+      (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+    calc ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u)
+        ≤ ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+            ((((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+             (((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) :=
+          Finset.sum_le_sum hLay_bound
+      _ = (((∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+              (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+           ((∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+              (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) := by
+          simp only [div_eq_mul_inv]
+          rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul]
+          simp only [Nat.cast_sum]
+      _ = (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+          dsimp only [seq]; rw [hsumL.1, hsumL.2]
+  have hadd : ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) +
+      (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) =
+      (((baseA + (sumLayersGo seq 1 kLo 0 0).1 : ℕ) : ℝ) * δ +
+       ((baseB + (sumLayersGo seq 1 kLo 0 0).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+    push_cast; ring
+  linarith only [hU0_bound, hsum_lay, hadd]
+
+/-- Soundness of `aCoeff333` (`2 * ∑_{u ∈ L_R \ L_3, H_u ≠ ∅, j+3 ≤ wt u} wfn(wt u) ≤ (aa * δ + ab) / dpScale`). -/
+theorem aCoeff333_sound {R n : ℕ} (hn18 : n ≤ 18) (hR8 : R ≤ 8) (hRn : R ≤ n) {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (hR3 : 3 ≤ R)
+    {δ : ℝ} (hδ : 0 ≤ δ) (j : ℕ) (hj4 : 4 ≤ j) :
+    let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+    let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+    let LR := oddCosets h
+    let L3 := oddCosets (fun a : Fin 3 => h ⟨a.1, by omega⟩)
+    let wt : (Fin n → ZMod 2) → ℕ := fun u => (Finset.univ.filter fun i : Fin n => u i ≠ 0).card
+    let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+    let ac := aCoeff333 seq n j
+    ∑ u ∈ (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ j + 3 ≤ wt u),
+        2 * wfn (wt u) ≤
+      ((ac.1 : ℝ) * δ + (ac.2 : ℝ)) / (dpScale : ℝ) := by
+  classical
+  intro O seq LR L3 wt wfn ac
+  have hwt_le_n : ∀ u : Fin n → ZMod 2, wt u ≤ n := fun u =>
+    le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+  have hwt_eq_l1 : ∀ x ∈ O, wt (suppVec x) = l1Weight x := fun x hx => by
+    have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1
+    rw [← supp_card_eq_l1Weight hbox]
+    dsimp only [wt]; congr 1; ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    exact suppVec_ne_zero_iff_mem_supp hbox i
+  set thresh := j + 3
+  set kLo := natMax 3 (countLe seq thresh)
+  have hkLo_eq : kLo = max 3 (countLe seq thresh) := natMax_eq 3 _
+  have hkLo_ge3 : 3 ≤ kLo := by rw [hkLo_eq]; exact le_max_left _ _
+  have hkLo_le : kLo ≤ R := by
+    rw [hkLo_eq]
+    refine max_le hR3 ?_
+    dsimp only [seq]; rw [countLe_ofFn]
+    exact le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+  let Lsub : ∀ k, k ≤ R → Finset (Fin n → ZMod 2) := fun k hk =>
+    oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+  have hLsub_eq : ∀ {k₁ k₂} (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ = k₂ → Lsub k₁ h1 = Lsub k₂ h2 := by
+    rintro _ _ _ _ rfl; rfl
+  have hLsub_mono : ∀ k₁ k₂ (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ ≤ k₂ → Lsub k₁ h1 ⊆ Lsub k₂ h2 := by
+    intro k₁ k₂ h1 h2 hle u hu
+    rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+    rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+    refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+    rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+  have hLsub_card : ∀ k (hk1 : 1 ≤ k) (hkR : k ≤ R), (Lsub k hkR).card = 2 ^ (k - 1) := by
+    intro k hk1 hkR
+    have hli_k : LinearIndependent ℚ (fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R))
+        (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      Submodule.subset_span ⟨⟨0, hk1⟩, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1
+    exact card_oddCosets_eq hk1 (by omega) hli_k h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2)
+  let U := (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ thresh ≤ wt u)
+  let U0 := U ∩ Lsub kLo hkLo_le
+  let Ulay : Fin R → Finset (Fin n → ZMod 2) := fun a =>
+    U ∩ (Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+  have hU_part : ∑ u ∈ U, 2 * wfn (wt u) =
+      (∑ u ∈ U0, 2 * wfn (wt u)) +
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u) := by
+    have hcover : U = U0 ∪ (Finset.univ.filter (fun a : Fin R => kLo ≤ a.1)).biUnion Ulay := by
+      ext u
+      simp only [U0, Ulay, Finset.mem_union, Finset.mem_inter, Finset.mem_biUnion,
+        Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff]
+      constructor
+      · intro hu
+        by_cases h0 : u ∈ Lsub kLo hkLo_le
+        · exact Or.inl ⟨hu, h0⟩
+        · right
+          have huR : u ∈ Lsub R le_rfl := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hu).1).1
+          have hex : ∃ k : ℕ, ∃ hk : k ≤ R, u ∈ Lsub k hk := ⟨R, le_rfl, huR⟩
+          set kmin := Nat.find hex
+          obtain ⟨hkmin_le, hu_in⟩ := Nat.find_spec hex
+          have hkmin_gt : kLo < kmin := by
+            by_contra hle; push Not at hle
+            exact h0 (hLsub_mono kmin kLo hkmin_le hkLo_le hle hu_in)
+          have hnot_prev : u ∉ Lsub (kmin - 1) (by omega) := fun hp =>
+            Nat.find_min hex (show kmin - 1 < kmin by omega) ⟨by omega, hp⟩
+          refine ⟨⟨kmin - 1, by omega⟩, by dsimp; omega, hu, ?_, hnot_prev⟩
+          rw [hLsub_eq (by dsimp; omega) hkmin_le (by dsimp; omega)]
+          exact hu_in
+      · rintro (⟨hu, _⟩ | ⟨a, _, hu, _, _⟩) <;> exact hu
+    have hdisj0 : Disjoint U0 ((Finset.univ.filter (fun a : Fin R => kLo ≤ a.1)).biUnion Ulay) := by
+      rw [Finset.disjoint_left]; intro u h0 h1
+      have hu0 : u ∈ Lsub kLo hkLo_le := (Finset.mem_inter.mp h0).2
+      obtain ⟨a, ha, hua⟩ := Finset.mem_biUnion.mp h1
+      have ha_ge : kLo ≤ a.1 := (Finset.mem_filter.mp ha).2
+      exact (Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2).2 (hLsub_mono kLo a.1 hkLo_le (by omega) ha_ge hu0)
+    have hdisj_lay : Set.PairwiseDisjoint
+        (Finset.univ.filter (fun a : Fin R => kLo ≤ a.1) : Set (Fin R)) Ulay := by
+      intro a _ b _ hab
+      change Disjoint (Ulay a) (Ulay b)
+      rw [Finset.disjoint_left]; intro u hua hub
+      have ha' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2
+      have hb' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hub).2
+      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hab) with hlt | hgt
+      · exact hb'.2 (hLsub_mono (a.1 + 1) b.1 (by omega) (by omega) (by omega) ha'.1)
+      · exact ha'.2 (hLsub_mono (b.1 + 1) a.1 (by omega) (by omega) (by omega) hb'.1)
+    rw [hcover, Finset.sum_union hdisj0, Finset.sum_biUnion hdisj_lay]
+  let baseA := if Nat.ble thresh n then (pow2 (kLo - 1) - 4) * wScaledA thresh else 0
+  let baseB := if Nat.ble thresh n then (pow2 (kLo - 1) - 4) * wScaledB thresh else 0
+  have hU0_bound : ∑ u ∈ U0, 2 * wfn (wt u) ≤ ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) := by
+    by_cases htn : thresh ≤ n
+    · have hble : Nat.ble thresh n = true := (ble_iff thresh n).mpr htn
+      have hbA : baseA = (2 ^ (kLo - 1) - 4) * wScaledA thresh := by
+        dsimp only [baseA]; rw [hble, pow2_eq (by omega : kLo - 1 ≤ 8)]; simp
+      have hbB : baseB = (2 ^ (kLo - 1) - 4) * wScaledB thresh := by
+        dsimp only [baseB]; rw [hble, pow2_eq (by omega : kLo - 1 ≤ 8)]; simp
+      have hU0_card : U0.card ≤ 2 ^ (kLo - 1) - 4 := by
+        have hsub : U0 ⊆ Lsub kLo hkLo_le \ L3 := by
+          intro u hu
+          have h1 := Finset.mem_inter.mp hu
+          exact Finset.mem_sdiff.mpr ⟨h1.2, (Finset.mem_sdiff.mp (Finset.mem_filter.mp h1.1).1).2⟩
+        have hc := Finset.card_le_card hsub
+        have hL3_sub : L3 ⊆ Lsub kLo hkLo_le := hLsub_mono 3 kLo hR3 hkLo_le hkLo_ge3
+        rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hL3_sub,
+          hLsub_card kLo (by omega) hkLo_le, hLsub_card 3 (by omega) hR3] at hc
+        norm_num at hc; exact hc
+      have hterm : ∀ u ∈ U0, 2 * wfn (wt u) ≤ ((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ) := by
+        intro u hu
+        have hge : thresh ≤ wt u := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2.2
+        have hle18 : wt u ≤ 18 := le_trans (hwt_le_n u) hn18
+        rw [← wScaled_eq (by omega) hle18 δ]
+        have ⟨hA, hB⟩ := wScaled_anti (by omega) hge hle18
+        have hAR : (wScaledA (wt u) : ℝ) ≤ (wScaledA thresh : ℝ) := by exact_mod_cast hA
+        have hBR : (wScaledB (wt u) : ℝ) ≤ (wScaledB thresh : ℝ) := by exact_mod_cast hB
+        have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+        exact div_le_div_of_nonneg_right (by nlinarith only [hAR, hBR, hδ]) (le_of_lt hS)
+      calc ∑ u ∈ U0, 2 * wfn (wt u)
+          ≤ ∑ _u ∈ U0, ((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ) := Finset.sum_le_sum hterm
+        _ = (U0.card : ℝ) * (((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ)) := by
+            rw [Finset.sum_const, nsmul_eq_mul]
+        _ ≤ ((2 ^ (kLo - 1) - 4 : ℕ) : ℝ) *
+              (((wScaledA thresh : ℝ) * δ + (wScaledB thresh : ℝ)) / (dpScale : ℝ)) := by
+            refine mul_le_mul_of_nonneg_right (by exact_mod_cast hU0_card) ?_
+            have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+            positivity
+        _ = ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) := by rw [hbA, hbB]; push_cast; ring
+    · have hemp : U0 = ∅ := by
+        rw [Finset.eq_empty_iff_forall_notMem]; intro u hu
+        have hge := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2.2
+        have hle := hwt_le_n u; omega
+      rw [hemp, Finset.sum_empty]
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      positivity
+  have hLay_bound : ∀ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+      ∑ u ∈ Ulay a, 2 * wfn (wt u) ≤
+        ((((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+         (((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) := by
+    intro a ha
+    have ha_ge3 : 3 ≤ a.1 := le_trans hkLo_ge3 (Finset.mem_filter.mp ha).2
+    have hcard_lay : (Ulay a).card ≤ if a.1 = 0 then 1 else pow2 (a.1 - 1) := by
+      have hc := Finset.card_le_card (Finset.inter_subset_right : Ulay a ⊆ Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+      rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (hLsub_mono a.1 (a.1 + 1) (by omega) (by omega) (by omega)),
+        hLsub_card (a.1 + 1) (by omega) (by omega), hLsub_card a.1 (by omega) (by omega)] at hc
+      have ha_ne0 : a.1 ≠ 0 := by omega
+      simp only [ha_ne0, ↓reduceIte, pow2_eq (by omega : a.1 - 1 ≤ 8)]
+      simp only [Nat.add_sub_cancel] at hc
+      have h2a : 2 ^ a.1 = 2 * 2 ^ (a.1 - 1) := by
+        have : a.1 = (a.1 - 1) + 1 := by omega
+        conv_lhs => rw [this, pow_succ, mul_comm]
+      dsimp only [Ulay]; omega
+    have ha_wt3 : 3 ≤ l1Weight (h a) := by
+      have h0r := (Finset.mem_filter.mp (hh_O a)).1
+      have h0o := (Finset.mem_filter.mp (hh_O a)).2
+      have h0ne : h a ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at h0o; exact Nat.not_odd_zero h0o
+      exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos h0r h0ne
+    have hterm : ∀ u ∈ Ulay a,
+        2 * wfn (wt u) ≤ ((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ) := by
+      intro u hu
+      have huU := (Finset.mem_inter.mp hu).1
+      have hnot := (Finset.mem_sdiff.mp (Finset.mem_inter.mp hu).2).2
+      obtain ⟨x, hx⟩ := (Finset.mem_filter.mp huU).2.1
+      have hxO := (Finset.mem_filter.mp hx).1
+      have hxu := (Finset.mem_filter.mp hx).2
+      have hx_notV : vecQ x ∉ Submodule.span ℚ (Set.range fun i : Fin a.1 => vecQ (h ⟨i.1, by omega⟩)) := by
+        intro hin; apply hnot
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+        exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hin, hxu⟩,
+          hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+      have hwt_ge : l1Weight (h a) ≤ wt u := by
+        rw [← hxu, hwt_eq_l1 x hxO]; exact hh_greedy a x hxO hx_notV
+      have hle18 : wt u ≤ 18 := le_trans (hwt_le_n u) hn18
+      rw [← wScaled_eq (by omega) hle18 δ]
+      have ⟨hA, hB⟩ := wScaled_anti ha_wt3 hwt_ge hle18
+      have hAR : (wScaledA (wt u) : ℝ) ≤ (wScaledA (l1Weight (h a)) : ℝ) := by exact_mod_cast hA
+      have hBR : (wScaledB (wt u) : ℝ) ≤ (wScaledB (l1Weight (h a)) : ℝ) := by exact_mod_cast hB
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      exact div_le_div_of_nonneg_right (by nlinarith only [hAR, hBR, hδ]) (le_of_lt hS)
+    calc ∑ u ∈ Ulay a, 2 * wfn (wt u)
+        ≤ ∑ _u ∈ Ulay a, ((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ) :=
+          Finset.sum_le_sum hterm
+      _ = ((Ulay a).card : ℝ) * (((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ)) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ ((if a.1 = 0 then 1 else pow2 (a.1 - 1) : ℕ) : ℝ) *
+            (((wScaledA (l1Weight (h a)) : ℝ) * δ + (wScaledB (l1Weight (h a)) : ℝ)) / (dpScale : ℝ)) := by
+          refine mul_le_mul_of_nonneg_right (by exact_mod_cast hcard_lay) ?_
+          have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+          positivity
+      _ = _ := by push_cast; ring
+  have hac_eq : ac = (baseA + (sumLayersGo seq 1 kLo 0 0).1, baseB + (sumLayersGo seq 1 kLo 0 0).2) := by
+    dsimp only [ac, aCoeff333]
+    have h1 : (if Nat.ble thresh n = true then
+        ((pow2 (kLo - 1) - 4) * wScaledA thresh, (pow2 (kLo - 1) - 4) * wScaledB thresh) else (0, 0)).1 = baseA := by
+      dsimp only [baseA]; split_ifs <;> rfl
+    have h2 : (if Nat.ble thresh n = true then
+        ((pow2 (kLo - 1) - 4) * wScaledA thresh, (pow2 (kLo - 1) - 4) * wScaledB thresh) else (0, 0)).2 = baseB := by
+      dsimp only [baseB]; split_ifs <;> rfl
+    change sumLayersGo seq 1 kLo _ _ = _
+    rw [h1, h2]
+    exact sumLayersGo_add seq 1 kLo baseA baseB
+  have hsumL := sumLayersGo_ofFn (fun a : Fin R => l1Weight (h a)) kLo
+  rw [hU_part, hac_eq]
+  have hsum_lay : ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u) ≤
+      (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+    calc ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1), ∑ u ∈ Ulay a, 2 * wfn (wt u)
+        ≤ ∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+            ((((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+             (((if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) :=
+          Finset.sum_le_sum hLay_bound
+      _ = (((∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+              (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledA (l1Weight (h a)) : ℕ) : ℝ) * δ +
+           ((∑ a ∈ Finset.univ.filter (fun a : Fin R => kLo ≤ a.1),
+              (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * wScaledB (l1Weight (h a)) : ℕ) : ℝ)) / (dpScale : ℝ) := by
+          simp only [div_eq_mul_inv]
+          rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul]
+          simp only [Nat.cast_sum]
+      _ = (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+          dsimp only [seq]; rw [hsumL.1, hsumL.2]
+  have hadd : ((baseA : ℝ) * δ + (baseB : ℝ)) / (dpScale : ℝ) +
+      (((sumLayersGo seq 1 kLo 0 0).1 : ℝ) * δ + ((sumLayersGo seq 1 kLo 0 0).2 : ℝ)) / (dpScale : ℝ) =
+      (((baseA + (sumLayersGo seq 1 kLo 0 0).1 : ℕ) : ℝ) * δ +
+       ((baseB + (sumLayersGo seq 1 kLo 0 0).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+    push_cast; ring
+  linarith only [hU0_bound, hsum_lay, hadd]
+
+/-- **Soundness of `checkSeq333` (`Riesz(T) ≤ δ`):**
+Combines `riesz_T3_bound` + `10 ≤ seq[3]` disjointness from `L_3` + `cosetEntry_sound` + `aCoeff333_sound`! -/
+theorem checkSeq333_sound {R n : ℕ} (hn3 : 3 ≤ n) (hn18 : n ≤ 18) (hR3 : 3 ≤ R) (hR8 : R ≤ 8) (hRn : R ≤ n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (h333 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 3)
+    {d_num d_den : ℕ} {δ : ℝ} (hden : 0 < d_den) (hδ_nn : 0 ≤ δ)
+    (hδ_ge : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : checkSeq333 n (List.ofFn fun a : Fin R => l1Weight (h a)) d_num d_den = true) :
+    (∑ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) -
+    (∑ x ∈ (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) ≤ δ := by
+  classical
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+  let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+  let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+  have hwfn_nn : ∀ k, 0 ≤ wfn k := fun k => by dsimp only [wfn]; positivity
+  -- Apply `riesz_T3_bound` to `h 0, h 1, h 2`!
+  let h3 : Fin 3 → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+  have hh3_rels : ∀ a : Fin 3, h3 a ∈ ternaryRels v := fun a => (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1
+  have hh3_wt : ∀ a : Fin 3, l1Weight (h3 a) = 3 := fun a => by
+    fin_cases a
+    · exact h333.1
+    · exact h333.2.1
+    · exact h333.2.2
+  have hh3_li : LinearIndependent ℚ (fun a : Fin 3 => vecQ (h3 a)) :=
+    hh_li.comp (fun a : Fin 3 => (⟨a.1, by omega⟩ : Fin R))
+      (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+  have hT3 := riesz_T3_bound hn3 hv_pos hv_inj hh3_rels hh3_wt hh3_li hδ_nn
+  dsimp only at hT3
+  let V3 := Submodule.span ℚ (Set.range fun a : Fin 3 => vecQ (h3 a))
+  let T3 := (ternaryRels v).filter fun x => vecQ x ∈ V3
+  let O3 := T3.filter fun x => Odd (l1Weight x)
+  let E3 := T3.filter fun x => x ≠ 0 ∧ Even (l1Weight x)
+  have hO3_sub : O3 ⊆ O := fun x hx =>
+    Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1, (Finset.mem_filter.mp hx).2⟩
+  have hE3_sub : E3 ⊆ E := fun x hx =>
+    Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1, (Finset.mem_filter.mp hx).2⟩
+  have hlenR : seq.length = R := by simp [seq]
+  unfold checkSeq333 at hchk
+  change (if Nat.beq seq.length 3 then _ else _) = true at hchk
+  rw [hlenR] at hchk
+  by_cases hR_eq3 : R = 3
+  · have hbeq : Nat.beq R 3 = true := (beq_iff R 3).mpr hR_eq3
+    rw [hbeq] at hchk; simp only [↓reduceIte] at hchk
+    have hO_eq : O = O3 := by
+      refine Finset.Subset.antisymm (fun x hx => ?_) hO3_sub
+      have hxsp := hh_span x hx
+      have hxV3 : vecQ x ∈ V3 := by
+        convert hxsp using 2; ext y; simp only [Set.mem_range]
+        exact ⟨fun ⟨a, ha⟩ => ⟨⟨a.1, by omega⟩, ha⟩, fun ⟨a, ha⟩ => ⟨⟨a.1, by omega⟩, ha⟩⟩
+      exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hx).1, hxV3⟩,
+        (Finset.mem_filter.mp hx).2⟩
+    have hE_ge : ∑ x ∈ E3, wfn (l1Weight x) ≤ ∑ x ∈ E, wfn (l1Weight x) :=
+      Finset.sum_le_sum_of_subset_of_nonneg hE3_sub (fun _ _ _ => hwfn_nn _)
+    have hpass := lfPasses_sound hden hδ_ge hchk
+    have hid : ((5 * 16384 : ℕ) * δ + (7 * 32768 : ℕ)) / (dpScale : ℝ) = (5 / 8 : ℝ) * δ + 7 / 4 := by
+      norm_num [dpScale]; ring
+    change (∑ x ∈ O, wfn (l1Weight x)) - (∑ x ∈ E, wfn (l1Weight x)) ≤ δ
+    rw [hO_eq]
+    linarith only [hT3.1, hE_ge, hpass, hid]
+  · have hR4 : 4 ≤ R := by omega
+    have hbeq : Nat.beq R 3 = false := by cases hb : Nat.beq R 3; rfl; have := (beq_iff R 3).mp hb; omega
+    rw [hbeq] at hchk; simp only [Bool.false_eq_true, ↓reduceIte] at hchk
+    have hs3_get : listGetD seq 3 0 = l1Weight (h ⟨3, by omega⟩) := listGetD_ofFn _ (by omega)
+    change (if Nat.ble (listGetD seq 3 0) 9 then false else _) = true at hchk
+    cases hble9 : Nat.ble (listGetD seq 3 0) 9
+    · rw [hble9] at hchk; simp only [Bool.false_eq_true, ↓reduceIte] at hchk
+      have hs3_ge10 : 10 ≤ l1Weight (h ⟨3, by omega⟩) := by
+        rw [hs3_get] at hble9
+        have hnot := (ble_iff (l1Weight (h ⟨3, by omega⟩)) 9).not.mp (by rw [hble9]; decide)
+        omega
+      -- Split `O = O3 ∪ (O \ O3)` and `E = E3 ∪ (E \ E3)`!
+      have hO_split : ∑ x ∈ O, wfn (l1Weight x) = (∑ x ∈ O3, wfn (l1Weight x)) + ∑ x ∈ O \ O3, wfn (l1Weight x) := by
+        rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hO3_sub]
+      have hE_split : ∑ x ∈ E, wfn (l1Weight x) = (∑ x ∈ E3, wfn (l1Weight x)) + ∑ x ∈ E \ E3, wfn (l1Weight x) := by
+        rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hE3_sub]
+      -- Every `x ∈ O \ O3` has `l1Weight x ≥ 10` (by greedy at index 3), hence `suppVec x ∈ LR \ L3`!
+      let LR := oddCosets h
+      let L3 := oddCosets h3
+      let wt : (Fin n → ZMod 2) → ℕ := fun u => (Finset.univ.filter fun i : Fin n => u i ≠ 0).card
+      have hwt_eq_l1 : ∀ x ∈ O, wt (suppVec x) = l1Weight x := fun x hx => by
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1
+        rw [← supp_card_eq_l1Weight hbox]
+        dsimp only [wt]; congr 1; ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        exact suppVec_ne_zero_iff_mem_supp hbox i
+      have hL3_wt_le9 : ∀ u ∈ L3, wt u ≤ 9 := by
+        intro u hu
+        obtain ⟨z, hzV, rfl⟩ := mem_mod2Lattice.mp (mem_oddCosets.mp hu).1
+        have hsub : (Finset.univ.filter fun i : Fin n => suppVec z i ≠ 0) ⊆ supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2) := by
+          intro i hi
+          have hzi_ne : z i ≠ 0 := by
+            intro h0; have := (Finset.mem_filter.mp hi).2; simp [suppVec, h0] at this
+          rw [Submodule.mem_span_range_iff_exists_fun] at hzV
+          obtain ⟨c, hc⟩ := hzV
+          have hqi : vecQ z i ≠ 0 := by dsimp [vecQ]; exact_mod_cast hzi_ne
+          rw [← congrFun hc i] at hqi
+          simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, vecQ, Fin.sum_univ_three] at hqi
+          by_contra hnot
+          simp only [Finset.mem_union, not_or, supp, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hnot
+          rw [hnot.1.1, hnot.1.2, hnot.2] at hqi; simp at hqi
+        have hc0 : (supp (h3 0)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 0)).1), hh3_wt 0]
+        have hc1 : (supp (h3 1)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 1)).1), hh3_wt 1]
+        have hc2 : (supp (h3 2)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 2)).1), hh3_wt 2]
+        calc wt (suppVec z) ≤ (supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2)).card := Finset.card_le_card hsub
+          _ ≤ (supp (h3 0) ∪ supp (h3 1)).card + (supp (h3 2)).card := Finset.card_union_le _ _
+          _ ≤ (supp (h3 0)).card + (supp (h3 1)).card + (supp (h3 2)).card := Nat.add_le_add_right (Finset.card_union_le _ _) _
+          _ = 9 := by omega
+      have hOrem_supp : ∀ x ∈ O \ O3, suppVec x ∈ LR \ L3 := by
+        intro x hx
+        have hxO : x ∈ O := (Finset.mem_sdiff.mp hx).1
+        have hx_not3 : x ∉ O3 := (Finset.mem_sdiff.mp hx).2
+        have hx_notV3 : vecQ x ∉ V3 := fun hv3 =>
+          hx_not3 (Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hxO).1, hv3⟩,
+            (Finset.mem_filter.mp hxO).2⟩)
+        have hwt10 : 10 ≤ l1Weight x := le_trans hs3_ge10 (hh_greedy ⟨3, by omega⟩ x hxO hx_notV3)
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+        refine Finset.mem_sdiff.mpr ⟨mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hh_span x hxO, rfl⟩,
+          (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩, fun hL3 => ?_⟩
+        have hle9 := hL3_wt_le9 (suppVec x) hL3
+        rw [hwt_eq_l1 x hxO] at hle9; omega
+      -- Also for `u ∈ LR \ L3`, `O.filter (suppVec · = u) = (O \ O3).filter (suppVec · = u)`!
+      have hHu_eq : ∀ u ∈ LR \ L3, (O \ O3).filter (fun x => suppVec x = u) = O.filter (fun x => suppVec x = u) := by
+        intro u hu
+        ext x; simp only [Finset.mem_filter, Finset.mem_sdiff]
+        constructor
+        · rintro ⟨⟨hxO, _⟩, hxu⟩; exact ⟨hxO, hxu⟩
+        · rintro ⟨hxO, hxu⟩
+          refine ⟨⟨hxO, fun hx3 => ?_⟩, hxu⟩
+          have hxV3 := (Finset.mem_filter.mp (Finset.mem_filter.mp hx3).1).2
+          have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+          exact (Finset.mem_sdiff.mp hu).2 (mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hxV3, hxu⟩,
+            hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩)
+      -- Partition `O \ O3` by `u ∈ LR \ L3` and apply `cosetEntry_sound` to each `u`!
+      let nOdd := buildNOdd seq n
+      let gSet := (evenList (n - 3)).filter fun j =>
+        let (aa, ab) := aCoeff333 seq n j
+        lfLeDlo aa ab (wScaledA j) (wScaledB j) d_num d_den
+      let tbl := buildCosetTable seq nOdd n 3 gSet
+      let E_wt : ℕ → Finset (Fin n → ℤ) := fun j => (ternaryRels v).filter fun x => x ≠ 0 ∧ l1Weight x = j
+      let E3_wt : ℕ → Finset (Fin n → ℤ) := fun j => E3.filter fun x => l1Weight x = j
+      let Erem_wt : ℕ → Finset (Fin n → ℤ) := fun j => (E \ E3).filter fun x => l1Weight x = j
+      have hEwt_split : ∀ j, Even j → (E_wt j).card = (E3_wt j).card + (Erem_wt j).card := fun j hj => by
+        rw [← Finset.card_union_of_disjoint]
+        · congr 1; ext x; simp only [E_wt, E3_wt, Erem_wt, Finset.mem_union, Finset.mem_filter, Finset.mem_sdiff]
+          constructor
+          · rintro ⟨hxR, hx0, hxw⟩
+            have hxE : x ∈ E := Finset.mem_filter.mpr ⟨hxR, hx0, hxw.symm ▸ hj⟩
+            by_cases hx3 : x ∈ E3
+            · exact Or.inl ⟨hx3, hxw⟩
+            · exact Or.inr ⟨⟨hxE, hx3⟩, hxw⟩
+          · rintro (⟨hx3, hxw⟩ | ⟨⟨hxE, _⟩, hxw⟩)
+            · exact ⟨(Finset.mem_filter.mp (hE3_sub hx3)).1, (Finset.mem_filter.mp (hE3_sub hx3)).2.1, hxw⟩
+            · exact ⟨(Finset.mem_filter.mp hxE).1, (Finset.mem_filter.mp hxE).2.1, hxw⟩
+        · rw [Finset.disjoint_left]; intro x h1 h2
+          exact (Finset.mem_sdiff.mp (Finset.mem_filter.mp h2).1).2 (Finset.mem_filter.mp h1).1
+      -- Partition sum over `O \ O3` by `u ∈ LR \ L3`:
+      have hOrem_part : ∑ x ∈ O \ O3, wfn (l1Weight x) =
+          ∑ u ∈ (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty),
+            ∑ x ∈ O.filter (fun x => suppVec x = u), wfn (l1Weight x) := by
+        rw [← Finset.sum_biUnion]
+        · congr 1; ext x
+          simp only [Finset.mem_biUnion, Finset.mem_filter]
+          constructor
+          · intro hx
+            have hxO := (Finset.mem_sdiff.mp hx).1
+            exact ⟨suppVec x, ⟨hOrem_supp x hx, ⟨x, Finset.mem_filter.mpr ⟨hxO, rfl⟩⟩⟩, hxO, rfl⟩
+          · rintro ⟨u, ⟨hu, _⟩, hxO, hxu⟩
+            have hx' := (hHu_eq u hu).symm ▸ Finset.mem_filter.mpr ⟨hxO, hxu⟩
+            exact (Finset.mem_filter.mp hx').1
+        · intro u₁ _ u₂ _ hne; change Disjoint _ _; rw [Finset.disjoint_left]
+          intro x h1 h2; exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+      -- Apply `cosetEntry_sound` on every nonempty `u ∈ LR \ L3`!
+      let Une := (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty)
+      have hcoset_all : ∀ u ∈ Une,
+          ∑ x ∈ O.filter (fun x => suppVec x = u), wfn (l1Weight x) ≤
+            (((cosetEntry seq nOdd 3 gSet (wt u)).1 : ℝ) * δ +
+             ((cosetEntry seq nOdd 3 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) +
+            ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ wt u ∧ j ∈ gSet),
+              ((E_wt j).card : ℝ) * wfn (wt u) := by
+        intro u hu
+        obtain ⟨x₀, hx₀⟩ := (Finset.mem_filter.mp hu).2
+        have hx₀O := (Finset.mem_filter.mp hx₀).1
+        have hx₀u := (Finset.mem_filter.mp hx₀).2
+        have hwt_u : wt u = l1Weight x₀ := by rw [← hx₀u, hwt_eq_l1 x₀ hx₀O]
+        have hs_odd : Odd (wt u) := hwt_u ▸ (Finset.mem_filter.mp hx₀O).2
+        have hs3 : 3 ≤ wt u := by
+          rw [hwt_u]
+          have hne0 : x₀ ≠ 0 := by
+            rintro rfl
+            have ho := (Finset.mem_filter.mp hx₀O).2
+            rw [l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+          exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos (Finset.mem_filter.mp hx₀O).1 hne0
+        have hsn : wt u ≤ n := le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+        have hcs := cosetEntry_sound hn18 hR8 hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+          (by omega) gSet hδ_nn u (wt u) hs_odd hs3 hsn (O.filter fun x => suppVec x = u)
+          (fun x hx => (Finset.mem_filter.mp hx).1) (fun x hx => (Finset.mem_filter.mp hx).2)
+          (fun x hx => by rw [← hwt_eq_l1 x (Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2])
+        dsimp only at hcs; rw [h333.1] at hcs; exact hcs
+      -- Sum over `u ∈ Une`, swap `(u, j)` sum, and cancel `Erem_wt j` + bound `E3_wt j`!
+      let Gfin : Finset ℕ := (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j ∈ gSet)
+      have hG_cancel : ∀ j ∈ Gfin,
+          ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) ≤ wfn j ∧
+          ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), 2 * wfn (wt u) ≤
+            (((aCoeff333 seq n j).1 : ℝ) * δ + ((aCoeff333 seq n j).2 : ℝ)) / (dpScale : ℝ) := by
+        intro j hj
+        rcases (Finset.mem_filter.mp hj).2 with ⟨hj_ev, hj4, hjg⟩
+        have hj_mem := List.mem_filter.mp hjg
+        have hj_le : j ≤ n - 3 := ((mem_evenList (by omega : n - 3 ≤ 18) j).mp hj_mem.1).2.2
+        have hlf := lfLeDlo_sound hden hδ_ge hj_mem.2
+        have ha333 := aCoeff333_sound hn18 hR8 hRn hv_pos hv_inj hh_O hh_li hh_greedy hR3 hδ_nn j hj4
+        dsimp only at ha333
+        have hset_eq : Une.filter (fun u => j + 3 ≤ wt u) =
+            (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ j + 3 ≤ wt u) := by
+          ext u; simp [Une, and_assoc]
+        rw [hset_eq]
+        have h2le : ∑ u ∈ (LR \ L3).filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ j + 3 ≤ wt u),
+            2 * wfn (wt u) ≤ 2 * wfn j := by
+          have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+          have hdiv := div_le_div_of_nonneg_right hlf (le_of_lt hS)
+          rw [wScaled_eq (by omega) (by omega) δ] at hdiv
+          exact le_trans ha333 hdiv
+        refine ⟨?_, ha333⟩
+        rw [← Finset.mul_sum] at h2le; linarith only [h2le]
+      -- Lower bound `∑_{x ∈ E \ E3} wfn (l1Weight x) ≥ ∑_{j ∈ Gfin} |Erem_wt j| * wfn j`!
+      have hErem_lb : ∑ j ∈ Gfin, ((Erem_wt j).card : ℝ) * wfn j ≤ ∑ x ∈ E \ E3, wfn (l1Weight x) := by
+        have hsub : Gfin.biUnion Erem_wt ⊆ E \ E3 := by
+          intro x hx; obtain ⟨j, _, hxj⟩ := Finset.mem_biUnion.mp hx; exact (Finset.mem_filter.mp hxj).1
+        have hdisj : Set.PairwiseDisjoint (Gfin : Set ℕ) Erem_wt := by
+          intro j₁ _ j₂ _ hne; change Disjoint _ _; rw [Finset.disjoint_left]
+          intro x h1 h2; exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+        calc ∑ j ∈ Gfin, ((Erem_wt j).card : ℝ) * wfn j
+            = ∑ j ∈ Gfin, ∑ x ∈ Erem_wt j, wfn (l1Weight x) := Finset.sum_congr rfl fun j _ => by
+              rw [Finset.sum_congr rfl fun x hx => by rw [(Finset.mem_filter.mp hx).2], Finset.sum_const, nsmul_eq_mul]
+          _ = ∑ x ∈ Gfin.biUnion Erem_wt, wfn (l1Weight x) := (Finset.sum_biUnion hdisj).symm
+          _ ≤ ∑ x ∈ E \ E3, wfn (l1Weight x) := Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => hwfn_nn _)
+      -- Swap double sum of `|E_wt j| * wfn (wt u)` and eliminate `Erem_wt j`!
+      have hswap : ∑ u ∈ Une, ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ wt u ∧ j ∈ gSet),
+            ((E_wt j).card : ℝ) * wfn (wt u) =
+          ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) := by
+        have h1 : ∀ u ∈ Une,
+            ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + 3 ≤ wt u ∧ j ∈ gSet),
+              ((E_wt j).card : ℝ) * wfn (wt u) =
+            ∑ j ∈ Gfin, if j + 3 ≤ wt u then ((E_wt j).card : ℝ) * wfn (wt u) else 0 := fun u _ => by
+          rw [← Finset.sum_filter]; congr 1; ext j; simp [Gfin]; tauto
+        rw [Finset.sum_congr rfl h1, Finset.sum_comm]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [Finset.mul_sum, ← Finset.sum_filter]
+      -- Bound the surviving `E3_wt j` sum by the `(e3a, e3b) - (5*16384, 7*32768)` part!
+      let addE3 := fun (ta tb j cap : ℕ) =>
+        if memNat gSet j then
+          let (aa, ab) := aCoeff333 seq n j
+          (ta + cap * aa, tb + cap * ab)
+        else (ta, tb)
+      let e1 := addE3 (5 * 16384) (7 * 32768) 4 3
+      let e2 := addE3 e1.1 e1.2 6 12
+      let e3 := addE3 e2.1 e2.2 8 12
+      have hE3_term_le : ∑ j ∈ Gfin, ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) ≤
+          (((e3.1 - 5 * 16384 : ℕ) : ℝ) * δ + ((e3.2 - 7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+        -- Only `j ∈ {4, 6, 8}` can have `(E3_wt j).card ≠ 0` (since `∀ x ∈ T3, l1Weight x ≤ 9` and `j ≥ 4` even)!
+        have hE3_zero : ∀ j ∈ Gfin, j ≠ 4 → j ≠ 6 → j ≠ 8 → (E3_wt j).card = 0 := by
+          intro j hj h4 h6 h8
+          rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]; intro x hx
+          have hxT3 := (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).1
+          have hxw := (Finset.mem_filter.mp hx).2
+          have hle9 := hT3.2.2.2.2 x hxT3
+          rcases (Finset.mem_filter.mp hj).2.1 with ⟨m, hm⟩
+          have hj4 := (Finset.mem_filter.mp hj).2.2.1
+          omega
+        have hterm_j : ∀ j (cap : ℕ), j ∈ ({4, 6, 8} : Finset ℕ) → (E3_wt j).card ≤ 2 * cap →
+            (if j ∈ Gfin then ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) else 0) ≤
+            if memNat gSet j then
+              (((cap * (aCoeff333 seq n j).1 : ℕ) : ℝ) * δ + ((cap * (aCoeff333 seq n j).2 : ℕ) : ℝ)) / (dpScale : ℝ)
+            else 0 := by
+          intro j cap _ hcap
+          by_cases hjG : j ∈ Gfin
+          · have hmem : memNat gSet j = true := (memNat_iff gSet j).mpr (Finset.mem_filter.mp hjG).2.2.2
+            simp only [hjG, hmem, ↓reduceIte]
+            have h2sum := (hG_cancel j hjG).2
+            rw [← Finset.mul_sum] at h2sum
+            have hcardR : ((E3_wt j).card : ℝ) ≤ (cap : ℝ) * 2 := by
+              have : ((E3_wt j).card : ℝ) ≤ ((2 * cap : ℕ) : ℝ) := by exact_mod_cast hcap
+              push_cast at this; linarith only [this]
+            have hsnn : 0 ≤ ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) :=
+              Finset.sum_nonneg fun _ _ => hwfn_nn _
+            calc ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u)
+                ≤ (cap : ℝ) * (2 * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u)) := by
+                  nlinarith only [hcardR, hsnn]
+              _ ≤ (cap : ℝ) * ((((aCoeff333 seq n j).1 : ℝ) * δ + ((aCoeff333 seq n j).2 : ℝ)) / (dpScale : ℝ)) :=
+                  mul_le_mul_of_nonneg_left h2sum (Nat.cast_nonneg cap)
+              _ = (((cap * (aCoeff333 seq n j).1 : ℕ) : ℝ) * δ + ((cap * (aCoeff333 seq n j).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+                  push_cast; ring
+          · simp only [hjG, ↓reduceIte]
+            split_ifs
+            · have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+              positivity
+            · exact le_rfl
+        have hsum_468 : ∑ j ∈ Gfin, ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) =
+            (if 4 ∈ Gfin then ((E3_wt 4).card : ℝ) * ∑ u ∈ Une.filter (fun u => 4 + 3 ≤ wt u), wfn (wt u) else 0) +
+            (if 6 ∈ Gfin then ((E3_wt 6).card : ℝ) * ∑ u ∈ Une.filter (fun u => 6 + 3 ≤ wt u), wfn (wt u) else 0) +
+            (if 8 ∈ Gfin then ((E3_wt 8).card : ℝ) * ∑ u ∈ Une.filter (fun u => 8 + 3 ≤ wt u), wfn (wt u) else 0) := by
+          have hfilt : ∑ j ∈ Gfin, ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) =
+              ∑ j ∈ ({4, 6, 8} : Finset ℕ),
+                if j ∈ Gfin then ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) else 0 := by
+            rw [← Finset.sum_filter]
+            refine (Finset.sum_subset_zero_on_sdiff (fun j hj => (Finset.mem_filter.mp hj).2) (fun j hj => ?_) (fun _ _ => rfl)).symm
+            have hjG := (Finset.mem_sdiff.mp hj).1
+            have hnot := (Finset.mem_sdiff.mp hj).2
+            have hne468 : j ≠ 4 ∧ j ≠ 6 ∧ j ≠ 8 := by
+              refine ⟨fun h => hnot ?_, fun h => hnot ?_, fun h => hnot ?_⟩ <;>
+                exact Finset.mem_filter.mpr ⟨by simp [h], hjG⟩
+            rw [hE3_zero j hjG hne468.1 hne468.2.1 hne468.2.2]; simp
+          rw [hfilt]
+          simp only [Finset.sum_insert (by decide : (4 : ℕ) ∉ ({6, 8} : Finset ℕ)),
+            Finset.sum_insert (by decide : (6 : ℕ) ∉ ({8} : Finset ℕ)), Finset.sum_singleton]
+          ring
+        have hb4 := hterm_j 4 3 (by decide) hT3.2.1
+        have hb6 := hterm_j 6 12 (by decide) hT3.2.2.1
+        have hb8 := hterm_j 8 12 (by decide) hT3.2.2.2.1
+        -- Connect `e3.1 - 5*16384` and `e3.2 - 7*32768` to the 3 `if memNat gSet j` terms!
+        have he3_eq :
+            (((e3.1 - 5 * 16384 : ℕ) : ℝ) * δ + ((e3.2 - 7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) =
+            (if memNat gSet 4 then (((3 * (aCoeff333 seq n 4).1 : ℕ) : ℝ) * δ + ((3 * (aCoeff333 seq n 4).2 : ℕ) : ℝ)) / (dpScale : ℝ) else 0) +
+            (if memNat gSet 6 then (((12 * (aCoeff333 seq n 6).1 : ℕ) : ℝ) * δ + ((12 * (aCoeff333 seq n 6).2 : ℕ) : ℝ)) / (dpScale : ℝ) else 0) +
+            (if memNat gSet 8 then (((12 * (aCoeff333 seq n 8).1 : ℕ) : ℝ) * δ + ((12 * (aCoeff333 seq n 8).2 : ℕ) : ℝ)) / (dpScale : ℝ) else 0) := by
+          dsimp only [e3, e2, e1, addE3]
+          cases memNat gSet 4 <;> cases memNat gSet 6 <;> cases memNat gSet 8 <;>
+            simp only [Bool.false_eq_true, ↓reduceIte, add_zero, zero_add, Nat.add_assoc, Nat.add_sub_cancel_left, Nat.sub_self] <;>
+            (push_cast; ring)
+        rw [hsum_468, he3_eq]; linarith only [hb4, hb6, hb8]
+      -- Bound `∑_{u ∈ Une} cosetEntry(wt u)` by `sumTail333 tbl seq 1 0 0`!
+      let Lsub : ∀ k, k ≤ R → Finset (Fin n → ZMod 2) := fun k hk =>
+        oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+      have hLsub_eq : ∀ {k₁ k₂} (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ = k₂ → Lsub k₁ h1 = Lsub k₂ h2 := by
+        rintro _ _ _ _ rfl; rfl
+      have hLsub_mono : ∀ k₁ k₂ (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ ≤ k₂ → Lsub k₁ h1 ⊆ Lsub k₂ h2 := by
+        intro k₁ k₂ h1 h2 hle u hu
+        rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+        rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+        refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+        rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+      have hLsub_card : ∀ k (hk1 : 1 ≤ k) (hkR : k ≤ R), (Lsub k hkR).card = 2 ^ (k - 1) := by
+        intro k hk1 hkR
+        have hli_k : LinearIndependent ℚ (fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+          hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R))
+            (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+        have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+          Submodule.subset_span ⟨⟨0, hk1⟩, rfl⟩
+        have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1
+        exact card_oddCosets_eq hk1 (by omega) hli_k h0_mem
+          ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2)
+      let Ulay : Fin R → Finset (Fin n → ZMod 2) := fun a =>
+        Une ∩ (Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+      have hUne_cover : Une = (Finset.univ.filter (fun a : Fin R => 3 ≤ a.1)).biUnion Ulay := by
+        ext u; simp only [Ulay, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and,
+          Finset.mem_inter, Finset.mem_sdiff]
+        constructor
+        · intro hu
+          have huR : u ∈ Lsub R le_rfl := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hu).1).1
+          have hu_not3 : u ∉ Lsub 3 hR3 := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hu).1).2
+          have hex : ∃ k : ℕ, ∃ hk : k ≤ R, u ∈ Lsub k hk := ⟨R, le_rfl, huR⟩
+          set kmin := Nat.find hex
+          obtain ⟨hkmin_le, hu_in⟩ := Nat.find_spec hex
+          have hkmin_gt : 3 < kmin := by
+            by_contra hle; push Not at hle; exact hu_not3 (hLsub_mono kmin 3 hkmin_le hR3 hle hu_in)
+          have hnot_prev : u ∉ Lsub (kmin - 1) (by omega) := fun hp =>
+            Nat.find_min hex (show kmin - 1 < kmin by omega) ⟨by omega, hp⟩
+          refine ⟨⟨kmin - 1, by omega⟩, by dsimp; omega, hu, ?_, hnot_prev⟩
+          rw [hLsub_eq (by dsimp; omega) hkmin_le (by dsimp; omega)]
+          exact hu_in
+        · rintro ⟨_, _, hu, _, _⟩; exact hu
+      have hdisj_lay : Set.PairwiseDisjoint
+          (Finset.univ.filter (fun a : Fin R => 3 ≤ a.1) : Set (Fin R)) Ulay := by
+        intro a _ b _ hab; change Disjoint _ _; rw [Finset.disjoint_left]; intro u hua hub
+        have ha' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2
+        have hb' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hub).2
+        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hab) with hlt | hgt
+        · exact hb'.2 (hLsub_mono (a.1 + 1) b.1 (by omega) (by omega) (by omega) ha'.1)
+        · exact ha'.2 (hLsub_mono (b.1 + 1) a.1 (by omega) (by omega) (by omega) hb'.1)
+      have htail_le : ∑ u ∈ Une,
+          (((cosetEntry seq nOdd 3 gSet (wt u)).1 : ℝ) * δ + ((cosetEntry seq nOdd 3 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) ≤
+          (((sumTail333 tbl seq 1 0 0).1 : ℝ) * δ + ((sumTail333 tbl seq 1 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+        rw [hUne_cover, Finset.sum_biUnion hdisj_lay]
+        have hlay : ∀ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+            ∑ u ∈ Ulay a,
+              (((cosetEntry seq nOdd 3 gSet (wt u)).1 : ℝ) * δ + ((cosetEntry seq nOdd 3 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) ≤
+            (((pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).1 : ℕ) : ℝ) * δ +
+             ((pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+          intro a ha
+          have ha3 : 3 ≤ a.1 := (Finset.mem_filter.mp ha).2
+          have hcard : (Ulay a).card ≤ pow2 (a.1 - 1) := by
+            have hc := Finset.card_le_card (Finset.inter_subset_right : Ulay a ⊆ Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+            rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (hLsub_mono a.1 (a.1 + 1) (by omega) (by omega) (by omega)),
+              hLsub_card (a.1 + 1) (by omega) (by omega), hLsub_card a.1 (by omega) (by omega)] at hc
+            rw [pow2_eq (by omega : a.1 - 1 ≤ 8)]
+            simp only [Nat.add_sub_cancel] at hc
+            have h2a : 2 ^ a.1 = 2 * 2 ^ (a.1 - 1) := by
+              have : a.1 = (a.1 - 1) + 1 := by omega
+              conv_lhs => rw [this, pow_succ, mul_comm]
+            dsimp only [Ulay]; omega
+          have hterm : ∀ u ∈ Ulay a,
+              (((cosetEntry seq nOdd 3 gSet (wt u)).1 : ℝ) * δ + ((cosetEntry seq nOdd 3 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) ≤
+              (((bestCosetFromTable tbl (l1Weight (h a))).1 : ℝ) * δ +
+               ((bestCosetFromTable tbl (l1Weight (h a))).2 : ℝ)) / (dpScale : ℝ) := by
+            intro u hu
+            have huUne := (Finset.mem_inter.mp hu).1
+            have hnot := (Finset.mem_sdiff.mp (Finset.mem_inter.mp hu).2).2
+            obtain ⟨x, hx⟩ := (Finset.mem_filter.mp huUne).2
+            have hxO := (Finset.mem_filter.mp hx).1
+            have hxu := (Finset.mem_filter.mp hx).2
+            have hx_notV : vecQ x ∉ Submodule.span ℚ (Set.range fun i : Fin a.1 => vecQ (h ⟨i.1, by omega⟩)) := by
+              intro hin; apply hnot
+              have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+              exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hin, hxu⟩,
+                hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+            have hwt_ge : l1Weight (h a) ≤ wt u := by rw [← hxu, hwt_eq_l1 x hxO]; exact hh_greedy a x hxO hx_notV
+            have hwt_odd : Odd (wt u) := by rw [← hxu, hwt_eq_l1 x hxO]; exact (Finset.mem_filter.mp hxO).2
+            have hwt3 : 3 ≤ wt u := by
+              rw [← hxu, hwt_eq_l1 x hxO]
+              have hne0 : x ≠ 0 := by
+                rintro rfl
+                have ho := (Finset.mem_filter.mp hxO).2
+                rw [l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+              exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos (Finset.mem_filter.mp hxO).1 hne0
+            have hwt_n : wt u ≤ n := le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+            have hmem_tbl : (wt u, (cosetEntry seq nOdd 3 gSet (wt u)).1, (cosetEntry seq nOdd 3 gSet (wt u)).2) ∈ tbl :=
+              List.mem_map.mpr ⟨wt u, (mem_oddList hn18 (wt u)).mpr ⟨hwt_odd, hwt3, hwt_n⟩, rfl⟩
+            have ⟨hA, hB⟩ := bestCosetGo_mem_le (l1Weight (h a)) tbl 0 0 hmem_tbl hwt_ge
+            have hAR : ((cosetEntry seq nOdd 3 gSet (wt u)).1 : ℝ) ≤ ((bestCosetFromTable tbl (l1Weight (h a))).1 : ℝ) := by
+              exact_mod_cast hA
+            have hBR : ((cosetEntry seq nOdd 3 gSet (wt u)).2 : ℝ) ≤ ((bestCosetFromTable tbl (l1Weight (h a))).2 : ℝ) := by
+              exact_mod_cast hB
+            have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+            exact div_le_div_of_nonneg_right (by nlinarith only [hAR, hBR, hδ_nn]) (le_of_lt hS)
+          calc ∑ u ∈ Ulay a, _
+              ≤ ((Ulay a).card : ℝ) * ((((bestCosetFromTable tbl (l1Weight (h a))).1 : ℝ) * δ +
+                  ((bestCosetFromTable tbl (l1Weight (h a))).2 : ℝ)) / (dpScale : ℝ)) := by
+                rw [← nsmul_eq_mul, ← Finset.sum_const]; exact Finset.sum_le_sum hterm
+            _ ≤ ((pow2 (a.1 - 1) : ℕ) : ℝ) * _ := by
+                refine mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) ?_
+                have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+                positivity
+            _ = _ := by push_cast; ring
+        have hst := sumTail333_ofFn tbl (fun a : Fin R => l1Weight (h a))
+        calc ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1), ∑ u ∈ Ulay a, _
+            ≤ ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+                (((pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).1 : ℕ) : ℝ) * δ +
+                 ((pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).2 : ℕ) : ℝ)) / (dpScale : ℝ) :=
+              Finset.sum_le_sum hlay
+          _ = (((∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+                  pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).1 : ℕ) : ℝ) * δ +
+               ((∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+                  pow2 (a.1 - 1) * (bestCosetFromTable tbl (l1Weight (h a))).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+              simp only [div_eq_mul_inv]
+              rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul]
+              simp only [Nat.cast_sum]
+          _ = (((sumTail333 tbl seq 1 0 0).1 : ℝ) * δ + ((sumTail333 tbl seq 1 0 0).2 : ℝ)) / (dpScale : ℝ) := by
+              dsimp only [seq]; rw [hst.1, hst.2]
+      -- Put everything together with `lfPasses_sound`!
+      have hpass := lfPasses_sound hden hδ_ge hchk
+      have htot_eq := sumTail333_add tbl seq 1 e3.1 e3.2
+      have he3_ge : 5 * 16384 ≤ e3.1 ∧ 7 * 32768 ≤ e3.2 := by
+        dsimp only [e3, e2, e1, addE3]
+        cases memNat gSet 4 <;> cases memNat gSet 6 <;> cases memNat gSet 8 <;>
+          simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+      have hOrem_sub_Erem :
+          (∑ x ∈ O \ O3, wfn (l1Weight x)) - (∑ x ∈ E \ E3, wfn (l1Weight x)) ≤
+          (((sumTail333 tbl seq 1 0 0).1 : ℝ) * δ + ((sumTail333 tbl seq 1 0 0).2 : ℝ)) / (dpScale : ℝ) +
+          (((e3.1 - 5 * 16384 : ℕ) : ℝ) * δ + ((e3.2 - 7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+        have hsum_all := Finset.sum_le_sum hcoset_all
+        rw [Finset.sum_add_distrib, hswap, ← hOrem_part] at hsum_all
+        have hG_split : ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u) ≤
+            (∑ j ∈ Gfin, ((E3_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + 3 ≤ wt u), wfn (wt u)) +
+            (∑ j ∈ Gfin, ((Erem_wt j).card : ℝ) * wfn j) := by
+          rw [← Finset.sum_add_distrib]
+          refine Finset.sum_le_sum fun j hj => ?_
+          have hj_ev : Even j := (Finset.mem_filter.mp hj).2.1
+          have hcard_eq : ((E_wt j).card : ℝ) = ((E3_wt j).card : ℝ) + ((Erem_wt j).card : ℝ) := by
+            exact_mod_cast hEwt_split j hj_ev
+          rw [hcard_eq, add_mul]
+          exact add_le_add le_rfl (mul_le_mul_of_nonneg_left (hG_cancel j hj).1 (Nat.cast_nonneg _))
+        linarith only [hsum_all, hG_split, hErem_lb, htail_le, hE3_term_le]
+      have hT3_id : (5 / 8 : ℝ) * δ + 7 / 4 = (((5 * 16384 : ℕ) : ℝ) * δ + ((7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+        norm_num [dpScale]; ring
+      have hsum_combine :
+          (((5 * 16384 : ℕ) : ℝ) * δ + ((7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) +
+          (((e3.1 - 5 * 16384 : ℕ) : ℝ) * δ + ((e3.2 - 7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) +
+          (((sumTail333 tbl seq 1 0 0).1 : ℝ) * δ + ((sumTail333 tbl seq 1 0 0).2 : ℝ)) / (dpScale : ℝ) =
+          (((sumTail333 tbl seq 1 e3.1 e3.2).1 : ℝ) * δ + ((sumTail333 tbl seq 1 e3.1 e3.2).2 : ℝ)) / (dpScale : ℝ) := by
+        rw [htot_eq]; dsimp only
+        have hc1 : ((5 * 16384 : ℕ) : ℝ) + ((e3.1 - 5 * 16384 : ℕ) : ℝ) = (e3.1 : ℝ) := by
+          exact_mod_cast Nat.add_sub_of_le he3_ge.1
+        have hc2 : ((7 * 32768 : ℕ) : ℝ) + ((e3.2 - 7 * 32768 : ℕ) : ℝ) = (e3.2 : ℝ) := by
+          exact_mod_cast Nat.add_sub_of_le he3_ge.2
+        calc (((5 * 16384 : ℕ) : ℝ) * δ + ((7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) +
+              (((e3.1 - 5 * 16384 : ℕ) : ℝ) * δ + ((e3.2 - 7 * 32768 : ℕ) : ℝ)) / (dpScale : ℝ) +
+              (((sumTail333 tbl seq 1 0 0).1 : ℝ) * δ + ((sumTail333 tbl seq 1 0 0).2 : ℝ)) / (dpScale : ℝ)
+            = ((((5 * 16384 : ℕ) : ℝ) + ((e3.1 - 5 * 16384 : ℕ) : ℝ) + ((sumTail333 tbl seq 1 0 0).1 : ℝ)) * δ +
+               (((7 * 32768 : ℕ) : ℝ) + ((e3.2 - 7 * 32768 : ℕ) : ℝ) + ((sumTail333 tbl seq 1 0 0).2 : ℝ))) / (dpScale : ℝ) := by ring
+          _ = (((e3.1 + (sumTail333 tbl seq 1 0 0).1 : ℕ) : ℝ) * δ +
+               ((e3.2 + (sumTail333 tbl seq 1 0 0).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+              rw [hc1, hc2]; push_cast; ring
+      change (∑ x ∈ O, wfn (l1Weight x)) - (∑ x ∈ E, wfn (l1Weight x)) ≤ δ
+      linarith only [hO_split, hE_split, hT3.1, hOrem_sub_Erem, hT3_id, hsum_combine, hpass]
+    · rw [hble9] at hchk; simp at hchk
+
+/-- Helper spec for `schurCollect`: relates the collected `(hiA, hiB, caps, dAs, dBs)` to layer sums! -/
+theorem schurCollect_spec (seq : List ℕ) (Dmax : ℕ → ℕ) (s1 W0 kw0 : ℕ)
+    (tbl : List (ℕ × ℕ × ℕ)) {m : ℕ} (base : ℕ) (xs : Fin m → ℕ) (vs : Fin m → ℕ × ℕ) :
+    let res := schurCollect seq Dmax s1 W0 kw0 tbl (List.ofFn xs) (List.ofFn vs) base
+    res.1 = ∑ i : Fin m, pow2 (base + i.1 - 2) * (bestCosetFromTable tbl (max (xs i) (W0 + 2))).1 ∧
+    res.2.1 = ∑ i : Fin m, pow2 (base + i.1 - 2) * (bestCosetFromTable tbl (max (xs i) (W0 + 2))).2 ∧
+    res.2.2.1 = List.ofFn (fun i : Fin m => schurCapK seq Dmax s1 W0 (base + i.1) kw0) ∧
+    res.2.2.2.1 = List.ofFn (fun i : Fin m => (vs i).1 - (bestCosetFromTable tbl (max (xs i) (W0 + 2))).1) ∧
+    res.2.2.2.2 = List.ofFn (fun i : Fin m => (vs i).2 - (bestCosetFromTable tbl (max (xs i) (W0 + 2))).2) := by
+  induction m generalizing base with
+  | zero => simp [schurCollect]
+  | succ m ih =>
+    have hih := ih (base + 1) (fun i => xs i.succ) (fun i => vs i.succ)
+    rw [List.ofFn_succ, List.ofFn_succ]
+    simp only [schurCollect, natMax_eq]
+    dsimp only at hih ⊢
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · rw [Fin.sum_univ_succ, hih.1]; congr 1
+      refine Finset.sum_congr rfl fun i _ => by congr 2; simp only [Fin.val_succ]; omega
+    · rw [Fin.sum_univ_succ, hih.2.1]; congr 1
+      refine Finset.sum_congr rfl fun i _ => by congr 2; simp only [Fin.val_succ]; omega
+    · rw [List.ofFn_succ, hih.2.2.1]; congr 1
+      exact congrArg List.ofFn (funext fun i => by simp only [Fin.val_succ, Nat.add_assoc, Nat.add_comm 1])
+    · rw [List.ofFn_succ, hih.2.2.2.1]
+    · rw [List.ofFn_succ, hih.2.2.2.2]
+
+/-- **Soundness of `checkSeqGen` (`Riesz(T) ≤ δ` assuming no low-determinant dual sublattice):**
+Handles BOTH the direct base check AND the Schur `m = 1` + Abel summation check! -/
+theorem checkSeqGen_sound {R n : ℕ} (hn18 : n ≤ 18) (hR1 : 1 ≤ R) (hR8 : R ≤ 8) (hRn : R ≤ n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_mono : ∀ a b : Fin R, a ≤ b → l1Weight (h a) ≤ l1Weight (h b))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (Dmax : ℕ → ℕ)
+    (hno_det : ∀ (r : ℕ), 3 ≤ r → r ≤ 8 →
+      ∀ (g : Fin r → Fin n → ℤ), (∀ a, g a ∈ ternaryRels v) →
+        LinearIndependent ℝ (fun a => vecR (g a)) →
+        (Dmax r : ℝ) < (gramMat (fun a => vecR (g a))).det)
+    {d_num d_den : ℕ} {δ : ℝ} (hden : 0 < d_den) (hδ_nn : 0 ≤ δ)
+    (hδ_ge : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : checkSeqGen n (List.ofFn fun a : Fin R => l1Weight (h a)) Dmax d_num d_den = true) :
+    (∑ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) -
+    (∑ x ∈ (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) ≤ δ := by
+  classical
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+  let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+  let s1 := l1Weight (h ⟨0, hR1⟩)
+  let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+  have hwfn_nn : ∀ k, 0 ≤ wfn k := fun k => by dsimp only [wfn]; positivity
+  have hs1_getD : listGetD seq 0 0 = s1 := listGetD_ofFn (fun a : Fin R => l1Weight (h a)) hR1
+  have hs1_3 : 3 ≤ s1 := by
+    have h0r := (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).1
+    have h0o := (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).2
+    have h0ne : h ⟨0, hR1⟩ ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at h0o; exact Nat.not_odd_zero h0o
+    exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos h0r h0ne
+  have hs1_odd : Odd s1 := (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).2
+  let nOdd := buildNOdd seq n
+  let gSet := (evenList (n - s1)).filter fun j =>
+    let (aa, ab) := aCoeffGen seq n j
+    lfLeDlo aa ab (wScaledA j) (wScaledB j) d_num d_den
+  let tbl := buildCosetTable seq nOdd n s1 gSet
+  let LR := oddCosets h
+  let wt : (Fin n → ZMod 2) → ℕ := fun u => (Finset.univ.filter fun i : Fin n => u i ≠ 0).card
+  have hwt_eq_l1 : ∀ x ∈ O, wt (suppVec x) = l1Weight x := fun x hx => by
+    have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1
+    rw [← supp_card_eq_l1Weight hbox]
+    dsimp only [wt]; congr 1; ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    exact suppVec_ne_zero_iff_mem_supp hbox i
+  -- Step 1: Even-elimination master inequality on ALL `O` and `E`:
+  -- `∑_O wfn - ∑_E wfn ≤ ∑_{u ∈ Une} (cosetEntry(wt u).1 * δ + cosetEntry(wt u).2) / dpScale`!
+  let Une := LR.filter (fun u => (O.filter fun x => suppVec x = u).Nonempty)
+  have hmaster : (∑ x ∈ O, wfn (l1Weight x)) - (∑ x ∈ E, wfn (l1Weight x)) ≤
+      ∑ u ∈ Une,
+        (((cosetEntry seq nOdd s1 gSet (wt u)).1 : ℝ) * δ +
+         ((cosetEntry seq nOdd s1 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) := by
+    let E_wt : ℕ → Finset (Fin n → ℤ) := fun j => (ternaryRels v).filter fun x => x ≠ 0 ∧ l1Weight x = j
+    have hO_part : ∑ x ∈ O, wfn (l1Weight x) =
+        ∑ u ∈ Une, ∑ x ∈ O.filter (fun x => suppVec x = u), wfn (l1Weight x) := by
+      rw [← Finset.sum_biUnion]
+      · congr 1; ext x; simp only [Une, Finset.mem_biUnion, Finset.mem_filter]
+        constructor
+        · intro hx
+          have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1
+          exact ⟨suppVec x, ⟨mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hh_span x hx, rfl⟩,
+            (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hx).2⟩,
+            ⟨x, Finset.mem_filter.mpr ⟨hx, rfl⟩⟩⟩, hx, rfl⟩
+        · rintro ⟨_, _, hx, _⟩; exact hx
+      · intro u₁ _ u₂ _ hne; change Disjoint _ _; rw [Finset.disjoint_left]
+        intro x h1 h2; exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+    have hcoset_all : ∀ u ∈ Une,
+        ∑ x ∈ O.filter (fun x => suppVec x = u), wfn (l1Weight x) ≤
+          (((cosetEntry seq nOdd s1 gSet (wt u)).1 : ℝ) * δ +
+           ((cosetEntry seq nOdd s1 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) +
+          ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ wt u ∧ j ∈ gSet),
+            ((E_wt j).card : ℝ) * wfn (wt u) := by
+      intro u hu
+      obtain ⟨x₀, hx₀⟩ := (Finset.mem_filter.mp hu).2
+      have hx₀O := (Finset.mem_filter.mp hx₀).1
+      have hwt_u : wt u = l1Weight x₀ := by rw [← (Finset.mem_filter.mp hx₀).2, hwt_eq_l1 x₀ hx₀O]
+      have hs_odd : Odd (wt u) := hwt_u ▸ (Finset.mem_filter.mp hx₀O).2
+      have hs3 : 3 ≤ wt u := by
+        rw [hwt_u]
+        have hne0 : x₀ ≠ 0 := by
+          rintro rfl
+          have ho := (Finset.mem_filter.mp hx₀O).2
+          rw [l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+        exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos (Finset.mem_filter.mp hx₀O).1 hne0
+      have hsn : wt u ≤ n := le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+      exact cosetEntry_sound hn18 hR8 hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+        hR1 gSet hδ_nn u (wt u) hs_odd hs3 hsn (O.filter fun x => suppVec x = u)
+        (fun x hx => (Finset.mem_filter.mp hx).1) (fun x hx => (Finset.mem_filter.mp hx).2)
+        (fun x hx => by rw [← hwt_eq_l1 x (Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2])
+    let Gfin : Finset ℕ := (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j ∈ gSet)
+    have hE_lb : ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * wfn j ≤ ∑ x ∈ E, wfn (l1Weight x) := by
+      have hsub : Gfin.biUnion E_wt ⊆ E := by
+        intro x hx; obtain ⟨j, hj, hxj⟩ := Finset.mem_biUnion.mp hx
+        have hxj' := Finset.mem_filter.mp hxj
+        exact Finset.mem_filter.mpr ⟨hxj'.1, hxj'.2.1, hxj'.2.2.symm ▸ (Finset.mem_filter.mp hj).2.1⟩
+      have hdisj : Set.PairwiseDisjoint (Gfin : Set ℕ) E_wt := by
+        intro j₁ _ j₂ _ hne; change Disjoint _ _; rw [Finset.disjoint_left]
+        intro x h1 h2; exact hne ((Finset.mem_filter.mp h1).2.2.symm.trans (Finset.mem_filter.mp h2).2.2)
+      calc ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * wfn j
+          = ∑ j ∈ Gfin, ∑ x ∈ E_wt j, wfn (l1Weight x) := Finset.sum_congr rfl fun j _ => by
+            rw [Finset.sum_congr rfl fun x hx => by rw [(Finset.mem_filter.mp hx).2.2], Finset.sum_const, nsmul_eq_mul]
+        _ = ∑ x ∈ Gfin.biUnion E_wt, wfn (l1Weight x) := (Finset.sum_biUnion hdisj).symm
+        _ ≤ ∑ x ∈ E, wfn (l1Weight x) := Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => hwfn_nn _)
+    have hswap : ∑ u ∈ Une, ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ wt u ∧ j ∈ gSet),
+          ((E_wt j).card : ℝ) * wfn (wt u) =
+        ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + s1 ≤ wt u), wfn (wt u) := by
+      have h1 : ∀ u ∈ Une,
+          ∑ j ∈ (Finset.range (n + 1)).filter (fun j => Even j ∧ 4 ≤ j ∧ j + s1 ≤ wt u ∧ j ∈ gSet),
+            ((E_wt j).card : ℝ) * wfn (wt u) =
+          ∑ j ∈ Gfin, if j + s1 ≤ wt u then ((E_wt j).card : ℝ) * wfn (wt u) else 0 := fun u _ => by
+        rw [← Finset.sum_filter]; congr 1; ext j; simp [Gfin]; tauto
+      rw [Finset.sum_congr rfl h1, Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ => by rw [Finset.mul_sum, ← Finset.sum_filter]
+    have hG_cancel : ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * ∑ u ∈ Une.filter (fun u => j + s1 ≤ wt u), wfn (wt u) ≤
+        ∑ j ∈ Gfin, ((E_wt j).card : ℝ) * wfn j := by
+      refine Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
+      rcases (Finset.mem_filter.mp hj).2 with ⟨_, hj4, hjg⟩
+      have hj_mem := List.mem_filter.mp hjg
+      have hj_le : j ≤ n - s1 := ((mem_evenList (by omega : n - s1 ≤ 18) j).mp hj_mem.1).2.2
+      have hlf := lfLeDlo_sound hden hδ_ge hj_mem.2
+      have haG := aCoeffGen_sound hn18 hR8 hRn hv_pos hv_inj hh_O hh_li hh_mono hh_greedy hR1 hδ_nn j hj4
+      dsimp only at haG
+      have hset_eq : Une.filter (fun u => j + s1 ≤ wt u) =
+          LR.filter (fun u => (O.filter fun x => suppVec x = u).Nonempty ∧ j + s1 ≤ wt u) := by
+        ext u; simp [Une, and_assoc]
+      rw [hset_eq]
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      have hdiv := div_le_div_of_nonneg_right hlf (le_of_lt hS)
+      rw [wScaled_eq (by omega) (by omega) δ] at hdiv
+      have h2le := le_trans haG hdiv
+      rw [← Finset.mul_sum] at h2le; linarith only [h2le]
+    have hsum_all := Finset.sum_le_sum hcoset_all
+    rw [Finset.sum_add_distrib, hswap, ← hO_part] at hsum_all
+    linarith only [hsum_all, hG_cancel, hE_lb]
+  -- Step 2: Partition `Une` into layers `Ulay a = Une ∩ (Lsub (a+1) \ Lsub a)` for `a : Fin R`!
+  let Lsub : ∀ k, k ≤ R → Finset (Fin n → ZMod 2) := fun k hk =>
+    oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+  have hLsub_eq : ∀ {k₁ k₂} (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ = k₂ → Lsub k₁ h1 = Lsub k₂ h2 := by
+    rintro _ _ _ _ rfl; rfl
+  have hLsub_mono : ∀ k₁ k₂ (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ ≤ k₂ → Lsub k₁ h1 ⊆ Lsub k₂ h2 := by
+    intro k₁ k₂ h1 h2 hle u hu
+    rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+    rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+    refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+    rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+  have hLsub_card : ∀ k (hk1 : 1 ≤ k) (hkR : k ≤ R), (Lsub k hkR).card = 2 ^ (k - 1) := by
+    intro k hk1 hkR
+    have hli_k : LinearIndependent ℚ (fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R))
+        (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have h0_mem : vecQ (h ⟨0, hR1⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      Submodule.subset_span ⟨⟨0, hk1⟩, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).1).1
+    exact card_oddCosets_eq hk1 (by omega) hli_k h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).2)
+  have hLsub_0 : Lsub 0 (Nat.zero_le R) = ∅ := by
+    rw [Finset.eq_empty_iff_forall_notMem]; intro u hu
+    obtain ⟨z, hz_in, rfl⟩ := mem_mod2Lattice.mp (mem_oddCosets.mp hu).1
+    have hbot : Submodule.span ℚ (Set.range fun a : Fin 0 => vecQ (h ⟨a.1, by omega⟩)) = ⊥ := by
+      rw [Set.range_eq_empty, Submodule.span_empty]
+    rw [hbot] at hz_in
+    have hz0 : z = 0 := by funext i; have := congrFun hz_in i; dsimp [vecQ] at this; exact_mod_cast this
+    have hp := (mem_oddCosets.mp hu).2; rw [hz0, suppVec_zero] at hp; simp [mod2Parity] at hp
+  let Ulay : Fin R → Finset (Fin n → ZMod 2) := fun a =>
+    Une ∩ (Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+  have hUne_part : Une = Finset.univ.biUnion Ulay := by
+    ext u; simp only [Ulay, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_inter, Finset.mem_sdiff]
+    constructor
+    · intro hu
+      have huR : u ∈ Lsub R le_rfl := (Finset.mem_filter.mp hu).1
+      have hex : ∃ k : ℕ, ∃ hk : k ≤ R, u ∈ Lsub k hk := ⟨R, le_rfl, huR⟩
+      set kmin := Nat.find hex
+      obtain ⟨hkmin_le, hu_in⟩ := Nat.find_spec hex
+      have hkmin_pos : 1 ≤ kmin := by
+        by_contra h0; push Not at h0
+        have hk0 : kmin = 0 := by omega
+        have : Lsub kmin hkmin_le = ∅ := (hLsub_eq hkmin_le (Nat.zero_le R) hk0).trans hLsub_0
+        rw [this] at hu_in; exact Finset.notMem_empty u hu_in
+      have hnot_prev : u ∉ Lsub (kmin - 1) (by omega) := fun hp =>
+        Nat.find_min hex (show kmin - 1 < kmin by omega) ⟨by omega, hp⟩
+      refine ⟨⟨kmin - 1, by omega⟩, hu, ?_, hnot_prev⟩
+      rw [hLsub_eq (by dsimp; omega) hkmin_le (by dsimp; omega)]
+      exact hu_in
+    · rintro ⟨_, hu, _, _⟩; exact hu
+  have hdisj_lay : Set.PairwiseDisjoint ((Finset.univ : Finset (Fin R)) : Set (Fin R)) Ulay := by
+    intro a _ b _ hab; change Disjoint _ _; rw [Finset.disjoint_left]; intro u hua hub
+    have ha' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hua).2
+    have hb' := Finset.mem_sdiff.mp (Finset.mem_inter.mp hub).2
+    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hab) with hlt | hgt
+    · exact hb'.2 (hLsub_mono (a.1 + 1) b.1 (by omega) (by omega) (by omega) ha'.1)
+    · exact ha'.2 (hLsub_mono (b.1 + 1) a.1 (by omega) (by omega) (by omega) hb'.1)
+  have hUlay_card : ∀ a : Fin R, (Ulay a).card ≤ if a.1 = 0 then 1 else pow2 (a.1 - 1) := by
+    intro a
+    have hc := Finset.card_le_card (Finset.inter_subset_right : Ulay a ⊆ Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega))
+    rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (hLsub_mono a.1 (a.1 + 1) (by omega) (by omega) (by omega)),
+      hLsub_card (a.1 + 1) (by omega) (by omega)] at hc
+    by_cases ha0 : a.1 = 0
+    · have h0e : Lsub a.1 (by omega) = ∅ := (hLsub_eq (by omega) (Nat.zero_le R) ha0).trans hLsub_0
+      rw [h0e, Finset.card_empty] at hc
+      have h1 : 2 ^ (a.1 + 1 - 1) - 0 = 1 := by rw [ha0]; rfl
+      rw [h1] at hc
+      have hite : (if a.1 = 0 then 1 else pow2 (a.1 - 1)) = 1 := by simp [ha0]
+      rw [hite]; dsimp only [Ulay]; rw [h0e]; exact hc
+    · rw [hLsub_card a.1 (by omega) (by omega)] at hc
+      simp only [ha0, ↓reduceIte, pow2_eq (by omega : a.1 - 1 ≤ 8)]
+      simp only [Nat.add_sub_cancel] at hc
+      have h2a : 2 ^ a.1 = 2 * 2 ^ (a.1 - 1) := by
+        have : a.1 = (a.1 - 1) + 1 := by omega
+        conv_lhs => rw [this, pow_succ, mul_comm]
+      dsimp only [Ulay]; omega
+  have hUlay_entry_le : ∀ (a : Fin R) (u : Fin n → ZMod 2), u ∈ Ulay a → ∀ loS, loS ≤ wt u →
+      (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤ (bestCosetFromTable tbl loS).1 ∧
+      (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤ (bestCosetFromTable tbl loS).2 := by
+    intro a u hu loS hlo
+    obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2
+    have hxO := (Finset.mem_filter.mp hx).1
+    have hxu := (Finset.mem_filter.mp hx).2
+    have hwt_odd : Odd (wt u) := by rw [← hxu, hwt_eq_l1 x hxO]; exact (Finset.mem_filter.mp hxO).2
+    have hwt3 : 3 ≤ wt u := by
+      rw [← hxu, hwt_eq_l1 x hxO]
+      have hne0 : x ≠ 0 := by
+        rintro rfl
+        have ho := (Finset.mem_filter.mp hxO).2
+        rw [l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+      exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos (Finset.mem_filter.mp hxO).1 hne0
+    have hwt_n : wt u ≤ n := le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+    have hmem_tbl : (wt u, (cosetEntry seq nOdd s1 gSet (wt u)).1, (cosetEntry seq nOdd s1 gSet (wt u)).2) ∈ tbl :=
+      List.mem_map.mpr ⟨wt u, (mem_oddList hn18 (wt u)).mpr ⟨hwt_odd, hwt3, hwt_n⟩, rfl⟩
+    exact bestCosetGo_mem_le loS tbl 0 0 hmem_tbl hlo
+  have hUlay_wt_ge : ∀ (a : Fin R) (u : Fin n → ZMod 2), u ∈ Ulay a → l1Weight (h a) ≤ wt u := by
+    intro a u hu
+    obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (Finset.mem_inter.mp hu).1).2
+    have hxO := (Finset.mem_filter.mp hx).1
+    have hxu := (Finset.mem_filter.mp hx).2
+    have hnot := (Finset.mem_sdiff.mp (Finset.mem_inter.mp hu).2).2
+    have hx_notV : vecQ x ∉ Submodule.span ℚ (Set.range fun i : Fin a.1 => vecQ (h ⟨i.1, by omega⟩)) := by
+      intro hin; apply hnot
+      have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+      exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hin, hxu⟩,
+        hxu ▸ (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+    rw [← hxu, hwt_eq_l1 x hxO]; exact hh_greedy a x hxO hx_notV
+  -- Unfold `checkSeqGen`!
+  unfold checkSeqGen at hchk
+  change (let s1' := listGetD seq 0 0; _) = true at hchk
+  dsimp only at hchk
+  rw [hs1_getD] at hchk
+  let vLoFn : Fin R → ℕ × ℕ := fun a => bestCosetFromTable tbl (l1Weight (h a))
+  have hvLo_eq : seq.map (fun sk => bestCosetFromTable tbl sk) = List.ofFn vLoFn := by
+    dsimp only [seq, vLoFn]; rw [List.map_ofFn]; rfl
+  change (if lfPasses (sumBaseGen (seq.map fun sk => bestCosetFromTable tbl sk) 1 0 0).1
+            (sumBaseGen (seq.map fun sk => bestCosetFromTable tbl sk) 1 0 0).2 d_num d_den then true
+          else if Nat.ble seq.length 1 then false
+          else trySchurW0 n seq Dmax d_num d_den s1 tbl (seq.map fun sk => bestCosetFromTable tbl sk) s1 9) = true at hchk
+  rw [hvLo_eq] at hchk
+  -- Case 1: base check passed!
+  cases hbase : lfPasses (sumBaseGen (List.ofFn vLoFn) 1 0 0).1 (sumBaseGen (List.ofFn vLoFn) 1 0 0).2 d_num d_den
+  · -- Case 2: Schur `m = 1` + Abel summation passed!
+    simp only [hbase, Bool.false_eq_true, ↓reduceIte] at hchk
+    have hlenR : seq.length = R := by simp [seq]
+    rw [hlenR] at hchk
+    cases hRle1 : Nat.ble R 1
+    · simp only [hRle1, Bool.false_eq_true, ↓reduceIte] at hchk
+      have hR2 : 2 ≤ R := by have := (ble_iff R 1).not.mp (by simp [hRle1]); omega
+      obtain ⟨W0, hW0_odd, _, _, hschur_chk⟩ := trySchurW0_spec n seq Dmax d_num d_den s1 tbl (List.ofFn vLoFn) s1 9 hs1_odd hchk
+      -- Unpack `checkSeqSchurW0`!
+      unfold checkSeqSchurW0 at hschur_chk
+      have hseq_cons : seq = s1 :: List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)) := by
+        apply List.ext_getElem
+        · simp [seq]; omega
+        · intro idx h1 h2
+          cases idx with
+          | zero => simp [seq, s1]
+          | succ m => simp [seq]
+      have hvLo_cons : List.ofFn vLoFn = vLoFn ⟨0, hR1⟩ :: List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩) := by
+        apply List.ext_getElem
+        · simp; omega
+        · intro idx h1 h2
+          cases idx with
+          | zero => simp
+          | succ m => simp
+      set kw0 := countLe seq W0
+      dsimp only at hschur_chk
+      have hchk' : lfPasses
+          ((vLoFn ⟨0, hR1⟩).1 +
+            (schurCollect seq Dmax s1 W0 kw0 tbl
+              (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+              (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).1 +
+            abelCapSumAux
+              (schurCollect seq Dmax s1 W0 kw0 tbl
+                (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+                (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).2.2.1
+              (suffixMaxList (schurCollect seq Dmax s1 W0 kw0 tbl
+                (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+                (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).2.2.2.1))
+          ((vLoFn ⟨0, hR1⟩).2 +
+            (schurCollect seq Dmax s1 W0 kw0 tbl
+              (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+              (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).2.1 +
+            abelCapSumAux
+              (schurCollect seq Dmax s1 W0 kw0 tbl
+                (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+                (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).2.2.1
+              (suffixMaxList (schurCollect seq Dmax s1 W0 kw0 tbl
+                (List.ofFn (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩)))
+                (List.ofFn (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)) 2).2.2.2.2))
+          d_num d_den = true := by
+        have h1 := hschur_chk
+        rw [hseq_cons, hvLo_cons] at h1
+        dsimp only at h1
+        rw [← hseq_cons] at h1
+        exact h1
+      have hpass := lfPasses_sound hden hδ_ge hchk'
+      have hsc := schurCollect_spec seq Dmax s1 W0 kw0 tbl 2
+        (fun i : Fin (R - 1) => l1Weight (h ⟨i.1 + 1, by omega⟩))
+        (fun i : Fin (R - 1) => vLoFn ⟨i.1 + 1, by omega⟩)
+      dsimp only at hsc
+      -- Define `P_i = |(Ulay (i+1)).filter (wt · ≤ W0)|` for `i : Fin (R - 1)`!
+      let Pfn : Fin (R - 1) → ℕ := fun i => ((Ulay ⟨i.1 + 1, by omega⟩).filter fun u => wt u ≤ W0).card
+      let Plist := List.ofFn Pfn
+      let capsList := List.ofFn (fun i : Fin (R - 1) => schurCapK seq Dmax s1 W0 (2 + i.1) kw0)
+      let dAList := List.ofFn (fun i : Fin (R - 1) =>
+        (vLoFn ⟨i.1 + 1, by omega⟩).1 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1)
+      let dBList := List.ofFn (fun i : Fin (R - 1) =>
+        (vLoFn ⟨i.1 + 1, by omega⟩).2 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2)
+      -- Verify prefix cap condition `∀ m < R - 1, (Plist.take (m+1)).sum ≤ capsList[m]` via `schur_m1_or_low_det`!
+      have hP_prefix : ∀ m (hm : m < capsList.length), (Plist.take (m + 1)).sum ≤ capsList[m] := by
+        intro m hm
+        have hmR : m < R - 1 := by simpa [capsList] using hm
+        have htake_sum : (Plist.take (m + 1)).sum = ∑ i : Fin (m + 1), Pfn ⟨i.1, by omega⟩ := by
+          have htk : Plist.take (m + 1) = List.ofFn (fun i : Fin (m + 1) => Pfn ⟨i.1, by omega⟩) := by
+            apply List.ext_getElem; · simp [Plist]; omega
+            · intro j h1 h2; simp only [Plist, List.getElem_take, List.getElem_ofFn]
+          rw [htk, List.sum_ofFn]
+        rw [htake_sum]
+        have hcap_val : capsList[m] = schurCapK seq Dmax s1 W0 (2 + m) kw0 := by simp [capsList]
+        rw [hcap_val]
+        -- Show `∑_{i ≤ m} Pfn i ≤ |(Lsub (m+2)).filter (u ≠ u0 ∧ ∃ x ∈ O, suppVec x = u ∧ l1Weight x ≤ W0)|`!
+        let S_m := (Lsub (2 + m) (by omega)).filter fun u =>
+          u ≠ suppVec (h ⟨0, hR1⟩) ∧ ∃ x ∈ O, suppVec x = u ∧ l1Weight x ≤ W0
+        have hL1_eq : Lsub 1 hR1 = {suppVec (h ⟨0, hR1⟩)} := by
+          have hmem : suppVec (h ⟨0, hR1⟩) ∈ Lsub 1 hR1 := by
+            have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, hR1⟩)).1).1
+            exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨h ⟨0, hR1⟩, Submodule.subset_span ⟨⟨0, by omega⟩, rfl⟩, rfl⟩,
+              (mod2Parity_eq_one_iff_odd hbox).mpr hs1_odd⟩
+          exact (Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr hmem)
+            (by rw [Finset.card_singleton, hLsub_card 1 le_rfl hR1]; norm_num)).symm
+        have hsub_union : (Finset.univ : Finset (Fin (m + 1))).biUnion
+            (fun i => (Ulay ⟨i.1 + 1, by omega⟩).filter fun u => wt u ≤ W0) ⊆ S_m := by
+          intro u hu
+          obtain ⟨i, _, hui⟩ := Finset.mem_biUnion.mp hu
+          have hu_lay := (Finset.mem_filter.mp hui).1
+          have hu_W0 := (Finset.mem_filter.mp hui).2
+          have hu_Une := (Finset.mem_inter.mp hu_lay).1
+          have hu_sdiff := Finset.mem_sdiff.mp (Finset.mem_inter.mp hu_lay).2
+          have hu_in_m : u ∈ Lsub (2 + m) (by omega) :=
+            hLsub_mono (i.1 + 2) (2 + m) (by omega) (by omega) (by omega) hu_sdiff.1
+          have hu_ne_u0 : u ≠ suppVec (h ⟨0, hR1⟩) := by
+            intro heq; apply hu_sdiff.2
+            have hu1 : u ∈ Lsub 1 hR1 := by rw [hL1_eq, heq]; exact Finset.mem_singleton_self _
+            exact hLsub_mono 1 (i.1 + 1) hR1 (by omega) (by omega) hu1
+          obtain ⟨x, hx⟩ := (Finset.mem_filter.mp hu_Une).2
+          have hxO := (Finset.mem_filter.mp hx).1
+          have hxu := (Finset.mem_filter.mp hx).2
+          refine Finset.mem_filter.mpr ⟨hu_in_m, hu_ne_u0, x, hxO, hxu, ?_⟩
+          rwa [← hwt_eq_l1 x hxO, hxu]
+        have hdisj_i : Set.PairwiseDisjoint ((Finset.univ : Finset (Fin (m + 1))) : Set (Fin (m + 1)))
+            (fun i : Fin (m + 1) => (Ulay ⟨i.1 + 1, by omega⟩).filter fun u => wt u ≤ W0) := by
+          intro i₁ _ i₂ _ hne; change Disjoint _ _
+          have hd := hdisj_lay (Finset.mem_univ ⟨i₁.1 + 1, by omega⟩) (Finset.mem_univ ⟨i₂.1 + 1, by omega⟩)
+            (fun heq => hne (Fin.ext (by have := congrArg Fin.val heq; dsimp at this; omega)))
+          exact Disjoint.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _) hd
+        have hcard_le : ∑ i : Fin (m + 1), Pfn ⟨i.1, by omega⟩ ≤ S_m.card := by
+          calc ∑ i : Fin (m + 1), Pfn ⟨i.1, by omega⟩
+              = ((Finset.univ : Finset (Fin (m + 1))).biUnion
+                  (fun i => (Ulay ⟨i.1 + 1, by omega⟩).filter fun u => wt u ≤ W0)).card :=
+                (Finset.card_biUnion hdisj_i).symm
+            _ ≤ S_m.card := Finset.card_le_card hsub_union
+        exact le_trans hcard_le
+          (schur_m1_or_low_det hRn hR8 hh_O hh_li hh_mono hh_span hh_greedy Dmax hno_det W0 (2 + m) (by omega) (by omega))
+      -- Bound `∑_{u ∈ Une} (entry.1, entry.2)` componentwise via `abel_sum_cap`!
+      have hA_bound : ∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤
+          (vLoFn ⟨0, hR1⟩).1 +
+          (∑ i : Fin (R - 1), pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1) +
+          abelCapSumAux capsList (suffixMaxList dAList) := by
+        rw [hUne_part, Finset.sum_biUnion hdisj_lay]
+        -- Split `a = 0` and `a = i + 1`!
+        have h0_le : ∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤ (vLoFn ⟨0, hR1⟩).1 := by
+          calc ∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).1
+              ≤ ∑ _u ∈ Ulay ⟨0, hR1⟩, (vLoFn ⟨0, hR1⟩).1 := Finset.sum_le_sum fun u hu =>
+                (hUlay_entry_le ⟨0, hR1⟩ u hu _ (hUlay_wt_ge ⟨0, hR1⟩ u hu)).1
+            _ = (Ulay ⟨0, hR1⟩).card * (vLoFn ⟨0, hR1⟩).1 := by rw [Finset.sum_const, smul_eq_mul]
+            _ ≤ 1 * (vLoFn ⟨0, hR1⟩).1 := Nat.mul_le_mul_right _ (by simpa using hUlay_card ⟨0, hR1⟩)
+            _ = (vLoFn ⟨0, hR1⟩).1 := one_mul _
+        have hsucc_le : ∀ i : Fin (R - 1),
+            ∑ u ∈ Ulay ⟨i.1 + 1, by omega⟩, (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤
+              pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1 +
+              Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).1 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1) := by
+          intro i
+          let a : Fin R := ⟨i.1 + 1, by omega⟩
+          let lo := (vLoFn a).1
+          let hi := (bestCosetFromTable tbl (max (l1Weight (h a)) (W0 + 2))).1
+          have hhi_le : hi ≤ lo := (bestCosetFromTable_anti tbl (le_max_left (l1Weight (h a)) (W0 + 2))).1
+          rw [← Finset.sum_filter_add_sum_filter_not (Ulay a) (fun u => wt u ≤ W0)]
+          have h1 : ∑ u ∈ (Ulay a).filter (fun u => wt u ≤ W0), (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤ Pfn i * lo := by
+            calc _ ≤ ∑ _u ∈ (Ulay a).filter (fun u => wt u ≤ W0), lo := Finset.sum_le_sum fun u hu =>
+                  (hUlay_entry_le a u (Finset.mem_filter.mp hu).1 _ (hUlay_wt_ge a u (Finset.mem_filter.mp hu).1)).1
+              _ = Pfn i * lo := by rw [Finset.sum_const, smul_eq_mul]
+          have h2 : ∑ u ∈ (Ulay a).filter (fun u => ¬ wt u ≤ W0), (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤
+              ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card * hi := by
+            calc _ ≤ ∑ _u ∈ (Ulay a).filter (fun u => ¬ wt u ≤ W0), hi := Finset.sum_le_sum fun u hu => by
+                  have hua := (Finset.mem_filter.mp hu).1
+                  have hgt : W0 < wt u := by have := (Finset.mem_filter.mp hu).2; omega
+                  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (Finset.mem_inter.mp hua).1).2
+                  have hodd_u : Odd (wt u) := by
+                    rw [← (Finset.mem_filter.mp hx).2, hwt_eq_l1 x (Finset.mem_filter.mp hx).1]
+                    exact (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2
+                  have hW2 : W0 + 2 ≤ wt u := by
+                    rcases hW0_odd with ⟨m1, hm1⟩; rcases hodd_u with ⟨m2, hm2⟩; omega
+                  exact (hUlay_entry_le a u hua _ (max_le (hUlay_wt_ge a u hua) hW2)).1
+              _ = _ := by rw [Finset.sum_const, smul_eq_mul]
+          have hcard_tot : Pfn i + ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card = (Ulay a).card := by
+            dsimp only [Pfn, a]
+            rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h hn => hn h)]
+            congr 1; ext u; simp only [Finset.mem_union, Finset.mem_filter]
+            by_cases hw : wt u ≤ W0 <;> simp [hw]
+          have hcard_a : (Ulay a).card ≤ pow2 (2 + i.1 - 2) := by
+            have := hUlay_card a; dsimp only [a] at this; simp at this
+            have hsub : 2 + i.1 - 2 = i.1 := by omega
+            rw [hsub]; exact this
+          have hdecomp : Pfn i * lo = Pfn i * hi + Pfn i * (lo - hi) := by
+            rw [← Nat.mul_add, Nat.add_sub_of_le hhi_le]
+          have hmul : (Ulay a).card * hi ≤ pow2 (2 + i.1 - 2) * hi := Nat.mul_le_mul_right hi hcard_a
+          have hcomb : Pfn i * hi + ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card * hi = (Ulay a).card * hi := by
+            rw [← Nat.add_mul, hcard_tot]
+          change _ ≤ pow2 (2 + i.1 - 2) * hi + Pfn i * (lo - hi)
+          omega
+        have hsplit_R : ∑ a : Fin R, ∑ u ∈ Ulay a, (cosetEntry seq nOdd s1 gSet (wt u)).1 =
+            (∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).1) +
+            ∑ i : Fin (R - 1), ∑ u ∈ Ulay ⟨i.1 + 1, by omega⟩, (cosetEntry seq nOdd s1 gSet (wt u)).1 := by
+          rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ ⟨0, hR1⟩)]
+          congr 1
+          refine Finset.sum_bij (fun a ha => (⟨a.1 - 1, by
+              have hne := (Finset.mem_erase.mp ha).1
+              have hne0 : a.1 ≠ 0 := fun h0 => hne (Fin.ext h0); omega⟩ : Fin (R - 1)))
+            (fun _ _ => Finset.mem_univ _)
+            (fun a ha b hb heq => by
+              have ha0 : a.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp ha).1 (Fin.ext h0)
+              have hb0 : b.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp hb).1 (Fin.ext h0)
+              have := congrArg Fin.val heq; dsimp at this; exact Fin.ext (by omega))
+            (fun i _ => ⟨⟨i.1 + 1, by omega⟩, Finset.mem_erase.mpr ⟨fun h => by have := congrArg Fin.val h; simp at this, Finset.mem_univ _⟩, Fin.ext rfl⟩)
+            (fun a ha => by
+              have ha0 : a.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp ha).1 (Fin.ext h0)
+              exact congrArg (fun x : Fin R => ∑ u ∈ Ulay x, (cosetEntry seq nOdd s1 gSet (wt u)).1)
+                (Fin.ext (by dsimp; omega)))
+        have hzip_eq : (List.zipWith (· * ·) Plist dAList).sum =
+            ∑ i : Fin (R - 1), Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).1 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1) := by
+          have hz : List.zipWith (· * ·) Plist dAList =
+              List.ofFn (fun i : Fin (R - 1) => Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).1 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1)) := by
+            apply List.ext_getElem
+            · simp [Plist, dAList]
+            · intro j h1 h2; simp [Plist, dAList]
+          rw [hz, List.sum_ofFn]
+        have habel := abel_sum_cap Plist capsList dAList (by simp [Plist, capsList]) (by simp [dAList, capsList]) hP_prefix
+        have hsum_succ := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin (R - 1)))) fun i _ => hsucc_le i
+        rw [Finset.sum_add_distrib, ← hzip_eq] at hsum_succ
+        omega
+      have hB_bound : ∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤
+          (vLoFn ⟨0, hR1⟩).2 +
+          (∑ i : Fin (R - 1), pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2) +
+          abelCapSumAux capsList (suffixMaxList dBList) := by
+        rw [hUne_part, Finset.sum_biUnion hdisj_lay]
+        have h0_le : ∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤ (vLoFn ⟨0, hR1⟩).2 := by
+          calc ∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).2
+              ≤ ∑ _u ∈ Ulay ⟨0, hR1⟩, (vLoFn ⟨0, hR1⟩).2 := Finset.sum_le_sum fun u hu =>
+                (hUlay_entry_le ⟨0, hR1⟩ u hu _ (hUlay_wt_ge ⟨0, hR1⟩ u hu)).2
+            _ = (Ulay ⟨0, hR1⟩).card * (vLoFn ⟨0, hR1⟩).2 := by rw [Finset.sum_const, smul_eq_mul]
+            _ ≤ 1 * (vLoFn ⟨0, hR1⟩).2 := Nat.mul_le_mul_right _ (by simpa using hUlay_card ⟨0, hR1⟩)
+            _ = (vLoFn ⟨0, hR1⟩).2 := one_mul _
+        have hsucc_le : ∀ i : Fin (R - 1),
+            ∑ u ∈ Ulay ⟨i.1 + 1, by omega⟩, (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤
+              pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2 +
+              Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).2 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2) := by
+          intro i
+          let a : Fin R := ⟨i.1 + 1, by omega⟩
+          let lo := (vLoFn a).2
+          let hi := (bestCosetFromTable tbl (max (l1Weight (h a)) (W0 + 2))).2
+          have hhi_le : hi ≤ lo := (bestCosetFromTable_anti tbl (le_max_left (l1Weight (h a)) (W0 + 2))).2
+          rw [← Finset.sum_filter_add_sum_filter_not (Ulay a) (fun u => wt u ≤ W0)]
+          have h1 : ∑ u ∈ (Ulay a).filter (fun u => wt u ≤ W0), (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤ Pfn i * lo := by
+            calc _ ≤ ∑ _u ∈ (Ulay a).filter (fun u => wt u ≤ W0), lo := Finset.sum_le_sum fun u hu =>
+                  (hUlay_entry_le a u (Finset.mem_filter.mp hu).1 _ (hUlay_wt_ge a u (Finset.mem_filter.mp hu).1)).2
+              _ = Pfn i * lo := by rw [Finset.sum_const, smul_eq_mul]
+          have h2 : ∑ u ∈ (Ulay a).filter (fun u => ¬ wt u ≤ W0), (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤
+              ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card * hi := by
+            calc _ ≤ ∑ _u ∈ (Ulay a).filter (fun u => ¬ wt u ≤ W0), hi := Finset.sum_le_sum fun u hu => by
+                  have hua := (Finset.mem_filter.mp hu).1
+                  have hgt : W0 < wt u := by have := (Finset.mem_filter.mp hu).2; omega
+                  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (Finset.mem_inter.mp hua).1).2
+                  have hodd_u : Odd (wt u) := by
+                    rw [← (Finset.mem_filter.mp hx).2, hwt_eq_l1 x (Finset.mem_filter.mp hx).1]
+                    exact (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2
+                  have hW2 : W0 + 2 ≤ wt u := by
+                    rcases hW0_odd with ⟨m1, hm1⟩; rcases hodd_u with ⟨m2, hm2⟩; omega
+                  exact (hUlay_entry_le a u hua _ (max_le (hUlay_wt_ge a u hua) hW2)).2
+              _ = _ := by rw [Finset.sum_const, smul_eq_mul]
+          have hcard_tot : Pfn i + ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card = (Ulay a).card := by
+            dsimp only [Pfn, a]
+            rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h hn => hn h)]
+            congr 1; ext u; simp only [Finset.mem_union, Finset.mem_filter]
+            by_cases hw : wt u ≤ W0 <;> simp [hw]
+          have hcard_a : (Ulay a).card ≤ pow2 (2 + i.1 - 2) := by
+            have := hUlay_card a; dsimp only [a] at this; simp at this
+            have hsub : 2 + i.1 - 2 = i.1 := by omega
+            rw [hsub]; exact this
+          have hdecomp : Pfn i * lo = Pfn i * hi + Pfn i * (lo - hi) := by
+            rw [← Nat.mul_add, Nat.add_sub_of_le hhi_le]
+          have hmul : (Ulay a).card * hi ≤ pow2 (2 + i.1 - 2) * hi := Nat.mul_le_mul_right hi hcard_a
+          have hcomb : Pfn i * hi + ((Ulay a).filter (fun u => ¬ wt u ≤ W0)).card * hi = (Ulay a).card * hi := by
+            rw [← Nat.add_mul, hcard_tot]
+          change _ ≤ pow2 (2 + i.1 - 2) * hi + Pfn i * (lo - hi)
+          omega
+        have hsplit_R : ∑ a : Fin R, ∑ u ∈ Ulay a, (cosetEntry seq nOdd s1 gSet (wt u)).2 =
+            (∑ u ∈ Ulay ⟨0, hR1⟩, (cosetEntry seq nOdd s1 gSet (wt u)).2) +
+            ∑ i : Fin (R - 1), ∑ u ∈ Ulay ⟨i.1 + 1, by omega⟩, (cosetEntry seq nOdd s1 gSet (wt u)).2 := by
+          rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ ⟨0, hR1⟩)]
+          congr 1
+          refine Finset.sum_bij (fun a ha => (⟨a.1 - 1, by
+              have hne := (Finset.mem_erase.mp ha).1
+              have hne0 : a.1 ≠ 0 := fun h0 => hne (Fin.ext h0); omega⟩ : Fin (R - 1)))
+            (fun _ _ => Finset.mem_univ _)
+            (fun a ha b hb heq => by
+              have ha0 : a.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp ha).1 (Fin.ext h0)
+              have hb0 : b.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp hb).1 (Fin.ext h0)
+              have := congrArg Fin.val heq; dsimp at this; exact Fin.ext (by omega))
+            (fun i _ => ⟨⟨i.1 + 1, by omega⟩, Finset.mem_erase.mpr ⟨fun h => by have := congrArg Fin.val h; simp at this, Finset.mem_univ _⟩, Fin.ext rfl⟩)
+            (fun a ha => by
+              have ha0 : a.1 ≠ 0 := fun h0 => (Finset.mem_erase.mp ha).1 (Fin.ext h0)
+              exact congrArg (fun x : Fin R => ∑ u ∈ Ulay x, (cosetEntry seq nOdd s1 gSet (wt u)).2)
+                (Fin.ext (by dsimp; omega)))
+        have hzip_eq : (List.zipWith (· * ·) Plist dBList).sum =
+            ∑ i : Fin (R - 1), Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).2 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2) := by
+          have hz : List.zipWith (· * ·) Plist dBList =
+              List.ofFn (fun i : Fin (R - 1) => Pfn i * ((vLoFn ⟨i.1 + 1, by omega⟩).2 - (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2)) := by
+            apply List.ext_getElem
+            · simp [Plist, dBList]
+            · intro j h1 h2; simp [Plist, dBList]
+          rw [hz, List.sum_ofFn]
+        have habel := abel_sum_cap Plist capsList dBList (by simp [Plist, capsList]) (by simp [dBList, capsList]) hP_prefix
+        have hsum_succ := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin (R - 1)))) fun i _ => hsucc_le i
+        rw [Finset.sum_add_distrib, ← hzip_eq] at hsum_succ
+        omega
+      -- Combine `hmaster`, `hA_bound`, `hB_bound`, `hsc`, and `hpass`!
+      rw [hsc.1, hsc.2.1, hsc.2.2.1, hsc.2.2.2.1, hsc.2.2.2.2] at hpass
+      have hA_R := (Nat.cast_le (α := ℝ)).mpr hA_bound
+      have hB_R := (Nat.cast_le (α := ℝ)).mpr hB_bound
+      have hsum_id : ∑ u ∈ Une,
+          (((cosetEntry seq nOdd s1 gSet (wt u)).1 : ℝ) * δ + ((cosetEntry seq nOdd s1 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) =
+          (((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 : ℕ) : ℝ) * δ +
+           ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+        simp only [div_eq_mul_inv]
+        rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul]
+        simp only [Nat.cast_sum]
+      have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+      have hdiv_le : (((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 : ℕ) : ℝ) * δ +
+          ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 : ℕ) : ℝ)) / (dpScale : ℝ) ≤
+          ((((vLoFn ⟨0, hR1⟩).1 +
+            (∑ i : Fin (R - 1), pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).1) +
+            abelCapSumAux capsList (suffixMaxList dAList) : ℕ) : ℝ) * δ +
+           (((vLoFn ⟨0, hR1⟩).2 +
+            (∑ i : Fin (R - 1), pow2 (2 + i.1 - 2) * (bestCosetFromTable tbl (max (l1Weight (h ⟨i.1 + 1, by omega⟩)) (W0 + 2))).2) +
+            abelCapSumAux capsList (suffixMaxList dBList) : ℕ) : ℝ)) / (dpScale : ℝ) :=
+        div_le_div_of_nonneg_right (by nlinarith only [hA_R, hB_R, hδ_nn]) (le_of_lt hS)
+      change (∑ x ∈ O, wfn (l1Weight x)) - (∑ x ∈ E, wfn (l1Weight x)) ≤ δ
+      dsimp only [capsList, dAList, dBList] at hdiv_le
+      linarith only [hmaster, hsum_id, hdiv_le, hpass]
+    · simp [hRle1] at hchk
+  · -- Base check passed!
+    have hpass := lfPasses_sound hden hδ_ge hbase
+    have hsb := sumBaseGen_ofFn vLoFn
+    have hA_bound : ∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 ≤ (sumBaseGen (List.ofFn vLoFn) 1 0 0).1 := by
+      rw [hUne_part, Finset.sum_biUnion hdisj_lay, hsb.1]
+      refine Finset.sum_le_sum fun a _ => ?_
+      calc ∑ u ∈ Ulay a, (cosetEntry seq nOdd s1 gSet (wt u)).1
+          ≤ ∑ _u ∈ Ulay a, (vLoFn a).1 := Finset.sum_le_sum fun u hu =>
+            (hUlay_entry_le a u hu _ (hUlay_wt_ge a u hu)).1
+        _ = (Ulay a).card * (vLoFn a).1 := by rw [Finset.sum_const, smul_eq_mul]
+        _ ≤ (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * (vLoFn a).1 := Nat.mul_le_mul_right _ (hUlay_card a)
+    have hB_bound : ∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 ≤ (sumBaseGen (List.ofFn vLoFn) 1 0 0).2 := by
+      rw [hUne_part, Finset.sum_biUnion hdisj_lay, hsb.2]
+      refine Finset.sum_le_sum fun a _ => ?_
+      calc ∑ u ∈ Ulay a, (cosetEntry seq nOdd s1 gSet (wt u)).2
+          ≤ ∑ _u ∈ Ulay a, (vLoFn a).2 := Finset.sum_le_sum fun u hu =>
+            (hUlay_entry_le a u hu _ (hUlay_wt_ge a u hu)).2
+        _ = (Ulay a).card * (vLoFn a).2 := by rw [Finset.sum_const, smul_eq_mul]
+        _ ≤ (if a.1 = 0 then 1 else pow2 (a.1 - 1)) * (vLoFn a).2 := Nat.mul_le_mul_right _ (hUlay_card a)
+    have hA_R : ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 : ℕ) : ℝ) ≤
+        ((sumBaseGen (List.ofFn vLoFn) 1 0 0).1 : ℝ) := by exact_mod_cast hA_bound
+    have hB_R : ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 : ℕ) : ℝ) ≤
+        ((sumBaseGen (List.ofFn vLoFn) 1 0 0).2 : ℝ) := by exact_mod_cast hB_bound
+    have hsum_id : ∑ u ∈ Une,
+        (((cosetEntry seq nOdd s1 gSet (wt u)).1 : ℝ) * δ + ((cosetEntry seq nOdd s1 gSet (wt u)).2 : ℝ)) / (dpScale : ℝ) =
+        (((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 : ℕ) : ℝ) * δ +
+         ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 : ℕ) : ℝ)) / (dpScale : ℝ) := by
+      simp only [div_eq_mul_inv]
+      rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul]
+      simp only [Nat.cast_sum]
+    have hS : (0 : ℝ) < (dpScale : ℝ) := by norm_num [dpScale]
+    have hdiv_le : (((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).1 : ℕ) : ℝ) * δ +
+        ((∑ u ∈ Une, (cosetEntry seq nOdd s1 gSet (wt u)).2 : ℕ) : ℝ)) / (dpScale : ℝ) ≤
+        (((sumBaseGen (List.ofFn vLoFn) 1 0 0).1 : ℝ) * δ +
+         ((sumBaseGen (List.ofFn vLoFn) 1 0 0).2 : ℝ)) / (dpScale : ℝ) :=
+      div_le_div_of_nonneg_right (by nlinarith only [hA_R, hB_R, hδ_nn]) (le_of_lt hS)
+    change (∑ x ∈ O, wfn (l1Weight x)) - (∑ x ∈ E, wfn (l1Weight x)) ≤ δ
+    linarith only [hmaster, hsum_id, hdiv_le, hpass]
+
+/-- **MASTER SECTION 4 THEOREM (`exists_low_det_of_checkOddDP`):**
+For any `3 ≤ n ≤ 18`, `2 ≤ maxR ≤ 7`, `Dmax : ℕ → ℕ` with `n ^ (maxR + 1) ≤ Dmax (maxR + 1)`
+(or for all odd `s ≤ n`, `s ^ (maxR + 1) ≤ Dmax (maxR + 1)`), rational lower bound
+`d_num / d_den ≤ rieszDelta n`, and pure-kernel certificate `checkOddDP n maxR Dmax d_num d_den = true`:
+every injective positive-integer counterexample `v : Fin n → ℕ` (`¬ HasLR v`) possesses a
+rank-`r` dual sublattice (`3 ≤ r ≤ 8`) `h' : Fin r → Fin n → ℤ` in `ternaryRels v` with
+`LinearIndependent ℝ (fun a i => (h' a i : ℝ))` and `(gramMat _).det ≤ (Dmax r : ℝ)`! -/
+theorem exists_low_det_of_checkOddDP {n maxR : ℕ} (hn3 : 3 ≤ n) (hn18 : n ≤ 18)
+    (hmaxR2 : 2 ≤ maxR) (hmaxR7 : maxR ≤ 7)
+    (Dmax : ℕ → ℕ)
+    (hmaxR_prune : ∀ s, Odd s → s ≤ n → s ^ (maxR + 1) ≤ Dmax (maxR + 1))
+    {d_num d_den : ℕ} (hden : 0 < d_den) (hd_pos : 0 < d_num)
+    (hδ_ge : (d_num : ℝ) / (d_den : ℝ) ≤ rieszDelta n)
+    (hdp : checkOddDP n maxR Dmax d_num d_den = true)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v) (hce : ¬ HasLR v) :
+    ∃ r : ℕ, 3 ≤ r ∧ r ≤ 8 ∧
+      ∃ h' : Fin r → Fin n → ℤ,
+        (∀ a : Fin r, h' a ∈ ternaryRels v) ∧
+        LinearIndependent ℝ (fun a i => (h' a i : ℝ)) ∧
+        (gramMat (fun a i => (h' a i : ℝ))).det ≤ (Dmax r : ℝ) := by
+  classical
+  by_contra hno
+  push Not at hno
+  have hno_det : ∀ (r : ℕ), 3 ≤ r → r ≤ 8 →
+      ∀ (g : Fin r → Fin n → ℤ), (∀ a, g a ∈ ternaryRels v) →
+        LinearIndependent ℝ (fun a => vecR (g a)) →
+        (Dmax r : ℝ) < (gramMat (fun a => vecR (g a))).det := fun r hr3 hr8 g hg hli =>
+    hno r hr3 hr8 g hg hli
+  -- Obtain greedy odd-only basis `(R, h)` of `O`
+  obtain ⟨R, h, hRn, hh_O, hh_li, hh_mono, hh_span, hh_greedy⟩ := exists_greedy_odd_basis v
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+  have hh_wt_le : ∀ a : Fin R, l1Weight (h a) ≤ n := fun a => by
+    have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+    rw [← supp_card_eq_l1Weight hbox]
+    exact le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (by simp)
+  have hh_wt_ge3 : ∀ a : Fin R, 3 ≤ l1Weight (h a) := fun a => by
+    have hr := (Finset.mem_filter.mp (hh_O a)).1
+    have ho := (Finset.mem_filter.mp (hh_O a)).2
+    have hne : h a ≠ 0 := by rintro h0'; rw [h0', l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+    exact l1Weight_ge_three_of_ne_zero hv_inj hv_pos hr hne
+  -- Step 1: Hadamard pruning on every prefix `3 ≤ r ≤ min R 8` ⇒ `Dmax r < ∏_{a < r} l1Weight (h a)`!
+  have hpref_gt : ∀ (r : ℕ) (_hr3 : 3 ≤ r) (hrR : r ≤ R) (_hr8 : r ≤ 8),
+      Dmax r < ∏ a : Fin r, l1Weight (h ⟨a.1, by omega⟩) := by
+    intro r hr3 hrR hr8
+    let g : Fin r → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+    have hg_rels : ∀ a : Fin r, g a ∈ ternaryRels v := fun a => (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1
+    have hg_liQ : LinearIndependent ℚ (fun a => vecQ (g a)) :=
+      hh_li.comp (fun a : Fin r => (⟨a.1, by omega⟩ : Fin R))
+        (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have hg_liR : LinearIndependent ℝ (fun a => vecR (g a)) := linearIndependent_real_of_rat hg_liQ
+    have hgt := hno_det r hr3 hr8 g hg_rels hg_liR
+    have hhad := gramMat_det_le_prod_normSq (fun a => vecR (g a))
+    have hprod_eq : ∏ a : Fin r, normSq (vecR (g a)) = ((∏ a : Fin r, l1Weight (h ⟨a.1, by omega⟩) : ℕ) : ℝ) := by
+      rw [Nat.cast_prod]
+      refine Finset.prod_congr rfl fun a _ =>
+        normSq_vecR_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hg_rels a)).1)
+    rw [hprod_eq] at hhad
+    have hltR : (Dmax r : ℝ) < ((∏ a : Fin r, l1Weight (h ⟨a.1, by omega⟩) : ℕ) : ℝ) := lt_of_lt_of_le hgt hhad
+    exact_mod_cast hltR
+  -- Step 2: `R ≤ maxR` (else prefix of length `maxR + 1` contradicts `hmaxR_prune`)!
+  have hR_le : R ≤ maxR := by
+    by_contra hgt
+    push Not at hgt
+    have hp := hpref_gt (maxR + 1) (by omega) (by omega) (by omega)
+    let smax := l1Weight (h ⟨maxR, by omega⟩)
+    have hsmax_odd : Odd smax := (Finset.mem_filter.mp (hh_O ⟨maxR, by omega⟩)).2
+    have hsmax_le : smax ≤ n := hh_wt_le ⟨maxR, by omega⟩
+    have hprod_le : ∏ a : Fin (maxR + 1), l1Weight (h ⟨a.1, by omega⟩) ≤ smax ^ (maxR + 1) := by
+      calc ∏ a : Fin (maxR + 1), l1Weight (h ⟨a.1, by omega⟩)
+          ≤ ∏ _a : Fin (maxR + 1), smax := Finset.prod_le_prod fun a _ =>
+            hh_mono ⟨a.1, by omega⟩ ⟨maxR, by omega⟩ (Fin.le_iff_val_le_val.mpr (by dsimp; omega))
+        _ = smax ^ (maxR + 1) := by rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+    have hpr := hmaxR_prune smax hsmax_odd hsmax_le
+    omega
+  -- Step 3: Walk `checkOddDPAux` down the actual greedy basis prefix `k = 0 .. R`!
+  let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+  have hwalk : ∀ k (hk : k ≤ R),
+      checkOddDPAux n Dmax d_num d_den (seq.take k) k
+        (∏ a : Fin k, l1Weight (h ⟨a.1, by omega⟩))
+        (if hk0 : k = 0 then 3 else l1Weight (h ⟨k - 1, by omega⟩))
+        (maxR - k) = true := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      simpa [checkOddDP] using hdp
+    | succ k ih =>
+      intro hk
+      have hprev := ih (by omega)
+      have hrem_eq : maxR - k = (maxR - (k + 1)) + 1 := by omega
+      rw [hrem_eq] at hprev
+      unfold checkOddDPAux at hprev
+      cases hcs : checkSeq n (seq.take k) Dmax d_num d_den
+      · simp [hcs] at hprev
+      · simp only [hcs, ↓reduceIte] at hprev
+        let start := if hk0 : k = 0 then 3 else l1Weight (h ⟨k - 1, by omega⟩)
+        let sk := l1Weight (h ⟨k, by omega⟩)
+        have hstart_odd : start % 2 = 1 := by
+          dsimp only [start]; split_ifs with hk0
+          · rfl
+          · exact Nat.odd_iff.mp (Finset.mem_filter.mp (hh_O ⟨k - 1, by omega⟩)).2
+        have hstart_ge3 : 3 ≤ start := by
+          dsimp only [start]; split_ifs with hk0
+          · exact le_rfl
+          · exact hh_wt_ge3 ⟨k - 1, by omega⟩
+        have hsk_ge : start ≤ sk := by
+          dsimp only [start, sk]; split_ifs with hk0
+          · exact hh_wt_ge3 ⟨k, by omega⟩
+          · exact hh_mono ⟨k - 1, by omega⟩ ⟨k, by omega⟩ (Fin.le_iff_val_le_val.mpr (by dsimp; omega))
+        have hsk_le : sk ≤ n := hh_wt_le ⟨k, by omega⟩
+        have hsk_odd : sk % 2 = 1 := Nat.odd_iff.mp (Finset.mem_filter.mp (hh_O ⟨k, by omega⟩)).2
+        have hstep := allOddFrom_spec n start _ 9 hprev sk hsk_ge hsk_le (by omega) (by omega)
+        -- Show `¬ (3 ≤ k + 1 ∧ np ≤ Dmax (k + 1))` using `hpref_gt`!
+        have hprod_succ : (∏ a : Fin k, l1Weight (h ⟨a.1, by omega⟩)) * sk =
+            ∏ a : Fin (k + 1), l1Weight (h ⟨a.1, by omega⟩) := by
+          rw [Fin.prod_univ_castSucc]; rfl
+        have hnot_prune : (Nat.ble 3 (k + 1) && Nat.ble ((∏ a : Fin k, l1Weight (h ⟨a.1, by omega⟩)) * sk) (Dmax (k + 1))) = false := by
+          cases hb : (Nat.ble 3 (k + 1) && Nat.ble ((∏ a : Fin k, l1Weight (h ⟨a.1, by omega⟩)) * sk) (Dmax (k + 1)))
+          · rfl
+          · exfalso
+            rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq] at hb
+            have hgt := hpref_gt (k + 1) hb.1 hk (by omega)
+            rw [hprod_succ] at hb; omega
+        simp only [hnot_prune, Bool.false_eq_true, ↓reduceIte] at hstep
+        have htake_succ : seq.take k ++ [sk] = seq.take (k + 1) := by
+          apply List.ext_getElem
+          · simp [seq]; omega
+          · intro i h1 h2
+            by_cases hik : i < k
+            · rw [List.getElem_append_left (by simp [seq]; omega)]; simp [seq]
+            · have hik_eq : i = k := by simp [seq] at h1; omega
+              subst i
+              rw [List.getElem_append_right (by simp [seq, Nat.min_eq_left (show k ≤ R by omega)])]
+              simp [seq, sk, Nat.min_eq_left (show k ≤ R by omega)]
+        rw [htake_succ, hprod_succ] at hstep
+        simpa [sk] using hstep
+  have hdp_R := hwalk R le_rfl
+  have htake_R : seq.take R = seq := List.take_of_length_le (by simp [seq])
+  rw [htake_R] at hdp_R
+  have hcheckSeq_true : checkSeq n seq Dmax d_num d_den = true := by
+    cases hrem : maxR - R with
+    | zero => rw [hrem] at hdp_R; exact hdp_R
+    | succ rem =>
+      rw [hrem] at hdp_R
+      unfold checkOddDPAux at hdp_R
+      cases hc : checkSeq n seq Dmax d_num d_den
+      · simp [hc] at hdp_R
+      · rfl
+  -- Step 4: Dispatch `checkSeq n seq Dmax d_num d_den = true` to get `Riesz(T) ≤ rieszDelta n`!
+  have hδ_pos : 0 < rieszDelta n := lt_of_lt_of_le (div_pos (Nat.cast_pos.mpr hd_pos) (Nat.cast_pos.mpr hden)) hδ_ge
+  have hδ_nn : 0 ≤ rieszDelta n := le_of_lt hδ_pos
+  have hriesz_le :
+      (∑ x ∈ O, (rieszDelta n + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) -
+      (∑ x ∈ E, (rieszDelta n + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) ≤ rieszDelta n := by
+    by_cases hR0 : R = 0
+    · -- `O = ∅` (since `V_0 = ⊥` spans `O`!)
+      have hO_emp : O = ∅ := by
+        rw [Finset.eq_empty_iff_forall_notMem]; intro x hx
+        have hsp := hh_span x hx
+        have hbot : Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)) = ⊥ := by
+          rw [Set.range_eq_empty_iff.mpr ⟨fun a => Fin.elim0 (hR0 ▸ a)⟩, Submodule.span_empty]
+        rw [hbot] at hsp
+        have hx0 : x = 0 := by funext i; have := congrFun hsp i; dsimp [vecQ] at this; exact_mod_cast this
+        have hodd0 := (Finset.mem_filter.mp hx).2
+        rw [hx0, l1Weight_zero] at hodd0
+        exact Nat.not_odd_zero hodd0
+      rw [hO_emp, Finset.sum_empty, zero_sub]
+      have hE_nn : 0 ≤ ∑ x ∈ E, (rieszDelta n + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x :=
+        Finset.sum_nonneg fun x _ => by positivity
+      linarith only [hE_nn, hδ_nn]
+    · have hR1 : 1 ≤ R := by omega
+      unfold checkSeq at hcheckSeq_true
+      cases hseq : seq with
+      | nil =>
+        have : seq.length = 0 := by rw [hseq]; rfl
+        have : seq.length = R := by simp [seq]
+        omega
+      | cons a0 rest0 =>
+        cases rest0 with
+        | nil =>
+          rw [hseq] at hcheckSeq_true
+          have hchk' : checkSeqGen n seq Dmax d_num d_den = true := by
+            rw [hseq]
+            rcases a0 with _ | _ | _ | _ | _ <;> exact hcheckSeq_true
+          exact checkSeqGen_sound hn18 hR1 (by omega) hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+            Dmax hno_det hden hδ_nn hδ_ge hchk'
+        | cons a1 rest1 =>
+          cases rest1 with
+          | nil =>
+            rw [hseq] at hcheckSeq_true
+            have hchk' : checkSeqGen n seq Dmax d_num d_den = true := by
+              rw [hseq]
+              rcases a0 with _ | _ | _ | _ | _ <;> rcases a1 with _ | _ | _ | _ | _ <;> exact hcheckSeq_true
+            exact checkSeqGen_sound hn18 hR1 (by omega) hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+              Dmax hno_det hden hδ_nn hδ_ge hchk'
+          | cons a2 rest2 =>
+            by_cases h333 : a0 = 3 ∧ a1 = 3 ∧ a2 = 3
+            · obtain ⟨rfl, rfl, rfl⟩ := h333
+              rw [hseq] at hcheckSeq_true
+              have hR3 : 3 ≤ R := by
+                have h1 : seq.length = R := by simp [seq]
+                rw [hseq] at h1; simp at h1; omega
+              have hwt0 : l1Weight (h ⟨0, by omega⟩) = 3 := by
+                have := listGetD_ofFn (d := 0) (fun a : Fin R => l1Weight (h a)) (by omega : 0 < R)
+                change listGetD seq 0 0 = _ at this; rw [hseq] at this; simpa [listGetD] using this.symm
+              have hwt1 : l1Weight (h ⟨1, by omega⟩) = 3 := by
+                have := listGetD_ofFn (d := 0) (fun a : Fin R => l1Weight (h a)) (by omega : 1 < R)
+                change listGetD seq 1 0 = _ at this; rw [hseq] at this; simpa [listGetD] using this.symm
+              have hwt2 : l1Weight (h ⟨2, by omega⟩) = 3 := by
+                have := listGetD_ofFn (d := 0) (fun a : Fin R => l1Weight (h a)) (by omega : 2 < R)
+                change listGetD seq 2 0 = _ at this; rw [hseq] at this; simpa [listGetD] using this.symm
+              have hchk3 : checkSeq333 n (List.ofFn fun a : Fin R => l1Weight (h a)) d_num d_den = true := by
+                change checkSeq333 n seq d_num d_den = true
+                rw [hseq]; exact hcheckSeq_true
+              exact checkSeq333_sound hn3 hn18 hR3 (by omega) hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+                ⟨hwt0, hwt1, hwt2⟩ hden hδ_nn hδ_ge hchk3
+            · have hchk' : checkSeqGen n seq Dmax d_num d_den = true := by
+                rw [hseq] at hcheckSeq_true ⊢
+                match a0, a1, a2, h333, hcheckSeq_true with
+                | 3, 3, 3, hnot, _ => exact absurd ⟨rfl, rfl, rfl⟩ hnot
+                | 3, 3, 0, _, hc => exact hc
+                | 3, 3, 1, _, hc => exact hc
+                | 3, 3, 2, _, hc => exact hc
+                | 3, 3, _ + 4, _, hc => exact hc
+                | 3, 0, _, _, hc => exact hc
+                | 3, 1, _, _, hc => exact hc
+                | 3, 2, _, _, hc => exact hc
+                | 3, _ + 4, _, _, hc => exact hc
+                | 0, _, _, _, hc => exact hc
+                | 1, _, _, _, hc => exact hc
+                | 2, _, _, _, hc => exact hc
+                | _ + 4, _, _, _, hc => exact hc
+              exact checkSeqGen_sound hn18 hR1 (by omega) hRn hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+                Dmax hno_det hden hδ_nn hδ_ge hchk'
+  -- Step 5: Contradict `riesz_odd_sub_even_gt_delta`!
+  have hgt := riesz_odd_sub_even_gt_delta (by omega) hv_pos hce
+  linarith only [hriesz_le, hgt]
+
+end TierADP
+
+/-! ### Section 5: Unconditional Tier A Speed-Product Bounds, Thresholds & Assemblers (`k = 17, 18, 19`) -/
+
+section UnconditionalRRInstances
+
+set_option maxRecDepth 16384
+
+/-- Any positive counterexample `¬ HasLR v` under `∀ m < n, LonelyRunnerPosInt m (1 / (m + 1))`
+must be injective (duplicate speeds reduce to a strictly smaller `m < n` instance). -/
+theorem injective_of_not_hasLR {n : ℕ}
+    (hprev : ∀ m < n, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    Function.Injective v := by
+  classical
+  by_contra hnot
+  let S : Finset ℕ := Finset.univ.image v
+  have hS_lt : S.card < n := by
+    have hle : S.card ≤ n := by
+      simpa using Finset.card_image_le (f := v) (s := (Finset.univ : Finset (Fin n)))
+    have hne : S.card ≠ n := by
+      intro heq
+      have hinjOn : Set.InjOn v (Finset.univ : Finset (Fin n)) :=
+        Finset.card_image_iff.mp (by simpa using heq)
+      exact hnot fun i j hij => hinjOn (Finset.mem_univ i) (Finset.mem_univ j) hij
+    omega
+  let e : Fin S.card ≃ S := S.equivFin.symm
+  let w : Fin S.card → ℕ := fun j => (e j).1
+  have hw_inj : Function.Injective w := fun a b hab => e.injective (Subtype.ext hab)
+  have hw_pos : ∀ j : Fin S.card, 0 < w j := fun j => by
+    obtain ⟨i, _, hi⟩ := Finset.mem_image.mp (e j).2
+    simpa [w, ← hi] using hv_pos i
+  have hLR_w : HasLR w := by
+    have h := hprev S.card hS_lt
+    rw [lonelyRunnerPosInt_iff_hasLR] at h
+    exact h w hw_inj hw_pos
+  apply hce
+  obtain ⟨t, ht_pos, ht⟩ := hLR_w
+  refine ⟨t, ht_pos, fun i => ?_⟩
+  have hmem : v i ∈ S := Finset.mem_image_of_mem v (Finset.mem_univ i)
+  let j : Fin S.card := e.symm ⟨v i, hmem⟩
+  have hwj : w j = v i := by
+    dsimp only [w, j]; rw [Equiv.apply_symm_apply]
+  have hgap : (1 : ℝ) / ((n : ℝ) + 1) ≤ (1 : ℝ) / ((S.card : ℝ) + 1) := by
+    refine one_div_le_one_div_of_le (by positivity) ?_
+    have : (S.card : ℝ) ≤ (n : ℝ) := by exact_mod_cast le_of_lt hS_lt
+    linarith
+  exact le_trans hgap (hwj ▸ ht j)
+
+/-- Kernel-computable reduced `QPair` value of `flagKSub n r = ∏_{j < n - 1 - r} flagC n j`. -/
+def flagKSubQPGo (n : ℕ) : ℕ → QPair → QPair
+  | 0, acc => acc
+  | m + 1, acc => flagKSubQPGo n m (QPair.reduce (QPair.mul acc (QPair.flagCQP n m)))
+
+def flagKSubQP (n r : ℕ) : QPair :=
+  flagKSubQPGo n (n - 1 - r) (QPair.ofNat 1)
+
+theorem flagKSubQPGo_valid {n : ℕ} (hn : 4 ≤ n) (k : ℕ) (hk : k ≤ n - 1)
+    {acc : QPair} (hacc : acc.valid) :
+    (flagKSubQPGo n k acc).valid := by
+  induction k generalizing acc with
+  | zero => exact hacc
+  | succ m ih =>
+    unfold flagKSubQPGo
+    exact ih (by omega) (QPair.reduce_valid (QPair.mul_valid hacc (QPair.flagCQP_valid (by omega))))
+
+theorem toRat_flagKSubQPGo {n : ℕ} (hn : 4 ≤ n) (k : ℕ) (hk : k ≤ n - 1)
+    {acc : QPair} (hacc : acc.valid) :
+    (flagKSubQPGo n k acc).toRat = acc.toRat * ∏ i : Fin k, flagC n i.1 := by
+  induction k generalizing acc with
+  | zero => simp [flagKSubQPGo]
+  | succ m ih =>
+    unfold flagKSubQPGo
+    have hstep := QPair.mul_valid hacc (QPair.flagCQP_valid (n := n) (r := m) (by omega))
+    rw [ih (by omega) (QPair.reduce_valid hstep), QPair.toRat_reduce hstep,
+      QPair.toRat_mul, QPair.toRat_flagCQP (n := n) (r := m) (by omega), Fin.prod_univ_castSucc]
+    simp [mul_assoc, mul_comm, mul_left_comm]
+
+theorem flagKSubQP_valid {n r : ℕ} (hn : 4 ≤ n) : (flagKSubQP n r).valid :=
+  flagKSubQPGo_valid hn (n - 1 - r) (by omega) (QPair.ofNat_valid 1)
+
+theorem toRat_flagKSubQP {n r : ℕ} (hn : 4 ≤ n) : (flagKSubQP n r).toRat = flagKSub n r := by
+  unfold flagKSubQP flagKSub
+  rw [toRat_flagKSubQPGo hn (n - 1 - r) (by omega) (QPair.ofNat_valid 1), QPair.toRat_ofNat]; simp
+
+theorem flagKSub_pos {n r : ℕ} (hn : 2 ≤ n) : 0 < flagKSub n r := by
+  unfold flagKSub
+  exact Finset.prod_pos fun j _ => flagC_pos_all hn ⟨j.1, by omega⟩
+
+/-- Reduced `QPair` for `(H0r : ℚ) * flagKSub n r / D` (`0 < D`). -/
+def rrConstQP (n r H0r D : ℕ) : QPair :=
+  QPair.reduce (QPair.mul (QPair.mkQ (H0r : ℤ) D) (flagKSubQP n r))
+
+theorem rrConstQP_valid {n r H0r D : ℕ} (hn : 4 ≤ n) (hD : 0 < D) :
+    (rrConstQP n r H0r D).valid :=
+  QPair.reduce_valid (QPair.mul_valid hD (flagKSubQP_valid hn))
+
+theorem toRat_rrConstQP {n r H0r D : ℕ} (hn : 4 ≤ n) (hD : 0 < D) :
+    (rrConstQP n r H0r D).toRat = (H0r : ℚ) * flagKSub n r / (D : ℚ) := by
+  unfold rrConstQP
+  rw [QPair.toRat_reduce (QPair.mul_valid hD (flagKSubQP_valid hn)),
+    QPair.toRat_mul, QPair.toRat_mkQ, toRat_flagKSubQP hn]
+  push_cast; ring
+
+theorem pow_le_pow_of_c_le {c1 c2 : ℚ} {n : ℕ} (h1 : 0 ≤ c1) (hle : c1 ≤ c2) :
+    c1 ^ n ≤ c2 ^ n :=
+  pow_le_pow_left₀ h1 hle n
+
+/-! #### Tier A Unconditional Bound, Threshold & Assembler for `k = 17` (`n = 16`, `log B = 574.44`, drops `617, 613`) -/
+
+def dmax16 : ℕ → ℕ
+  | 3 => 13 | 4 => 327 | 5 => 13924 | 6 => 1001817 | 7 => 116760437 | 8 => 21445544600 | _ => 0
+
+theorem checkOddDP_sixteen : checkOddDP 16 7 dmax16 6308 1000 = true := by decide
+
+def cRR16 : ℚ := (293 : ℚ) * flagKSub 16 4 / 327
+def effPowRR16 : ℚ := cRR16 ^ 16
+def cRR16QP : QPair := rrConstQP 16 4 293 327
+def effPowRR16QP : QPair := QPair.powNat cRR16QP 16
+
+theorem cRR16_nonneg : 0 ≤ cRR16 := by
+  unfold cRR16; have := le_of_lt (flagKSub_pos (n := 16) (r := 4) (by omega)); positivity
+
+theorem effPowRR16_nonneg : 0 ≤ effPowRR16 := pow_nonneg cRR16_nonneg 16
+
+theorem effPowRR16QP_valid : effPowRR16QP.valid :=
+  QPair.powNat_valid (rrConstQP_valid (by omega) (by omega)) 16
+
+theorem toRat_effPowRR16QP : effPowRR16QP.toRat = effPowRR16 := by
+  unfold effPowRR16QP effPowRR16 cRR16QP cRR16
+  rw [QPair.toRat_powNat, toRat_rrConstQP (by omega) (by omega)]; push_cast; rfl
+
+/-- **UNCONDITIONAL Tier A Relation-Rank Speed-Product Bound for `k = 17` (`n = 16`):**
+`log B = 574.44` (`−11.39` nats over Euclidean `585.83`, `−8.00` nats over `L₄` `582.44`),
+using strictly `[propext, Classical.choice, Quot.sound]`, zero `sorry`, zero `native_decide`. -/
+theorem relation_rank_speed_product_bound_sixteen
+    (hprev : ∀ m < 16, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 16 → ℕ} (hv_pos : ∀ i, 0 < v i) (hprim : speedGcd v = 1) (hce : ¬ HasLR v) :
+    ((speedProd v : ℚ) ^ 2) * effPowRR16 < 1 := by
+  have hv_inj := injective_of_not_hasLR hprev hv_pos hce
+  obtain ⟨r, hr3, hr8, h', hh'_rels, hh'_li, hh'_det⟩ :=
+    exists_low_det_of_checkOddDP (n := 16) (maxR := 7) (by omega) (by omega) (by omega) (by omega)
+      dmax16 (fun s hs hle => by
+        have hs15 : s ≤ 15 := by rcases hs with ⟨m, hm⟩; omega
+        calc s ^ 8 ≤ 15 ^ 8 := Nat.pow_le_pow_left hs15 8
+          _ ≤ dmax16 8 := by decide)
+      (by omega) (by omega) (by have h := rieszDelta_sixteen_ge; push_cast at h; exact h)
+      checkOddDP_sixteen hv_pos hv_inj hce
+  have hh'_orth : ∀ a : Fin r, ∑ i : Fin 16, h' a i * (v i : ℤ) = 0 := fun a => (mem_ternaryRels.mp (hh'_rels a)).2
+  have hc_le : ∀ (r' H0r D : ℕ), 0 < D →
+      QPair.leB cRR16QP (rrConstQP 16 r' H0r D) = true →
+      effPowRR16 ≤ ((H0r : ℚ) * flagKSub 16 r' / (D : ℚ)) ^ 16 := fun r' H0r D hD hchk =>
+    pow_le_pow_of_c_le cRR16_nonneg (le_of_qpair_le (rrConstQP_valid (by omega) (by omega))
+      (rrConstQP_valid (by omega) hD) (by simpa [cRR16QP, cRR16] using toRat_rrConstQP (n := 16) (r := 4) (H0r := 293) (D := 327) (by omega) (by omega))
+      (toRat_rrConstQP (by omega) hD) hchk)
+  interval_cases r
+  · exact bound_mono_const (hc_le 3 374 13 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r3 hprev hv_pos hprim hce hh'_li hh'_orth (D := 13) (by norm_num) (by simpa [dmax16] using hh'_det))
+  · exact bound_mono_const (hc_le 4 293 327 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r4 hprev hv_pos hprim hce hh'_li hh'_orth (D := 327) (by norm_num) (by simpa [dmax16] using hh'_det))
+  · exact bound_mono_const (hc_le 5 228 13924 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r5 hprev hv_pos hprim hce hh'_li hh'_orth (D := 13924) (by norm_num) (by simpa [dmax16] using hh'_det))
+  · exact bound_mono_const (hc_le 6 176 1001817 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r6 hprev hv_pos hprim hce hh'_li hh'_orth (D := 1001817) (by norm_num) (by simpa [dmax16] using hh'_det))
+  · exact bound_mono_const (hc_le 7 135 116760437 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r7 hprev hv_pos hprim hce hh'_li hh'_orth (D := 116760437) (by norm_num) (by simpa [dmax16] using hh'_det))
+  · exact bound_mono_const (hc_le 8 103 21445544600 (by omega) (by decide))
+      (ellipsoid_bound_dual_sixteen_r8 hprev hv_pos hprim hce hh'_li hh'_orth (D := 21445544600) (by norm_num) (by simpa [dmax16] using hh'_det))
+
+def primesSixteenRR : List ℕ :=
+  [
+    19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83,
+    89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
+    173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257,
+    263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353,
+    359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449,
+    457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563,
+    569, 571, 577, 587, 593, 599, 601, 607]
+
+def modulusSixteenRR : ℕ :=
+    12252240 * 19 * 23 * 29 * 31 * 37 * 41 * 43 * 47 * 53 * 59 * 61 * 67 * 71 * 73 *
+    79 * 83 * 89 * 97 * 101 * 103 * 107 * 109 * 113 * 127 * 131 * 137 * 139 * 149 * 151 *
+    157 * 163 * 167 * 173 * 179 * 181 * 191 * 193 * 197 * 199 * 211 * 223 * 227 * 229 * 233 *
+    239 * 241 * 251 * 257 * 263 * 269 * 271 * 277 * 281 * 283 * 293 * 307 * 311 * 313 * 317 *
+    331 * 337 * 347 * 349 * 353 * 359 * 367 * 373 * 379 * 383 * 389 * 397 * 401 * 409 * 419 *
+    421 * 431 * 433 * 439 * 443 * 449 * 457 * 461 * 463 * 467 * 479 * 487 * 491 * 499 * 503 *
+    509 * 521 * 523 * 541 * 547 * 557 * 563 * 569 * 571 * 577 * 587 * 593 * 599 * 601 * 607
+
+theorem extSieveLcm_primesSixteenRR :
+    extSieveLcm 16 primesSixteenRR = modulusSixteenRR := by
+  unfold extSieveLcm primesSixteenRR modulusSixteenRR
+  rw [baseLcm_sixteen]
+  decide
+
+theorem flag_rr_threshold_sixteen :
+    1 ≤ ((extSieveLcm 16 primesSixteenRR : ℚ) ^ 2) * effPowRR16 := by
+  rw [extSieveLcm_primesSixteenRR]
+  exact threshold_of_qpair effPowRR16QP_valid toRat_effPowRR16QP (by decide)
+
+theorem posInt_sixteen_rr_of_primeDivs
+    (hprev : ∀ m < 16, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hdiv : ∀ p ∈ primesSixteenRR, ∀ v : Fin 16 → ℕ,
+      Function.Injective v → (∀ i, 0 < v i) → ¬ HasLR v → p ∣ speedProd v) :
+    LonelyRunnerPosInt 16 ((1 : ℝ) / ((16 : ℕ) + 1)) :=
+  posInt_of_primeDivs_pow (n := 16) (C := effPowRR16) (by omega) effPowRR16_nonneg
+    primesSixteenRR hdiv
+    (fun hv_pos hprim hce => relation_rank_speed_product_bound_sixteen hprev hv_pos hprim hce)
+    flag_rr_threshold_sixteen
+
+/-! #### Tier A Unconditional Bound, Threshold & Assembler for `k = 18` (`n = 17`, `log B = 673.30`, drops `719, 709`) -/
+
+def dmax17 : ℕ → ℕ
+  | 3 => 14 | 4 => 327 | 5 => 13596 | 6 => 949444 | 7 => 106832354 | 8 => 18600275941 | _ => 0
+
+theorem checkOddDP_seventeen : checkOddDP 17 7 dmax17 7581 1000 = true := by decide
+
+def cRR17 : ℚ := (350 : ℚ) * flagKSub 17 4 / 327
+def effPowRR17 : ℚ := cRR17 ^ 17
+def cRR17QP : QPair := rrConstQP 17 4 350 327
+def effPowRR17QP : QPair := QPair.powNat cRR17QP 17
+
+theorem cRR17_nonneg : 0 ≤ cRR17 := by
+  unfold cRR17; have := le_of_lt (flagKSub_pos (n := 17) (r := 4) (by omega)); positivity
+
+theorem effPowRR17_nonneg : 0 ≤ effPowRR17 := pow_nonneg cRR17_nonneg 17
+
+theorem effPowRR17QP_valid : effPowRR17QP.valid :=
+  QPair.powNat_valid (rrConstQP_valid (by omega) (by omega)) 17
+
+theorem toRat_effPowRR17QP : effPowRR17QP.toRat = effPowRR17 := by
+  unfold effPowRR17QP effPowRR17 cRR17QP cRR17
+  rw [QPair.toRat_powNat, toRat_rrConstQP (by omega) (by omega)]; push_cast; rfl
+
+/-- **UNCONDITIONAL Tier A Relation-Rank Speed-Product Bound for `k = 18` (`n = 17`):**
+`log B = 673.30` (`−11.82` nats over Euclidean `685.12`, `−7.82` nats over `L₄` `681.12`),
+using strictly `[propext, Classical.choice, Quot.sound]`, zero `sorry`, zero `native_decide`. -/
+theorem relation_rank_speed_product_bound_seventeen
+    (hprev : ∀ m < 17, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 17 → ℕ} (hv_pos : ∀ i, 0 < v i) (hprim : speedGcd v = 1) (hce : ¬ HasLR v) :
+    ((speedProd v : ℚ) ^ 2) * effPowRR17 < 1 := by
+  have hv_inj := injective_of_not_hasLR hprev hv_pos hce
+  obtain ⟨r, hr3, hr8, h', hh'_rels, hh'_li, hh'_det⟩ :=
+    exists_low_det_of_checkOddDP (n := 17) (maxR := 7) (by omega) (by omega) (by omega) (by omega)
+      dmax17 (fun s _ hle => by
+        calc s ^ 8 ≤ 17 ^ 8 := Nat.pow_le_pow_left hle 8
+          _ ≤ dmax17 8 := by decide)
+      (by omega) (by omega) (by have h := rieszDelta_seventeen_ge; push_cast at h; exact h)
+      checkOddDP_seventeen hv_pos hv_inj hce
+  have hh'_orth : ∀ a : Fin r, ∑ i : Fin 17, h' a i * (v i : ℤ) = 0 := fun a => (mem_ternaryRels.mp (hh'_rels a)).2
+  have hc_le : ∀ (r' H0r D : ℕ), 0 < D →
+      QPair.leB cRR17QP (rrConstQP 17 r' H0r D) = true →
+      effPowRR17 ≤ ((H0r : ℚ) * flagKSub 17 r' / (D : ℚ)) ^ 17 := fun r' H0r D hD hchk =>
+    pow_le_pow_of_c_le cRR17_nonneg (le_of_qpair_le (rrConstQP_valid (by omega) (by omega))
+      (rrConstQP_valid (by omega) hD) (by simpa [cRR17QP, cRR17] using toRat_rrConstQP (n := 17) (r := 4) (H0r := 350) (D := 327) (by omega) (by omega))
+      (toRat_rrConstQP (by omega) hD) hchk)
+  interval_cases r
+  · exact bound_mono_const (hc_le 3 441 14 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r3 hprev hv_pos hprim hce hh'_li hh'_orth (D := 14) (by norm_num) (by simpa [dmax17] using hh'_det))
+  · exact bound_mono_const (hc_le 4 350 327 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r4 hprev hv_pos hprim hce hh'_li hh'_orth (D := 327) (by norm_num) (by simpa [dmax17] using hh'_det))
+  · exact bound_mono_const (hc_le 5 275 13596 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r5 hprev hv_pos hprim hce hh'_li hh'_orth (D := 13596) (by norm_num) (by simpa [dmax17] using hh'_det))
+  · exact bound_mono_const (hc_le 6 215 949444 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r6 hprev hv_pos hprim hce hh'_li hh'_orth (D := 949444) (by norm_num) (by simpa [dmax17] using hh'_det))
+  · exact bound_mono_const (hc_le 7 168 106832354 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r7 hprev hv_pos hprim hce hh'_li hh'_orth (D := 106832354) (by norm_num) (by simpa [dmax17] using hh'_det))
+  · exact bound_mono_const (hc_le 8 130 18600275941 (by omega) (by decide))
+      (ellipsoid_bound_dual_seventeen_r8 hprev hv_pos hprim hce hh'_li hh'_orth (D := 18600275941) (by norm_num) (by simpa [dmax17] using hh'_det))
+
+def primesSeventeenRR : List ℕ :=
+  [
+    19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83,
+    89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
+    173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257,
+    263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353,
+    359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449,
+    457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563,
+    569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653,
+    659, 661, 673, 677, 683, 691, 701]
+
+def modulusSeventeenRR : ℕ :=
+    12252240 * 19 * 23 * 29 * 31 * 37 * 41 * 43 * 47 * 53 * 59 * 61 * 67 * 71 * 73 *
+    79 * 83 * 89 * 97 * 101 * 103 * 107 * 109 * 113 * 127 * 131 * 137 * 139 * 149 * 151 *
+    157 * 163 * 167 * 173 * 179 * 181 * 191 * 193 * 197 * 199 * 211 * 223 * 227 * 229 * 233 *
+    239 * 241 * 251 * 257 * 263 * 269 * 271 * 277 * 281 * 283 * 293 * 307 * 311 * 313 * 317 *
+    331 * 337 * 347 * 349 * 353 * 359 * 367 * 373 * 379 * 383 * 389 * 397 * 401 * 409 * 419 *
+    421 * 431 * 433 * 439 * 443 * 449 * 457 * 461 * 463 * 467 * 479 * 487 * 491 * 499 * 503 *
+    509 * 521 * 523 * 541 * 547 * 557 * 563 * 569 * 571 * 577 * 587 * 593 * 599 * 601 * 607 *
+    613 * 617 * 619 * 631 * 641 * 643 * 647 * 653 * 659 * 661 * 673 * 677 * 683 * 691 * 701
+
+theorem extSieveLcm_primesSeventeenRR :
+    extSieveLcm 17 primesSeventeenRR = modulusSeventeenRR := by
+  unfold extSieveLcm primesSeventeenRR modulusSeventeenRR
+  rw [baseLcm_seventeen]
+  decide
+
+theorem flag_rr_threshold_seventeen :
+    1 ≤ ((extSieveLcm 17 primesSeventeenRR : ℚ) ^ 2) * effPowRR17 := by
+  rw [extSieveLcm_primesSeventeenRR]
+  exact threshold_of_qpair effPowRR17QP_valid toRat_effPowRR17QP (by decide)
+
+theorem posInt_seventeen_rr_of_primeDivs
+    (hprev : ∀ m < 17, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hdiv : ∀ p ∈ primesSeventeenRR, ∀ v : Fin 17 → ℕ,
+      Function.Injective v → (∀ i, 0 < v i) → ¬ HasLR v → p ∣ speedProd v) :
+    LonelyRunnerPosInt 17 ((1 : ℝ) / ((17 : ℕ) + 1)) :=
+  posInt_of_primeDivs_pow (n := 17) (C := effPowRR17) (by omega) effPowRR17_nonneg
+    primesSeventeenRR hdiv
+    (fun hv_pos hprim hce => relation_rank_speed_product_bound_seventeen hprev hv_pos hprim hce)
+    flag_rr_threshold_seventeen
+
+/-! #### Tier A Unconditional Bound, Threshold & Assembler for `k = 19` (`n = 18`, `log B = 781.12`, drops `827, 823`) -/
+
+def dmax18 : ℕ → ℕ
+  | 3 => 14 | 4 => 327 | 5 => 13382 | 6 => 913381 | 7 => 99069076 | 8 => 16436308758 | _ => 0
+
+theorem checkOddDP_eighteen : checkOddDP 18 7 dmax18 8956 1000 = true := by decide
+
+def cRR18 : ℚ := (412 : ℚ) * flagKSub 18 4 / 327
+def effPowRR18 : ℚ := cRR18 ^ 18
+def cRR18QP : QPair := rrConstQP 18 4 412 327
+def effPowRR18QP : QPair := QPair.powNat cRR18QP 18
+
+theorem cRR18_nonneg : 0 ≤ cRR18 := by
+  unfold cRR18; have := le_of_lt (flagKSub_pos (n := 18) (r := 4) (by omega)); positivity
+
+theorem effPowRR18_nonneg : 0 ≤ effPowRR18 := pow_nonneg cRR18_nonneg 18
+
+theorem effPowRR18QP_valid : effPowRR18QP.valid :=
+  QPair.powNat_valid (rrConstQP_valid (by omega) (by omega)) 18
+
+theorem toRat_effPowRR18QP : effPowRR18QP.toRat = effPowRR18 := by
+  unfold effPowRR18QP effPowRR18 cRR18QP cRR18
+  rw [QPair.toRat_powNat, toRat_rrConstQP (by omega) (by omega)]; push_cast; rfl
+
+/-- **UNCONDITIONAL Tier A Relation-Rank Speed-Product Bound for `k = 19` (`n = 18`):**
+`log B = 781.12` (`−12.24` nats over Euclidean `793.36`, `−7.73` nats over `L₄` `788.84`),
+using strictly `[propext, Classical.choice, Quot.sound]`, zero `sorry`, zero `native_decide`. -/
+theorem relation_rank_speed_product_bound_eighteen
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 18 → ℕ} (hv_pos : ∀ i, 0 < v i) (hprim : speedGcd v = 1) (hce : ¬ HasLR v) :
+    ((speedProd v : ℚ) ^ 2) * effPowRR18 < 1 := by
+  have hv_inj := injective_of_not_hasLR hprev hv_pos hce
+  obtain ⟨r, hr3, hr8, h', hh'_rels, hh'_li, hh'_det⟩ :=
+    exists_low_det_of_checkOddDP (n := 18) (maxR := 7) (by omega) (by omega) (by omega) (by omega)
+      dmax18 (fun s hs hle => by
+        have hs17 : s ≤ 17 := by rcases hs with ⟨m, hm⟩; omega
+        calc s ^ 8 ≤ 17 ^ 8 := Nat.pow_le_pow_left hs17 8
+          _ ≤ dmax18 8 := by decide)
+      (by omega) (by omega) (by have h := rieszDelta_eighteen_ge; push_cast at h; exact h)
+      checkOddDP_eighteen hv_pos hv_inj hce
+  have hh'_orth : ∀ a : Fin r, ∑ i : Fin 18, h' a i * (v i : ℤ) = 0 := fun a => (mem_ternaryRels.mp (hh'_rels a)).2
+  have hc_le : ∀ (r' H0r D : ℕ), 0 < D →
+      QPair.leB cRR18QP (rrConstQP 18 r' H0r D) = true →
+      effPowRR18 ≤ ((H0r : ℚ) * flagKSub 18 r' / (D : ℚ)) ^ 18 := fun r' H0r D hD hchk =>
+    pow_le_pow_of_c_le cRR18_nonneg (le_of_qpair_le (rrConstQP_valid (by omega) (by omega))
+      (rrConstQP_valid (by omega) hD) (by simpa [cRR18QP, cRR18] using toRat_rrConstQP (n := 18) (r := 4) (H0r := 412) (D := 327) (by omega) (by omega))
+      (toRat_rrConstQP (by omega) hD) hchk)
+  interval_cases r
+  · exact bound_mono_const (hc_le 3 515 14 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r3 hprev hv_pos hprim hce hh'_li hh'_orth (D := 14) (by norm_num) (by simpa [dmax18] using hh'_det))
+  · exact bound_mono_const (hc_le 4 412 327 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r4 hprev hv_pos hprim hce hh'_li hh'_orth (D := 327) (by norm_num) (by simpa [dmax18] using hh'_det))
+  · exact bound_mono_const (hc_le 5 328 13382 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r5 hprev hv_pos hprim hce hh'_li hh'_orth (D := 13382) (by norm_num) (by simpa [dmax18] using hh'_det))
+  · exact bound_mono_const (hc_le 6 260 913381 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r6 hprev hv_pos hprim hce hh'_li hh'_orth (D := 913381) (by norm_num) (by simpa [dmax18] using hh'_det))
+  · exact bound_mono_const (hc_le 7 205 99069076 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r7 hprev hv_pos hprim hce hh'_li hh'_orth (D := 99069076) (by norm_num) (by simpa [dmax18] using hh'_det))
+  · exact bound_mono_const (hc_le 8 160 16436308758 (by omega) (by decide))
+      (ellipsoid_bound_dual_eighteen_r8 hprev hv_pos hprim hce hh'_li hh'_orth (D := 16436308758) (by norm_num) (by simpa [dmax18] using hh'_det))
+
+def primesEighteenRR : List ℕ :=
+  [
+    23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89,
+    97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173,
+    179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263,
+    269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359,
+    367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457,
+    461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569,
+    571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659,
+    661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739, 743, 751, 757, 761, 769,
+    773, 787, 797, 809, 811, 821]
+
+def modulusEighteenRR : ℕ :=
+    232792560 * 23 * 29 * 31 * 37 * 41 * 43 * 47 * 53 * 59 * 61 * 67 * 71 * 73 * 79 *
+    83 * 89 * 97 * 101 * 103 * 107 * 109 * 113 * 127 * 131 * 137 * 139 * 149 * 151 * 157 *
+    163 * 167 * 173 * 179 * 181 * 191 * 193 * 197 * 199 * 211 * 223 * 227 * 229 * 233 * 239 *
+    241 * 251 * 257 * 263 * 269 * 271 * 277 * 281 * 283 * 293 * 307 * 311 * 313 * 317 * 331 *
+    337 * 347 * 349 * 353 * 359 * 367 * 373 * 379 * 383 * 389 * 397 * 401 * 409 * 419 * 421 *
+    431 * 433 * 439 * 443 * 449 * 457 * 461 * 463 * 467 * 479 * 487 * 491 * 499 * 503 * 509 *
+    521 * 523 * 541 * 547 * 557 * 563 * 569 * 571 * 577 * 587 * 593 * 599 * 601 * 607 * 613 *
+    617 * 619 * 631 * 641 * 643 * 647 * 653 * 659 * 661 * 673 * 677 * 683 * 691 * 701 * 709 *
+    719 * 727 * 733 * 739 * 743 * 751 * 757 * 761 * 769 * 773 * 787 * 797 * 809 * 811 * 821
+
+theorem extSieveLcm_primesEighteenRR :
+    extSieveLcm 18 primesEighteenRR = modulusEighteenRR := by
+  unfold extSieveLcm primesEighteenRR modulusEighteenRR
+  rw [baseLcm_eighteen]
+  decide
+
+theorem flag_rr_threshold_eighteen :
+    1 ≤ ((extSieveLcm 18 primesEighteenRR : ℚ) ^ 2) * effPowRR18 := by
+  rw [extSieveLcm_primesEighteenRR]
+  exact threshold_of_qpair effPowRR18QP_valid toRat_effPowRR18QP (by decide)
+
+theorem posInt_eighteen_rr_of_primeDivs
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hdiv : ∀ p ∈ primesEighteenRR, ∀ v : Fin 18 → ℕ,
+      Function.Injective v → (∀ i, 0 < v i) → ¬ HasLR v → p ∣ speedProd v) :
+    LonelyRunnerPosInt 18 ((1 : ℝ) / ((18 : ℕ) + 1)) :=
+  posInt_of_primeDivs_pow (n := 18) (C := effPowRR18) (by omega) effPowRR18_nonneg
+    primesEighteenRR hdiv
+    (fun hv_pos hprim hce => relation_rank_speed_product_bound_eighteen hprev hv_pos hprim hce)
+    flag_rr_threshold_eighteen
+
+end UnconditionalRRInstances
 
 end LonelyRunner

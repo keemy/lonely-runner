@@ -4,7 +4,7 @@ Living strategy & benchmark digest. Lean claims and active tasks: [`LonelyRunner
 
 **Indexing:** Lean `k` = total runners, `n = k - 1` moving (papers' `k` = Lean `n`). `k = 18 ⇔ n = 17`, `k = 19 ⇔ n = 18`. `k = 16 / 17` are claimed externally (Allikvere Zenodo 23304361, Toner Zenodo 23552885) — do not replay those searches.
 
-_Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite moduli, and dead-end `p²` / flatness / Fourier / LP proof routes into a concise **Disproved / Dead Ends** table at the bottom so nobody retries them. Updated to reflect landed `ALL_k18_k19.patch` (`O8 + sharding + knuth + klift`), landed `ZonotopeL4.lean` + `ZonotopeAssembly.lean` (`DualCap+V2` `k = 7..19` + unconditional `L₄` `k = 15..19`), and `ElevenRunners` (`k = 11` proved)._
+_Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite moduli, and dead-end `p²` / flatness / Fourier / LP proof routes into a concise **Disproved / Dead Ends** table at the bottom so nobody retries them. Updated to reflect landed `ALL_k18_k19.patch` (`O8 + sharding + knuth + klift`), landed `ZonotopeL4.lean` + `ZonotopeAssembly.lean` (`DualCap+V2` `k = 7..19` + unconditional `L₄` `k = 15..19`), landed `RelationRank.lean` (Idea N Tier A at `k = 17..19`, dropping 2 top primes at each dimension), and `ElevenRunners`–`ThirteenRunners` (`k ≤ 13` proved)._
 
 ---
 
@@ -18,7 +18,7 @@ _Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite
 | **O** | **Orderly root rule O4 + LEAF + sharding + `knuth`/`klift`** (`ideas/O_*`, `ideas/ALL_k18_k19.patch`) | **LANDED** in `tools/solver` (`LR_ORDERLY=4 LR_ORDERLY_LEAF=1`, forces `fix0` off). **Lean O open.** | 5.5–6.5× wall speedup at `n = 11..13`, ~7× (~10–11× nodes) at `n = 17/18`. **Next Lean step:** `exists_orderly_canonical_improper` + DFS soundness + `OP_ORDERLY_CUT` (~450–750 lines). Never set `LR_ORDERLY` when emitting Lean certs. |
 | **B** | **Tight orbit kill at `Kp`** (S–T Prop 4.1 / Lemma 4.3, `ideas/B_*`) | **LANDED** (Lean glue, Lemma 4.3, `K = 19` `p = 331, 337` shards, CRT splice, `fastTightOrbitChainSearch` soundness). Drop-ins still `ell = 1`. | **Mandatory for `k = 19`** (`K = 19` prime; `19^{17}` lifts infeasible). Works for `p ≥ 331`; BitSet4 caps at `p ≤ 509` (needs LRC1 orbit-leaf replay for `p ≥ 513`); `p ≤ 317` fails `linPatterns`. At `k = 18`, `K = 18` is composite (Prop 4.1 N/A; direct `[2,3,3]` + L replaces B at `p ≥ 307`). |
 | **Z** | **Zonotope / Non-Euclidean Flag (`DualCap + 2D-Voronoi` + Unconditional `L₄`)** (`ZonotopeL4.lean`, `ZonotopeAssembly.lean`) | **LANDED** (pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). | **`k = 18`: `log B = 681.12` (`−4.00` nats, drops `p = 719`, `p_max = 709`)**; **`k = 19`: `log B = 788.84` (`−4.52` nats, drops `p = 827`, `p_max = 823`)**; also drops `p = 293` (`k = 13`) and `p = 617` (`k = 17`), and lowers `k = 15..17` to `411.05 / 492.50 / 582.44`. |
-| **N** | **Allikvere-style relation-rank product bound** | **SPECULATIVE** (heuristic `−38..−45` nats; requires redoing finite rank-4..8 classifications at `n = 17/18`) | Worth ~1.6× (`k = 18`) / ~1.8× (`k = 19`); saturates near `−45` nats. Weeks of formal work. |
+| **N** | **Relation-rank product bound (Tier A landed; Tier B optional)** (`RelationRank.lean`) | **Tier A LANDED** (`k = 17, 18, 19`, pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). **Tier B open.** | **Tier A:** **`k = 17`: `log B = 574.44` (`−11.39` nats, drops `617, 613`)**; **`k = 18`: `log B = 673.30` (`−11.82` nats, drops `719, 709`, `p_max = 701`)**; **`k = 19`: `log B = 781.12` (`−12.24` nats, drops `827, 823`, `p_max = 821`)**. **Tier B** (Gram-determinant classifications, est. additional `−20..−30` nats) can plug directly into `weighted_flag_bound_of_dual_sublattice` / `ellipsoid_bound_of_dual_sublattice`. |
 | **GPU** | **Cover DFS port (Metal / CUDA)** | **SPECULATIVE** (not built yet) | Main remaining multiplier (~10²–10³× per hardware-hour vs CPU, cf. Toner's 2,000 H100-h for `k = 17`). MRV + capacity + ratio tables are bit-parallel. |
 
 ### Current Cost Outlook (`k = 18 / 19`, A + L + M + O4 + LEAF landed, no `p²`)
@@ -30,18 +30,18 @@ _Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite
 
 ---
 
-## 1. Certified Prime Budgets (Rigorous `ZonotopeAssembly.lean` Bounds)
+## 1. Certified Prime Budgets (Rigorous `ZonotopeAssembly.lean` & `RelationRank.lean` Bounds)
 
-Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved unconditionally in [`LonelyRunner/Sieve/ZonotopeAssembly.lean`](LonelyRunner/Sieve/ZonotopeAssembly.lean) (`[propext, Classical.choice, Quot.sound]`, zero `native_decide`).
+Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved unconditionally in [`LonelyRunner/Sieve/ZonotopeAssembly.lean`](LonelyRunner/Sieve/ZonotopeAssembly.lean) (`k = 13..16`) and [`LonelyRunner/Sieve/RelationRank.lean`](LonelyRunner/Sieve/RelationRank.lean) (Tier A, `k = 17..19`), using strictly `[propext, Classical.choice, Quot.sound]` and pure kernel `decide` (zero `native_decide`).
 
-| `k` (`n`) | `log B` (Euc → Zonotope `L₄`/Dual) | `baseLcm(n)` (`ln`) | Needed `∑ ln p` | Certified Greedy List (`#` / `p_max`) | Margin |
+| `k` (`n`) | `log B` (Euc → Best Certified) | `baseLcm(n)` (`ln`) | Needed `∑ ln p` | Best Certified Greedy List (`#` / `p_max`) | Margin |
 |---:|---|---:|---:|---|---:|
-| 13 (12) | 274.37 → **272.57** | 360360 (12.80) | 259.77 | `primesTwelveDual`: 55 / **283** *(drops 293)* | +1.26 |
-| 15 (14) | 413.35 → **411.05** | 360360 (12.80) | 398.26 | `primesFourteen`: 79 / 439 | +4.48 |
-| 16 (15) | 495.30 → **492.50** | 720720 (13.49) | 479.01 | `primesFifteen`: 92 / 521 | +3.94 |
-| 17 (16) | 585.83 → **582.44** | 12252240 (16.32) | 566.12 | `primesSixteenDual`: 105 / **613** *(drops 617)* | +2.94 |
-| **18 (17)** | 685.12 → **681.12** | 12252240 (16.32) | 664.80 | `primesSeventeenDual`: 120 / **709** *(drops 719)* | **+1.64** |
-| **19 (18)** | 793.36 → **788.84** | 232792560 (19.27) | 769.57 | `primesEighteenL4`: 135 / **823** *(drops 827)* | **+0.25** |
+| 13 (12) | 274.37 → **272.57** *(DualCap+V2)* | 360360 (12.80) | 259.77 | `primesTwelveDual`: 55 / **283** *(drops 293)* | +1.26 |
+| 15 (14) | 413.35 → **411.05** *(`L₄`)* | 360360 (12.80) | 398.26 | `primesFourteen`: 79 / 439 | +4.48 |
+| 16 (15) | 495.30 → **492.50** *(`L₄`)* | 720720 (13.49) | 479.01 | `primesFifteen`: 92 / 521 | +3.94 |
+| 17 (16) | 585.83 → **574.44** *(RelRank Tier A)* | 12252240 (16.32) | 558.12 | `primesSixteenRR`: 104 / **607** *(drops 617, 613)* | **+4.53** |
+| **18 (17)** | 685.12 → **673.30** *(RelRank Tier A)* | 12252240 (16.32) | 656.98 | `primesSeventeenRR`: 119 / **701** *(drops 719, 709)* | **+2.90** |
+| **19 (18)** | 793.36 → **781.12** *(RelRank Tier A)* | 232792560 (19.27) | 761.85 | `primesEighteenRR`: 134 / **821** *(drops 827, 823)* | **+1.26** |
 
 *(Optional extra boost: folding `PrimePowerGate` extra powers `q^{e+1}` adds `+13.14` nats at `k = 17, 18` and `+16.09` nats at `k = 19` once small-prime-power emptiness certificates are built.)*
 
@@ -80,9 +80,16 @@ Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved u
   1. **`DualCap + 2D HKZ Voronoi` (`flagKDual n`, `6 ≤ n ≤ 21`, zero `H₀` recertification):** cuts `log B` by `−0.56..−3.05` nats; immediately drops `p = 293` (`k = 13`), `p = 617` (`k = 17`), and `p = 719` (`k = 18`).
   2. **Martingale `L₄` randomized Babai + `Q`-weighted Hölder + `v_S^⊥` Bessel + water-filling/Abel + multi-bucket 1D `S`-split:** cuts `k = 15..19` unconditionally to `411.05 / 492.50 / 582.44 / 681.12 / 788.84` (dropping **`p = 827`** at `k = 19`!). At `k = 7..14`, `L₄` adds `+0.00` over `DualCap+V2` (`r ≥ 6` dimension threshold + `M₄` penalty).
 
+### N (Tier A). Relation-Rank Speed-Product Bounds — **LANDED** (`LonelyRunner/Sieve/RelationRank.lean`)
+- Modular 5-section formalization (11,273 lines, pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`, lake-built in ~99s):
+  1. **Discrete-sum Riesz product** (`riesz_odd_sub_even_gt_delta`, finite averaging over `t = k / N`, zero `MeasureTheory`) + degree-6 Taylor lower bounds on `rieszDelta`.
+  2. **General dual-sublattice orthogonal splitting + Cauchy–Binet `Q`-coupling** (`weighted_flag_bound_of_dual_sublattice`) and **reduced shape factors `H_{0,r}`** (`ellipsoid_bound_of_dual_sublattice`, `r ∈ 3..8`, `k = 17..19`) — modular and ready for future Tier B plug-in.
+  3. **Tier A `𝔽₂` saturated odd-coset lattice + even-elimination + Schur `m = 1` parity + `[3,3,3]` rigidity + pure-kernel `by decide` odd-only DP** (`exists_low_det_of_checkOddDP`).
+- **Unconditional gains:** **`k = 17 → 574.44` (`−11.39` vs Euc / `−8.01` vs `L₄`, `primesSixteenRR` `p ≤ 607`, drops `617, 613`)**; **`k = 18 → 673.30` (`−11.82` vs Euc / `−7.82` vs `L₄`, `primesSeventeenRR` `p ≤ 701`, drops `719, 709`)**; **`k = 19 → 781.12` (`−12.24` vs Euc / `−7.73` vs `L₄`, `primesEighteenRR` `p ≤ 821`, drops `827, 823`)**.
+
 ### Remaining Speculative Levers (`k = 18 / 19`)
 1. **GPU port of the cover DFS (highest priority):** Toner's 2,000 H100-h for `k = 17` vs ~7.7e5 CPU core-h in our model indicates ~10²–10³× per hardware-hour. MRV + `capOK` + ratio tables are bit-parallel.
-2. **Allikvere-style relation-rank product bound (moderate, saturating):** Heuristically worth `−38..−45` nats (~1.6–1.8× at `k = 18/19`, moving `p_max` ~709→691 / ~823→797), but requires redoing rank-2/3 exclusions and finite rank-4..8 determinant classifications at `n = 17, 18` (weeks of formal work) and saturates around `−45` nats.
+2. **Relation-rank Tier B (moderate, saturating):** Gram-determinant classifications (rank 4–8) plugging directly into `RelationRank.weighted_flag_bound_of_dual_sublattice` / `ellipsoid_bound_of_dual_sublattice` for an estimated additional `−20..−30` nats (moving `p_max` ~701→691 / ~821→797), saturating near `−45` nats total.
 
 ---
 
