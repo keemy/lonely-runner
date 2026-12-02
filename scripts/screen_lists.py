@@ -74,8 +74,13 @@ def knuth(n: int, p: int, threads: int, probes: int) -> float:
     return v if v is not None else float("nan")
 
 
-def klift(n: int, p: int, chain: str, probes: int, threads: int) -> dict:
-    out = run([str(SOLVER), "klift", str(n), str(p), chain, str(probes), str(threads)])
+def klift(n: int, p: int, chain: str, probes: int, threads: int, timeout: float = 600.0) -> dict:
+    # klift evaluates the full lift chain on every sampled leaf; at small p / large n that can take
+    # hours (n=17 p=61 [2,3,3] ran >10 h). A hard timeout is reported as klift_timeout (no verdict).
+    out = run([str(SOLVER), "klift", str(n), str(p), chain, str(probes), str(threads)], timeout=timeout)
+    if out == "HARDTIMEOUT":
+        return {"surv": 0.0, "non_tight": 0.0, "lift_core_s": float("inf"), "l1_canon": 0.0,
+                "klift_raw": "HARDTIMEOUT", "klift_timeout": True}
     return {
         "surv": fnum(out, "surv") or 0.0,
         "non_tight": fnum(out, "non_tight") or 0.0,
@@ -129,6 +134,7 @@ def main() -> None:
     ap.add_argument("--solve-budget", type=float, default=300.0, help="max est. seconds for a full solve")
     ap.add_argument("--rate", type=float, default=6e6, help="level-1 nodes/s at --threads (cost model)")
     ap.add_argument("--all-chains", action="store_true", help="screen every chain even after one passes")
+    ap.add_argument("--klift-timeout", type=float, default=600.0, help="hard wall-clock cap per klift call (s)")
     a = ap.parse_args()
 
     n = a.k - 1
@@ -169,12 +175,14 @@ def main() -> None:
                 if nodes is None:
                     nodes = knuth(n, p, a.threads, a.knuth_probes)
                 rec["knuth_nodes"] = nodes
-                kl = klift(n, p, ch, a.klift_probes, a.threads)
+                kl = klift(n, p, ch, a.klift_probes, a.threads, a.klift_timeout)
                 rec.update(kl)
                 failed = kl["surv"] > 0 if a.mode == "E" else kl["non_tight"] > 0
                 est = nodes / a.rate + kl["lift_core_s"] / a.threads
-                rec["est_solve_s"] = round(est, 2)
-                if failed:
+                rec["est_solve_s"] = round(est, 2) if math.isfinite(est) else None
+                if kl.get("klift_timeout"):
+                    rec["verdict"] = "LIFTBLOWUP"  # lift chain too expensive to even sample: treat as unusable
+                elif failed:
                     rec["verdict"] = "FAIL"
                     rec["fail_by"] = "klift"
                 elif est <= a.solve_budget:
