@@ -89,7 +89,7 @@ that takes every non-FAIL prime, sorts by estimated cost per nat (`knuth_nodes /
 theorem, following `flag_dual_v2_threshold_twelve_trust` (DualCap) / `flag_l4_threshold_*` (L₄) / `posInt_*_rr_of_primeDivs` (RR).
 Screening runs use `LR_ORDERLY=4`. **They are not certificates.** Final rust-trust runs follow HANDOFF's rules.
 
-## 5. Task 1 (Lean O) — spec for whoever picks it up (not started)
+## 5. Task 1 (Lean O) — DONE at the math level (2026-12-03): see `LonelyRunner/Sieve/Orderly.lean` and `ideas/ORDERLY_PROGRESS.md`. Original spec kept below.
 New file `LonelyRunner/Sieve/Orderly.lean`. Do not edit `FastSieve.lean` (forbidden by `.cursor/rules`). Contents:
 1. `foldP p x` (rust `fold_mod`), `modInvP p x := x^(p-2) % p`, and `copyAt p a j := fun i => foldP p (a i * modInvP p (a j))`.
    Lemmas: `foldP (c * foldP x) = foldP (c*x)`; `copyAt (copyAt a j) j' = copyAt a j'`; `copyAt a j j = 1`.
