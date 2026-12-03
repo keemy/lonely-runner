@@ -4,7 +4,7 @@ Living strategy & benchmark digest. Lean claims and active tasks: [`LonelyRunner
 
 **Indexing:** Lean `k` = total runners, `n = k - 1` moving (papers' `k` = Lean `n`). `k = 18 ⇔ n = 17`, `k = 19 ⇔ n = 18`. `k = 16 / 17` are claimed externally (Allikvere Zenodo 23304361, Toner Zenodo 23552885) — do not replay those searches.
 
-_Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite moduli, and dead-end `p²` / flatness / Fourier / LP proof routes into a concise **Disproved / Dead Ends** table at the bottom so nobody retries them. Updated to reflect landed `ALL_k18_k19.patch` (`O8 + sharding + knuth + klift`), landed `ZonotopeL4.lean` + `ZonotopeAssembly.lean` (`DualCap+V2` `k = 7..19` + unconditional `L₄` `k = 15..19`), landed `RelationRank.lean` (Idea N Tier A at `k = 17..19`, dropping 2 top primes at each dimension), and `ElevenRunners`–`ThirteenRunners` (`k ≤ 13` proved)._
+_Last cleaned: 2026-12-01. Pruned all disproved conjectures, withdrawn composite moduli, and dead-end `p²` / flatness / Fourier / LP proof routes into a concise **Disproved / Dead Ends** table at the bottom so nobody retries them. Updated to reflect landed `ALL_k18_k19.patch` (`O8 + sharding + knuth + klift`), landed `ZonotopeL4.lean` + `ZonotopeAssembly.lean` (`DualCap+V2` `k = 7..19` + unconditional `L₄` `k = 15..19`), landed `RelationRank.lean` + `RelationRankLow.lean` (Idea N Tier A across `k = 6..19`), landed **`RelationRankSchur.lean`** (Idea N Tier A+ for `k = 15..19`: Allikvere/Toner Schur shape factor + support-prefix PAV `γ(r,a)` + `gFull` + `(4,5)/(4,6)/(4,7)` exact bounds, dropping `1 / 3 / 4 / 4 / 4` top primes), and `ElevenRunners`–`ThirteenRunners` (`k ≤ 13` proved)._
 
 ---
 
@@ -18,7 +18,7 @@ _Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite
 | **O** | **Orderly root rule O4 + LEAF + sharding + `knuth`/`klift`** (`ideas/O_*`, `ideas/ALL_k18_k19.patch`) | **LANDED** in `tools/solver` (`LR_ORDERLY=4 LR_ORDERLY_LEAF=1`, forces `fix0` off). **Lean O open.** | 5.5–6.5× wall speedup at `n = 11..13`, ~7× (~10–11× nodes) at `n = 17/18`. **Next Lean step:** `exists_orderly_canonical_improper` + DFS soundness + `OP_ORDERLY_CUT` (~450–750 lines). Never set `LR_ORDERLY` when emitting Lean certs. |
 | **B** | **Tight orbit kill at `Kp`** (S–T Prop 4.1 / Lemma 4.3, `ideas/B_*`) | **LANDED** (Lean glue, Lemma 4.3, `K = 19` `p = 331, 337` shards, CRT splice, `fastTightOrbitChainSearch` soundness). Drop-ins still `ell = 1`. | **Mandatory for `k = 19`** (`K = 19` prime; `19^{17}` lifts infeasible). Works for `p ≥ 331`; BitSet4 caps at `p ≤ 509` (needs LRC1 orbit-leaf replay for `p ≥ 513`); `p ≤ 317` fails `linPatterns`. At `k = 18`, `K = 18` is composite (Prop 4.1 N/A; direct `[2,3,3]` + L replaces B at `p ≥ 307`). |
 | **Z** | **Zonotope / Non-Euclidean Flag (`DualCap + 2D-Voronoi` + Unconditional `L₄`)** (`ZonotopeL4.lean`, `ZonotopeAssembly.lean`) | **LANDED** (pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). | **`k = 18`: `log B = 681.12` (`−4.00` nats, drops `p = 719`, `p_max = 709`)**; **`k = 19`: `log B = 788.84` (`−4.52` nats, drops `p = 827`, `p_max = 823`)**; also drops `p = 293` (`k = 13`) and `p = 617` (`k = 17`), and lowers `k = 15..17` to `411.05 / 492.50 / 582.44`. |
-| **N** | **Relation-rank product bound (Tier A landed; Tier B optional)** (`RelationRank.lean`) | **Tier A LANDED** (`k = 17, 18, 19`, pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). **Tier B open.** | **Tier A:** **`k = 17`: `log B = 574.44` (`−11.39` nats, drops `617, 613`)**; **`k = 18`: `log B = 673.30` (`−11.82` nats, drops `719, 709`, `p_max = 701`)**; **`k = 19`: `log B = 781.12` (`−12.24` nats, drops `827, 823`, `p_max = 821`)**. **Tier B** (Gram-determinant classifications, est. additional `−20..−30` nats) can plug directly into `weighted_flag_bound_of_dual_sublattice` / `ellipsoid_bound_of_dual_sublattice`. |
+| **N** | **Relation-rank product bound (Tier A `k = 6..19`, Tier A+ `k = 15..19`, Tier B `k = 16..19` ALL LANDED)** (`RelationRank.lean`, `RelationRankLow.lean`, `RelationRankSchur.lean`, `RelationRankTierB.lean`) | **Tier A + Tier A+ + Tier B LANDED** (`k = 6..19`, pure kernel `by decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). | **Tier B (`RelationRankTierB.lean`, 36,309 lines):** **`k = 16`: `log B = 465.32` (`−29.98` nats vs Euc, 87 primes `p_max = 487`, drops 5 top primes)**; **`k = 17`: `log B = 553.38` (`−32.45` nats, 100 primes `p_max = 587`, drops 6 top primes; beats Toner's `557.80` / `p_max = 593`)**; **`k = 18`: `log B = 650.06` (`−35.06` nats, 115 primes `p_max = 673`, drops 6 top primes)**; **`k = 19`: `log B = 755.59` (`−37.77` nats, 130 primes `p_max = 787`, drops 6 top primes)**. (`k = 15`: Tier A+ `409.29`, `p_max = 433`; `k = 6..14`: Tier A in `RelationRankLow.lean`.) |
 | **GPU** | **Cover DFS port (Metal / CUDA)** | **SPECULATIVE** (not built yet) | Main remaining multiplier (~10²–10³× per hardware-hour vs CPU, cf. Toner's 2,000 H100-h for `k = 17`). MRV + capacity + ratio tables are bit-parallel. |
 
 ### Current Cost Outlook (`k = 18 / 19`, A + L + M + O4 + LEAF landed, no `p²`)
@@ -30,20 +30,20 @@ _Last cleaned: 2026-11-28. Pruned all disproved conjectures, withdrawn composite
 
 ---
 
-## 1. Certified Prime Budgets (Rigorous `ZonotopeAssembly.lean` & `RelationRank.lean` Bounds)
+## 1. Certified Prime Budgets (Rigorous `ZonotopeAssembly.lean`, `RelationRankSchur.lean` & `RelationRankTierB.lean` Bounds)
 
-Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved unconditionally in [`LonelyRunner/Sieve/ZonotopeAssembly.lean`](LonelyRunner/Sieve/ZonotopeAssembly.lean) (`k = 13..16`) and [`LonelyRunner/Sieve/RelationRank.lean`](LonelyRunner/Sieve/RelationRank.lean) (Tier A, `k = 17..19`), using strictly `[propext, Classical.choice, Quot.sound]` and pure kernel `decide` (zero `native_decide`).
+Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved unconditionally in [`LonelyRunner/Sieve/ZonotopeAssembly.lean`](LonelyRunner/Sieve/ZonotopeAssembly.lean) (`k = 13..14`), [`LonelyRunner/Sieve/RelationRankSchur.lean`](LonelyRunner/Sieve/RelationRankSchur.lean) (Tier A+, `k = 15`), and [`LonelyRunner/Sieve/RelationRankTierB.lean`](LonelyRunner/Sieve/RelationRankTierB.lean) (Tier B, `k = 16..19`), using strictly `[propext, Classical.choice, Quot.sound]` and pure kernel `by decide` (zero `native_decide`).
 
 | `k` (`n`) | `log B` (Euc → Best Certified) | `baseLcm(n)` (`ln`) | Needed `∑ ln p` | Best Certified Greedy List (`#` / `p_max`) | Margin |
 |---:|---|---:|---:|---|---:|
 | 13 (12) | 274.37 → **272.57** *(DualCap+V2)* | 360360 (12.80) | 259.77 | `primesTwelveDual`: 55 / **283** *(drops 293)* | +1.26 |
-| 15 (14) | 413.35 → **411.05** *(`L₄`)* | 360360 (12.80) | 398.26 | `primesFourteen`: 79 / 439 | +4.48 |
-| 16 (15) | 495.30 → **492.50** *(`L₄`)* | 720720 (13.49) | 479.01 | `primesFifteen`: 92 / 521 | +3.94 |
-| 17 (16) | 585.83 → **574.44** *(RelRank Tier A)* | 12252240 (16.32) | 558.12 | `primesSixteenRR`: 104 / **607** *(drops 617, 613)* | **+4.53** |
-| **18 (17)** | 685.12 → **673.30** *(RelRank Tier A)* | 12252240 (16.32) | 656.98 | `primesSeventeenRR`: 119 / **701** *(drops 719, 709)* | **+2.90** |
-| **19 (18)** | 793.36 → **781.12** *(RelRank Tier A)* | 232792560 (19.27) | 761.85 | `primesEighteenRR`: 134 / **821** *(drops 827, 823)* | **+1.26** |
+| 15 (14) | 413.35 → **409.29** *(RelRank+Schur Tier A+)* | 360360 (12.80) | 396.49 | `primesFourteenRR2`: 78 / **433** *(drops 439)* | **+0.15** |
+| 16 (15) | 495.30 → **465.32** *(RelRank Tier B)* | 720720 (13.49) | 451.84 | `primesFifteenTierB`: 87 / **487** *(drops 521, 509, 503, 499, 491)* | **+0.00** |
+| 17 (16) | 585.83 → **553.38** *(RelRank Tier B)* | 12252240 (16.32) | 537.06 | `primesSixteenTierB`: 100 / **587** *(drops 617, 613, 607, 601, 599, 593)* | **+0.00** |
+| **18 (17)** | 685.12 → **650.06** *(RelRank Tier B)* | 12252240 (16.32) | 633.74 | `primesSeventeenTierB`: 115 / **673** *(drops 719, 709, 701, 691, 683, 677)* | **+0.00** |
+| **19 (18)** | 793.36 → **755.59** *(RelRank Tier B)* | 232792560 (19.27) | 736.33 | `primesEighteenTierB`: 130 / **787** *(drops 827, 823, 821, 811, 809, 797)* | **+0.00** |
 
-*(Optional extra boost: folding `PrimePowerGate` extra powers `q^{e+1}` adds `+13.14` nats at `k = 17, 18` and `+16.09` nats at `k = 19` once small-prime-power emptiness certificates are built.)*
+*(Screened prime powers + B1/B2 note: most small `q^e` have infeasible `q`-block survivors, but screening found **`289 = 17²`** at `k = 18` (`+2.83 nats`, EMPTY at `2,3,3`, `1.32e13` nodes; `+5.97` with `529`) and **`361 = 19²`** (full EMPTY at `2,2`, `5.96e13` nodes) + **`289 = 17²`** (tight-only at `2,3,3`) at `k = 19` (`+5.78 nats`; `+7.72` with borderline `343 = 7³`, which drops `p = 787` to `p_max = 773`). With B1/B2 (`TightOrbitLrc1.lean` `BitSet8` covering `p ≤ 1025`), a pure `k = 19` Idea B list (`p ≥ 331`, dropping all 58 small primes) + `361 + 289` needs 113 primes up to `p_max = 1063`.)*
 
 ---
 
@@ -80,16 +80,33 @@ Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved u
   1. **`DualCap + 2D HKZ Voronoi` (`flagKDual n`, `6 ≤ n ≤ 21`, zero `H₀` recertification):** cuts `log B` by `−0.56..−3.05` nats; immediately drops `p = 293` (`k = 13`), `p = 617` (`k = 17`), and `p = 719` (`k = 18`).
   2. **Martingale `L₄` randomized Babai + `Q`-weighted Hölder + `v_S^⊥` Bessel + water-filling/Abel + multi-bucket 1D `S`-split:** cuts `k = 15..19` unconditionally to `411.05 / 492.50 / 582.44 / 681.12 / 788.84` (dropping **`p = 827`** at `k = 19`!). At `k = 7..14`, `L₄` adds `+0.00` over `DualCap+V2` (`r ≥ 6` dimension threshold + `M₄` penalty).
 
-### N (Tier A). Relation-Rank Speed-Product Bounds — **LANDED** (`LonelyRunner/Sieve/RelationRank.lean`)
-- Modular 5-section formalization (11,273 lines, pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`, lake-built in ~99s):
-  1. **Discrete-sum Riesz product** (`riesz_odd_sub_even_gt_delta`, finite averaging over `t = k / N`, zero `MeasureTheory`) + degree-6 Taylor lower bounds on `rieszDelta`.
-  2. **General dual-sublattice orthogonal splitting + Cauchy–Binet `Q`-coupling** (`weighted_flag_bound_of_dual_sublattice`) and **reduced shape factors `H_{0,r}`** (`ellipsoid_bound_of_dual_sublattice`, `r ∈ 3..8`, `k = 17..19`) — modular and ready for future Tier B plug-in.
-  3. **Tier A `𝔽₂` saturated odd-coset lattice + even-elimination + Schur `m = 1` parity + `[3,3,3]` rigidity + pure-kernel `by decide` odd-only DP** (`exists_low_det_of_checkOddDP`).
-- **Unconditional gains:** **`k = 17 → 574.44` (`−11.39` vs Euc / `−8.01` vs `L₄`, `primesSixteenRR` `p ≤ 607`, drops `617, 613`)**; **`k = 18 → 673.30` (`−11.82` vs Euc / `−7.82` vs `L₄`, `primesSeventeenRR` `p ≤ 701`, drops `719, 709`)**; **`k = 19 → 781.12` (`−12.24` vs Euc / `−7.73` vs `L₄`, `primesEighteenRR` `p ≤ 821`, drops `827, 823`)**.
+### N (Tier A + Tier A+). Relation-Rank & Schur-Complement Speed-Product Bounds — **LANDED (`k = 6..19`)** (`RelationRank.lean`, `RelationRankLow.lean`, `RelationRankSchur.lean`)
+- **Tier A (`RelationRank.lean` 11,273 lines / ~99s + `RelationRankLow.lean` 3,451 lines / ~38s):** discrete-sum Riesz product (`riesz_odd_sub_even_gt_delta`, zero `MeasureTheory`), Cauchy–Binet dual-sublattice splitting (`weighted_flag_bound_of_dual_sublattice`), `𝔽₂` saturated odd-coset lattice, `[3,3,3]` & `[3,3,5]` rigidity, complete `k = 6..16` classification (`k = 6..9` `δ < 0`; `k = 10..13` rank-1/2 survival; `k = 14 → 341.51`), and Tier A bounds `k = 15..19` (`411.30 / 487.46 / 574.44 / 673.30 / 781.12`).
+- **Tier A+ (`RelationRankSchur.lean`, 12,616 lines / ~142s; pure kernel `decide`, zero `native_decide`, strictly `[propext, Classical.choice, Quot.sound]`):** incorporates all 5 kernel-formalizable Allikvere/Toner geometric & arithmetic methods:
+  1. **Schur-complement shape factor `H_{0,r}`** (`det_gram_schur_bound` + weighted AM-GM + 1D calculus `schur_amgm_cert`, `r ∈ 3..8`, `k = 15..19`).
+  2. **Parity & full-support lemmas** (`exists_full_row_index_basis` giving `gFull(r, a)`, `greedy_at_most_one_full_odd`).
+  3. **Support-prefix PAV clearance `γ(r, a)`** (`affine_density_bound`, `support_clearance`, `weighted_flag_bound_of_dual_sublattice_{custom,pav,pavQP,center}` via Barthe log-det + Edmonds greedy + equal-margin center points).
+  4. **Exact small-support classifications:** `(4, 5)` (`rank4_supp5_impossible_of_delta_ge` for `k = 18, 19`, `rank4_supp5_bound_of_delta_ge` `D ≤ 60` for `k = 16, 17`), `(4, 6)` (`rank4_supp6_det_le_{225,133,81}` + `rank4_supp6_bound_fifteen` with center-point rescue), and `mod-4` two-triple lemma (`f2_odd_weight_sum_mod4`, `rank4_supp7_has_two_wt3_eighteen` for `k = 19`).
+  5. **Support-aware pure-kernel `QPair` `by decide` DP** (`checkDlimTableQP`, `checkOddSupport`, `relation_rank_schur_bound_of_cert`).
+- **Certified Tier A+ results (`k = 15..19`):**
+  - **`k = 15` (`n = 14`):** `log B = 409.29` (`−4.06` vs Euc / `−2.01` vs Tier A), `primesFourteenRR2` (78 primes, **`p ≤ 433`**, drops `439`, `+0.15` margin).
+  - **`k = 16` (`n = 15`):** `log B = 475.29` (`−20.01` vs Euc / `−12.17` vs Tier A), `primesFifteenRR2` (89 primes, **`p ≤ 499`**, drops `521, 509, 503`, `+2.45` margin).
+  - **`k = 17` (`n = 16`):** `log B = 564.72` (`−21.11` vs Euc / `−9.72` vs Tier A), `primesSixteenRR2` (102 primes, **`p ≤ 599`**, drops `617, 613, 607, 601`, `+1.44` margin).
+  - **`k = 18` (`n = 17`):** `log B = 662.90` (`−22.22` vs Euc / `−10.40` vs Tier A), `primesSeventeenRR2` (117 primes, **`p ≤ 683`**, drops `719, 709, 701, 691`, `+0.20` margin).
+  - **`k = 19` (`n = 18`):** `log B = 767.96` (`−25.40` vs Euc / `−13.16` vs Tier A), `primesEighteenRR2` (132 primes, **`p ≤ 809`**, drops `827, 823, 821, 811`, `+1.01` margin).
+
+- **Tier B (`RelationRankTierB.lean`, 36,309 lines; pure kernel `by decide`, zero `native_decide`, zero `sorry`, strictly `[propext, Classical.choice, Quot.sound]`):**
+  1. **B3 (Rank-6 global & support bounds):** exact support bounds for `a = 7..10` plus eigenvalue/Abel lattice pruning (`checkRank6Global_{15..18}`) for `a ≥ 11`.
+  2. **B1 + B4 (Rank-4 `(4, 5)`–`(4, 8)` + piecewise shape subdivision):** closes every rank-4 support cardinality `a ≥ 5` (`rank4_tierB_bound_{15..18}`).
+  3. **B2 (Rank-5 rescue):** TU basis-change + `det(I + Cᵀ C) · det(H Hᵀ) ≤ (tr / d)^d` + parity/normalized AM-GM for `a = 7` (`rank5_a7_rescue`) and disjoint-even coset + eigenvalue lattice rescue (`rank5_non7_rescue_aux`).
+  4. **Certified Tier B results (`k = 16..19`):**
+     - **`k = 16` (`n = 15`):** `log B = 465.32` (`−29.98` vs Euc / `−9.97` vs Tier A+), `primesFifteenTierB` (87 primes, **`p ≤ 487`**, drops `521, 509, 503, 499, 491`).
+     - **`k = 17` (`n = 16`):** `log B = 553.38` (`−32.45` vs Euc / `−11.34` vs Tier A+; beats Toner's `557.80` / `p ≤ 593`), `primesSixteenTierB` (100 primes, **`p ≤ 587`**, drops `617, 613, 607, 601, 599, 593`).
+     - **`k = 18` (`n = 17`):** `log B = 650.06` (`−35.06` vs Euc / `−12.84` vs Tier A+), `primesSeventeenTierB` (115 primes, **`p ≤ 673`**, drops `719, 709, 701, 691, 683, 677`).
+     - **`k = 19` (`n = 18`):** `log B = 755.59` (`−37.77` vs Euc / `−12.37` vs Tier A+), `primesEighteenTierB` (130 primes, **`p ≤ 787`**, drops `827, 823, 821, 811, 809, 797`).
 
 ### Remaining Speculative Levers (`k = 18 / 19`)
 1. **GPU port of the cover DFS (highest priority):** Toner's 2,000 H100-h for `k = 17` vs ~7.7e5 CPU core-h in our model indicates ~10²–10³× per hardware-hour. MRV + `capOK` + ratio tables are bit-parallel.
-2. **Relation-rank Tier B (moderate, saturating):** Gram-determinant classifications (rank 4–8) plugging directly into `RelationRank.weighted_flag_bound_of_dual_sublattice` / `ellipsoid_bound_of_dual_sublattice` for an estimated additional `−20..−30` nats (moving `p_max` ~701→691 / ~821→797), saturating near `−45` nats total.
 
 ---
 
@@ -108,3 +125,166 @@ Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are proved u
 | **Fourier / zero-sum global product bound** | **DEAD** | Scale-free (produces relations, not size); a single rank-1 Fourier relation *worsens* the flag bound (`W·τ₁ ≈ 41 > 1`). |
 | **Search micro-heuristics (`PRIV`, `IRR`, `TAU`, incremental `c_v`, `O2`, non-MRV roots)** | **DEAD (no/negative gain)** | `PRIV`/`IRR` cut `< 0.05%`; incremental `c_v` is slower at `p ≤ 512`; `O2` cuts `< 1%`; max/median-degree roots are 3–35% slower than MRV. |
 | **`L₄` prefix booster at `k = 7..14`** | **ZERO GAIN** | Adds `+0.00` nats over `DualCap + 2D-Voronoi` on the `shapeQ` ellipsoid (`r ≥ 6` dimension threshold + `M₄` penalty). |
+
+---
+
+## Round 17 (2026-12-01): k = 19 small primes, tight orbit and budget reality check
+
+**Main finding:** k = 19 cannot close with primes ≥ 331 alone.
+- At the RR bound, need = 761.85. Primes 331..821 give 479.2 nats, and every prime up to 1021 gives 683.9.
+- Small primes are mandatory, and at small primes there are **two** obstructions:
+  1. the tight orbit, now solved by Toner's binary-lift trick (idea T);
+  2. non-tight "cover + free speed" survivors, which still block p ≲ 200.
+
+| Idea | Verdict | Evidence |
+|---|---|---|
+| **T. Binary lift, then Lemma 4.3 at modulus `2^j p`** (Toner, Zenodo 23552885, App. C, Prop C.2) — `ideas/T_binary_lift_tight_orbit.md`, `ideas/T_c2check.c` | **VALIDATED, ready.** The tight orbit closes at **all 29 primes 163..317** at K = 19 with j ≤ 2. | Seconds per prime. Reproduces Toner's k = 17 data exactly (149: j=2, 191: j=1, 197: j=2). Replaces C(18,p): about 1e5 core-h and no Lean theorem. Lean already has `tight_lifts_extProper` (no primality) and `linPatterns_of_mul_lt` (no primality), so it only needs CRT glue plus a Bool check. p = 157 fails at j = 2; p < 157 needs j ≥ 3, which this DFS can't finish. |
+| **W. Weighted shift (Toner Lemma C.3) for composite d \| ℓ** — `ideas/W_weighted_shift.{md,patch}` (`math.rs` only, `git apply --check` OK, behind `LR_WSHIFT=1`) | **USEFUL at p ≥ 211, not enough below.** | Sampled shards with ℓ = 16/32: **0 non-tight survivors at p = 211, 233** (ℓ = 8 still leaves about 3e3). At p ≤ 199, non-tight survivors flood at ℓ = 8/16 (61..199 tested). |
+| **Small-prime floor for k = 19** | **About 211 in practice** (Toner's floor at K = 17 was 149). | With p ≥ 211: 590.6 nats, **171 short**. With p ≥ 163: 637.5, 125 short. Closing that gap needs one of: Tier B / Allikvere–Toner-style rank-4/5 classification (Toner's k = 17 bound is 557.80 vs our RR 574.44, i.e. **−16.6 nats**, and the gap should be larger at n = 18); C.3 at d = 32/64 for 163..199; or raising the solver cap past 1025 (about 1e7 core-h per prime). |
+| Partial-slope Lemma 4.3 (use only the linear slopes present at p < 331) | **DEAD** | An explicit v at K = 19 has exactly one good pair (s,a) = (3,6) (`v = 16 8 3 5 13 12 6 6 15 6 8 3 10 4 5 8 0 12`). Relabelling moves that slope anywhere, so any missing slope breaks it. Nonlinear patterns rescue it (more than 600 witnesses at p = 307..317), but that is just C(n,p) again. |
+| Two-prime tight pairing (no counterexample is tight at two small primes) | **DEAD as computed** | Knuth estimate 8e16 nodes per pair at n = 18. Genuine non-tight improper pairs exist at p ≈ 1.2K (n = 10, 13·17). |
+| C(n,p) speedups / random failure probes | **No gain** | Probes find 0 failures even where C(17,p) is known to fail, so they're uninformative. Linear-only DFS is 3e16 nodes. |
+
+**B scan (`tightgen3`, 300 s per prime, FIRSTFAIL):**
+- k = 19 (n = 18): 25 primes, 23..317, all "no failure within 300 s". Inconclusive, and now mostly superseded by T for p ≥ 163.
+- k = 18 (n = 17): **new failures at p = 73, 79, 109** (in addition to 19..61). No failure in 300 s at 71, 83..107, 113..719.
+
+**Recommended next steps:**
+1. Land T's glue lemma.
+2. Port `T_c2check` into `lr-solver`.
+3. Screen 163..330 at ℓ = 16/32 with `LR_WSHIFT=1` on the full tree (not samples).
+4. Treat the remaining 125–171 nat k = 19 gap as the real blocker. Bound work (Tier B) is the most likely lever.
+
+## Round 18 (2026-12-01): W sound, tight orbit closed down to p = 61, budget is a cost problem
+Details: [`ideas/R18_tight_orbit_and_floor.md`](ideas/R18_tight_orbit_and_floor.md).
+- **W (C.3 weighted shift) is SOUND.**
+  - Mechanism brute force: 1.07e8 t0 tested, 0 failures. The relaxed condition gives 106,773 failures, so the test is sharp.
+  - In the solver, W only ever lowers survivor counts (e.g. 129,137 → 38,849).
+  - W is required at p ≈ 211: without it ℓ = 16 floods; with it ℓ = 16 leaves 0.
+- **T (C.2): the tight orbit is closed for every prime 61..317 at k = 19.**
+  - j ≤ 2 at 107..317, except 139 and 157 need j = 3.
+  - j = 3 at 71, 73, 89, 101, 103. j = 4 at 67, 83, 97. j = 5 at 61, 79.
+  - p = 59 is dead (643,532 non-unit lifts at j = 2).
+  - New checker: `ideas/T_c2inc.py` (incremental, so it's fast). The tight orbit no longer sets the floor.
+- **Non-tight survivors set the floor.** Head-of-tree samples with W:
+  - ℓ = 32 leaves 0 at 131..199, except 157, which needs ℓ = 48/64.
+  - At 127, ℓ = 32 floods but ℓ = 64 leaves 0. At 113, ℓ = 64 leaves 0.
+  - Heuristic floor is about 113–139, pending full-tree screens.
+- **Budget correction:** with the 1025 cap, the "125–171 nat gap" in Round 17 is gone. What's left is cost (box-core-h, level 1):
+  - k = 19: floor 211 costs 1.05e9; floor 139 costs 4.6e8; floor 113 costs 3.5e8.
+  - k = 18: floor 211 costs 2.3e7; floor 113 costs 1.1e7.
+  - Lowering the floor is worth about 3× what Tier B −30 nats is worth.
+- **Tier B (rank-4/5) is deferred.** Rough estimate: −25 to −30 nats at k = 19, worth about 2.5–3.5e8 core-h.
+- **Next:**
+  1. Full-tree ℓ = 32/64 W screens at 101..199.
+  2. Land C.2 glue for j ≤ 5, and land W.
+  3. Do k = 18 first.
+
+## Round 19 (2026-12-01): floor screens with W at ℓ = 32/64, and lift cost — see [`ideas/R19_floor_screens.md`](ideas/R19_floor_screens.md)
+- **Correction:** the round-18/19 sample tables reported "0 non-tight" because the parser was broken. With `LR_SKIP_TIGHT=1`, every SURVIVOR is non-tight. Re-runs found real non-tight survivors:
+  - k = 19: p = 149 at ℓ = 32 (full tree), p = 127 at ℓ = 32, and p = 199 at ℓ = 16.
+  - k = 18: p = 113 at ℓ = 64 (≥ 1000 in one item).
+  - The survivors are 2-adic families, with most coordinates ≡ 0 mod 2⁵–2⁸.
+- **Fixes:** at 127, ℓ = 64 or ℓ = 96 (2⁵·3) clears the failing item (0 in 1e5 covers). At k = 18 p = 113, ℓ = 192 (2⁶·3) clears the failing covers (0 in 583 covers, about 2.6 s per cover). A full tree for p = 149 at ℓ = 96 was still running when this was written.
+- **Floor verdict:** no prime in 101..199 is proven usable yet. The heuristic floor stays at 113 for k = 19, using ℓ = 64 at 113..157 and ℓ = 32 at ≥ 163. k = 18: floor 113, with p = 113 at ℓ = 192. The full trees should run on the M5 or cluster; the commands are in the doc.
+- **Lift cost, measured:** ℓ = 32 slows covers/s by 9.3× at 163, 5.4× at 181, 2.0× at 211 and 1.0× at ≥ 307. The cost sits at p ≈ 600–1000, so **the cost table is unchanged when lifting is included**:
+  - k = 19: 3.5e8 box-core-h at floor 113 (1.05e9 at 211).
+  - k = 18: 1.07e7 at floor 113, plus about 1.9e5 for B checks (k = 18 has no C.2 because K = 18 is composite; p = 109 fails B).
+- **Idea:** an adaptive ×3 retry on survivor covers only, instead of a globally longer chain. A ×3 lift is about 8× slower per cover.
+
+## Round 20 (2026-12-01): full-tree / sharded floor screens at 113/127, and an adaptive ×2/×3 lift — see [`ideas/R20_floor_full_trees.md`](ideas/R20_floor_full_trees.md)
+- **k = 19, p = 113, ℓ = 64 (full tree, 223 split-4 items):** 205/223 items EMPTY, **0 non-tight survivors** in about 1.2e7 level-1 covers. Items 0–17 (the heavy head) were still running at write time. Likely usable; not yet proven.
+- **k = 19, p = 127, ℓ = 64 (sample, 20 of 413 items):** 0 survivors in 426k covers. Likely usable.
+- **k = 18, p = 113, ℓ = 64 (sample, 20 of 407 items):** 1 item fails (≥ 1000 non-tight). That's the second failing item after R19's #45, so ℓ = 64 fails here. Re-running that item at 2⁵·3 or 2⁶·3 gives 0 survivors in the same 1768 covers; 2⁵·3 needs half the lifts.
+- **p = 149 (ℓ = 96) full tree:** still running (cap about 15:35 UTC+8). The output goes to `r19/full_18_149_2,2,2,2,2,3.out` on the box.
+- **Adaptive lift:** the survivors are 2-adic ladders, with about 2/3 of the coordinates ≡ 0 mod ℓ. Proposed rule: take ×3 when at least n/2 coordinates are saturated, otherwise ×2. Emulated per item with `adaptive.sh` (2⁶ → 2⁵·3 → 2⁶·3), it costs about 1.8× at k = 18, p = 113, versus 8–16× for a global ×3.
+- **Cost table: unchanged** (k = 19: 3.5e8; k = 18: 1.07e7 + 1.9e5 B, floor 113). Small primes are ≤ 1e4 core-h of the total.
+- **Knuth estimator warning:** it overestimates W+orderly trees by about 700×. Size trees from item timings instead.
+
+## Round 21 (2026-12-01): p = 149 at ℓ = 96, full trees at 113/127, adaptive k = 18 — see [`ideas/R21_runs.md`](ideas/R21_runs.md)
+- **p = 149, ℓ = 96 (k = 19), full tree:** TIMEOUT at 5400 s (2 threads) with **0 non-tight survivors in 26,762,752 level-1 covers**. At ℓ = 32 the same tree failed within 1.48e7 covers. Upgraded to "likely usable at ℓ = 96" (not complete).
+- **k = 19, p = 113, ℓ = 64, 18:10 (UTC+8) check:** 209/223 items EMPTY, 0 survivors in ≈4.14e7 covers over all attempts. Items 0–3 finished EMPTY on the 2 h relaunch (21,938,632 covers, including item 1 in 46.8 min / 7.17e6 covers). Left: items 4–17 (4, 5, 6 were running at the check).
+- **k = 19, p = 127, ℓ = 64:** 248/413 EMPTY, 0 survivors, 521,552 covers. Remaining: 165 head items (0–163 and 167).
+- **k = 18, p = 113 adaptive** (2⁶ → 2⁵·3 → 2⁶·3 → 2⁶·3²): 209/407 EMPTY at 2⁶, 45,866 covers; the remaining 198 items (197 down to 0) are still running, and nothing has been escalated to 2⁵·3 yet. Item 9 (known 2⁶ survivor) is last.
+- **Probes below 113:** k = 19 p = 101 and 107 at ℓ = 64, head items 0–29, 300 s each. 11 items each finished, all TIMEOUT (inconclusive), 0 survivors, 0 EMPTY. Floor 101 is still open.
+- **The box was replaced mid-round** and its jobs were lost. Long heads should go to the M5 or a cluster; the commands are in the doc (remaining 113 items are 4–17).
+- **Cost table unchanged:** k = 19 3.5e8, k = 18 1.07e7 + 1.9e5 B (floor 113). A 101 floor would bring k = 19 to 2.73e8, but the probes have not cleared any head item.
+
+## Round 22 (2026-12-01): connections to other areas — see [`ideas/R22_connections_survey.md`](ideas/R22_connections_survey.md)
+- **Cost sensitivity (why a big win must be p-uniform):** the top 10 primes carry 50–60% of the cost.
+  - Tier B (−30 nats) is worth 1.39×.
+  - Floor 61 is worth 1.95×.
+  - Floor 61 plus 100 nats is worth 7.5× (k=19 goes from 3.5e8 to 4.7e7).
+- **1. Reduced-cost fixing from ILP branch-and-bound (`ideas/R22_reduced_cost_fixing.md`, `R22_rcf.patch`, `LR_RCF=1`): VALIDATED, incremental.**
+  - The cap2 weights are an LP dual. Any class with 1 − y(A_v∩U) > rem − y(U) is in no completion, so it is skipped and
+    forbidden in the subtree.
+  - Covers were identical in every test.
+  - In Rust with orderly, nodes fell 1.4–1.75× but wall time only 1.0–1.1× (n=10 p=307: 63.9 → 58.6 s). Without orderly,
+    wall fell 1.5–2.8×. In Python, full RCF cut nodes 1.7× at n=10 and 2.1× at n=11, so the gain grows with n.
+  - Benchmark at n=17/18 before landing.
+- **2. SAT/CP-SAT (OR-tools) on the level-1 cover problem: DEAD.** It found 2 of 117 covers in 600 s at n=9 p=251, where
+  the DFS takes 7.3 s.
+- **3. Bohr / Diophantine "covers are small-height integer vectors": DEAD.** Non-tight cover orbits reach height 0.35p
+  (n=10, p=251/307).
+- **4. Coupling k=18 into k=19 via the LRC(n−1) slack ("strong private time"): DEAD** (1.00× nodes).
+- **5. Mixed-radix C.2 (×3 lifts) for the tight orbit at p ≤ 61: LOW.** Non-unit lifts blow up (91k at p=59 L=3).
+- **Dead by argument:**
+  - Kneser / Cauchy–Davenport (they bound sumsets, not unions).
+  - Character sums (Pólya–Vinogradov is vacuous at p < 1000).
+  - Large sieve (loses ln N per prime).
+  - Multi-relation mod-p filters (counting).
+- **Literature:** nothing new for k ≥ 18. Trakulthongchai's spectra paper (2611.38398) is the nearest structural tool for a
+  p-uniform L3, but it needs an effective version.
+- **Priorities unchanged:**
+  1. L3 uniform proof (about 450×).
+  2. Floor screens (r21).
+  3. Tier B.
+  4. Hardware.
+
+---
+
+## Round 23 — going deeper: LP bound at real size, uniform-p barrier, caching (2026-12-01)
+
+Ranked:
+1. **The LP bound is much stronger than cap2 at real size** (promising, not yet a wall-time win).
+   The fractional cover LP prunes 100% of sampled nodes at rem<=7 (k=18, p=701) and rem<=8 (k=19, p=821).
+   LP medians are 7.62 / 8.29 vs cap2 ~6.3 / ~6.7. Subtrees shrink 266–293x in node count, with no covers lost.
+   Blocker: HiGHS takes ~86 ms per LP vs a ~32 ms Rust subtree (k=19 rem 8). A custom early-exit warm dual
+   ascent at ~5 ms would give ~6x on the dominant rem-8 layer. Full plan: ideas/R23_lp_bound_top_primes.md.
+   The earlier "LP too slow" verdict came from n=10, where subtrees are tiny. It does not hold at the top primes.
+2. Root-only LP + reduced-cost knapsack: 3.33x fewer nodes at rem-8 roots (break-even in time), 1.01x at
+   rem 9. Dead as a cheap substitute.
+3. Full RCF (LR_RCF=2): k=18 p=701 ~1.12x faster node rate. Small n: up to 2.4x fewer nodes but often slower
+   in wall time (n=10 p=307 orderly: 75.0 s / 60.1 s / 94.7 s for rcf0/1/2). Keep rcf1. rcf2 is not worth it.
+4. Memo / nogood caching: dead. Residual-state repeats are 1.8% (8.9% unit-canonical) at n=8 p=101 and
+   0.11% at p=151.
+5. Inclusion–exclusion / transfer matrix: dead (2^half, no locality in t).
+6. Track A, uniform in p: no. The only ineffective step in the structure theorem is compactness. The needed
+   inverse theorem ("large-p covers have bounded height") is the barrier. Level-1 non-tight survivors
+   persist to p=887 for n=5 and n=7 (n=6: 757). Explained by H/(2δ) for near-tight real vectors.
+   See ideas/R23_uniform_lemma_track_A.md.
+
+---
+
+## Round 24: fast LP cut, go/no-go (2026-12-01)
+
+**Verdict: GO, ~2x at the top primes. Real, but not the hoped-for 6x.**
+- **What:** a custom Rust f32 simplex on the packing dual, with early exit, a verified and rescaled y (sound
+  regardless of float error), LP reduced-cost fixing, and a warm start from the parent node's tableau.
+- **Soundness:** checked against HiGHS on 6060 dumped k=19 p=821 nodes. The bound was never above HiGHS,
+  with 0 unproven prunes. Cover sets were identical in every small-n test (n=7..10, orderly on/off, LP at almost every node).
+- **End to end (CPU, same native binary, cut off vs on):**
+  - k=19 p=821 rem-10 subtrees: 12.15 → 5.69 s (2.13x)
+  - k=19 p=821 rem-9: 3.005 → 1.233 s (2.44x)
+  - k=18 p=701 rem-9: 3.70 → 1.58 s (2.34x); rem-8: 1.79 → 0.95 s (1.88x)
+  - p=503/661: ~1.7x
+  - Nodes drop 100–350x everywhere.
+- **Correction to R23:** the "32 ms per rem-8 subtree" was wall time under box load. In CPU time it's ~1–6 ms.
+  That's why the gain is ~2x and not 6x.
+- **Overall:** k=19 ~1.5–1.8x, stacking with the other levers. LP time is now ~95% of what's left, so a faster
+  LP (sparse revised simplex) is the next lever.
+- **Settings:**
+  - k=19: `LR_LPCUT=7 LR_LPCUT_MAX=9 LR_LPRCF=1 LR_LPWARM=1`
+  - k=18: `LR_LPCUT=6 LR_LPCUT_MAX=8 LR_LPRCF=1 LR_LPWARM=1`
+- **Lean:** each prune comes with a short certificate (a rational y).
+- Details and patch: ideas/R24_fast_lp_cut.md, R24_lpcut.patch, R24_lpw.rs, R24_lp_cold.rs.

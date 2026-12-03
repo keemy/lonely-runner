@@ -1752,6 +1752,9 @@ pub struct CertGenConfig {
     /// When `true`, emit `.liftAuto` at a lifting node whenever ordinary `I(n, ell, p)` (no `fewExcept`)
     /// closes the remaining steps (keeps Lean certificates tiny in hybrid mode!).
     pub hybrid_auto: bool,
+    /// When `true`, emit `OP_TIGHT_ORBIT = 10` (`LiftCert::TightOrbit`) whenever `v mod p` lies in
+    /// the signed unit-orbit of `(1..=n)` (for `TightOrbitLrc1.verifyTightLrc1`, `p ≤ 1025`).
+    pub tight_only: bool,
     pub threads: usize,
 }
 
@@ -1760,7 +1763,11 @@ fn lift_step_cert(
     step_idx: usize,
     v: &[u32],
     hybrid_auto: bool,
+    tight_only: bool,
 ) -> Option<LiftCert> {
+    if tight_only && is_tight_orbit_mod_p(v, ctx.ct.p) {
+        return Some(LiftCert::TightOrbit);
+    }
     let lvl = &ctx.levels[step_idx];
     // 1. Check witness at current level (instant leaf!)
     if let Some(t) = lvl.find_witness(v) {
@@ -1820,10 +1827,11 @@ fn lift_step_cert(
         coord: usize,
         cur: &mut [u32],
         hybrid_auto: bool,
+        tight_only: bool,
         out: &mut Vec<LiftCert>,
     ) -> bool {
         if coord == v.len() {
-            match lift_step_cert(ctx, step_idx + 1, cur, hybrid_auto) {
+            match lift_step_cert(ctx, step_idx + 1, cur, hybrid_auto, tight_only) {
                 Some(sub) => {
                     out.push(sub);
                     true
@@ -1832,7 +1840,7 @@ fn lift_step_cert(
             }
         } else if coord == 0 && fix0 {
             cur[0] = v[0];
-            gen_children(ctx, step_idx, v, c, q_old, fix0, 1, cur, hybrid_auto, out)
+            gen_children(ctx, step_idx, v, c, q_old, fix0, 1, cur, hybrid_auto, tight_only, out)
         } else {
             for a in 0..c {
                 cur[coord] = v[coord] + a * q_old;
@@ -1846,6 +1854,7 @@ fn lift_step_cert(
                     coord + 1,
                     cur,
                     hybrid_auto,
+                    tight_only,
                     out,
                 ) {
                     return false;
@@ -1865,6 +1874,7 @@ fn lift_step_cert(
         0,
         &mut cur,
         hybrid_auto,
+        tight_only,
         &mut children,
     ) {
         return None;
@@ -1998,6 +2008,7 @@ fn cover_cert_rec(
     acc: &mut [u32; MAX_N],
     depth: usize,
     hybrid_auto: bool,
+    tight_only: bool,
     stop: &AtomicBool,
 ) -> Option<CoverCert> {
     if stop.load(Ordering::Relaxed) {
@@ -2008,7 +2019,7 @@ fn cover_cert_rec(
         if let Some(t) = ct.full.first_diff(&covered, ct.nw) {
             return Some(CoverCert::Uncov(t as u32));
         }
-        let lc = lift_step_cert(ctx, 0, &acc[..ct.n], hybrid_auto)?;
+        let lc = lift_step_cert(ctx, 0, &acc[..ct.n], hybrid_auto, tight_only)?;
         return Some(CoverCert::Lift(lc));
     }
 
@@ -2031,6 +2042,7 @@ fn cover_cert_rec(
                     acc,
                     depth + 1,
                     hybrid_auto,
+                    tight_only,
                     stop,
                 )?;
                 children.push(sub);
@@ -2057,6 +2069,7 @@ fn cover_cert_rec(
                     acc,
                     depth + 1,
                     hybrid_auto,
+                    tight_only,
                     stop,
                 )?;
                 children.push(sub);
@@ -2153,6 +2166,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             &mut acc,
             1,
             cfg.hybrid_auto,
+            cfg.tight_only,
             &stop,
         )?;
         return Some((ctx.ell, ctx.ell_fix, cert));
@@ -2195,6 +2209,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             let res_ref = &results;
             let stop_ref = &stop;
             let hybrid = cfg.hybrid_auto;
+            let tight = cfg.tight_only;
             let n = cfg.n;
             s.spawn(move || {
                 while !stop_ref.load(Ordering::Relaxed) {
@@ -2207,7 +2222,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
                     acc[0] = 1;
                     acc[1] = v as u32;
                     let next_cov = ctx_ref.ct.masks[1].or(&ctx_ref.ct.masks[v], ctx_ref.ct.nw);
-                    match cover_cert_rec(ctx_ref, n - 2, next_cov, forb_i, &mut acc, 2, hybrid, stop_ref)
+                    match cover_cert_rec(ctx_ref, n - 2, next_cov, forb_i, &mut acc, 2, hybrid, tight, stop_ref)
                     {
                         Some(sub) => {
                             *res_ref[i].lock().unwrap() = Some(sub);
