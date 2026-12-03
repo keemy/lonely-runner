@@ -3526,6 +3526,97 @@ theorem dvd_speedProd_eleven_of_tight_search {p : ℕ}
       (Nat.lt_trans (by omega : 2 < 110) hpgt) hcheck u hu)
     hinj hpos hce
 
+/-- General prime-`K` gate from a stage-1 BitSet4 orbit certificate with arbitrary `steps`
+whose product `ell = q^k * ell_rem` is not divisible by `K` (`p ≤ 509`). -/
+theorem dvd_speedProd_of_tight_search_steps {K p q k ell_rem : ℕ}
+    [Fact K.Prime] [Fintype (ZMod K)ˣ]
+    {steps : List (ℕ × Bool)}
+    (hK : 4 ≤ K)
+    (hq : Nat.Prime q) (hrem : 0 < ell_rem)
+    (hp : Nat.Prime p) (hKp : K < p)
+    (hlin : linPatterns p K = true)
+    (hcop_qp : Nat.Coprime (q ^ k) p)
+    (hcop_rem : Nat.Coprime ell_rem (q ^ k * p))
+    (hprod : stepsProd steps = q ^ k * ell_rem)
+    (hvalid : validFixSteps (q ^ k) 1 steps)
+    (hndvd : ¬ (K ∣ q ^ k * ell_rem))
+    (hprev : ∀ m < K - 1, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hcheck : fastTightOrbitChainSearch (K - 1) p steps = true)
+    {v : Fin (K - 1) → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_tight_stage hK hp hKp (Nat.mul_pos (pow_pos hq.pos k) hrem)
+    ((Fact.out : K.Prime).coprime_iff_not_dvd.mpr hndvd).symm hlin hprev
+    (fastTightOrbitChainSearch_sound (by omega) hq hrem hp (by omega) hcop_qp hcop_rem hprod hvalid hcheck)
+    hinj hpos hce
+
+/-- General `k = 19` prime gate from a stage-1 orbit certificate with arbitrary `steps`
+whose product `ell = q^k * ell_rem` is not divisible by `19` (`331 ≤ p ≤ 509`). -/
+theorem dvd_speedProd_nineteen_of_tight_search_steps {p q k ell_rem : ℕ}
+    {steps : List (ℕ × Bool)}
+    (hq : Nat.Prime q) (hrem : 0 < ell_rem)
+    (hp : Nat.Prime p) (hKp : 19 < p) (hge : 331 ≤ p)
+    (hcop_qp : Nat.Coprime (q ^ k) p)
+    (hcop_rem : Nat.Coprime ell_rem (q ^ k * p))
+    (hprod : stepsProd steps = q ^ k * ell_rem)
+    (hvalid : validFixSteps (q ^ k) 1 steps)
+    (hndvd : ¬ (19 ∣ q ^ k * ell_rem))
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hcheck : fastTightOrbitChainSearch 18 p steps = true)
+    {v : Fin 18 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_nineteen_of_tight_stage hp hKp hge (Nat.mul_pos (pow_pos hq.pos k) hrem)
+    ((by decide : Nat.Prime 19).coprime_iff_not_dvd.mpr hndvd).symm hprev
+    (fastTightOrbitChainSearch_sound (by omega) hq hrem hp (by omega) hcop_qp hcop_rem hprod hvalid hcheck)
+    hinj hpos hce
+
+/-- `k = 19` prime gate for pure power-of-2 stage-1 chains (e.g. `steps = [(2, true), (2, true)]`,
+`ell = 2^k`, automatically coprime to `19` and `p > 2`). -/
+theorem dvd_speedProd_nineteen_of_tight_search_pow2 {p k : ℕ}
+    {steps : List (ℕ × Bool)}
+    (hp : Nat.Prime p) (hKp : 19 < p) (hge : 331 ≤ p)
+    (hprod : stepsProd steps = 2 ^ k)
+    (hvalid : validFixSteps (2 ^ k) 1 steps)
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hcheck : fastTightOrbitChainSearch 18 p steps = true)
+    {v : Fin 18 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v := by
+  have hcop2p : Nat.Coprime (2 ^ k) p :=
+    (Nat.prime_two.coprime_iff_not_dvd.mpr (fun hdvd => by
+      have h2 := (Nat.prime_dvd_prime_iff_eq Nat.prime_two hp).mp hdvd; omega)).pow_left k
+  have hndvd19 : ¬ (19 ∣ 2 ^ k * 1) := by
+    rw [mul_one]
+    intro hdvd
+    have h19 : 19 ∣ 2 := (by decide : Nat.Prime 19).dvd_of_dvd_pow hdvd
+    omega
+  exact dvd_speedProd_nineteen_of_tight_search_steps (q := 2) (k := k) (ell_rem := 1)
+    Nat.prime_two Nat.one_pos hp hKp hge hcop2p (Nat.coprime_one_left _)
+    (by rw [mul_one]; exact hprod) hvalid hndvd19 hprev hcheck hinj hpos hce
+
+/-- General `k = 11` prime gate from a stage-1 orbit certificate with arbitrary `steps`
+whose product `ell = q^k * ell_rem` is not divisible by `11` (`110 < p ≤ 509`). -/
+theorem dvd_speedProd_eleven_of_tight_search_steps {p q k ell_rem : ℕ}
+    {steps : List (ℕ × Bool)}
+    (hq : Nat.Prime q) (hrem : 0 < ell_rem)
+    (hp : Nat.Prime p) (hpgt : 10 * 11 < p)
+    (hcop_qp : Nat.Coprime (q ^ k) p)
+    (hcop_rem : Nat.Coprime ell_rem (q ^ k * p))
+    (hprod : stepsProd steps = q ^ k * ell_rem)
+    (hvalid : validFixSteps (q ^ k) 1 steps)
+    (hndvd : ¬ (11 ∣ q ^ k * ell_rem))
+    (hprev : ∀ m < 10, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hcheck : fastTightOrbitChainSearch 10 p steps = true)
+    {v : Fin 10 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_eleven_of_tight_stage hp hpgt (Nat.mul_pos (pow_pos hq.pos k) hrem)
+    ((by decide : Nat.Prime 11).coprime_iff_not_dvd.mpr hndvd).symm hprev
+    (fastTightOrbitChainSearch_sound (by omega) hq hrem hp
+      (Nat.lt_trans (by omega : 2 < 110) hpgt) hcop_qp hcop_rem hprod hvalid hcheck)
+    hinj hpos hce
+
 theorem fastTightOrbitChainSearch_three_eleven :
     fastTightOrbitChainSearch 3 11 [] = true := by native_decide
 

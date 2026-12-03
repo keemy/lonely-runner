@@ -465,6 +465,7 @@ fn cmd_cert(args: &[String]) {
     let steps = parse_steps(&args[2]);
     let mut use_ext = true;
     let mut hybrid_auto = false;
+    let mut tight_only = false;
     let mut format = "bin".to_string();
     let mut out_path: Option<String> = None;
     let mut threads = default_threads();
@@ -474,6 +475,7 @@ fn cmd_cert(args: &[String]) {
         match args[i].as_str() {
             "--no-ext" => use_ext = false,
             "--hybrid-auto" => hybrid_auto = true,
+            "--tight" => tight_only = true,
             "--format" => {
                 i += 1;
                 format = args[i].clone();
@@ -506,9 +508,14 @@ fn cmd_cert(args: &[String]) {
         steps: steps.clone(),
         use_ext,
         hybrid_auto,
+        tight_only,
         threads,
     }) else {
-        eprintln!("FAILED: I_ext({n}, {}, {p}) is NOT empty!", steps.iter().product::<u32>());
+        eprintln!(
+            "FAILED: I_ext({n}, {}, {p}) is NOT {}!",
+            steps.iter().product::<u32>(),
+            if tight_only { "tight-only" } else { "empty" }
+        );
         process::exit(2);
     };
     let gen_ms = t0.elapsed().as_secs_f64() * 1e3;
@@ -529,7 +536,7 @@ fn cmd_cert(args: &[String]) {
         bin_bytes.len()
     );
     println!(
-        "  stats: cover_nodes={} (uncov={} lift_leaves={}) lift_nodes={} (wit={} gcd={} few={} auto={})",
+        "  stats: cover_nodes={} (uncov={} lift_leaves={}) lift_nodes={} (wit={} gcd={} few={} auto={} tight={})",
         stats.cover_nodes,
         stats.uncov_leaves,
         stats.lift_leaves,
@@ -537,7 +544,8 @@ fn cmd_cert(args: &[String]) {
         stats.witness_leaves,
         stats.gcd_leaves,
         stats.few_except_leaves,
-        stats.auto_leaves
+        stats.auto_leaves,
+        stats.tight_orbit_leaves
     );
 
     if let Some(path) = out_path {
@@ -785,6 +793,7 @@ mod tests {
             steps: vec![2, 2],
             use_ext: true,
             hybrid_auto: false,
+            tight_only: false,
             threads: 1,
         })
         .expect("I_ext(3, 4, 7) must be empty");
@@ -798,6 +807,31 @@ mod tests {
     }
 
     #[test]
+    fn test_cert_tight_orbit_3_11_and_521() {
+        // Test OP_TIGHT_ORBIT = 10 at both p = 11 (≤ 509) and p = 521 (≥ 513, BitSet8 range!)
+        for &p in &[11u32, 521u32] {
+            let (ell, ell_fix, cert) = generate_cert(&CertGenConfig {
+                n: 3,
+                p,
+                steps: vec![],
+                use_ext: true,
+                hybrid_auto: false,
+                tight_only: true,
+                threads: 1,
+            })
+            .expect("I_ext(3, 1, p) must be tight-only");
+            assert_eq!((ell, ell_fix), (1, 1));
+            assert!(cert.stats().tight_orbit_leaves >= 1, "expected tight-orbit leaf at p={p}");
+            verify_cert(3, p, ell, ell_fix, &cert).expect("direct tight verify failed");
+            let bytes = encode_lrc1(3, p, ell, ell_fix, &cert);
+            let (dn, dp, dell, dfix, dcert) = decode_lrc1(&bytes).expect("tight decode failed");
+            assert_eq!((dn, dp, dell, dfix), (3, p, 1, 1));
+            assert_eq!(dcert, cert);
+            verify_cert(dn as usize, dp, dell, dfix, &dcert).expect("decoded tight verify failed");
+        }
+    }
+
+    #[test]
     fn test_cert_hybrid_6_41() {
         let (ell, ell_fix, cert) = generate_cert(&CertGenConfig {
             n: 6,
@@ -805,6 +839,7 @@ mod tests {
             steps: vec![2, 2, 2, 7],
             use_ext: true,
             hybrid_auto: true,
+            tight_only: false,
             threads: 4,
         })
         .expect("I_ext(6, 56, 41) must be empty");

@@ -18,6 +18,9 @@ pub enum LiftCert {
         children: Vec<LiftCert>,
     },
     LiftAuto(Vec<(u32, bool)>),
+    /// Tight-orbit leaf (`OP_TIGHT_ORBIT = 10` in `TightOrbitLrc1.lean`):
+    /// verifies `inTightOrbitOf p v` (zero extra payload bytes).
+    TightOrbit,
 }
 
 /// Exact match for `CertChecker.CoverCert`.
@@ -39,6 +42,7 @@ pub struct CertStats {
     pub gcd_leaves: usize,
     pub few_except_leaves: usize,
     pub auto_leaves: usize,
+    pub tight_orbit_leaves: usize,
 }
 
 impl LiftCert {
@@ -49,6 +53,7 @@ impl LiftCert {
             LiftCert::GcdFail { .. } => s.gcd_leaves += 1,
             LiftCert::FewExcept(_) => s.few_except_leaves += 1,
             LiftCert::LiftAuto(_) => s.auto_leaves += 1,
+            LiftCert::TightOrbit => s.tight_orbit_leaves += 1,
             LiftCert::LiftSplit { children, .. } => {
                 for ch in children {
                     ch.accumulate_stats(s);
@@ -78,6 +83,9 @@ impl LiftCert {
                     let _ = write!(out, "({c}, {fix0})");
                 }
                 out.push(']');
+            }
+            LiftCert::TightOrbit => {
+                out.push_str(".tightOrbit");
             }
             LiftCert::LiftSplit { c, fix0, children } => {
                 let _ = write!(out, ".liftSplit {c} {fix0} [");
@@ -167,6 +175,7 @@ const OP_GCD_FAIL: u8 = 5;
 const OP_FEW_EXCEPT: u8 = 6;
 const OP_LIFT_SPLIT: u8 = 7;
 const OP_LIFT_AUTO: u8 = 8;
+const OP_TIGHT_ORBIT: u8 = 10;
 
 fn write_varu32(buf: &mut Vec<u8>, mut x: u32) {
     while x >= 0x80 {
@@ -229,6 +238,9 @@ fn encode_lift(lc: &LiftCert, out: &mut Vec<u8>) {
                 write_varu32(out, c);
                 out.push(if fix0 { 1 } else { 0 });
             }
+        }
+        LiftCert::TightOrbit => {
+            out.push(OP_TIGHT_ORBIT);
         }
     }
 }
@@ -314,6 +326,7 @@ fn decode_lift(data: &[u8], pos: &mut usize) -> Result<LiftCert, String> {
             }
             Ok(LiftCert::LiftAuto(steps))
         }
+        OP_TIGHT_ORBIT => Ok(LiftCert::TightOrbit),
         _ => Err(format!("unknown LiftCert opcode {op}")),
     }
 }
@@ -513,6 +526,12 @@ fn verify_lift_cert(
             }
             if !verify_lift_auto_naive(n, p, ell, steps, v) {
                 return Err("liftAuto check failed".into());
+            }
+            Ok(())
+        }
+        LiftCert::TightOrbit => {
+            if !crate::solver::is_tight_orbit_mod_p(v, p) {
+                return Err(format!("tightOrbit check failed at p={p}, v={v:?}"));
             }
             Ok(())
         }
