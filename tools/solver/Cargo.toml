@@ -10,3 +10,6 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = false
+
+[profile.test]
+opt-level = 2

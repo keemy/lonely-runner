@@ -1,0 +1,484 @@
+diff -ruN r23/dsolver/src/lp.rs r24/lsolver/src/lp.rs
+--- r23/dsolver/src/lp.rs	1970-01-01 08:00:00.000000000 +0800
++++ r24/lsolver/src/lp.rs	2026-12-01 20:37:24.408498479 +0800
+@@ -0,0 +1,134 @@
++//! Fast sound LP lower bound for the residual set-cover node.
++//! Dual (packing) LP: max sum_t y_t  s.t.  sum_{t in A_v ∩ U} y_t <= 1 for every allowed v, y >= 0.
++//! Any feasible y gives  #further speeds >= sum y.  We run a primal simplex on the packing LP
++//! (dense condensed tableau, slack start => always primal feasible), so every iterate is a valid
++//! bound; exit as soon as the (re-verified, rescaled) bound exceeds `rem`.
++
++const PRICE: u8 = 0;
++pub type F = f32;
++pub struct LpScratch { t: Vec<F>, b: Vec<F>, c: Vec<F>, rowlab: Vec<i32>, pub y: Vec<f64> }
++impl LpScratch { pub fn new() -> Self { LpScratch { t: vec![], b: vec![], c: vec![], rowlab: vec![], y: vec![] } } }
++
++#[derive(Default, Clone, Copy, Debug)]
++pub struct LpResult { pub bound: f64, pub iters: u32, pub pruned: bool, pub m: u32, pub nu: u32, pub optimal: bool }
++
++#[inline] fn subset(a: &[u64], b: &[u64]) -> bool { a.iter().zip(b).all(|(x, y)| x & !y == 0) }
++
++/// cols[v] = bitset over U-indices (0..nu) of A_v ∩ U, for each allowed v with nonempty intersection.
++/// target: prune iff verified bound > target (= rem). early: stop once pruned. maxit: iteration cap.
++pub fn lp_bound(cols: &[Vec<u64>], nu: usize, target: f64, early: bool, maxit: u32, s: &mut LpScratch) -> LpResult {
++    let nw = (nu + 63) / 64;
++    // --- row reduction: drop constraints v dominated by (subset of) another kept one
++    let mut ord: Vec<usize> = (0..cols.len()).collect();
++    let pc: Vec<u32> = cols.iter().map(|c| c.iter().map(|w| w.count_ones()).sum()).collect();
++    ord.sort_by(|&a, &b| pc[b].cmp(&pc[a]));
++    let mut keep: Vec<usize> = Vec::with_capacity(cols.len());
++    for &v in &ord {
++        if pc[v] == 0 { continue; }
++        if keep.iter().any(|&w| subset(&cols[v], &cols[w])) { continue; }
++        keep.push(v);
++    }
++    let m = keep.len();
++    // --- column reduction: t' redundant (y_t' = 0 w.l.o.g.) if cov(t) ⊆ cov(t') for some other kept t
++    let mw = (m + 63) / 64;
++    let mut cov = vec![0u64; nu * mw];
++    for (i, &v) in keep.iter().enumerate() {
++        for w in 0..nw { let mut bits = cols[v][w]; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; let t = (w << 6) + b; cov[t * mw + (i >> 6)] |= 1u64 << (i & 63); } }
++    }
++    let cc: Vec<u32> = (0..nu).map(|t| cov[t * mw..(t + 1) * mw].iter().map(|w| w.count_ones()).sum()).collect();
++    if cc.iter().any(|&x| x == 0) { return LpResult { bound: f64::INFINITY, iters: 0, pruned: true, m: m as u32, nu: nu as u32, optimal: true }; }
++    let mut tord: Vec<usize> = (0..nu).collect();
++    tord.sort_by(|&a, &b| cc[a].cmp(&cc[b]));
++    let mut tk: Vec<usize> = Vec::with_capacity(nu);
++    for &t in &tord {
++        let ct = &cov[t * mw..(t + 1) * mw];
++        if tk.iter().any(|&u| subset(&cov[u * mw..(u + 1) * mw], ct)) { continue; }
++        tk.push(t);
++    }
++    let n = tk.len();
++    // --- tableau m x n (condensed / Tucker form), rows = constraints (basic slack s_i initially)
++    s.t.clear(); s.t.resize(m * n, 0.0);
++    for (j, &t) in tk.iter().enumerate() {
++        let ct = &cov[t * mw..(t + 1) * mw];
++        for w in 0..mw { let mut bits = ct[w]; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; s.t[((w << 6) + b) * n + j] = 1.0 as F; } }
++    }
++    s.b.clear(); s.b.extend((0..m).map(|i| 1.0 + 1e-7 * (((i as u64).wrapping_mul(2654435761) % 100) as F)));
++    s.c.clear(); s.c.resize(n, 1.0);
++    s.rowlab.clear(); s.rowlab.extend((0..m).map(|i| (n + i) as i32)); // label < n: y_tk[label]; >= n: slack
++    let mut collab: Vec<i32> = (0..n as i32).collect();
++    let thr = target * (1.0 + 2e-8) + 1e-7;
++    let mut z: f64 = 0.0;
++    let mut it = 0u32;
++    let mut res = LpResult { bound: 0.0, iters: 0, pruned: false, m: m as u32, nu: n as u32, optimal: false };
++    let mut rowk = vec![0 as F; n];
++    let mut w = vec![1 as F; n];
++    loop {
++        if early && z > thr {
++            let bd = { let mut yy = std::mem::take(&mut s.y); let r = verify(cols, &tk, &collab, &s.rowlab, &s.b, nu, n, &mut yy); s.y = yy; r };
++            res.bound = res.bound.max(bd);
++            if bd > target + 1e-9 { res.pruned = true; res.iters = it; return res; }
++        }
++        if it >= maxit { break; }
++        // Dantzig pricing
++        let mut k = usize::MAX; let mut best: F = if PRICE == 0 { 1e-6 } else { 0.0 };
++        if PRICE == 0 {
++            for j in 0..n { if s.c[j] > best { best = s.c[j]; k = j; } }
++        } else if PRICE == 1 {
++            // exact steepest edge (column norms recomputed: O(mn), experiment only)
++            for j in 0..n { if s.c[j] > 1e-6 { let mut nn: F = 1.0; for i in 0..m { let a = s.t[i*n+j]; nn += a*a; } let sc = s.c[j]*s.c[j]/nn; if sc > best { best = sc; k = j; } } }
++        } else {
++            // devex reference weights
++            for j in 0..n { if s.c[j] > 1e-6 { let sc = s.c[j]*s.c[j]/w[j]; if sc > best { best = sc; k = j; } } }
++        }
++        if k == usize::MAX { res.optimal = true; break; }
++        // ratio test
++        let mut r = usize::MAX; let mut rat = F::INFINITY;
++        for i in 0..m { let a = s.t[i * n + k]; if a > 1e-6 { let q = s.b[i] / a; if q < rat { rat = q; r = i; } } }
++        if r == usize::MAX { res.bound = f64::INFINITY; res.pruned = true; res.iters = it; return res; } // unbounded => primal infeasible
++        // pivot (r,k)
++        let pv = s.t[r * n + k];
++        let ip: F = 1.0 / pv;
++        for j in 0..n { rowk[j] = s.t[r * n + j] * ip; }
++        rowk[k] = ip;
++        let br = s.b[r] * ip;
++        for i in 0..m {
++            if i == r { continue; }
++            let f = s.t[i * n + k];
++            if f == 0.0 { continue; }
++            let row = &mut s.t[i * n..(i + 1) * n];
++            for j in 0..n { row[j] -= f * rowk[j]; }
++            row[k] = -f * ip;
++            s.b[i] -= f * br;
++            if s.b[i] < 0.0 as F { s.b[i] = 0.0; }
++        }
++        if PRICE == 2 { let wk = w[k]; for j in 0..n { if j != k { let q = rowk[j]; let c2 = q*q*wk; if c2 > w[j] { w[j] = c2; } } } w[k] = (wk*ip*ip).max(1.0 as F); }
++        let ck = s.c[k];
++        for j in 0..n { s.c[j] -= ck * rowk[j]; }
++        s.c[k] = -ck * ip;
++        z += (ck * br) as f64;
++        s.t[r * n..(r + 1) * n].copy_from_slice(&rowk);
++        s.b[r] = br;
++        // swap labels
++        let tmp = collab[k]; collab[k] = s.rowlab[r]; s.rowlab[r] = tmp;
++        it += 1;
++    }
++    let bd = { let mut yy = std::mem::take(&mut s.y); let r = verify(cols, &tk, &collab, &s.rowlab, &s.b, nu, n, &mut yy); s.y = yy; r };
++    res.bound = res.bound.max(bd); res.iters = it; res.pruned = res.bound > target + 1e-9;
++    res
++}
++
++/// Extract y (basic y's get rhs, rest 0), verify against ALL original constraints, rescale.
++fn verify(cols: &[Vec<u64>], tk: &[usize], _collab: &[i32], rowlab: &[i32], b: &[F], nu: usize, _n: usize, y: &mut Vec<f64>) -> f64 {
++    y.clear(); y.resize(nu, 0.0);
++    for (i, &l) in rowlab.iter().enumerate() { if (l as usize) < _n { let v = (b[i] as f64).max(0.0); y[tk[l as usize]] = v; } }
++    let sum: f64 = y.iter().sum();
++    let mut mx = 0f64;
++    for c in cols {
++        let mut load = 0f64;
++        for (w, &word) in c.iter().enumerate() { let mut bits = word; while bits != 0 { let bb = bits.trailing_zeros() as usize; bits &= bits - 1; load += y[(w << 6) + bb]; } }
++        if load > mx { mx = load; }
++    }
++    if mx <= 0.0 { return 0.0; }
++    let sc = (1.0 - 1e-12) / mx; for v in y.iter_mut() { *v *= sc; }
++    sum * sc
++}
+diff -ruN r23/dsolver/src/lpw.rs r24/lsolver/src/lpw.rs
+--- r23/dsolver/src/lpw.rs	1970-01-01 08:00:00.000000000 +0800
++++ r24/lsolver/src/lpw.rs	2026-12-01 20:42:57.714450481 +0800
+@@ -0,0 +1,106 @@
++//! Stateful (warm-startable) LP bound for the cover DFS. Packing dual:
++//!   max sum_{t in U} y_t  s.t.  sum_{t in A_v} y_t <= 1  (allowed v),  y >= 0.
++//! State = condensed simplex tableau (rows = basic vars, cols = nonbasic vars) over the PARENT's
++//! times and classes. A child is the same LP with (a) cost 0 on times it already covers (dropping
++//! them at the end only lowers loads) and (b) constraints of newly forbidden classes removed (their
++//! slack becomes a free variable). The parent's optimal basis stays primal feasible, so the child
++//! re-optimises with a primal simplex from there. Soundness never depends on the tableau: the bound
++//! is always recomputed from an extracted y >= 0, verified against the child's true constraint set
++//! and rescaled by the max load.
++pub type F = f32;
++
++#[derive(Clone, Default)]
++pub struct LpState {
++    pub m: usize, pub n: usize,
++    pub t: Vec<F>, pub b: Vec<F>,
++    pub rowlab: Vec<u32>, pub collab: Vec<u32>, // var id: < nt => y of times[id]; >= nt => slack of classes[id-nt]
++    pub times: Vec<u16>, pub classes: Vec<u16>,
++    pub free: Vec<bool>, // per var id: slack whose constraint was removed
++    pub valid: bool,
++}
++
++#[derive(Default, Clone, Copy)]
++pub struct LpOut { pub bound: f64, pub pruned: bool, pub iters: u32, pub optimal: bool }
++
++/// Cold start. `uncov` = list of uncovered times, `classes` = allowed classes, `masks[v]` bit test via closure.
++pub fn cold(st: &mut LpState, times: &[u16], classes: &[u16], has: &dyn Fn(usize, usize) -> bool) {
++    let n = times.len(); let m = classes.len();
++    st.m = m; st.n = n; st.times = times.to_vec(); st.classes = classes.to_vec();
++    st.t.clear(); st.t.resize(m * n, 0.0);
++    for (i, &v) in classes.iter().enumerate() { for (j, &t) in times.iter().enumerate() { if has(v as usize, t as usize) { st.t[i * n + j] = 1.0; } } }
++    st.b.clear(); st.b.extend((0..m).map(|i| 1.0 + 1e-7 * (((i as u64).wrapping_mul(2654435761) % 100) as F)));
++    st.rowlab.clear(); st.rowlab.extend((0..m).map(|i| (n + i) as u32));
++    st.collab.clear(); st.collab.extend(0..n as u32);
++    st.free.clear(); st.free.resize(n + m, false); // indexed by var id (times then classes)
++    st.valid = true;
++}
++
++/// Run primal simplex on `st` with costs: y of time t costs 1 iff live(t); classes with !allowed(v) are removed.
++/// `verify` gets y over st.times (0 for non-live) and returns the verified bound.
++pub fn solve(st: &mut LpState, live: &dyn Fn(usize) -> bool, allowed: &dyn Fn(usize) -> bool, target: f64, maxit: u32,
++             verify: &mut dyn FnMut(&[u16], &[f64]) -> f64, ybuf: &mut Vec<f64>, dbuf: &mut Vec<F>, rowk: &mut Vec<F>) -> LpOut {
++    let (m, n) = (st.m, st.n); let nt = st.times.len();
++    // mark removed constraints
++    for (ci, &v) in st.classes.iter().enumerate() { if !allowed(v as usize) { st.free[nt + ci] = true; } }
++    let cost = |id: u32, st: &LpState| -> F { if (id as usize) < nt && live(st.times[id as usize] as usize) { 1.0 } else { 0.0 } };
++    // reduced costs d_j = c_j - sum_i c_bas(i) T[i][j]
++    dbuf.clear(); dbuf.extend((0..n).map(|j| cost(st.collab[j], st)));
++    let mut z: f64 = 0.0;
++    for i in 0..m { let cb = cost(st.rowlab[i], st); if cb != 0.0 { z += (cb * st.b[i]) as f64; let row = &st.t[i * n..(i + 1) * n]; for j in 0..n { dbuf[j] -= cb * row[j]; } } }
++    rowk.clear(); rowk.resize(n, 0.0);
++    let thr = target * (1.0 + 2e-8) + 1e-7;
++    let mut out = LpOut::default(); let mut it = 0u32;
++    let extract = |st: &LpState, ybuf: &mut Vec<f64>| { ybuf.clear(); ybuf.resize(nt, 0.0); for i in 0..m { let l = st.rowlab[i] as usize; if l < nt && live(st.times[l] as usize) { ybuf[l] = (st.b[i] as f64).max(0.0); } } };
++    loop {
++        if z > thr {
++            extract(st, ybuf); let bd = verify(&st.times, ybuf); out.bound = out.bound.max(bd);
++            if bd > target + 1e-9 { out.pruned = true; out.iters = it; return out; }
++        }
++        if it >= maxit { break; }
++        // pricing: Dantzig; free nonbasic slack may move either way
++        let mut k = usize::MAX; let mut best: F = 1e-6; let mut neg = false;
++        for j in 0..n { let d = dbuf[j]; if d > best { best = d; k = j; neg = false; } else if -d > best && st.free[(st.collab[j] & !(1 << 31)) as usize] { best = -d; k = j; neg = true; } }
++        if k == usize::MAX { out.optimal = true; break; }
++        if neg { for i in 0..m { st.t[i * n + k] = -st.t[i * n + k]; } dbuf[k] = -dbuf[k]; st.collab[k] |= 1 << 31; }
++        let mut r = usize::MAX; let mut rat = F::INFINITY;
++        for i in 0..m { if st.free[(st.rowlab[i] & !(1 << 31)) as usize] { continue; } let a = st.t[i * n + k]; if a > 1e-6 { let q = st.b[i] / a; if q < rat { rat = q; r = i; } } }
++        if r == usize::MAX { out.bound = 0.0; out.iters = it; st.valid = false; return out; } // unbounded: let caller decide (no prune)
++        let pv = st.t[r * n + k]; let ip: F = 1.0 / pv;
++        for j in 0..n { rowk[j] = st.t[r * n + j] * ip; } rowk[k] = ip;
++        let br = st.b[r] * ip;
++        for i in 0..m {
++            if i == r { continue; }
++            let f = st.t[i * n + k]; if f == 0.0 { continue; }
++            let row = &mut st.t[i * n..(i + 1) * n];
++            for j in 0..n { row[j] -= f * rowk[j]; }
++            row[k] = -f * ip;
++            st.b[i] -= f * br;
++            if st.b[i] < 0.0 && !st.free[(st.rowlab[i] & !(1 << 31)) as usize] { st.b[i] = 0.0; }
++        }
++        let dk = dbuf[k]; for j in 0..n { dbuf[j] -= dk * rowk[j]; } dbuf[k] = -dk * ip;
++        z += (dk * br) as f64;
++        st.t[r * n..(r + 1) * n].copy_from_slice(rowk); st.b[r] = br;
++        let tmp = st.collab[k]; st.collab[k] = st.rowlab[r]; st.rowlab[r] = tmp;
++        it += 1;
++    }
++    extract(st, ybuf); let bd = verify(&st.times, ybuf); out.bound = out.bound.max(bd); out.iters = it; out.pruned = out.bound > target + 1e-9;
++    out
++}
++
++/// Child state from parent, compacted: drop rows whose basic var is the slack of a removed constraint
++/// (never used again), and drop nonbasic y columns of covered times (fixing y_t = 0 is w.l.o.g.).
++pub fn derive(ch: &mut LpState, par: &LpState, live: &dyn Fn(usize) -> bool, allowed: &dyn Fn(usize) -> bool) {
++    let nt = par.times.len();
++    ch.times.clone_from(&par.times); ch.classes.clone_from(&par.classes); ch.free.clone_from(&par.free);
++    for (ci, &v) in par.classes.iter().enumerate() { if !allowed(v as usize) { ch.free[nt + ci] = true; } }
++    let isfree = |id: u32, ch: &LpState| ch.free[(id & !(1 << 31)) as usize];
++    let rows: Vec<usize> = (0..par.m).filter(|&i| !isfree(par.rowlab[i], ch)).collect();
++    let cols: Vec<usize> = (0..par.n).filter(|&j| { let id = par.collab[j]; !((id as usize) < nt && !live(par.times[id as usize] as usize)) }).collect();
++    let (m, n) = (rows.len(), cols.len());
++    ch.m = m; ch.n = n; ch.t.clear(); ch.t.reserve(m * n);
++    for &i in &rows { let row = &par.t[i * par.n..(i + 1) * par.n]; for &j in &cols { ch.t.push(row[j]); } }
++    ch.b.clear(); ch.b.extend(rows.iter().map(|&i| par.b[i]));
++    ch.rowlab.clear(); ch.rowlab.extend(rows.iter().map(|&i| par.rowlab[i]));
++    ch.collab.clear(); ch.collab.extend(cols.iter().map(|&j| par.collab[j]));
++    ch.valid = true;
++}
+diff -ruN r23/dsolver/src/main.rs r24/lsolver/src/main.rs
+--- r23/dsolver/src/main.rs	2026-12-01 19:28:15.615902151 +0800
++++ r24/lsolver/src/main.rs	2026-12-01 20:42:00.439124935 +0800
+@@ -6,6 +6,8 @@
+ mod cert;
+ mod math;
+ mod solver;
++mod lp;
++mod lpw;
+ 
+ use std::env;
+ use std::fs;
+@@ -159,6 +161,7 @@
+     {
+         let h: Vec<usize> = solver::REM_HIST.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect();
+         println!("REMHIST {:?}", h);
++        { use std::sync::atomic::Ordering::Relaxed; println!("LPTIME setup={:.3}s solve={:.3}s rcf={:.3}s", solver::T_SETUP.load(Relaxed) as f64*1e-9, solver::T_SOLVE.load(Relaxed) as f64*1e-9, solver::T_RCF.load(Relaxed) as f64*1e-9); println!("LPSTATS warms={} calls={} prunes={} fixed={} iters={}", solver::LP_WARMS.load(Relaxed), solver::LP_CALLS.load(Relaxed), solver::LP_PRUNES.load(Relaxed), solver::LP_FIXED.load(Relaxed), solver::LP_ITERS.load(Relaxed)); }
+     }
+     if !st.survivors.is_empty() {
+         println!("  example survivor (mod {}): {:?}", st.ell * p, st.survivors[0]);
+@@ -661,6 +664,11 @@
+         );
+     }
+     if let Ok(x) = env::var("LR_RCF") { solver::RCF.store(x.parse().expect("invalid LR_RCF"), std::sync::atomic::Ordering::Relaxed); }
++    if env::var("LR_PRINT_COVERS").is_ok() { solver::PRINT_COVERS.store(1, std::sync::atomic::Ordering::Relaxed); }
++    if env::var("LR_LPWARM").map(|x| x != "0").unwrap_or(false) { solver::LPWARM.store(1, std::sync::atomic::Ordering::Relaxed); }
++    if let Ok(x) = env::var("LR_LPCUT") { solver::LPCUT.store(x.parse().unwrap(), std::sync::atomic::Ordering::Relaxed); }
++    if let Ok(x) = env::var("LR_LPCUT_MAX") { solver::LPCUT_MAX.store(x.parse().unwrap(), std::sync::atomic::Ordering::Relaxed); }
++    if let Ok(x) = env::var("LR_LPRCF") { solver::LPRCF.store(x.parse().unwrap(), std::sync::atomic::Ordering::Relaxed); }
+     if let Ok(x) = env::var("LR_DUMP_REM") { solver::DUMP_REM.store(x.parse().unwrap(), std::sync::atomic::Ordering::Relaxed); }
+     if let Ok(x) = env::var("LR_DUMP_MOD") { solver::DUMP_MOD.store(x.parse().unwrap(), std::sync::atomic::Ordering::Relaxed); }
+     let args: Vec<String> = env::args().skip(1).collect();
+diff -ruN r23/dsolver/src/solver.rs r24/lsolver/src/solver.rs
+--- r23/dsolver/src/solver.rs	2026-12-01 19:28:04.675717205 +0800
++++ r24/lsolver/src/solver.rs	2026-12-01 20:44:21.189672350 +0800
+@@ -16,6 +16,27 @@
+ /// (env `LR_CAP_MIN_REM`, default 2 = everywhere it can help).
+ pub static CAP_MIN_REM: AtomicUsize = AtomicUsize::new(2);
+ pub static RCF: AtomicUsize = AtomicUsize::new(0);
++pub static PRINT_COVERS: AtomicUsize = AtomicUsize::new(0);
++#[repr(C)] struct Ts { s: i64, ns: i64 }
++unsafe extern "C" { fn clock_gettime(c: i32, t: *mut Ts) -> i32; }
++pub fn tcpu() -> u64 { let mut t = Ts { s: 0, ns: 0 }; unsafe { clock_gettime(3, &mut t); } (t.s as u64) * 1_000_000_000 + t.ns as u64 }
++pub static T_SETUP: AtomicUsize = AtomicUsize::new(0);
++pub static T_SOLVE: AtomicUsize = AtomicUsize::new(0);
++pub static T_RCF: AtomicUsize = AtomicUsize::new(0);
++pub static T_TOTAL: AtomicUsize = AtomicUsize::new(0);
++pub static LPWARM: AtomicUsize = AtomicUsize::new(0);
++pub static LP_WARMS: AtomicUsize = AtomicUsize::new(0);
++struct LpwBufs { stack: Vec<crate::lpw::LpState>, y: Vec<f64>, d: Vec<crate::lpw::F>, rk: Vec<crate::lpw::F>, yt: Vec<f64> }
++thread_local! { static LPW: std::cell::RefCell<LpwBufs> = std::cell::RefCell::new(LpwBufs { stack: vec![crate::lpw::LpState::default(); MAX_N + 2], y: vec![], d: vec![], rk: vec![], yt: vec![0.0; 520] }); }
++fn lpw_reset() { if LPWARM.load(Ordering::Relaxed) > 0 { LPW.with(|c| for st in c.borrow_mut().stack.iter_mut() { st.valid = false; }); } }
++pub static LPCUT: AtomicUsize = AtomicUsize::new(0);
++pub static LPCUT_MAX: AtomicUsize = AtomicUsize::new(99);
++pub static LPRCF: AtomicUsize = AtomicUsize::new(0);
++pub static LP_CALLS: AtomicUsize = AtomicUsize::new(0);
++pub static LP_PRUNES: AtomicUsize = AtomicUsize::new(0);
++pub static LP_FIXED: AtomicUsize = AtomicUsize::new(0);
++pub static LP_ITERS: AtomicUsize = AtomicUsize::new(0);
++thread_local! { static LP_SCR: std::cell::RefCell<crate::lp::LpScratch> = std::cell::RefCell::new(crate::lp::LpScratch::new()); }
+ pub static DUMP_REM: AtomicUsize = AtomicUsize::new(0);
+ pub static DUMP_MOD: AtomicUsize = AtomicUsize::new(1000);
+ pub static DUMP_CTR: AtomicUsize = AtomicUsize::new(0);
+@@ -463,6 +484,7 @@
+         return true;
+     }
+     stats.level1_covers += 1;
++    if PRINT_COVERS.load(Ordering::Relaxed) > 0 { let mut a = acc[..n].to_vec(); a.sort(); eprintln!("COVER {:?}", a); }
+     if std::env::var("LR_SKIP_TIGHT").is_ok() && is_tight_orbit_mod_p(&acc[..n], ctx.ct.p as u32) {
+         stats.gcd_hits += 0; // tight orbit handled by B/C-mode; not lifted (screening only)
+         return true;
+@@ -786,6 +808,119 @@
+     stats.cap_prunes += fixed as u64;
+     if fixed == 0 { break; }
+     }
++    // LP cut (env LR_LPCUT=min rem, LR_LPCUT_MAX=max rem, LR_LPRCF=1): sound fractional set-cover bound.
++    // Any dual-feasible y (sum_{t in A_v ∩ U} y_t <= 1 for every allowed v) gives #further speeds >= sum y.
++    // lp_bound returns a re-verified, rescaled feasible y; prune iff sum y > rem.  LP-RCF: a completion
++    // containing allowed v needs >= sum y + (1 - y(A_v ∩ U)) speeds, so forbid v if that exceeds rem.
++    {
++        let lpmin = LPCUT.load(Ordering::Relaxed);
++        if lpmin > 0 && rem >= lpmin && rem >= 2 && rem <= LPCUT_MAX.load(Ordering::Relaxed) {
++            let uncov = ct.full.and_not(&covered, ct.nw);
++            let mut pos = [u16::MAX; 512];
++            let mut nu = 0usize;
++            for w in 0..ct.nw { let mut bits = uncov.w[w]; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; pos[(w << 6) + b] = nu as u16; nu += 1; } }
++            if nu > 0 && LPWARM.load(Ordering::Relaxed) > 0 {
++                LP_CALLS.fetch_add(1, Ordering::Relaxed);
++                let lpmax = LPCUT_MAX.load(Ordering::Relaxed);
++                let (pruned, fix) = LPW.with(|cell| {
++                    let mut bb = cell.borrow_mut();
++                    let LpwBufs { stack, y, d, rk, yt } = &mut *bb;
++                    let c0 = tcpu();
++                    let use_warm = depth >= 1 && rem + 1 <= lpmax && stack[depth - 1].valid;
++                    let (lo, hi) = stack.split_at_mut(depth);
++                    let st = &mut hi[0];
++                    if use_warm {
++                        crate::lpw::derive(st, &lo[depth - 1], &|t| uncov.test(t), &|v| !forb.test(v));
++                        LP_WARMS.fetch_add(1, Ordering::Relaxed);
++                    } else {
++                        let mut classes: Vec<(u32, u16)> = (1..=ct.half).filter(|&v| !forb.test(v)).map(|v| ((0..ct.nw).map(|w| (ct.masks[v].w[w] & uncov.w[w]).count_ones()).sum::<u32>(), v as u16)).filter(|x| x.0 > 0).collect();
++                        classes.sort_by(|a, b| b.0.cmp(&a.0));
++                        let mut times: Vec<(u32, u16)> = (0..ct.half).filter(|&t| uncov.test(t)).map(|t| (classes.iter().filter(|c| ct.masks[c.1 as usize].test(t)).count() as u32, t as u16)).collect();
++                        times.sort();
++                        let classes: Vec<u16> = classes.into_iter().map(|x| x.1).collect();
++                        let times: Vec<u16> = times.into_iter().map(|x| x.1).collect();
++                        crate::lpw::cold(st, &times, &classes, &|v, t| ct.masks[v].test(t));
++                    }
++                    let c1 = tcpu(); T_SETUP.fetch_add((c1 - c0) as usize, Ordering::Relaxed);
++                    let live = |t: usize| uncov.test(t);
++                    let allowed = |v: usize| !forb.test(v);
++                    // verifier: y over st.times -> sum y / max load over the node's TRUE allowed classes
++                    let mut verify = |times: &[u16], yy: &[f64]| -> f64 {
++                        let mut sum = 0f64;
++                        for (j, &t) in times.iter().enumerate() { yt[t as usize] = yy[j]; sum += yy[j]; }
++                        let mut mx = 0f64;
++                        for v in 1..=ct.half {
++                            if forb.test(v) { continue; }
++                            let mut l = 0f64;
++                            for w in 0..ct.nw { let mut bits = ct.masks[v].w[w] & uncov.w[w]; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; l += yt[(w << 6) + b]; } }
++                            if l > mx { mx = l; }
++                        }
++                        for &t in times.iter() { yt[t as usize] = 0.0; }
++                        if mx <= 0.0 { 0.0 } else { sum / mx * (1.0 - 1e-12) }
++                    };
++                    let r = crate::lpw::solve(st, &live, &allowed, rem as f64, 3000, &mut verify, y, d, rk);
++                    let c2 = tcpu(); T_SOLVE.fetch_add((c2 - c1) as usize, Ordering::Relaxed);
++                    LP_ITERS.fetch_add(r.iters as usize, Ordering::Relaxed);
++                    if r.pruned { st.valid = false; return (true, Vec::new()); }
++                    let mut fix = Vec::new();
++                    if LPRCF.load(Ordering::Relaxed) > 0 && y.len() == st.times.len() {
++                        // rescale y exactly as the verifier did, then reduced-cost fixing
++                        let mut sum = 0f64;
++                        for (j, &t) in st.times.iter().enumerate() { yt[t as usize] = y[j]; sum += y[j]; }
++                        let mut loads: Vec<(usize, f64)> = Vec::new(); let mut mx = 0f64;
++                        for v in 1..=ct.half {
++                            if forb.test(v) { continue; }
++                            let mut l = 0f64; let mut any = false;
++                            for w in 0..ct.nw { let mut bits = ct.masks[v].w[w] & uncov.w[w]; while bits != 0 { any = true; let b = bits.trailing_zeros() as usize; bits &= bits - 1; l += yt[(w << 6) + b]; } }
++                            if any { loads.push((v, l)); if l > mx { mx = l; } }
++                        }
++                        for &t in st.times.iter() { yt[t as usize] = 0.0; }
++                        if mx > 0.0 {
++                            let sc = (1.0 - 1e-12) / mx; let bound = sum * sc;
++                            for (v, l) in loads { if bound + (1.0 - l * sc) > rem as f64 + 1e-7 { fix.push(v); } }
++                        }
++                    }
++                    T_RCF.fetch_add((tcpu() - c2) as usize, Ordering::Relaxed);
++                    (false, fix)
++                });
++                if pruned { LP_PRUNES.fetch_add(1, Ordering::Relaxed); stats.cap_prunes += 1; return true; }
++                LP_FIXED.fetch_add(fix.len(), Ordering::Relaxed);
++                for v in fix { forb.set(v); }
++            } else if nu == 0 && LPWARM.load(Ordering::Relaxed) > 0 {
++                LPW.with(|cell| cell.borrow_mut().stack[depth].valid = false);
++            } else if nu > 0 {
++                let nwu = (nu + 63) / 64;
++                let mut cols: Vec<Vec<u64>> = Vec::with_capacity(ct.half);
++                let mut vids: Vec<usize> = Vec::with_capacity(ct.half);
++                for v in 1..=ct.half {
++                    if forb.test(v) { continue; }
++                    let mut c = vec![0u64; nwu]; let mut any = false;
++                    for w in 0..ct.nw { let mut bits = ct.masks[v].w[w] & uncov.w[w]; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; let i = pos[(w << 6) + b] as usize; c[i >> 6] |= 1u64 << (i & 63); any = true; } }
++                    if any { cols.push(c); vids.push(v); }
++                }
++                LP_CALLS.fetch_add(1, Ordering::Relaxed);
++                let (pruned, fix) = LP_SCR.with(|cell| {
++                    let mut sc = cell.borrow_mut();
++                    let r = crate::lp::lp_bound(&cols, nu, rem as f64, true, 3000, &mut sc);
++                    LP_ITERS.fetch_add(r.iters as usize, Ordering::Relaxed);
++                    if r.pruned { return (true, Vec::new()); }
++                    let mut fix = Vec::new();
++                    if LPRCF.load(Ordering::Relaxed) > 0 && sc.y.len() == nu {
++                        let sumy: f64 = sc.y.iter().sum();
++                        for (ci, c) in cols.iter().enumerate() {
++                            let mut load = 0f64;
++                            for (w, &word) in c.iter().enumerate() { let mut bits = word; while bits != 0 { let b = bits.trailing_zeros() as usize; bits &= bits - 1; load += sc.y[(w << 6) + b]; } }
++                            if sumy + (1.0 - load) > rem as f64 + 1e-7 { fix.push(vids[ci]); }
++                        }
++                    }
++                    (false, fix)
++                });
++                if pruned { LP_PRUNES.fetch_add(1, Ordering::Relaxed); stats.cap_prunes += 1; return true; }
++                LP_FIXED.fetch_add(fix.len(), Ordering::Relaxed);
++                for v in fix { forb.set(v); }
++            }
++        }
++    }
+     match pick_mrv_time(ct, &covered, &forb) {
+         Some((t, deg)) => {
+             if deg == 0 {
+@@ -985,6 +1120,23 @@
+         }
+     }
+ 
++    // Benchmark mode (env LR_SUBTREES=file of dumped "NODE U | forb | acc" lines): run exactly those subtrees.
++    let subtree_mode = std::env::var("LR_SUBTREES").is_ok();
++    if let Ok(fname) = std::env::var("LR_SUBTREES") {
++        let txt = std::fs::read_to_string(&fname).expect("LR_SUBTREES file");
++        let pl = |x: &str| -> Vec<usize> { x.trim().trim_start_matches('[').trim_end_matches(']').split(',').filter_map(|y| y.trim().parse().ok()).collect() };
++        work.clear();
++        for line in txt.lines() {
++            if !line.starts_with("NODE") { continue; }
++            let parts: Vec<&str> = line[5..].split('|').collect();
++            let u = pl(parts[0]); let f = pl(parts[1]); let a = pl(parts[2]);
++            let mut ub = BitSet::ZERO; for &t in &u { ub.set(t); }
++            let mut fb = BitSet::ZERO; for &v in &f { fb.set(v); }
++            let mut acc = [0u32; MAX_N]; for (i, &v) in a.iter().enumerate() { acc[i] = v as u32; }
++            work.push(WorkItem { rem: cfg.n - a.len(), covered: ctx.ct.full.and_not(&ub, ctx.ct.nw), forb: fb, acc, depth: a.len() });
++        }
++        eprintln!("SUBTREES {} from {}", work.len(), fname);
++    }
+     let threads = cfg.threads.max(1).min(work.len().max(1));
+     let next_idx = AtomicUsize::new(0);
+     let stop = AtomicBool::new(false);
+@@ -1023,6 +1175,12 @@
+                         break;
+                     }
+                     let mut item = work_ref[idx].clone();
++                    if subtree_mode {
++                        if ctx_ref.orderly_lvl >= 3 && item.depth >= 2 { ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls); }
++                        lpw_reset();
++                        cover_dfs(ctx_ref, item.rem, item.covered, item.forb, &mut item.acc, item.depth, &mut ls, stop_ref, max_s, deadline);
++                        continue;
++                    }
+                     if ctx_ref.orderly && orderly_cut(ctx_ref, &item.acc, item.depth, true) {
+                         continue;
+                     }
+@@ -1036,6 +1194,7 @@
+                             item.forb = item.forb.or(&ls.of[item.acc[j] as usize], nw);
+                         }
+                     }
++                    lpw_reset();
+                     cover_dfs(
+                         ctx_ref,
+                         item.rem,

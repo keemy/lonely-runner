@@ -17,6 +17,88 @@ pub static CAP_PRUNE: AtomicUsize = AtomicUsize::new(2);
 pub static CAP_MIN_REM: AtomicUsize = AtomicUsize::new(2);
 /// Lift-subtree prune (default on; env `LR_LIFT_PRUNE=0` disables).
 pub static LIFT_PRUNE: AtomicBool = AtomicBool::new(true);
+/// R24 packing-dual LP cut minimum `rem` (0 = off; env `LR_LPCUT`).
+pub static LPCUT: AtomicUsize = AtomicUsize::new(0);
+/// R24 packing-dual LP cut maximum `rem` (default 20; env `LR_LPCUT_MAX`).
+pub static LPCUT_MAX: AtomicUsize = AtomicUsize::new(20);
+/// R24 warm-start LP from parent tableau (0 = off; env `LR_LPWARM=1`).
+pub static LPWARM: AtomicUsize = AtomicUsize::new(0);
+/// R24 LP reduced-cost fixing (0 = off; env `LR_LPRCF=1`).
+pub static LPRCF: AtomicUsize = AtomicUsize::new(0);
+/// Track #1 active-set / lazy-row LP solver (0 = off; env `LR_LPACTIVE=1`).
+pub static LPACTIVE: AtomicUsize = AtomicUsize::new(0);
+/// Track #3A 0-1/2 Chvatal-Gomory packing cuts (0 = off, 1 = near-threshold rem-bound<=0.5, 2 = always; env `LR_LPCUTS`).
+pub static LPCUTS: AtomicUsize = AtomicUsize::new(0);
+/// Track #3B branching & sibling ordering (0 = MRV default, 1 = DualMrv, 2 = Cap2Strong, 3 = LpDualStrong; env `LR_BRANCH`).
+pub static BRANCH_MODE: AtomicUsize = AtomicUsize::new(0);
+/// Task S7 sbdd4-style weighted-gain `(B)/(E)` pruning (0 = off, 1 = InvDeg, 2 = InvDegSq, 3 = IterDual; env `LR_WGAIN`).
+pub static WGAIN: AtomicUsize = AtomicUsize::new(0);
+
+struct LpwBufs {
+    stack: Vec<crate::lpw::LpState>,
+    y: Vec<f64>,
+    d: Vec<crate::lpw::F>,
+    rk: Vec<crate::lpw::F>,
+    yt: Vec<f64>,
+}
+
+struct ActiveLpBufs {
+    scratch: crate::lp_active::ActiveLpScratch,
+    rows: Vec<Vec<u16>>,
+    valid: Vec<bool>,
+}
+
+thread_local! {
+    static LPW: std::cell::RefCell<LpwBufs> = std::cell::RefCell::new(LpwBufs {
+        stack: vec![crate::lpw::LpState::default(); MAX_N + 2],
+        y: Vec::new(),
+        d: Vec::new(),
+        rk: Vec::new(),
+        yt: vec![0.0; 520],
+    });
+    static LP_SCR: std::cell::RefCell<crate::lp::LpScratch> = std::cell::RefCell::new(crate::lp::LpScratch::new());
+    static LP_ACTIVE: std::cell::RefCell<ActiveLpBufs> = std::cell::RefCell::new(ActiveLpBufs {
+        scratch: crate::lp_active::ActiveLpScratch::new(),
+        rows: vec![Vec::new(); MAX_N + 2],
+        valid: vec![false; MAX_N + 2],
+    });
+    static LP_CG: std::cell::RefCell<crate::lp_cuts::CgScratch> = std::cell::RefCell::new(crate::lp_cuts::CgScratch::default());
+    static WGAIN_SCR: std::cell::RefCell<crate::wgain::WGainScratch> = std::cell::RefCell::new(crate::wgain::WGainScratch::new());
+}
+
+fn lpw_reset(active: bool) {
+    if active {
+        LPW.with(|c| {
+            for st in c.borrow_mut().stack.iter_mut() {
+                st.valid = false;
+            }
+        });
+    }
+}
+
+fn lp_active_reset(active: bool) {
+    if active {
+        LP_ACTIVE.with(|c| {
+            c.borrow_mut().valid.fill(false);
+        });
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SolverOpts {
+    pub orderly_lvl: Option<u32>,
+    pub orderly_leaf: Option<bool>,
+    pub shard: Option<(usize, usize)>,
+    pub wshift: Option<bool>,
+    pub lpcut: Option<usize>,
+    pub lpcut_max: Option<usize>,
+    pub lpwarm: Option<bool>,
+    pub lprcf: Option<bool>,
+    pub lpactive: Option<bool>,
+    pub lpcuts: Option<usize>,
+    pub branch_mode: Option<usize>,
+    pub wgain_mode: Option<usize>,
+}
 
 #[derive(Clone, Debug)]
 pub struct SolveConfig {
@@ -50,6 +132,19 @@ pub struct SolveStats {
     pub elapsed: Duration,
     pub ell: u32,
     pub ell_fix: u32,
+    pub lp_calls: u64,
+    pub lp_prunes: u64,
+    pub lp_fixed: u64,
+    pub lp_iters: u64,
+    pub lp_warms: u64,
+    pub lp_setup_ns: u64,
+    pub lp_solve_ns: u64,
+    pub lp_rcf_ns: u64,
+    pub lp_cg_calls: u64,
+    pub lp_cg_prunes: u64,
+    pub lp_cg_ns: u64,
+    pub wgain_prunes: u64,
+    pub wgain_dels: u64,
 }
 
 #[derive(Default)]
@@ -69,6 +164,24 @@ struct LocalStats {
     of_rho: u16,
     of: Vec<BitSet>,
     leaf_dups: u64,
+    lp_calls: u64,
+    lp_prunes: u64,
+    lp_fixed: u64,
+    lp_iters: u64,
+    lp_warms: u64,
+    lp_setup_ns: u64,
+    lp_solve_ns: u64,
+    lp_rcf_ns: u64,
+    lp_cg_calls: u64,
+    lp_cg_prunes: u64,
+    lp_cg_ns: u64,
+    wgain_prunes: u64,
+    wgain_dels: u64,
+    tmp_y: Vec<f64>,
+    tmp_loads: Vec<f64>,
+    cg_cols: Vec<Vec<u64>>,
+    cg_vids: Vec<usize>,
+    cg_y0: Vec<f64>,
 }
 
 struct ChainContext {
@@ -77,6 +190,15 @@ struct ChainContext {
     fix0: Vec<bool>,
     levels: Vec<LevelTables>,
     use_ext: bool,
+    use_wshift: bool,
+    lpcut: usize,
+    lpcut_max: usize,
+    lpwarm: bool,
+    lprcf: bool,
+    lpactive: bool,
+    lpcuts: usize,
+    branch_mode: usize,
+    wgain_mode: usize,
     ell: u32,
     ell_fix: u32,
     // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
@@ -94,28 +216,44 @@ struct ChainContext {
 
 impl ChainContext {
     fn new(n: usize, p: u32, steps: &[u32], use_ext: bool) -> Self {
-        let orderly_lvl: u32 = std::env::var("LR_ORDERLY")
-            .ok()
-            .and_then(|x| x.parse().ok())
-            .unwrap_or(0);
-        let orderly_leaf = orderly_lvl >= 1
-            && std::env::var("LR_ORDERLY_LEAF")
-                .map(|x| x != "0" && !x.is_empty())
-                .unwrap_or(false);
-        Self::new_with_orderly(n, p, steps, use_ext, orderly_lvl, orderly_leaf)
+        Self::new_with_opts(n, p, steps, use_ext, SolverOpts::default())
     }
 
-    fn new_with_orderly(
+    fn new_with_opts(
         n: usize,
         p: u32,
         steps: &[u32],
         use_ext: bool,
-        orderly_lvl: u32,
-        orderly_leaf: bool,
+        opts: SolverOpts,
     ) -> Self {
+        let orderly_lvl: u32 = opts.orderly_lvl.unwrap_or_else(|| {
+            std::env::var("LR_ORDERLY")
+                .ok()
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(0)
+        });
+        let orderly_leaf = orderly_lvl >= 1
+            && opts.orderly_leaf.unwrap_or_else(|| {
+                std::env::var("LR_ORDERLY_LEAF")
+                    .map(|x| x != "0" && !x.is_empty())
+                    .unwrap_or(false)
+            });
+        let use_wshift = use_ext
+            && opts.wshift.unwrap_or_else(|| {
+                std::env::var("LR_WSHIFT")
+                    .map(|x| x != "0" && !x.is_empty())
+                    .unwrap_or(false)
+            });
+        let lpcut = opts.lpcut.unwrap_or_else(|| LPCUT.load(Ordering::Relaxed));
+        let lpcut_max = opts.lpcut_max.unwrap_or_else(|| LPCUT_MAX.load(Ordering::Relaxed));
+        let lpwarm = opts.lpwarm.unwrap_or_else(|| LPWARM.load(Ordering::Relaxed) > 0);
+        let lprcf = opts.lprcf.unwrap_or_else(|| LPRCF.load(Ordering::Relaxed) > 0);
+        let lpactive = opts.lpactive.unwrap_or_else(|| LPACTIVE.load(Ordering::Relaxed) > 0);
+        let lpcuts = opts.lpcuts.unwrap_or_else(|| LPCUTS.load(Ordering::Relaxed));
+        let branch_mode = opts.branch_mode.unwrap_or_else(|| BRANCH_MODE.load(Ordering::Relaxed));
+        let wgain_mode = opts.wgain_mode.unwrap_or_else(|| WGAIN.load(Ordering::Relaxed));
         let ct = CoverTables::new(n, p);
         let orderly = orderly_lvl >= 1;
-        let orderly_leaf = orderly && orderly_leaf;
         if orderly {
             assert!(
                 crate::math::is_prime(p),
@@ -197,6 +335,15 @@ impl ChainContext {
             fix0,
             levels,
             use_ext,
+            use_wshift,
+            lpcut,
+            lpcut_max,
+            lpwarm,
+            lprcf,
+            lpactive,
+            lpcuts,
+            branch_mode,
+            wgain_mode,
             ell: cur_ell,
             ell_fix,
         }
@@ -341,7 +488,7 @@ fn lift_step_search(
                         continue;
                     }
                 }
-                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], ctx.use_ext) {
+                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], ctx.use_ext, ctx.use_wshift) {
                     if is_few {
                         stats.few_except_hits += 1;
                     } else {
@@ -489,8 +636,12 @@ fn check_level1_tuple(
             stats.fast_witness_hits += 1;
             return true;
         }
-        if lvl.check_div_obstruction(&acc[..n], ctx.use_ext).is_some() {
-            stats.gcd_hits += 1;
+        if let Some((is_few, _, _)) = lvl.check_div_obstruction(&acc[..n], ctx.use_ext, ctx.use_wshift) {
+            if is_few {
+                stats.few_except_hits += 1;
+            } else {
+                stats.gcd_hits += 1;
+            }
             return true;
         }
         stats.survivors.push(acc[..n].to_vec());
@@ -628,7 +779,7 @@ fn cover_dfs(
     ctx: &ChainContext,
     rem: usize,
     covered: BitSet,
-    forb: BitSet,
+    mut forb: BitSet,
     acc: &mut [u32; MAX_N],
     depth: usize,
     stats: &mut LocalStats,
@@ -760,6 +911,619 @@ fn cover_dfs(
                 return true;
             }
         }
+    }
+
+    // Task S7: sbdd4-style weighted-gain `(B)/(E)` pruning (env LR_WGAIN=1|2|3).
+    // Runs right after fast cap2 and BEFORE the LP block so `(E)` deletions also shrink the LP.
+    if ctx.wgain_mode > 0 && rem >= 2 {
+        let wmode = match ctx.wgain_mode {
+            1 => crate::wgain::WGainMode::InvDeg,
+            2 => crate::wgain::WGainMode::InvDegSq,
+            _ => crate::wgain::WGainMode::IterDual,
+        };
+        let uncov = ct.full.and_not(&covered, ct.nw);
+        let wst = WGAIN_SCR.with(|cell| {
+            let mut scr = cell.borrow_mut();
+            crate::wgain::wgain_prune(ct, &uncov, &mut forb, rem, wmode, &mut scr)
+        });
+        stats.wgain_dels += wst.deletions as u64;
+        if wst.pruned {
+            stats.wgain_prunes += 1;
+            stats.cap_prunes += 1;
+            return true;
+        }
+    }
+
+    // R24 packing-dual LP cut (env LR_LPCUT=min rem, LR_LPCUT_MAX=max rem, LR_LPWARM=1, LR_LPRCF=1).
+    // Any dual-feasible y (sum_{t in A_v ∩ U} y_t <= 1 for every allowed v) gives #further speeds >= sum y.
+    // LP bound returns a re-verified, rescaled feasible y; prune iff sum y > rem. LP-RCF forbids allowed v
+    // when sum y + (1 - y(A_v ∩ U)) > rem.
+    let lpmin = ctx.lpcut;
+    let lpmax = ctx.lpcut_max;
+    let mut has_lp_y = false;
+    let mut has_lp_loads = false;
+    let mut lp_bound_val = 0.0f64;
+    let want_lp_vectors = ctx.branch_mode == 1 || ctx.branch_mode == 3;
+    if lpmin > 0 && rem >= lpmin && rem >= 2 && rem <= lpmax {
+        let uncov = ct.full.and_not(&covered, ct.nw);
+        let mut pos = [u16::MAX; 512];
+        let mut nu = 0usize;
+        for w in 0..ct.nw {
+            let mut bits = uncov.w[w];
+            while bits != 0 {
+                let b = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                pos[(w << 6) + b] = nu as u16;
+                nu += 1;
+            }
+        }
+        if nu > 0 && ctx.lpactive {
+            stats.lp_calls += 1;
+            let lprcf = ctx.lprcf;
+            let (pruned, bd, fix_len, warms, iters, dt_solve) = LP_ACTIVE.with(|cell| {
+                let mut ab = cell.borrow_mut();
+                let t0 = Instant::now();
+                let use_warm = depth >= 1 && rem + 1 <= lpmax && ab.valid[depth - 1];
+                let r = if use_warm {
+                    let parent_rows = std::mem::take(&mut ab.rows[depth - 1]);
+                    let res = crate::lp_active::solve_active(
+                        ct,
+                        &uncov,
+                        &forb,
+                        rem,
+                        Some(&parent_rows),
+                        true,
+                        lprcf,
+                        3000,
+                        &mut ab.scratch,
+                    );
+                    ab.rows[depth - 1] = parent_rows;
+                    res
+                } else {
+                    crate::lp_active::solve_active(
+                        ct,
+                        &uncov,
+                        &forb,
+                        rem,
+                        None,
+                        true,
+                        lprcf,
+                        3000,
+                        &mut ab.scratch,
+                    )
+                };
+                let dt = t0.elapsed().as_nanos() as u64;
+                if r.pruned {
+                    ab.valid[depth] = false;
+                    return (true, r.bound, 0usize, u64::from(use_warm), r.iters as u64, dt);
+                }
+                ab.rows[depth] = r.active_rows;
+                ab.valid[depth] = r.bound.is_finite();
+                let fix_len = r.rcf_fix.len();
+                for v in r.rcf_fix {
+                    forb.set(v);
+                }
+                let need_cg_vec =
+                    ctx.lpcuts >= 2 || (ctx.lpcuts == 1 && (rem as f64 - r.bound) <= 0.50);
+                if want_lp_vectors || need_cg_vec {
+                    if stats.tmp_y.len() < ct.half {
+                        stats.tmp_y.resize(ct.half, 0.0);
+                    }
+                    stats.tmp_y[..ct.half].copy_from_slice(&ab.scratch.y_time[..ct.half]);
+                    if stats.tmp_loads.len() <= ct.half {
+                        stats.tmp_loads.resize(ct.half + 1, 0.0);
+                    }
+                    stats.tmp_loads[..=ct.half].copy_from_slice(&ab.scratch.last_loads()[..=ct.half]);
+                }
+                (false, r.bound, fix_len, u64::from(use_warm), r.iters as u64, dt)
+            });
+            stats.lp_warms += warms;
+            stats.lp_iters += iters;
+            stats.lp_solve_ns += dt_solve;
+            if pruned {
+                stats.lp_prunes += 1;
+                stats.cap_prunes += 1;
+                return true;
+            }
+            stats.lp_fixed += fix_len as u64;
+            lp_bound_val = bd;
+            has_lp_y = true;
+            has_lp_loads = true;
+        } else if nu == 0 && ctx.lpactive {
+            LP_ACTIVE.with(|cell| cell.borrow_mut().valid[depth] = false);
+        } else if nu > 0 && ctx.lpwarm {
+            stats.lp_calls += 1;
+            let lprcf = ctx.lprcf;
+            let need_y_snap = want_lp_vectors || ctx.lpcuts > 0;
+            let (pruned, bd, fix, warms, iters, dt_setup, dt_solve, dt_rcf) = LPW.with(|cell| {
+                let mut bb = cell.borrow_mut();
+                let LpwBufs { stack, y, d, rk, yt } = &mut *bb;
+                let t0 = Instant::now();
+                let use_warm = depth >= 1 && rem + 1 <= lpmax && stack[depth - 1].valid;
+                let (lo, hi) = stack.split_at_mut(depth);
+                let st = &mut hi[0];
+                let mut warm_hit = 0u64;
+                if use_warm {
+                    crate::lpw::derive(st, &lo[depth - 1], &|t| uncov.test(t), &|v| !forb.test(v));
+                    warm_hit = 1;
+                } else {
+                    let mut classes: Vec<(u32, u16)> = (1..=ct.half)
+                        .filter(|&v| !forb.test(v))
+                        .map(|v| {
+                            let cnt: u32 = (0..ct.nw)
+                                .map(|w| (ct.masks[v].w[w] & uncov.w[w]).count_ones())
+                                .sum();
+                            (cnt, v as u16)
+                        })
+                        .filter(|x| x.0 > 0)
+                        .collect();
+                    classes.sort_by(|a, b| b.0.cmp(&a.0));
+                    let mut times: Vec<(u32, u16)> = (0..ct.half)
+                        .filter(|&t| uncov.test(t))
+                        .map(|t| {
+                            let cnt = classes.iter().filter(|c| ct.masks[c.1 as usize].test(t)).count() as u32;
+                            (cnt, t as u16)
+                        })
+                        .collect();
+                    times.sort();
+                    let classes: Vec<u16> = classes.into_iter().map(|x| x.1).collect();
+                    let times: Vec<u16> = times.into_iter().map(|x| x.1).collect();
+                    crate::lpw::cold(st, &times, &classes, &|v, t| ct.masks[v].test(t));
+                }
+                let t1 = Instant::now();
+                let live = |t: usize| uncov.test(t);
+                let allowed = |v: usize| !forb.test(v);
+                let mut verify = |times: &[u16], yy: &[f64]| -> f64 {
+                    let mut sum = 0f64;
+                    for (j, &t) in times.iter().enumerate() {
+                        yt[t as usize] = yy[j];
+                        sum += yy[j];
+                    }
+                    let mut mx = 0f64;
+                    for v in 1..=ct.half {
+                        if forb.test(v) {
+                            continue;
+                        }
+                        let mut l = 0f64;
+                        for w in 0..ct.nw {
+                            let mut bits = ct.masks[v].w[w] & uncov.w[w];
+                            while bits != 0 {
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                l += yt[(w << 6) + b];
+                            }
+                        }
+                        if l > mx {
+                            mx = l;
+                        }
+                    }
+                    for &t in times.iter() {
+                        yt[t as usize] = 0.0;
+                    }
+                    if mx <= 0.0 {
+                        0.0
+                    } else {
+                        sum / mx * (1.0 - 1e-12)
+                    }
+                };
+                let r = crate::lpw::solve(st, &live, &allowed, rem as f64, 3000, &mut verify, y, d, rk);
+                let t2 = Instant::now();
+                if r.pruned {
+                    st.valid = false;
+                    return (
+                        true,
+                        r.bound,
+                        Vec::new(),
+                        warm_hit,
+                        r.iters as u64,
+                        t1.duration_since(t0).as_nanos() as u64,
+                        t2.duration_since(t1).as_nanos() as u64,
+                        0u64,
+                    );
+                }
+                let mut fix = Vec::new();
+                let mut out_bd = r.bound;
+                if (lprcf || need_y_snap) && st.valid && y.len() == st.times.len() {
+                    let mut sum = 0f64;
+                    for (j, &t) in st.times.iter().enumerate() {
+                        if uncov.test(t as usize) {
+                            yt[t as usize] = y[j];
+                            sum += y[j];
+                        }
+                    }
+                    let mut loads: Vec<(usize, f64)> = Vec::new();
+                    let mut mx = 0f64;
+                    for v in 1..=ct.half {
+                        if forb.test(v) {
+                            continue;
+                        }
+                        let mut l = 0f64;
+                        let mut any = false;
+                        for w in 0..ct.nw {
+                            let mut bits = ct.masks[v].w[w] & uncov.w[w];
+                            while bits != 0 {
+                                any = true;
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                l += yt[(w << 6) + b];
+                            }
+                        }
+                        if any {
+                            loads.push((v, l));
+                            if l > mx {
+                                mx = l;
+                            }
+                        }
+                    }
+                    if mx > 0.0 {
+                        let sc = (1.0 - 1e-12) / mx;
+                        let bound = sum * sc;
+                        out_bd = out_bd.max(bound);
+                        if need_y_snap {
+                            if stats.tmp_y.len() < ct.half {
+                                stats.tmp_y.resize(ct.half, 0.0);
+                            }
+                            for t in 0..ct.half {
+                                stats.tmp_y[t] = yt[t] * sc;
+                            }
+                            if stats.tmp_loads.len() <= ct.half {
+                                stats.tmp_loads.resize(ct.half + 1, 0.0);
+                            }
+                            stats.tmp_loads[..=ct.half].fill(0.0);
+                            for &(v, l) in &loads {
+                                stats.tmp_loads[v] = l * sc;
+                            }
+                            has_lp_y = true;
+                            has_lp_loads = true;
+                        }
+                        if lprcf {
+                            for (v, l) in loads {
+                                if bound + (1.0 - l * sc) > rem as f64 + 1e-7 {
+                                    fix.push(v);
+                                }
+                            }
+                        }
+                    }
+                    for &t in st.times.iter() {
+                        yt[t as usize] = 0.0;
+                    }
+                }
+                let t3 = Instant::now();
+                (
+                    false,
+                    out_bd,
+                    fix,
+                    warm_hit,
+                    r.iters as u64,
+                    t1.duration_since(t0).as_nanos() as u64,
+                    t2.duration_since(t1).as_nanos() as u64,
+                    t3.duration_since(t2).as_nanos() as u64,
+                )
+            });
+            stats.lp_warms += warms;
+            stats.lp_iters += iters;
+            stats.lp_setup_ns += dt_setup;
+            stats.lp_solve_ns += dt_solve;
+            stats.lp_rcf_ns += dt_rcf;
+            if pruned {
+                stats.lp_prunes += 1;
+                stats.cap_prunes += 1;
+                return true;
+            }
+            stats.lp_fixed += fix.len() as u64;
+            for v in fix {
+                forb.set(v);
+            }
+            lp_bound_val = bd;
+        } else if nu == 0 && ctx.lpwarm {
+            LPW.with(|cell| cell.borrow_mut().stack[depth].valid = false);
+        } else if nu > 0 {
+            let t0 = Instant::now();
+            let nwu = (nu + 63) / 64;
+            let mut cols: Vec<Vec<u64>> = Vec::with_capacity(ct.half);
+            let mut vids: Vec<usize> = Vec::with_capacity(ct.half);
+            for v in 1..=ct.half {
+                if forb.test(v) {
+                    continue;
+                }
+                let mut c = vec![0u64; nwu];
+                let mut any = false;
+                for w in 0..ct.nw {
+                    let mut bits = ct.masks[v].w[w] & uncov.w[w];
+                    while bits != 0 {
+                        let b = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let i = pos[(w << 6) + b] as usize;
+                        c[i >> 6] |= 1u64 << (i & 63);
+                        any = true;
+                    }
+                }
+                if any {
+                    cols.push(c);
+                    vids.push(v);
+                }
+            }
+            let t1 = Instant::now();
+            stats.lp_calls += 1;
+            let lprcf = ctx.lprcf;
+            let need_y_snap = want_lp_vectors || ctx.lpcuts > 0;
+            let (pruned, bd, fix, iters, dt_solve, dt_rcf) = LP_SCR.with(|cell| {
+                let mut sc = cell.borrow_mut();
+                let r = crate::lp::lp_bound(&cols, nu, rem as f64, true, 3000, &mut sc);
+                let t2 = Instant::now();
+                if r.pruned {
+                    return (
+                        true,
+                        r.bound,
+                        Vec::new(),
+                        r.iters as u64,
+                        t2.duration_since(t1).as_nanos() as u64,
+                        0u64,
+                    );
+                }
+                let mut out_bd = r.bound;
+                let mut fix = Vec::new();
+                if (lprcf || need_y_snap) && sc.y.len() == nu {
+                    let sumy: f64 = sc.y.iter().sum();
+                    out_bd = out_bd.max(sumy);
+                    if need_y_snap {
+                        if stats.tmp_y.len() < ct.half {
+                            stats.tmp_y.resize(ct.half, 0.0);
+                        }
+                        stats.tmp_y[..ct.half].fill(0.0);
+                        for w in 0..ct.nw {
+                            let mut bits = uncov.w[w];
+                            while bits != 0 {
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                let t = (w << 6) + b;
+                                let ti = pos[t] as usize;
+                                stats.tmp_y[t] = sc.y[ti];
+                            }
+                        }
+                        if stats.tmp_loads.len() <= ct.half {
+                            stats.tmp_loads.resize(ct.half + 1, 0.0);
+                        }
+                        stats.tmp_loads[..=ct.half].fill(0.0);
+                        has_lp_y = true;
+                        has_lp_loads = true;
+                    }
+                    for (ci, c) in cols.iter().enumerate() {
+                        let mut load = 0f64;
+                        for (w, &word) in c.iter().enumerate() {
+                            let mut bits = word;
+                            while bits != 0 {
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                load += sc.y[(w << 6) + b];
+                            }
+                        }
+                        if need_y_snap {
+                            stats.tmp_loads[vids[ci]] = load;
+                        }
+                        if lprcf && sumy + (1.0 - load) > rem as f64 + 1e-7 {
+                            fix.push(vids[ci]);
+                        }
+                    }
+                }
+                let t3 = Instant::now();
+                (
+                    false,
+                    out_bd,
+                    fix,
+                    r.iters as u64,
+                    t2.duration_since(t1).as_nanos() as u64,
+                    t3.duration_since(t2).as_nanos() as u64,
+                )
+            });
+            stats.lp_setup_ns += t1.duration_since(t0).as_nanos() as u64;
+            stats.lp_solve_ns += dt_solve;
+            stats.lp_rcf_ns += dt_rcf;
+            stats.lp_iters += iters;
+            if pruned {
+                stats.lp_prunes += 1;
+                stats.cap_prunes += 1;
+                return true;
+            }
+            stats.lp_fixed += fix.len() as u64;
+            for v in fix {
+                forb.set(v);
+            }
+            lp_bound_val = bd;
+        }
+
+        // Track #3A: optional 0-1/2 CG odd-set cut strengthening on unpruned LP nodes.
+        let run_cg = nu > 0
+            && has_lp_y
+            && (ctx.lpcuts >= 2 || (ctx.lpcuts == 1 && (rem as f64 - lp_bound_val) <= 0.50));
+        if run_cg {
+            let t0 = Instant::now();
+            let nwu = (nu + 63) / 64;
+            stats.cg_cols.clear();
+            stats.cg_vids.clear();
+            for v in 1..=ct.half {
+                if forb.test(v) {
+                    continue;
+                }
+                let mut c = vec![0u64; nwu];
+                let mut any = false;
+                for w in 0..ct.nw {
+                    let mut bits = ct.masks[v].w[w] & uncov.w[w];
+                    while bits != 0 {
+                        let b = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let i = pos[(w << 6) + b] as usize;
+                        c[i >> 6] |= 1u64 << (i & 63);
+                        any = true;
+                    }
+                }
+                if any {
+                    stats.cg_cols.push(c);
+                    stats.cg_vids.push(v);
+                }
+            }
+            stats.cg_y0.resize(nu, 0.0);
+            stats.cg_y0[..nu].fill(0.0);
+            for w in 0..ct.nw {
+                let mut bits = uncov.w[w];
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let t = (w << 6) + b;
+                    stats.cg_y0[pos[t] as usize] = stats.tmp_y[t];
+                }
+            }
+            let cg_res = LP_CG.with(|cell| {
+                let mut cg_scr = cell.borrow_mut();
+                crate::lp_cuts::cg_strengthen(
+                    &stats.cg_cols,
+                    nu,
+                    &stats.cg_y0,
+                    rem as f64,
+                    &mut cg_scr,
+                )
+            });
+            stats.lp_cg_calls += 1;
+            stats.lp_cg_ns += t0.elapsed().as_nanos() as u64;
+            stats.lp_iters += cg_res.iters as u64;
+            if cg_res.pruned {
+                stats.lp_cg_prunes += 1;
+                stats.lp_prunes += 1;
+                stats.cap_prunes += 1;
+                return true;
+            }
+            if cg_res.bound > lp_bound_val {
+                lp_bound_val = cg_res.bound;
+                if ctx.lprcf {
+                    let mut fixed_now = 0u64;
+                    for (ci, &v) in stats.cg_vids.iter().enumerate() {
+                        if cg_res.bound + (1.0 - cg_res.loads[ci]) > rem as f64 + 1e-7 {
+                            forb.set(v);
+                            fixed_now += 1;
+                        }
+                    }
+                    stats.lp_fixed += fixed_now;
+                }
+                if want_lp_vectors && cg_res.y.len() == nu {
+                    stats.tmp_y[..ct.half].fill(0.0);
+                    for w in 0..ct.nw {
+                        let mut bits = uncov.w[w];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            let t = (w << 6) + b;
+                            stats.tmp_y[t] = cg_res.y[pos[t] as usize];
+                        }
+                    }
+                    stats.tmp_loads[..=ct.half].fill(0.0);
+                    for (ci, &v) in stats.cg_vids.iter().enumerate() {
+                        stats.tmp_loads[v] = cg_res.loads[ci];
+                    }
+                    has_lp_loads = true;
+                }
+            }
+        }
+    } else if ctx.lpactive {
+        LP_ACTIVE.with(|cell| cell.borrow_mut().valid[depth] = false);
+    }
+
+    // Track #3B: optional branching & sibling ordering (never alters orderly depth-1 / depth-2 canonical keys).
+    if ctx.branch_mode > 0 && (!ctx.orderly || depth >= 3) {
+        let bmode = match ctx.branch_mode {
+            1 => crate::lp_cuts::BranchMode::DualMrv,
+            2 => crate::lp_cuts::BranchMode::Cap2Strong,
+            _ => crate::lp_cuts::BranchMode::LpDualStrong,
+        };
+        let y_opt = if has_lp_y {
+            Some(&stats.tmp_y[..ct.half])
+        } else {
+            None
+        };
+        let loads_opt = if has_lp_loads {
+            Some(&stats.tmp_loads[..=ct.half])
+        } else {
+            None
+        };
+        return match crate::lp_cuts::pick_branch_time_and_order(
+            ct,
+            &covered,
+            &forb,
+            rem,
+            bmode,
+            y_opt,
+            loads_opt,
+            lp_bound_val,
+        ) {
+            Some(dec) => {
+                if dec.deg == 0 {
+                    return true;
+                }
+                let mut cur_forb = forb;
+                for &v16 in &dec.coverers {
+                    let v = v16 as usize;
+                    if cur_forb.test(v) {
+                        continue;
+                    }
+                    if have_cap {
+                        let need2 = need.saturating_sub(cv[v] as u32);
+                        let ub: u32 = top[..rem - 1].iter().sum();
+                        if need2 > ub {
+                            stats.cap_prunes += 1;
+                            cur_forb.set(v);
+                            continue;
+                        }
+                    }
+                    let next_cov = covered.or(&ct.masks[v], ct.nw);
+                    acc[depth] = v as u32;
+                    let child_forb = if ctx.orderly_lvl >= 3 {
+                        cur_forb.or(&stats.of[v], ct.cov_nw)
+                    } else {
+                        cur_forb
+                    };
+                    if !cover_dfs(
+                        ctx,
+                        rem - 1,
+                        next_cov,
+                        child_forb,
+                        acc,
+                        depth + 1,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                    ) {
+                        return false;
+                    }
+                    cur_forb.set(v);
+                }
+                true
+            }
+            None => {
+                let mut cur_forb = forb;
+                for v in 1..=ct.half {
+                    if cur_forb.test(v) {
+                        continue;
+                    }
+                    acc[depth] = v as u32;
+                    if !cover_dfs(
+                        ctx,
+                        rem - 1,
+                        covered,
+                        cur_forb,
+                        acc,
+                        depth + 1,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                    ) {
+                        return false;
+                    }
+                    cur_forb.set(v);
+                }
+                true
+            }
+        };
     }
 
     match pick_mrv_time(ct, &covered, &forb) {
@@ -926,6 +1690,19 @@ pub fn solve_prime_with_opts(
     orderly_leaf_opt: Option<bool>,
     shard_opt: Option<(usize, usize)>,
 ) -> SolveStats {
+    solve_prime_with_full_opts(
+        cfg,
+        SolverOpts {
+            orderly_lvl: orderly_lvl_opt,
+            orderly_leaf: orderly_leaf_opt,
+            shard: shard_opt,
+            ..SolverOpts::default()
+        },
+    )
+}
+
+/// Multithreaded search with explicit overrides for orderly, sharding, weighted shift, and LP cut.
+pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> SolveStats {
     let start = Instant::now();
     let deadline = cfg.timeout.map(|d| start + d);
 
@@ -934,7 +1711,7 @@ pub fn solve_prime_with_opts(
     let split_env: Option<usize> = std::env::var("LR_SPLIT_DEPTH").ok().and_then(|x| x.parse().ok());
     let split_depth = split_env.unwrap_or(cfg.split_depth).min(cfg.n.saturating_sub(1)).max(1);
 
-    let mut orderly_lvl = orderly_lvl_opt.unwrap_or_else(|| {
+    let mut orderly_lvl = opts.orderly_lvl.unwrap_or_else(|| {
         std::env::var("LR_ORDERLY")
             .ok()
             .and_then(|x| x.parse().ok())
@@ -944,21 +1721,16 @@ pub fn solve_prime_with_opts(
     if orderly_lvl >= 4 && split_depth < 2 {
         orderly_lvl = 3;
     }
-    let orderly_leaf = orderly_leaf_opt.unwrap_or_else(|| {
+    opts.orderly_lvl = Some(orderly_lvl);
+    let orderly_leaf = opts.orderly_leaf.unwrap_or_else(|| {
         orderly_lvl >= 1
             && std::env::var("LR_ORDERLY_LEAF")
                 .map(|x| x != "0" && !x.is_empty())
                 .unwrap_or(false)
     });
+    opts.orderly_leaf = Some(orderly_leaf);
 
-    let ctx = ChainContext::new_with_orderly(
-        cfg.n,
-        cfg.p,
-        &cfg.steps,
-        cfg.use_ext,
-        orderly_lvl,
-        orderly_leaf,
-    );
+    let ctx = ChainContext::new_with_opts(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, opts);
     let mut root_acc = [0u32; MAX_N];
     root_acc[0] = 1;
 
@@ -973,7 +1745,7 @@ pub fn solve_prime_with_opts(
         1 + split_depth,
         &mut work,
     );
-    let shard = shard_opt.or_else(|| {
+    let shard = opts.shard.or_else(|| {
         std::env::var("LR_SHARD").ok().map(|sh| {
             let mut it = sh.split('/');
             let si: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SHARD=i/N");
@@ -1002,6 +1774,19 @@ pub fn solve_prime_with_opts(
     let total_few = AtomicU64::new(0);
     let total_cap = AtomicU64::new(0);
     let total_lift_prunes = AtomicU64::new(0);
+    let total_lp_calls = AtomicU64::new(0);
+    let total_lp_prunes = AtomicU64::new(0);
+    let total_lp_fixed = AtomicU64::new(0);
+    let total_lp_iters = AtomicU64::new(0);
+    let total_lp_warms = AtomicU64::new(0);
+    let total_lp_setup_ns = AtomicU64::new(0);
+    let total_lp_solve_ns = AtomicU64::new(0);
+    let total_lp_rcf_ns = AtomicU64::new(0);
+    let total_lp_cg_calls = AtomicU64::new(0);
+    let total_lp_cg_prunes = AtomicU64::new(0);
+    let total_lp_cg_ns = AtomicU64::new(0);
+    let total_wgain_prunes = AtomicU64::new(0);
+    let total_wgain_dels = AtomicU64::new(0);
 
     let per_thread_survivors: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
         let mut handles = Vec::with_capacity(threads);
@@ -1019,6 +1804,19 @@ pub fn solve_prime_with_opts(
             let tfe = &total_few;
             let tcap = &total_cap;
             let tlp = &total_lift_prunes;
+            let tlpc = &total_lp_calls;
+            let tlpp = &total_lp_prunes;
+            let tlpf = &total_lp_fixed;
+            let tlpi = &total_lp_iters;
+            let tlpw = &total_lp_warms;
+            let tlps = &total_lp_setup_ns;
+            let tlpv = &total_lp_solve_ns;
+            let tlpr = &total_lp_rcf_ns;
+            let tlpcgc = &total_lp_cg_calls;
+            let tlpcgp = &total_lp_cg_prunes;
+            let tlpcgn = &total_lp_cg_ns;
+            let twgp = &total_wgain_prunes;
+            let twgd = &total_wgain_dels;
             let max_s = cfg.max_survivors;
             handles.push(s.spawn(move || {
                 let mut ls = LocalStats::default();
@@ -1041,6 +1839,8 @@ pub fn solve_prime_with_opts(
                             item.forb = item.forb.or(&ls.of[item.acc[j] as usize], nw);
                         }
                     }
+                    lpw_reset(ctx_ref.lpwarm);
+                    lp_active_reset(ctx_ref.lpactive);
                     cover_dfs(
                         ctx_ref,
                         item.rem,
@@ -1063,6 +1863,19 @@ pub fn solve_prime_with_opts(
                 tfe.fetch_add(ls.few_except_hits, Ordering::Relaxed);
                 tcap.fetch_add(ls.cap_prunes, Ordering::Relaxed);
                 tlp.fetch_add(ls.lift_prunes, Ordering::Relaxed);
+                tlpc.fetch_add(ls.lp_calls, Ordering::Relaxed);
+                tlpp.fetch_add(ls.lp_prunes, Ordering::Relaxed);
+                tlpf.fetch_add(ls.lp_fixed, Ordering::Relaxed);
+                tlpi.fetch_add(ls.lp_iters, Ordering::Relaxed);
+                tlpw.fetch_add(ls.lp_warms, Ordering::Relaxed);
+                tlps.fetch_add(ls.lp_setup_ns, Ordering::Relaxed);
+                tlpv.fetch_add(ls.lp_solve_ns, Ordering::Relaxed);
+                tlpr.fetch_add(ls.lp_rcf_ns, Ordering::Relaxed);
+                tlpcgc.fetch_add(ls.lp_cg_calls, Ordering::Relaxed);
+                tlpcgp.fetch_add(ls.lp_cg_prunes, Ordering::Relaxed);
+                tlpcgn.fetch_add(ls.lp_cg_ns, Ordering::Relaxed);
+                twgp.fetch_add(ls.wgain_prunes, Ordering::Relaxed);
+                twgd.fetch_add(ls.wgain_dels, Ordering::Relaxed);
                 ls.survivors
             }));
         }
@@ -1098,6 +1911,19 @@ pub fn solve_prime_with_opts(
         elapsed,
         ell: ctx.ell,
         ell_fix: ctx.ell_fix,
+        lp_calls: total_lp_calls.load(Ordering::Relaxed),
+        lp_prunes: total_lp_prunes.load(Ordering::Relaxed),
+        lp_fixed: total_lp_fixed.load(Ordering::Relaxed),
+        lp_iters: total_lp_iters.load(Ordering::Relaxed),
+        lp_warms: total_lp_warms.load(Ordering::Relaxed),
+        lp_setup_ns: total_lp_setup_ns.load(Ordering::Relaxed),
+        lp_solve_ns: total_lp_solve_ns.load(Ordering::Relaxed),
+        lp_rcf_ns: total_lp_rcf_ns.load(Ordering::Relaxed),
+        lp_cg_calls: total_lp_cg_calls.load(Ordering::Relaxed),
+        lp_cg_prunes: total_lp_cg_prunes.load(Ordering::Relaxed),
+        lp_cg_ns: total_lp_cg_ns.load(Ordering::Relaxed),
+        wgain_prunes: total_wgain_prunes.load(Ordering::Relaxed),
+        wgain_dels: total_wgain_dels.load(Ordering::Relaxed),
     }
 }
 
@@ -1448,6 +2274,10 @@ pub fn solve_orbit_lift(
 
     let t2 = Instant::now();
     let lvl = crate::math::LevelTables::new(n, ell1 * q2, p);
+    let use_wshift = use_ext
+        && std::env::var("LR_WSHIFT")
+            .map(|x| x != "0" && !x.is_empty())
+            .unwrap_or(false);
     let q1_inv_q2 = mod_inv(q1 % q2, q2).expect("gcd(q1, q2) = 1");
 
     // Helper: unique `a in 0..q2` such that `(r + q1 * a) % q2 == target`
@@ -1543,6 +2373,7 @@ pub fn solve_orbit_lift(
         q1: u32,
         q2: u32,
         use_ext: bool,
+        use_wshift: bool,
         lvl: &crate::math::LevelTables,
         r: &[u32; MAX_N],
         u_buf: &mut [u32; MAX_N],
@@ -1561,7 +2392,7 @@ pub fn solve_orbit_lift(
                 ls.fast_witness_hits += 1;
                 return true;
             }
-            if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext) {
+            if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext, use_wshift) {
                 if is_few {
                     ls.few_except_hits += 1;
                 } else {
@@ -1602,7 +2433,7 @@ pub fn solve_orbit_lift(
                         continue;
                     }
                 }
-                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext) {
+                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext, use_wshift) {
                     if is_few {
                         ls.few_except_hits += 1;
                     } else {
@@ -1632,6 +2463,7 @@ pub fn solve_orbit_lift(
                 q1,
                 q2,
                 use_ext,
+                use_wshift,
                 lvl,
                 r,
                 u_buf,
@@ -1685,6 +2517,7 @@ pub fn solve_orbit_lift(
                         q1,
                         q2,
                         use_ext,
+                        use_wshift,
                         lvl_ref,
                         &item.r,
                         &mut u_buf,
@@ -1773,8 +2606,8 @@ fn lift_step_cert(
     if let Some(t) = lvl.find_witness(v) {
         return Some(LiftCert::Witness(t));
     }
-    // 2. Check GCD or fewExcept at current level
-    if let Some((is_few, skip, d)) = lvl.check_div_obstruction(v, ctx.use_ext) {
+    // 2. Check GCD or fewExcept at current level (weighted shift must NEVER be used in certs)
+    if let Some((is_few, skip, d)) = lvl.check_div_obstruction(v, ctx.use_ext, false) {
         return Some(if is_few {
             LiftCert::FewExcept(d)
         } else {
@@ -1939,7 +2772,7 @@ fn lift_step_search_no_ext(
                         continue;
                     }
                 }
-                if lvl.check_div_obstruction(&u_buf[..n], false).is_some() {
+                if lvl.check_div_obstruction(&u_buf[..n], false, false).is_some() {
                     continue;
                 }
                 if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u_buf[..n], 4).is_some() {
@@ -2110,7 +2943,17 @@ pub struct LeafLiftStats {
 
 impl LiftEvaluator {
     pub fn new(n: usize, p: u32, steps: &[u32], use_ext: bool, orderly_lvl: u32, orderly_leaf: bool) -> Self {
-        let ctx = ChainContext::new_with_orderly(n, p, steps, use_ext, orderly_lvl, orderly_leaf);
+        let ctx = ChainContext::new_with_opts(
+            n,
+            p,
+            steps,
+            use_ext,
+            SolverOpts {
+                orderly_lvl: Some(orderly_lvl),
+                orderly_leaf: Some(orderly_leaf),
+                ..SolverOpts::default()
+            },
+        );
         let tight: Vec<u32> = (1..=(n as u32)).collect();
         let tight_key = canonical_orbit_key(&tight, p);
         Self { ctx, tight_key }
@@ -2149,9 +2992,28 @@ impl LiftEvaluator {
 }
 
 /// Generate a complete verified `CoverCert` in parallel across top-level branches.
-/// Always forces `orderly = 0` so Lean certificates keep sound `fix0` normalization.
+/// Always forces `orderly = 0`, `wshift = false`, and `lpcut = 0` so Lean certificates keep sound `LRC1` semantics.
 pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
-    let ctx = ChainContext::new_with_orderly(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, 0, false);
+    let ctx = ChainContext::new_with_opts(
+        cfg.n,
+        cfg.p,
+        &cfg.steps,
+        cfg.use_ext,
+        SolverOpts {
+            orderly_lvl: Some(0),
+            orderly_leaf: Some(false),
+            shard: None,
+            wshift: Some(false),
+            lpcut: Some(0),
+            lpcut_max: Some(0),
+            lpwarm: Some(false),
+            lprcf: Some(false),
+            lpactive: Some(false),
+            lpcuts: Some(0),
+            branch_mode: Some(0),
+            wgain_mode: Some(0),
+        },
+    );
     let ct = &ctx.ct;
     let stop = AtomicBool::new(false);
 

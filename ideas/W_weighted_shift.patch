@@ -1,0 +1,43 @@
+--- a/tools/solver/src/math.rs
++++ b/tools/solver/src/math.rs
+@@ -199,6 +199,8 @@
+     pub ell_primes: Vec<u32>,
+     /// For each `d` in `ell_primes`, max `e` for `fewExcept d` (Allikvere Lemma 4.6).
+     pub ell_few_max: Vec<u32>,
++    /// Composite divisors d of ell (Toner Lemma C.3 weighted shift), enabled by LR_WSHIFT.
++    pub wshift_d: Vec<u32>,
+ }
+ 
+ impl LevelTables {
+@@ -291,6 +293,7 @@
+             good4,
+             ell_primes,
+             ell_few_max,
++            wshift_d: if std::env::var("LR_WSHIFT").is_ok() { (4..=ell).filter(|d| ell % d == 0 && prime_divisors(*d).iter().product::<u32>() != *d || (ell % d == 0 && prime_divisors(*d).len() > 1)).collect() } else { Vec::new() },
+         }
+     }
+ 
+@@ -320,6 +323,23 @@
+                 return Some((true, 0, d));
+             }
+         }
++        if use_ext {
++            let k = (self.n as u32) + 1;
++            for &d in &self.wshift_d {
++                let mut e = 0u32; let mut spoil = 0u32;
++                for &vi in v.iter() {
++                    let r = vi % d;
++                    if r != 0 {
++                        e += 1;
++                        let g = gcd(r, d);
++                        spoil += g * ((2 * d + k * g - 1) / (k * g));
++                    }
++                }
++                if e >= 2 && spoil < d {
++                    return Some((true, 0, d));
++                }
++            }
++        }
+         None
+     }
+ 
