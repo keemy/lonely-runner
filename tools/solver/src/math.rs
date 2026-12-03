@@ -77,6 +77,31 @@ pub fn few_except_max_e(n: u32, d: u32) -> u32 {
     max_strict.min(n - 1)
 }
 
+/// Toner Lemma C.3 (weighted shift) for composite modulus `d >= 4`:
+/// Let `E = {i : d ∤ u_i}` and `g_i = gcd(u_i, d)`. If at least one `u_i` is divisible by `d`
+/// and `sum_{i in E} g_i * ceil(2*(d/g_i)/(n+1)) < d`, then `u` has a witness.
+pub fn has_weighted_shift(n: u32, d: u32, u: &[u32]) -> bool {
+    if d < 2 || n == 0 {
+        return false;
+    }
+    let k = n + 1;
+    let mut has_div = false;
+    let mut bad = 0u32;
+    for &v in u {
+        if v % d == 0 {
+            has_div = true;
+        } else {
+            let g = gcd(v, d);
+            let dg = d / g;
+            bad += g * ((2 * dg - 1) / k + 1);
+            if bad >= d {
+                return false;
+            }
+        }
+    }
+    has_div && bad < d
+}
+
 /// Canonical `fix0` prefix computation matching `Symmetry.exists_canonical_improper_primePow`:
 /// Given lifting step factors `steps = [c_0, c_1, ...]`, finds the maximal leading prime-power
 /// prefix `q^k` (for a single prime `q`, coprime to `p` and to the remaining product `ell_rem`).
@@ -199,6 +224,9 @@ pub struct LevelTables {
     pub ell_primes: Vec<u32>,
     /// For each `d` in `ell_primes`, max `e` for `fewExcept d` (Allikvere Lemma 4.6).
     pub ell_few_max: Vec<u32>,
+    /// Composite divisors `d >= 4` of `ell` (and small composite divisors of `ell * p` when `p` is composite)
+    /// for Toner Lemma C.3 weighted shift, enabled via `LR_WSHIFT=1`.
+    pub wshift_d: Vec<u32>,
 }
 
 impl LevelTables {
@@ -278,6 +306,23 @@ impl LevelTables {
             .map(|&d| few_except_max_e(n as u32, d))
             .collect();
 
+        let mut wshift_d = Vec::new();
+        for d in 4..=ell {
+            if ell % d == 0 && !is_prime(d) {
+                wshift_d.push(d);
+            }
+        }
+        if !is_prime(p) {
+            let q_max = q.min(512);
+            for d in 4..=q_max {
+                if q % d == 0 && !is_prime(d) {
+                    wshift_d.push(d);
+                }
+            }
+        }
+        wshift_d.sort_unstable();
+        wshift_d.dedup();
+
         Self {
             n,
             ell,
@@ -291,16 +336,23 @@ impl LevelTables {
             good4,
             ell_primes,
             ell_few_max,
+            wshift_d,
         }
     }
 
-    /// Check GCD obstruction (`gcdFail skip d`) or few-exception shift (`fewExcept d`).
+    /// Check GCD obstruction (`gcdFail skip d`), few-exception shift (`fewExcept d`),
+    /// or weighted composite shift (`has_weighted_shift`).
     /// Returns:
     /// - `Some((false, skip, d))` for `gcdFail skip d` (valid for both `I` and `I_ext`)
-    /// - `Some((true, 0, d))` for `fewExcept d` (only returned when `use_ext == true`)
+    /// - `Some((true, 0, d))` for `fewExcept d` / `weightedShift d` (only returned when `use_ext` / `use_wshift` is true)
     /// - `None` otherwise.
     #[inline(always)]
-    pub fn check_div_obstruction(&self, v: &[u32], use_ext: bool) -> Option<(bool, usize, u32)> {
+    pub fn check_div_obstruction(
+        &self,
+        v: &[u32],
+        use_ext: bool,
+        use_wshift: bool,
+    ) -> Option<(bool, usize, u32)> {
         for (pi, &d) in self.ell_primes.iter().enumerate() {
             let mut not_dvd = 0u32;
             let mut last_skip = 0usize;
@@ -318,6 +370,14 @@ impl LevelTables {
             }
             if use_ext && not_dvd <= self.ell_few_max[pi] {
                 return Some((true, 0, d));
+            }
+        }
+        if use_wshift && !self.wshift_d.is_empty() {
+            let n = self.n as u32;
+            for &d in &self.wshift_d {
+                if has_weighted_shift(n, d, v) {
+                    return Some((true, 0, d));
+                }
             }
         }
         None

@@ -4,6 +4,11 @@
 mod knuth;
 mod bitset;
 mod cert;
+pub mod lp;
+pub mod lp_active;
+pub mod lp_cuts;
+pub mod lpw;
+pub mod wgain;
 mod math;
 mod solver;
 
@@ -86,6 +91,8 @@ USAGE:
 
 ENV:
   LR_CAP=0|1|2 (default 2)     LR_CAP_MIN_REM=2     LR_LIFT_PRUNE=1|0 (default 1)
+  LR_WSHIFT=0|1 (default 0)    LR_LPCUT=0|R (default 0)  LR_LPCUT_MAX=20
+  LR_LPWARM=0|1 (default 0)    LR_LPRCF=0|1 (default 0)
   LR_ORDERLY=0|1|3|4 (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -167,6 +174,34 @@ fn cmd_solve(args: &[String]) {
         st.gcd_hits,
         st.few_except_hits,
     );
+    if st.wgain_prunes > 0
+        || st.wgain_dels > 0
+        || solver::WGAIN.load(std::sync::atomic::Ordering::Relaxed) > 0
+    {
+        println!(
+            "WGAINSTATS prunes={} dels={}",
+            st.wgain_prunes, st.wgain_dels
+        );
+    }
+    if st.lp_calls > 0 || solver::LPCUT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+        println!(
+            "LPTIME setup={:.3}s solve={:.3}s rcf={:.3}s cg={:.3}s",
+            st.lp_setup_ns as f64 * 1e-9,
+            st.lp_solve_ns as f64 * 1e-9,
+            st.lp_rcf_ns as f64 * 1e-9,
+            st.lp_cg_ns as f64 * 1e-9
+        );
+        println!(
+            "LPSTATS warms={} calls={} prunes={} fixed={} iters={} cg_calls={} cg_prunes={}",
+            st.lp_warms,
+            st.lp_calls,
+            st.lp_prunes,
+            st.lp_fixed,
+            st.lp_iters,
+            st.lp_cg_calls,
+            st.lp_cg_prunes
+        );
+    }
     if !st.survivors.is_empty() {
         let non_tight = st
             .survivors
@@ -690,6 +725,54 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    if let Ok(x) = env::var("LR_LPCUT") {
+        solver::LPCUT.store(
+            x.parse().expect("invalid LR_LPCUT"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_LPCUT_MAX") {
+        solver::LPCUT_MAX.store(
+            x.parse().expect("invalid LR_LPCUT_MAX"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_LPWARM") {
+        solver::LPWARM.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_LPRCF") {
+        solver::LPRCF.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_LPACTIVE") {
+        solver::LPACTIVE.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_LPCUTS") {
+        solver::LPCUTS.store(
+            x.parse().expect("invalid LR_LPCUTS"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_BRANCH") {
+        solver::BRANCH_MODE.store(
+            x.parse().expect("invalid LR_BRANCH"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN") {
+        solver::WGAIN.store(
+            x.parse().expect("invalid LR_WGAIN"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         print_usage();
@@ -933,5 +1016,349 @@ mod tests {
         full_s.sort();
         surv_all.sort();
         assert_eq!(surv_all, full_s);
+    }
+
+    #[test]
+    fn test_weighted_shift_soundness() {
+        use crate::math::has_weighted_shift;
+
+        // Check brute-force shift existence over small (n, d) tuples with entries in 1..=d.
+        // Whenever has_weighted_shift(n, d, u) is true and E = {v in u : d ∤ v} is nonempty,
+        // any witness t0 = a/M for D = {v in u : d | v} must admit some shift q < d such that
+        // t0 + q/d satisfies gap_holds for ALL v in u.
+        let m_grid: u32 = 120;
+        for &(n, d) in &[(3u32, 4u32), (4, 4), (5, 6), (6, 6)] {
+            let mut u = vec![1u32; n as usize];
+            let total = (d as usize).pow(n);
+            for mut idx in 0..total {
+                for slot in u.iter_mut() {
+                    *slot = (idx % (d as usize)) as u32 + 1;
+                    idx /= d as usize;
+                }
+                if !has_weighted_shift(n, d, &u) {
+                    continue;
+                }
+                if u.iter().all(|&v| v % d == 0) {
+                    continue;
+                }
+                let mut saw_t0 = false;
+                for a in 1..m_grid {
+                    if u.iter().filter(|&&v| v % d == 0).all(|&v| gap_holds(n, a, m_grid, v)) {
+                        saw_t0 = true;
+                        let has_q = (0..d).any(|q| {
+                            u.iter()
+                                .all(|&v| gap_holds(n, a * d + q * m_grid, m_grid * d, v))
+                        });
+                        assert!(
+                            has_q,
+                            "weighted shift soundness failed for n={n} d={d} u={u:?} t0={a}/{m_grid}"
+                        );
+                    }
+                }
+                assert!(saw_t0, "expected at least one witness t0 for D in {u:?}");
+            }
+        }
+
+        assert!(!has_weighted_shift(7, 4, &[1, 1, 1, 1, 1, 1, 1])); // has_div = false
+        assert!(!has_weighted_shift(7, 4, &[4, 1, 1, 1, 1, 1, 1])); // bad = 6 >= 4
+
+        // Composite d = 4 case where prime divisor 2 (few_except_max_e(7, 2) = 1) does NOT fire.
+        let lt4 = LevelTables::new(7, 4, 19);
+        assert_eq!(lt4.wshift_d, vec![4]);
+        let u4 = [4u32, 4, 4, 4, 4, 1, 3];
+        assert_eq!(lt4.check_div_obstruction(&u4, true, false), None);
+        assert_eq!(lt4.check_div_obstruction(&u4, true, true), Some((true, 0, 4)));
+
+        // Composite d = 6 case where primes 2 (max_e=1) and 3 (max_e=2) do NOT fire.
+        let lt6 = LevelTables::new(11, 6, 19);
+        assert_eq!(lt6.wshift_d, vec![6]);
+        let u6 = [6u32, 6, 6, 6, 6, 6, 6, 6, 1, 1, 5];
+        assert_eq!(lt6.check_div_obstruction(&u6, true, false), None);
+        assert_eq!(lt6.check_div_obstruction(&u6, true, true), Some((true, 0, 6)));
+
+        // Composite prime-power modulus p = 343 = 7^3 includes composite divisors <= 512 of ell*p.
+        let lt_pp = LevelTables::new(7, 1, 343);
+        assert_eq!(lt_pp.wshift_d, vec![49, 343]);
+    }
+
+    #[test]
+    fn test_lp_cut_cover_equivalence() {
+        let cases: &[(usize, u32, &[u32])] = &[
+            (7, 71, &[2]),
+            (8, 89, &[2]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        lpcut: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+                assert_eq!(base.lp_calls, 0);
+
+                for &(warm, rcf) in &[(false, true), (true, true)] {
+                    let mut lp_st = solver::solve_prime_with_full_opts(
+                        &cfg,
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(3),
+                            lpcut_max: Some(20),
+                            lpwarm: Some(warm),
+                            lprcf: Some(rcf),
+                            ..solver::SolverOpts::default()
+                        },
+                    );
+                    norm(&mut lp_st.survivors);
+                    assert_eq!(
+                        lp_st.empty, base.empty,
+                        "empty mismatch n={n} p={p} ord={ord_lvl} warm={warm}"
+                    );
+                    assert_eq!(
+                        lp_st.level1_covers, base.level1_covers,
+                        "l1 cover count mismatch n={n} p={p} ord={ord_lvl} warm={warm}"
+                    );
+                    assert_eq!(
+                        lp_st.survivors.len(),
+                        base.survivors.len(),
+                        "survivor count mismatch n={n} p={p} ord={ord_lvl} warm={warm}"
+                    );
+                    assert_eq!(
+                        lp_st.survivors, base.survivors,
+                        "survivor mismatch n={n} p={p} ord={ord_lvl} warm={warm}"
+                    );
+                    assert!(
+                        lp_st.lp_prunes > 0,
+                        "expected lp_prunes > 0 on n={n} p={p} ord={ord_lvl} warm={warm}, got 0 (calls={})",
+                        lp_st.lp_calls
+                    );
+                    if warm {
+                        assert!(lp_st.lp_warms > 0, "expected lp_warms > 0 on n={n} p={p}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_new_levers_cover_equivalence() {
+        let cases: &[(usize, u32, &[u32])] = &[
+            (7, 71, &[2]),
+            (8, 89, &[2]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        lpcut: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+
+                let configs: &[(&str, solver::SolverOpts)] = &[
+                    (
+                        "lpactive",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(3),
+                            lpcut_max: Some(20),
+                            lpactive: Some(true),
+                            lprcf: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "lpcuts1",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(3),
+                            lpcut_max: Some(20),
+                            lpactive: Some(true),
+                            lprcf: Some(true),
+                            lpcuts: Some(1),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "branch2_cap2strong",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(0),
+                            branch_mode: Some(2),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "branch1_dualmrv",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(3),
+                            lpcut_max: Some(20),
+                            lpactive: Some(true),
+                            lprcf: Some(true),
+                            branch_mode: Some(1),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "branch3_lpdualstrong",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            lpcut: Some(3),
+                            lpcut_max: Some(20),
+                            lpactive: Some(true),
+                            lprcf: Some(true),
+                            branch_mode: Some(3),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                ];
+
+                for &(label, opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                    norm(&mut st.survivors);
+                    assert_eq!(
+                        st.empty, base.empty,
+                        "{label}: empty mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.level1_covers, base.level1_covers,
+                        "{label}: l1_covers mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.survivors, base.survivors,
+                        "{label}: survivors mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    if label == "lpactive" {
+                        assert!(st.lp_prunes > 0 && st.lp_warms > 0);
+                    }
+                    if label == "lpcuts1" {
+                        assert!(st.lp_cg_calls > 0, "expected lp_cg_calls > 0 on {label}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_wgain_cover_equivalence() {
+        let cases: &[(usize, u32, &[u32])] = &[(7, 71, &[2]), (8, 89, &[2])];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        wgain_mode: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+
+                for wmode in [1usize, 2, 3] {
+                    let mut wg = solver::solve_prime_with_full_opts(
+                        &cfg,
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(wmode),
+                            ..solver::SolverOpts::default()
+                        },
+                    );
+                    norm(&mut wg.survivors);
+                    assert_eq!(
+                        wg.empty, base.empty,
+                        "wgain={wmode} empty mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        wg.level1_covers, base.level1_covers,
+                        "wgain={wmode} l1 mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        wg.survivors, base.survivors,
+                        "wgain={wmode} survivors mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert!(
+                        wg.wgain_prunes > 0 || wg.wgain_dels > 0,
+                        "expected wgain={wmode} activity on n={n} p={p}"
+                    );
+                }
+            }
+        }
     }
 }
