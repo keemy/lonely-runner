@@ -7,9 +7,9 @@ public import LonelyRunner.Sieve.ZonotopeAssembly
 /-!
 # `k = 12` rust-empty DualCap+V2 list (`primesElevenTrust`)
 
-Consecutive `42`-prime list `[47..263]` (`ln D ≈ 216.36 > 215.23`), cleared via
-`lr-solver` with `LR_WSHIFT=1` (`[2,2,3]` at `ell = 12` for all primes except `61, 73`,
-which clear at `[2,2,2,3]`, `ell = 24`) and recorded in `RustTrustLog`.
+Lift-hog-free `41`-prime list `[47..277] \ {53, 59, 61, 73}` (`ln D ≈ 216.73 > 215.23`,
+margin `+1.51`), cleared uniformly at `[2,2,3]` (`ell = 12`) via `lr-solver` with
+`LR_WSHIFT=1` (`LR_ORDERLY=4 + LEAF` above `8n`) and recorded in `RustTrustLog`.
 Threshold proved strictly in pure kernel `decide` via `DualCap + 2D HKZ Voronoi`.
 -/
 
@@ -21,17 +21,17 @@ namespace LonelyRunner
 
 open scoped BigOperators
 
-/-- Rust-empty 42-prime DualCap+V2 list `[47..263]` for `k = 12` (`n = 11`, `H₀ = 530`). -/
+/-- Rust-empty 41-prime DualCap+V2 list `[47..277] \ {53, 59, 61, 73}` for `k = 12` (`H₀ = 530`). -/
 def primesElevenTrust : List ℕ :=
-  [47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131,
-    137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223,
-    227, 229, 233, 239, 241, 251, 257, 263]
+  [47, 67, 71, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149,
+    151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233,
+    239, 241, 251, 257, 263, 269, 271, 277]
 
 /-- Exact modulus `baseLcm 11 * ∏ primesElevenTrust`. -/
 def modulusElevenTrust : ℕ :=
-  27720 * 47 * 53 * 59 * 61 * 67 * 71 * 73 * 79 * 83 * 89 * 97 * 101 * 103 * 107 *
-    109 * 113 * 127 * 131 * 137 * 139 * 149 * 151 * 157 * 163 * 167 * 173 * 179 * 181 *
-    191 * 193 * 197 * 199 * 211 * 223 * 227 * 229 * 233 * 239 * 241 * 251 * 257 * 263
+  27720 * 47 * 67 * 71 * 79 * 83 * 89 * 97 * 101 * 103 * 107 * 109 * 113 * 127 * 131 *
+    137 * 139 * 149 * 151 * 157 * 163 * 167 * 173 * 179 * 181 * 191 * 193 * 197 * 199 *
+    211 * 223 * 227 * 229 * 233 * 239 * 241 * 251 * 257 * 263 * 269 * 271 * 277
 
 theorem extSieveLcm_primesElevenTrust :
     extSieveLcm 11 primesElevenTrust = modulusElevenTrust := by

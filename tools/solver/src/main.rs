@@ -93,8 +93,9 @@ ENV:
   LR_CAP=0|1|2 (default 2)     LR_CAP_MIN_REM=2     LR_LIFT_PRUNE=1|0 (default 1)
   LR_WSHIFT=0|1 (default 0)    LR_LPCUT=0|R (default 0)  LR_LPCUT_MAX=20
   LR_LPWARM=0|1 (default 0)    LR_LPRCF=0|1 (default 0)
-  LR_ORDERLY=0|1|3|4 (search only; forces fix0 off; ignored by cert)
-  LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
+  LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3          LR_UNIT_PROP=0|1 (default auto)
+  LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
+  LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
 EXAMPLES:
   LR_ORDERLY=4 LR_ORDERLY_LEAF=1 lr-solver solve 12 151 2,2 --max-survivors 100000
@@ -208,12 +209,20 @@ fn cmd_solve(args: &[String]) {
             .iter()
             .filter(|v| !solver::is_tight_orbit_mod_p(v, p))
             .count();
+        let q = (st.ell as u64) * (p as u64);
+        let non_tight_lift = st
+            .survivors
+            .iter()
+            .filter(|v| !solver::is_tight_lift_mod_q(v, q))
+            .count();
         println!("  example survivor (mod {}): {:?}", st.ell * p, st.survivors[0]);
         println!(
-            "  total survivors collected: {} (tight_only={}, non_tight={})",
+            "  total survivors collected: {} (tight_only={}, non_tight={}, tight_lift_only={}, non_tight_lift={})",
             st.survivors.len(),
             non_tight == 0,
-            non_tight
+            non_tight,
+            non_tight_lift == 0,
+            non_tight_lift,
         );
     }
 }
@@ -530,9 +539,8 @@ fn cmd_cert(args: &[String]) {
 
     if env::var("LR_ORDERLY")
         .ok()
-        .and_then(|x| x.parse::<u32>().ok())
-        .unwrap_or(0)
-        > 0
+        .is_some_and(|x| x.eq_ignore_ascii_case("auto") || x.parse::<u32>().unwrap_or(0) > 0)
+        || env::var("LR_ORDERLY_AUTO").is_ok_and(|x| x != "0" && !x.is_empty())
     {
         eprintln!("NOTE: cert ignores LR_ORDERLY and emits a standard fix0 Lean certificate.");
     }
@@ -772,6 +780,29 @@ fn main() {
             x.parse().expect("invalid LR_WGAIN"),
             std::sync::atomic::Ordering::Relaxed,
         );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_MIN_REM") {
+        solver::WGAIN_MIN_REM.store(
+            x.parse::<usize>().expect("invalid LR_WGAIN_MIN_REM").max(1),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_UNIT_PROP") {
+        solver::UNIT_PROP.store(
+            if x == "0" { 0 } else { 1 },
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_ORDERLY_AUTO") {
+        solver::ORDERLY_AUTO.store(
+            x != "0" && !x.is_empty(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_ORDERLY") {
+        if x.eq_ignore_ascii_case("auto") {
+            solver::ORDERLY_AUTO.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {

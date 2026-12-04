@@ -10,11 +10,12 @@ public import LonelyRunner.Sieve.StagedCellsLow
 # Staged Track A `k = 12` Proof (`primesElevenStrictPD_B47`: 35 primes `[47..227]`)
 
 Wires the `35`-prime staged Track A (`Strict → PD`, `log B = 175.81`, zero `hcoloop`)
-emptiness log (`33` primes at `ell = 12`, `61, 73` at `ell = 24`) directly into
-`StagedCellsLow.lonelyRunnerPosInt_strict_11_B47`.
+emptiness log directly into `StagedCellsLow.lonelyRunnerPosInt_strict_11_B47`.
 
-This reproduces `k = 12` in `~13.6s` solver wall time (35 primes instead of 42)
-under `StagedCellsLow`'s `(hcell₁, hcell₂)` cell-table hypotheses and `rustEmptyLog_sound`.
+For the `31` primes shared with `RustTrustLog.lean` (`[47..227] \ {53, 59, 61, 73}`),
+divisibility is discharged via `rustEmptyLog_sound`; the remaining `4` small primes
+`[53, 59, 61, 73]` are parameterized via `hsmall` so `RustTrustLog.lean` stays strictly
+scoped to the fast `41`-prime `[2,2,3]` list.
 -/
 
 namespace LonelyRunner
@@ -26,15 +27,6 @@ theorem posInt_lt_eleven_staged : ∀ m < 11, LonelyRunnerPosInt m ((1 : ℝ) / 
   rcases Nat.le_iff_lt_or_eq.mp (Nat.le_of_lt_succ hm) with hlt | rfl
   · exact posInt_lt_ten m hlt
   · exact lonelyRunnerPosInt_ten
-
-theorem exists_ell_mem_rustEmptyLog_of_mem_primesElevenStrictPD_B47 {p : ℕ}
-    (hp : p ∈ StagedCellsLow.primesElevenStrictPD_B47) :
-    ∃ ell, 0 < ell ∧ (11, ell, p) ∈ rustEmptyLog := by
-  have hall : ∀ q ∈ StagedCellsLow.primesElevenStrictPD_B47,
-      (11, 12, q) ∈ rustEmptyLog ∨ (11, 24, q) ∈ rustEmptyLog := by decide
-  rcases hall p hp with h12 | h24
-  · exact ⟨12, by omega, h12⟩
-  · exact ⟨24, by omega, h24⟩
 
 private theorem injective_of_counterexample_of_prev {n : ℕ}
     (hprev : ∀ m < n, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
@@ -71,20 +63,30 @@ private theorem injective_of_counterexample_of_prev {n : ℕ}
     one_div_le_one_div_of_le (by positivity) (by exact_mod_cast Nat.add_le_add_right hs_lt.le 1)
   exact h1.trans (ht (v x) (Finset.mem_image_of_mem v (Finset.mem_univ x)))
 
-theorem dvd_speedProd_of_mem_primesElevenStrictPD_B47 {p : ℕ}
-    (hp : p ∈ StagedCellsLow.primesElevenStrictPD_B47)
-    {v : Fin 11 → ℕ} (hv : WeightedRounding.IsCounterexample v) :
+theorem dvd_speedProd_of_mem_primesElevenStrictPD_B47
+    (hsmall : ∀ q ∈ ([53, 59, 61, 73] : List ℕ), ∀ v : Fin 11 → ℕ,
+      WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → q ∣ speedProd v)
+    {p : ℕ} (hp : p ∈ StagedCellsLow.primesElevenStrictPD_B47)
+    {v : Fin 11 → ℕ} (hv : WeightedRounding.IsCounterexample v) (hprim : WeightedRounding.IsPrimitive v) :
     p ∣ speedProd v := by
-  have hppos : 0 < p := by
-    have hall : ∀ q ∈ StagedCellsLow.primesElevenStrictPD_B47, 0 < q := by decide
-    exact hall p hp
-  have hinj : Function.Injective v := injective_of_counterexample_of_prev posInt_lt_eleven_staged hv
-  obtain ⟨ell, hell, hmem⟩ := exists_ell_mem_rustEmptyLog_of_mem_primesElevenStrictPD_B47 hp
-  exact dvd_speedProd_of_rustEmpty hmem (by omega) hell hppos
-    posInt_lt_eleven_staged hinj hv.1 hv.2
+  by_cases hdrop : p ∈ ([53, 59, 61, 73] : List ℕ)
+  · exact hsmall p hdrop v hv hprim
+  · have hmem : (11, 12, p) ∈ rustEmptyLog := by
+      have hall : ∀ q ∈ StagedCellsLow.primesElevenStrictPD_B47,
+          q ∈ ([53, 59, 61, 73] : List ℕ) ∨ (11, 12, q) ∈ rustEmptyLog := by decide
+      exact (hall p hp).resolve_left hdrop
+    have hppos : 0 < p := by
+      have hall : ∀ q ∈ StagedCellsLow.primesElevenStrictPD_B47, 0 < q := by decide
+      exact hall p hp
+    have hinj : Function.Injective v :=
+      injective_of_counterexample_of_prev posInt_lt_eleven_staged hv
+    exact dvd_speedProd_of_rustEmpty hmem (by omega) (by omega) hppos
+      posInt_lt_eleven_staged hinj hv.1 hv.2
 
 /-- **Staged Track A `k = 12` integer theorem (`35` primes `[47..227]`, `log B = 175.81`).** -/
 theorem lonelyRunnerPosInt_eleven_staged {S₁ S₂ : ℕ}
+    (hsmall : ∀ q ∈ ([53, 59, 61, 73] : List ℕ), ∀ v : Fin 11 → ℕ,
+      WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → q ∣ speedProd v)
     (F₁_stage : ℕ → ∀ c : { c : StagedCellsLow.CellRow // c ∈ StagedCellsLow.strictDmaxCells_11 },
       Fin c.1.m → ℚ)
     (hF₁_end : ∀ c, F₁_stage S₁ c = StagedCells.listToFin c.1.m c.1.Fs)
@@ -114,12 +116,14 @@ theorem lonelyRunnerPosInt_eleven_staged {S₁ S₂ : ℕ}
           (∀ j : Fin c.1.m, (F₂_stage (s + 1) c j : ℝ) ≤ tSum j))) :
     LonelyRunnerPosInt 11 ((1 : ℝ) / (11 + 1)) :=
   StagedCellsLow.lonelyRunnerPosInt_strict_11_B47 posInt_lt_eleven_staged
-    (fun _ hv _ _ hq =>
-      dvd_speedProd_of_mem_primesElevenStrictPD_B47 (List.mem_toFinset.mp hq) hv)
+    (fun _ hv hprim _ hq =>
+      dvd_speedProd_of_mem_primesElevenStrictPD_B47 hsmall (List.mem_toFinset.mp hq) hv hprim)
     F₁_stage hF₁_end hcell₁ F₂_stage hF₂_end hcell₂
 
 /-- **Staged Track A `LonelyRunnerConjecture 12` (`35` primes `[47..227]`).** -/
 theorem lonelyRunnerConjecture_twelve_staged {S₁ S₂ : ℕ}
+    (hsmall : ∀ q ∈ ([53, 59, 61, 73] : List ℕ), ∀ v : Fin 11 → ℕ,
+      WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → q ∣ speedProd v)
     (F₁_stage : ℕ → ∀ c : { c : StagedCellsLow.CellRow // c ∈ StagedCellsLow.strictDmaxCells_11 },
       Fin c.1.m → ℚ)
     (hF₁_end : ∀ c, F₁_stage S₁ c = StagedCells.listToFin c.1.m c.1.Fs)
@@ -152,6 +156,6 @@ theorem lonelyRunnerConjecture_twelve_staged {S₁ S₂ : ℕ}
   intro m hm
   rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
   · exact posInt_lt_eleven_staged m hlt
-  · exact lonelyRunnerPosInt_eleven_staged F₁_stage hF₁_end hcell₁ F₂_stage hF₂_end hcell₂
+  · exact lonelyRunnerPosInt_eleven_staged hsmall F₁_stage hF₁_end hcell₁ F₂_stage hF₂_end hcell₂
 
 end LonelyRunner

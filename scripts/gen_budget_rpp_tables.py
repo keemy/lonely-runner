@@ -12,11 +12,15 @@ Uses exact `fractions.Fraction` arithmetic throughout (no floating-point roundin
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
+import os
 from pathlib import Path
 import re
 import time
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
+
+DEFAULT_WORKERS = min(4, max(1, (os.cpu_count() or 4) // 2))
 
 
 def gq(n: int) -> Fraction:
@@ -230,6 +234,52 @@ def verify_silver_16_17() -> None:
     assert b16 + b17 == SILVER_TABLE_B_16_17, "Mismatch against Silver tableB!"
 
 
+def _compute_tables_for_n(args: Tuple[int, int]) -> Tuple[
+    int,
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+]:
+    n, M = args
+    tA, tA_none = compute_n_tables(n, 1, None)
+    tB, tB_none = compute_n_tables(n, 2, None)
+    tRA, tRA_none = compute_n_tables(n, 1, M)
+    tRB, tRB_none = compute_n_tables(n, 2, M)
+    return n, tA, tA_none, tB, tB_none, tRA, tRA_none, tRB, tRB_none
+
+
+def compute_tables_range(
+    n_values: Sequence[int], M: int = 16, workers: int = DEFAULT_WORKERS
+) -> List[Tuple[
+    int,
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+    List[Tuple[int, int, int, int]], List[Tuple[int, int, int]],
+]]:
+    tasks = [(n, M) for n in sorted(n_values)]
+    if workers > 1 and len(tasks) > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            results = list(executor.map(_compute_tables_for_n, tasks))
+    else:
+        results = [_compute_tables_for_n(t) for t in tasks]
+    results.sort(key=lambda row: row[0])
+    return results
+
+
+def verify_silver_16_17_from_results(
+    results: Sequence[Tuple[int, ...]] | None = None
+) -> None:
+    if results is not None:
+        by_n = {row[0]: row for row in results}
+        if 16 in by_n and 17 in by_n:
+            assert by_n[16][1] + by_n[17][1] == SILVER_TABLE_A_16_17, "Mismatch against Silver tableA!"
+            assert by_n[16][3] + by_n[17][3] == SILVER_TABLE_B_16_17, "Mismatch against Silver tableB!"
+            return
+    verify_silver_16_17()
+
+
 def format_list(items: List[Tuple[int, ...]], per_line: int = 5, indent: str = "  ") -> str:
     if not items:
         return "[]"
@@ -241,14 +291,12 @@ def format_list(items: List[Tuple[int, ...]], per_line: int = 5, indent: str = "
     return f"[{body}]"
 
 
-def emit_lean_tables(M: int = 16) -> str:
+def emit_lean_tables(M: int = 16, n_values: Sequence[int] = tuple(range(15, 21)), workers: int = DEFAULT_WORKERS) -> str:
     chunks: List[str] = []
-    for n in range(15, 21):
+    results = compute_tables_range(n_values, M=M, workers=workers)
+    verify_silver_16_17_from_results(results)
+    for n, tA, tA_none, tB, tB_none, tRA, tRA_none, tRB, tRB_none in results:
         k_val = n + 1
-        tA, tA_none = compute_n_tables(n, 1, None)
-        tB, tB_none = compute_n_tables(n, 2, None)
-        tRA, tRA_none = compute_n_tables(n, 1, M)
-        tRB, tRB_none = compute_n_tables(n, 2, M)
 
         chunks.append(f"/-! ### Tables for `n = {n}` (`k = {k_val}`, `M = {M}`) -/")
         chunks.append("")
@@ -358,20 +406,19 @@ def emit_lean_tables(M: int = 16) -> str:
     return "\n".join(chunks)
 
 
-def print_summary(M: int = 16) -> None:
+def print_summary(
+    M: int = 16, n_values: Sequence[int] = tuple(range(15, 21)), workers: int = DEFAULT_WORKERS
+) -> None:
     t0 = time.time()
-    verify_silver_16_17()
+    results = compute_tables_range(n_values, M=M, workers=workers)
+    verify_silver_16_17_from_results(results)
     print("Silver BudgetTables.lean exact match (n = 16, 17): VERIFIED")
-    print(f"Grid resolution comparison (M = {M} vs standard AllOK, n = 15..20):")
+    print(f"Grid resolution comparison (M = {M} vs standard AllOK, n = {n_values[0]}..{n_values[-1]}):")
     print("n  | k  | A pass/none | RppA pass/none | sum_a A->RppA | B pass/none | RppB pass/none | sum_a B->RppB | max_lift_B")
     print("-" * 112)
     tot_a_pass = tot_ra_pass = tot_b_pass = tot_rb_pass = 0
     tot_a_sum = tot_ra_sum = tot_b_sum = tot_rb_sum = 0
-    for n in range(15, 21):
-        tA, tA_n = compute_n_tables(n, 1, None)
-        tRA, tRA_n = compute_n_tables(n, 1, M)
-        tB, tB_n = compute_n_tables(n, 2, None)
-        tRB, tRB_n = compute_n_tables(n, 2, M)
+    for n, tA, tA_n, tB, tB_n, tRA, tRA_n, tRB, tRB_n in results:
         sA = sum(x[3] for x in tA)
         sRA = sum(x[3] for x in tRA)
         sB = sum(x[3] for x in tB)
@@ -395,9 +442,12 @@ def print_summary(M: int = 16) -> None:
     )
 
 
-def verify_lean_file(lean_path: Path, M: int = 16) -> None:
+def verify_lean_file(
+    lean_path: Path, M: int = 16, n_values: Sequence[int] = tuple(range(15, 21)), workers: int = DEFAULT_WORKERS
+) -> None:
     txt = lean_path.read_text()
-    verify_silver_16_17()
+    results = compute_tables_range(n_values, M=M, workers=workers)
+    verify_silver_16_17_from_results(results)
 
     def parse_list(name: str) -> List[Tuple[int, ...]]:
         m = re.search(rf"def {re.escape(name)} : List [^\n]+:=\s*\[(.*?)\]", txt, re.S)
@@ -408,11 +458,7 @@ def verify_lean_file(lean_path: Path, M: int = 16) -> None:
             return []
         return [tuple(int(v.strip()) for v in t.split(",")) for t in re.findall(r"\(([^)]+)\)", body)]
 
-    for n in range(15, 21):
-        tA, tA_n = compute_n_tables(n, 1, None)
-        tB, tB_n = compute_n_tables(n, 2, None)
-        tRA, tRA_n = compute_n_tables(n, 1, M)
-        tRB, tRB_n = compute_n_tables(n, 2, M)
+    for n, tA, tA_n, tB, tB_n, tRA, tRA_n, tRB, tRB_n in results:
         assert parse_list(f"tableA_{n}") == tA, f"Mismatch in tableA_{n}"
         assert parse_list(f"tableA_{n}_none") == tA_n, f"Mismatch in tableA_{n}_none"
         assert parse_list(f"tableB_{n}") == tB, f"Mismatch in tableB_{n}"
@@ -421,23 +467,39 @@ def verify_lean_file(lean_path: Path, M: int = 16) -> None:
         assert parse_list(f"tableRppA_{n}_none") == tRA_n, f"Mismatch in tableRppA_{n}_none"
         assert parse_list(f"tableRppB_{n}") == tRB, f"Mismatch in tableRppB_{n}"
         assert parse_list(f"tableRppB_{n}_none") == tRB_n, f"Mismatch in tableRppB_{n}_none"
-    print(f"Verified all 48 tables in {lean_path} against exact Fraction arithmetic (M={M})!")
+    print(f"Verified all {8 * len(results)} tables in {lean_path} against exact Fraction arithmetic (M={M})!")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate/verify T7 and R++ budget tables for n=15..20.")
+    parser = argparse.ArgumentParser(description="Generate/verify T7 and R++ budget tables for n=15..20 (or n=6..14 with --low).")
     parser.add_argument("--M", type=int, default=16, help="Grid resolution M for R++ (default: 16)")
+    parser.add_argument("--low", action="store_true", help="Use lower range n = 6..14 instead of n = 15..20")
+    parser.add_argument("--dry-run", action="store_true", help="Compute tables in memory and report count/timing without emitting Lean")
     parser.add_argument("--emit-lean", action="store_true", help="Print Lean table definitions & theorems")
-    parser.add_argument("--verify-lean", type=Path, help="Verify all tables inside a BudgetTablesExt.lean file")
+    parser.add_argument("--verify-lean", type=Path, help="Verify all tables inside a BudgetTablesExt.lean or BudgetTablesLow.lean file")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_WORKERS,
+        help=f"Max worker processes across n (default: {DEFAULT_WORKERS}; 1 runs sequentially)",
+    )
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be >= 1")
+
+    n_values = tuple(range(6, 15)) if args.low else tuple(range(15, 21))
 
     if args.verify_lean is not None:
-        verify_lean_file(args.verify_lean, M=args.M)
+        verify_lean_file(args.verify_lean, M=args.M, n_values=n_values, workers=args.workers)
+    elif args.dry_run:
+        t0 = time.time()
+        results = compute_tables_range(n_values, M=args.M, workers=args.workers)
+        verify_silver_16_17_from_results(results)
+        print(f"Dry-run computed {8 * len(results)} tables for n={n_values[0]}..{n_values[-1]} (M={args.M}, workers={args.workers}) in {time.time() - t0:.2f}s")
     elif args.emit_lean:
-        verify_silver_16_17()
-        print(emit_lean_tables(M=args.M))
+        print(emit_lean_tables(M=args.M, n_values=n_values, workers=args.workers))
     else:
-        print_summary(M=args.M)
+        print_summary(M=args.M, n_values=n_values, workers=args.workers)
 
 
 if __name__ == "__main__":
