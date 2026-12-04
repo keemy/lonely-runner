@@ -37,6 +37,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import datetime
 import itertools
 import json
@@ -45,6 +46,8 @@ import os
 import time
 from fractions import Fraction
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+DEFAULT_WORKERS = min(4, max(1, (os.cpu_count() or 4) // 2))
 
 # ==============================================================================
 # 1. Exact Rational Replicas of Lean 4 Definitions
@@ -2117,189 +2120,227 @@ def write_markdown_report(data: Dict[str, Any], report_path: str) -> None:
         f.write("\n".join(lines) + "\n")
 
 
-def build_all(output_path: str, report_path: str) -> Dict[str, Any]:
+def _build_schur_mr_for_n(
+    n: int,
+) -> Tuple[int, Dict[int, Fraction], Dict[str, Any], List[Tuple[int, int, int, Fraction]]]:
+    r_min, r_max = MR_RANK_RANGE[n]
+    H_map_n: Dict[int, Fraction] = {}
+    schur_certs_n: Dict[str, Any] = {}
+    for r in range(r_min, r_max + 1):
+        Hv, cert = solve_schur_amgm_cert(n, r)
+        H_map_n[r] = Hv
+        schur_certs_n[f"n{n}_r{r}"] = cert
+    mr_specs = build_mr_cells_spec(n, H_map_n)
+    return n, H_map_n, schur_certs_n, mr_specs
+
+
+def _build_low_case_for_n(
+    args: Tuple[int, Optional[Dict[int, Fraction]], Optional[List[Tuple[int, int, int, Fraction]]]]
+) -> Tuple[int, Dict[str, Any], str]:
+    n, H_map_n, mr_specs_n = args
+    k_val = n + 1
+    H0 = H0_LOW[n]
+    euc_log = -(n / 2.0) * log_frac(Fraction(H0) * flagK(n))
+    dual_v2_log = -(n / 2.0) * log_frac(Fraction(H0) * flagKDual(n))
+
+    if n < 14:
+        effPow = (Fraction(H0) * flagKDual(n)) ** n
+        exact_log = dual_v2_log
+    else:
+        effPow = CRR2_14**14
+        exact_log = -7.0 * log_frac(CRR2_14)
+    B0_strict_rat, B0_cert = build_rat_log_cert(1, Fraction(1) / effPow, max_t=20, max_den_r=512)
+
+    a_unsh = [0] * (n - 1)
+    a_allok = max_s0_shifts_r0("allok", n, M=16, a_max=24)
+    a_rpp16 = max_s0_shifts_r0("rpp", n, M=16, a_max=24)
+    a_rpp64 = max_s0_shifts_r0("rpp", n, M=64, a_max=24)
+    a_rpp128 = list(a_rpp64)
+    for j_u, a_u in M128_LOW_UPGRADES.get(n, []):
+        a_rpp128[j_u - 1] = a_u
+    u_lo_rat, u_hi_rat, M_n_rat = sharp_M_bracket(n)
+
+    use_mr_s1 = n >= 13
+    use_mr_tA = n >= 13
+    use_mr_tB = n >= 11
+
+    s1_specs = mr_specs_n if use_mr_s1 else None
+    tA_specs = mr_specs_n if use_mr_tA else None
+    tB_specs = mr_specs_n if use_mr_tB else None
+
+    s1_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_s1 else "r0"
+    tA_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_tA else "r0"
+    tB_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_tB else "r0"
+
+    unsh_cells, B_unsh_rat = evaluate_cells_exact(n, s1_specs, a_unsh, eps_pool=Fraction(1, 2000))
+    s1_cells, B_allok_rat = evaluate_cells_exact(n, s1_specs, a_allok, eps_pool=Fraction(1, 2000))
+    if tB_specs == s1_specs:
+        tB_init_cells = s1_cells
+        emit_tB_init = False
+    else:
+        tB_init_cells, _ = evaluate_cells_exact(n, tB_specs, a_allok, eps_pool=Fraction(1, 2000))
+        emit_tB_init = True
+
+    strict_dmax = build_track_data(
+        n,
+        "strict_PB_Dmax",
+        s1_model,
+        s1_specs,
+        unsh_cells,
+        B0_strict_rat,
+        a_unsh,
+        a_rpp128,
+        max_stages=12,
+        M_n_rat=M_n_rat,
+        use_dmax=True,
+        allow_pd=False,
+    )
+    trackA = build_track_data(
+        n,
+        "strict_PB_to_PD",
+        tA_model,
+        tA_specs,
+        strict_dmax["cells"],
+        Fraction(*strict_dmax["B_target"]),
+        strict_dmax["a_stage2"],
+        a_rpp128,
+        max_stages=12,
+        M_n_rat=M_n_rat,
+        use_dmax=True,
+        allow_pd=True,
+    )
+    trackB = build_track_data(
+        n,
+        "allok_PB_to_PD",
+        tB_model,
+        tB_specs,
+        tB_init_cells,
+        B_allok_rat,
+        a_allok,
+        a_rpp128,
+        max_stages=6,
+        M_n_rat=M_n_rat,
+        use_dmax=True,
+        allow_pd=True,
+        emit_init_cells=emit_tB_init,
+    )
+
+    case_entry: Dict[str, Any] = {
+        "n": n,
+        "k": k_val,
+        "H0": H0,
+        "baseLcm": BASE_LCM_LOW[n],
+        "basePrimes": BASE_PRIMES_LOW[n],
+        "baseNsqf": BASE_PRIMES_PROD[n],
+        "dmaxTable": DMAX_TABLE[n],
+        "sharp_M": {
+            "u_lo": [u_lo_rat.numerator, u_lo_rat.denominator] if u_lo_rat is not None else None,
+            "u_hi": [u_hi_rat.numerator, u_hi_rat.denominator] if u_hi_rat is not None else None,
+            "M_n": [M_n_rat.numerator, M_n_rat.denominator],
+        },
+        "euc_log": round(euc_log, 6),
+        "dual_v2_log": round(dual_v2_log, 6),
+        "shifts": {
+            "a_unshifted_s0": a_unsh,
+            "a_allok_s0": a_allok,
+            "a_rpp_M16_s0": a_rpp16,
+            "a_rpp_M64_s0": a_rpp64,
+            "a_rpp_M128_s0": a_rpp128,
+        },
+        "baseline_PB": {
+            "source": BASELINE_INFO[n]["lean_name"],
+            "kind": BASELINE_INFO[n]["kind"],
+            "effPow": [str(effPow.numerator), str(effPow.denominator)],
+            "exact_log": round(exact_log, 6),
+            "cert_B0": [B0_strict_rat.numerator, B0_strict_rat.denominator],
+            "cert_B0_float": round(float(B0_strict_rat), 6),
+            "cert": [B0_cert[0], B0_cert[1], [B0_cert[2].numerator, B0_cert[2].denominator]],
+        },
+        "unshifted_PB": {
+            "model": s1_model,
+            "B_PB": [B_unsh_rat.numerator, B_unsh_rat.denominator],
+            "B_PB_float": round(float(B_unsh_rat), 6),
+            "num_cells": len(unsh_cells),
+            "cells": unsh_cells,
+        },
+        "stage1_PB": {
+            "model": s1_model,
+            "S1_fixed_point": 1,
+            "B_PB": [B_allok_rat.numerator, B_allok_rat.denominator],
+            "B_PB_float": round(float(B_allok_rat), 6),
+            "num_cells": len(s1_cells),
+            "cells": s1_cells,
+        },
+        "strict_PB_Dmax": strict_dmax,
+        "trackA_strict_to_pd": trackA,
+        "trackB_allok_to_pd": trackB,
+    }
+    if n >= 11:
+        r_min, r_max = MR_RANK_RANGE[n]
+        case_entry["multirank_summary"] = {
+            "r_min": r_min,
+            "r_max": r_max,
+            "num_cells": len(mr_specs_n),
+            "r0_unsh": round(eval_cells_pav_float(n, None, a_unsh)[0], 4),
+            "mr_unsh": round(eval_cells_pav_float(n, mr_specs_n, a_unsh)[0], 4),
+            "r0_allok": round(eval_cells_pav_float(n, None, a_allok)[0], 4),
+            "mr_allok": round(eval_cells_pav_float(n, mr_specs_n, a_allok)[0], 4),
+            "r0_rpp128": round(eval_cells_pav_float(n, None, a_rpp128)[0], 4),
+            "mr_rpp128": round(eval_cells_pav_float(n, mr_specs_n, a_rpp128)[0], 4),
+        }
+    summary_line = (
+        f"  n={n:2d} (k={k_val:2d}): Base={float(B0_strict_rat):6.2f} | "
+        f"DmaxPB={strict_dmax['B_target_float']:6.2f} ({strict_dmax['model']}, {strict_dmax['dmax_witness_count']} Dm) | "
+        f"AllOK={float(B_allok_rat):6.2f} ({s1_model}) | "
+        f"Strict->PD={trackA['B_target_float']:6.2f} ({tA_model}, {trackA['dmax_witness_count']}Dm/{trackA['failing_jk_count']}PD) | "
+        f"AllOK->PD={trackB['B_target_float']:6.2f} ({tB_model}, {trackB['dmax_witness_count']}Dm/{trackB['failing_jk_count']}PD)"
+    )
+    return n, case_entry, summary_line
+
+
+def build_all(output_path: str, report_path: str, workers: int = DEFAULT_WORKERS) -> Dict[str, Any]:
     t0 = time.time()
-    print("[1/4] Certifying Riesz delta & Schur H(n, r) bounds for n = 11..14...")
+    print(f"[1/4] Certifying Riesz delta & Schur H(n, r) bounds for n = 11..14 (workers={workers})...")
     for n, (dn, dd) in RIESZ_DELTA_LOW.items():
         assert verify_riesz_delta_lower_Q(n, dn, dd), f"rieszDelta failed n={n}"
 
     H_maps: Dict[int, Dict[int, Fraction]] = {}
     schur_certs: Dict[str, Any] = {}
     mr_specs_map: Dict[int, List[Tuple[int, int, int, Fraction]]] = {}
-    for n, (r_min, r_max) in MR_RANK_RANGE.items():
-        H_maps[n] = {}
-        for r in range(r_min, r_max + 1):
-            Hv, cert = solve_schur_amgm_cert(n, r)
-            H_maps[n][r] = Hv
-            schur_certs[f"n{n}_r{r}"] = cert
-        mr_specs_map[n] = build_mr_cells_spec(n, H_maps[n])
-        print(f"  n={n}: r={r_min}..{r_max}, {len(mr_specs_map[n])} multi-rank DP cells")
+    mr_ns = sorted(MR_RANK_RANGE.keys())
 
-    print("[2/4] Computing Stage 1 AllOK, Prime-Free Dmax, & Track A/B PB -> PD (n = 6..14)...")
-    cases: Dict[str, Any] = {}
-    for n in range(6, 15):
-        k_val = n + 1
-        H0 = H0_LOW[n]
-        euc_log = -(n / 2.0) * log_frac(Fraction(H0) * flagK(n))
-        dual_v2_log = -(n / 2.0) * log_frac(Fraction(H0) * flagKDual(n))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            mr_results = list(executor.map(_build_schur_mr_for_n, mr_ns))
+            mr_results.sort(key=lambda row: row[0])
+            for n, H_map_n, sc_n, mr_specs in mr_results:
+                r_min, r_max = MR_RANK_RANGE[n]
+                H_maps[n] = H_map_n
+                schur_certs.update(sc_n)
+                mr_specs_map[n] = mr_specs
+                print(f"  n={n}: r={r_min}..{r_max}, {len(mr_specs)} multi-rank DP cells")
 
-        if n < 14:
-            effPow = (Fraction(H0) * flagKDual(n)) ** n
-            exact_log = dual_v2_log
-        else:
-            effPow = CRR2_14**14
-            exact_log = -7.0 * log_frac(CRR2_14)
-        B0_strict_rat, B0_cert = build_rat_log_cert(1, Fraction(1) / effPow, max_t=20, max_den_r=512)
-
-        a_unsh = [0] * (n - 1)
-        a_allok = max_s0_shifts_r0("allok", n, M=16, a_max=24)
-        a_rpp16 = max_s0_shifts_r0("rpp", n, M=16, a_max=24)
-        a_rpp64 = max_s0_shifts_r0("rpp", n, M=64, a_max=24)
-        a_rpp128 = list(a_rpp64)
-        for j_u, a_u in M128_LOW_UPGRADES.get(n, []):
-            a_rpp128[j_u - 1] = a_u
-        u_lo_rat, u_hi_rat, M_n_rat = sharp_M_bracket(n)
-
-        # Model selection per (n, track):
-        # n=6..10: r=0 everywhere
-        # n=11,12: r=0 on Stage 1 / strict_PB_Dmax / Track A; MR r>=2 on Track B
-        # n=13,14: MR r>=3 everywhere
-        use_mr_s1 = n >= 13
-        use_mr_tA = n >= 13
-        use_mr_tB = n >= 11
-
-        s1_specs = mr_specs_map[n] if use_mr_s1 else None
-        tA_specs = mr_specs_map[n] if use_mr_tA else None
-        tB_specs = mr_specs_map[n] if use_mr_tB else None
-
-        s1_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_s1 else "r0"
-        tA_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_tA else "r0"
-        tB_model = f"r{MR_RANK_RANGE[n][0]}..{MR_RANK_RANGE[n][1]}" if use_mr_tB else "r0"
-
-        unsh_cells, B_unsh_rat = evaluate_cells_exact(n, s1_specs, a_unsh, eps_pool=Fraction(1, 2000))
-        s1_cells, B_allok_rat = evaluate_cells_exact(n, s1_specs, a_allok, eps_pool=Fraction(1, 2000))
-        if tB_specs == s1_specs:
-            tB_init_cells = s1_cells
-            emit_tB_init = False
-        else:
-            tB_init_cells, _ = evaluate_cells_exact(n, tB_specs, a_allok, eps_pool=Fraction(1, 2000))
-            emit_tB_init = True
-
-        strict_dmax = build_track_data(
-            n,
-            "strict_PB_Dmax",
-            s1_model,
-            s1_specs,
-            unsh_cells,
-            B0_strict_rat,
-            a_unsh,
-            a_rpp128,
-            max_stages=12,
-            M_n_rat=M_n_rat,
-            use_dmax=True,
-            allow_pd=False,
-        )
-        trackA = build_track_data(
-            n,
-            "strict_PB_to_PD",
-            tA_model,
-            tA_specs,
-            strict_dmax["cells"],
-            Fraction(*strict_dmax["B_target"]),
-            strict_dmax["a_stage2"],
-            a_rpp128,
-            max_stages=12,
-            M_n_rat=M_n_rat,
-            use_dmax=True,
-            allow_pd=True,
-        )
-        trackB = build_track_data(
-            n,
-            "allok_PB_to_PD",
-            tB_model,
-            tB_specs,
-            tB_init_cells,
-            B_allok_rat,
-            a_allok,
-            a_rpp128,
-            max_stages=6,
-            M_n_rat=M_n_rat,
-            use_dmax=True,
-            allow_pd=True,
-            emit_init_cells=emit_tB_init,
-        )
-
-        case_entry: Dict[str, Any] = {
-            "n": n,
-            "k": k_val,
-            "H0": H0,
-            "baseLcm": BASE_LCM_LOW[n],
-            "basePrimes": BASE_PRIMES_LOW[n],
-            "baseNsqf": BASE_PRIMES_PROD[n],
-            "dmaxTable": DMAX_TABLE[n],
-            "sharp_M": {
-                "u_lo": [u_lo_rat.numerator, u_lo_rat.denominator] if u_lo_rat is not None else None,
-                "u_hi": [u_hi_rat.numerator, u_hi_rat.denominator] if u_hi_rat is not None else None,
-                "M_n": [M_n_rat.numerator, M_n_rat.denominator],
-            },
-            "euc_log": round(euc_log, 6),
-            "dual_v2_log": round(dual_v2_log, 6),
-            "shifts": {
-                "a_unshifted_s0": a_unsh,
-                "a_allok_s0": a_allok,
-                "a_rpp_M16_s0": a_rpp16,
-                "a_rpp_M64_s0": a_rpp64,
-                "a_rpp_M128_s0": a_rpp128,
-            },
-            "baseline_PB": {
-                "source": BASELINE_INFO[n]["lean_name"],
-                "kind": BASELINE_INFO[n]["kind"],
-                "effPow": [str(effPow.numerator), str(effPow.denominator)],
-                "exact_log": round(exact_log, 6),
-                "cert_B0": [B0_strict_rat.numerator, B0_strict_rat.denominator],
-                "cert_B0_float": round(float(B0_strict_rat), 6),
-                "cert": [B0_cert[0], B0_cert[1], [B0_cert[2].numerator, B0_cert[2].denominator]],
-            },
-            "unshifted_PB": {
-                "model": s1_model,
-                "B_PB": [B_unsh_rat.numerator, B_unsh_rat.denominator],
-                "B_PB_float": round(float(B_unsh_rat), 6),
-                "num_cells": len(unsh_cells),
-                "cells": unsh_cells,
-            },
-            "stage1_PB": {
-                "model": s1_model,
-                "S1_fixed_point": 1,
-                "B_PB": [B_allok_rat.numerator, B_allok_rat.denominator],
-                "B_PB_float": round(float(B_allok_rat), 6),
-                "num_cells": len(s1_cells),
-                "cells": s1_cells,
-            },
-            "strict_PB_Dmax": strict_dmax,
-            "trackA_strict_to_pd": trackA,
-            "trackB_allok_to_pd": trackB,
-        }
-        if n >= 11:
+            print(f"[2/4] Computing Stage 1 AllOK, Prime-Free Dmax, & Track A/B PB -> PD (n = 6..14, workers={workers})...")
+            case_tasks = [(n, H_maps.get(n), mr_specs_map.get(n)) for n in range(6, 15)]
+            case_results = list(executor.map(_build_low_case_for_n, case_tasks))
+    else:
+        mr_results = [_build_schur_mr_for_n(n) for n in mr_ns]
+        for n, H_map_n, sc_n, mr_specs in mr_results:
             r_min, r_max = MR_RANK_RANGE[n]
-            case_entry["multirank_summary"] = {
-                "r_min": r_min,
-                "r_max": r_max,
-                "num_cells": len(mr_specs_map[n]),
-                "r0_unsh": round(eval_cells_pav_float(n, None, a_unsh)[0], 4),
-                "mr_unsh": round(eval_cells_pav_float(n, mr_specs_map[n], a_unsh)[0], 4),
-                "r0_allok": round(eval_cells_pav_float(n, None, a_allok)[0], 4),
-                "mr_allok": round(eval_cells_pav_float(n, mr_specs_map[n], a_allok)[0], 4),
-                "r0_rpp128": round(eval_cells_pav_float(n, None, a_rpp128)[0], 4),
-                "mr_rpp128": round(eval_cells_pav_float(n, mr_specs_map[n], a_rpp128)[0], 4),
-            }
+            H_maps[n] = H_map_n
+            schur_certs.update(sc_n)
+            mr_specs_map[n] = mr_specs
+            print(f"  n={n}: r={r_min}..{r_max}, {len(mr_specs)} multi-rank DP cells")
+
+        print(f"[2/4] Computing Stage 1 AllOK, Prime-Free Dmax, & Track A/B PB -> PD (n = 6..14, workers={workers})...")
+        case_tasks = [(n, H_maps.get(n), mr_specs_map.get(n)) for n in range(6, 15)]
+        case_results = [_build_low_case_for_n(task) for task in case_tasks]
+
+    case_results.sort(key=lambda row: row[0])
+    cases: Dict[str, Any] = {}
+    for n, case_entry, summary_line in case_results:
         cases[str(n)] = case_entry
-        print(
-            f"  n={n:2d} (k={k_val:2d}): Base={float(B0_strict_rat):6.2f} | "
-            f"DmaxPB={strict_dmax['B_target_float']:6.2f} ({strict_dmax['model']}, {strict_dmax['dmax_witness_count']} Dm) | "
-            f"AllOK={float(B_allok_rat):6.2f} ({s1_model}) | "
-            f"Strict->PD={trackA['B_target_float']:6.2f} ({tA_model}, {trackA['dmax_witness_count']}Dm/{trackA['failing_jk_count']}PD) | "
-            f"AllOK->PD={trackB['B_target_float']:6.2f} ({tB_model}, {trackB['dmax_witness_count']}Dm/{trackB['failing_jk_count']}PD)"
-        )
+        print(summary_line)
 
     results = {
         "metadata": {
@@ -2331,8 +2372,282 @@ def build_all(output_path: str, report_path: str) -> Dict[str, Any]:
 # ==============================================================================
 
 
-def verify_all_from_json(json_path: str) -> None:
-    print(f"Verifying every certificate in {json_path} from scratch in pure Fraction/int arithmetic...")
+def _verify_low_case_entry(
+    item: Tuple[int, Dict[str, Any], Dict[Tuple[int, int], Fraction]]
+) -> Tuple[int, int, int, int, int, int, int, int]:
+    n, case, H_cert_map = item
+    total_cells = 0
+    total_dmax_wits = 0
+    total_pd_wits = 0
+    total_primes = 0
+    total_base_certs = 0
+    max_t = 0
+    max_ds_digits = 0
+
+    assert case["dmaxTable"] == DMAX_TABLE[n]
+    sm = case["sharp_M"]
+    M_n_rat = Fraction(sm["M_n"][0], sm["M_n"][1])
+    if n <= 6:
+        assert M_n_rat >= Fraction(1, 1 << n)
+    else:
+        u_lo = Fraction(sm["u_lo"][0], sm["u_lo"][1])
+        u_hi = Fraction(sm["u_hi"][0], sm["u_hi"][1])
+        assert 0 <= u_lo <= u_hi <= 1
+        assert 2 * (n - 1) * u_lo <= n - 2
+        assert (n - 1) * u_lo * u_lo - (n - 2) * u_lo + 1 >= 0
+        assert (n - 1) * u_hi * u_hi - (n - 2) * u_hi + 1 <= 0
+        assert (u_hi * u_hi) / ((1 + 2 * u_lo - u_lo * u_lo) ** n) <= M_n_rat
+        assert Fraction(1, 1 << n) <= M_n_rat
+
+    assert len(case["shifts"]["a_allok_s0"]) == n - 1
+    assert case["shifts"]["a_allok_s0"][-1] == 0
+    for j, a in enumerate(case["shifts"]["a_allok_s0"][:-1], 1):
+        assert AllOK(2, n, j, 0, a), f"AllOK failed n={n}, j={j}, a={a}"
+
+    assert len(case["shifts"]["a_rpp_M16_s0"]) == n - 1
+    assert case["shifts"]["a_rpp_M16_s0"][-1] == 0
+    for j, a in enumerate(case["shifts"]["a_rpp_M16_s0"][:-1], 1):
+        assert RppAllOK(2, n, j, 0, a, 16), f"RppAllOK(M=16) failed n={n}, j={j}, a={a}"
+
+    assert len(case["shifts"]["a_rpp_M64_s0"]) == n - 1
+    assert case["shifts"]["a_rpp_M64_s0"][-1] == 0
+    for j, a in enumerate(case["shifts"]["a_rpp_M64_s0"][:-1], 1):
+        assert RppAllOK(2, n, j, 0, a, 64), f"RppAllOK(M=64) failed n={n}, j={j}, a={a}"
+
+    assert len(case["shifts"]["a_rpp_M128_s0"]) == n - 1
+    assert case["shifts"]["a_rpp_M128_s0"][-1] == 0
+    for j, a in enumerate(case["shifts"]["a_rpp_M128_s0"][:-1], 1):
+        assert RppAllOK(2, n, j, 0, a, 128), f"RppAllOK(M=128) failed n={n}, j={j}, a={a}"
+
+    bp = case["baseline_PB"]
+    effPow = Fraction(int(bp["effPow"][0]), int(bp["effPow"][1]))
+    if n < 14:
+        assert effPow == (Fraction(H0_LOW[n]) * flagKDual(n)) ** n
+    else:
+        assert effPow == CRR2_14**14
+    B0_base = Fraction(bp["cert_B0"][0], bp["cert_B0"][1])
+    bcert = (bp["cert"][0], bp["cert"][1], Fraction(bp["cert"][2][0], bp["cert"][2][1]))
+    assert checkRatLogCert(1, Fraction(1) / effPow, B0_base, bcert), f"Base B0 cert failed n={n}"
+    total_base_certs += 1
+
+    def verify_cell(c: Dict[str, Any], B_max: Fraction) -> None:
+        nonlocal total_cells, max_t, max_ds_digits
+        r = c["r"]
+        m = c["m"]
+        assert m == n - 1 - r
+        D_cell = c["D_cell"]
+        if r == 0:
+            assert D_cell == 1
+            H_r = Fraction(H0_LOW[n])
+        else:
+            H_r = H_cert_map[(n, r)]
+            assert H_r == Fraction(c["H_r"][0], c["H_r"][1])
+            for j_i in range(1, m + 1):
+                je = effective_j_for_cell(n, r, c["a_supp"], j_i)
+                assert 1 <= je <= n - 2
+        X = Fraction(4 * n * n * D_cell) / H_r
+        assert X == Fraction(int(c["X"][0]), int(c["X"][1]))
+        Fs = [Fraction(int(x[0]), int(x[1])) for x in c["Fs"]]
+        ds = [Fraction(int(x[0]), int(x[1])) for x in c["ds"]]
+        B_prime = Fraction(c["B_prime"][0], c["B_prime"][1])
+        cert = (c["cert"][0], c["cert"][1], Fraction(c["cert"][2][0], c["cert"][2][1]))
+        assert checkCellFinal(n, r, m, X, Fs, ds, B_prime, B_max, cert), (
+            f"checkCellFinal failed n={n}, r={r}, a={c['a_supp']}"
+        )
+        assert cellRatio(n, r, X, ds) == Fraction(int(c["cell_ratio"][0]), int(c["cell_ratio"][1]))
+        total_cells += 1
+        max_t = max(max_t, cert[1])
+        max_ds_digits = max(max_ds_digits, max(len(str(d.denominator)) for d in ds))
+
+    def check_lam_list_against_cells(
+        cells: Sequence[Dict[str, Any]], lam_list: Sequence[Tuple[int, Fraction]]
+    ) -> None:
+        for c in cells:
+            r = int(c["r"])
+            Dc = int(c["D_cell"])
+            assert Dc > 0
+            if r == 0:
+                assert Dc == 1
+            pds = Fraction(1)
+            for x in c["ds"]:
+                d_q = Fraction(int(x[0]), int(x[1]))
+                assert d_q > 0
+                pds *= d_q
+            lam_r = lookup_lambda_rat(lam_list, r)
+            assert lam_r > 0 and Fraction(Dc) / pds <= lam_r, (
+                f"checkCellLambda failed n={n} r={r} D_cell={Dc}"
+            )
+
+    B_unsh = Fraction(*case["unshifted_PB"]["B_PB"])
+    for c in case["unshifted_PB"]["cells"]:
+        verify_cell(c, B_unsh)
+
+    B_allok = Fraction(*case["stage1_PB"]["B_PB"])
+    for c in case["stage1_PB"]["cells"]:
+        verify_cell(c, B_allok)
+
+    for tkey, allow_pd in [
+        ("strict_PB_Dmax", False),
+        ("trackA_strict_to_pd", True),
+        ("trackB_allok_to_pd", True),
+    ]:
+        tr = case[tkey]
+        D_val = tr["divisor_D"]
+        assert D_val == BASE_LCM_LOW[n]
+        B0_rat = Fraction(*tr["B0_PB"])
+        B_scen_rat = Fraction(*tr["B_scen"])
+        B_target_rat = Fraction(*tr["B_target"])
+        assert B_scen_rat <= B_target_rat, f"B_scen > B_target at n={n} {tkey}"
+        avec = tr["a_stage2"]
+        assert len(avec) == n - 1 and avec[-1] == 0
+        for j, a in enumerate(avec[:-1], 1):
+            assert RppAllOK(2, n, j, 0, a, 64) or RppAllOK(2, n, j, 0, a, 128)
+        for c in tr["cells"]:
+            verify_cell(c, B_scen_rat)
+
+        trace = tr["stage_trace"]
+        assert len(trace) >= 1
+        if tkey == "strict_PB_Dmax":
+            expected_init = case["shifts"]["a_unshifted_s0"]
+            s_cells_cur = case["unshifted_PB"]["cells"]
+        elif tkey == "trackA_strict_to_pd":
+            expected_init = case["strict_PB_Dmax"]["a_stage2"]
+            s_cells_cur = case["strict_PB_Dmax"]["cells"]
+            assert B0_rat == Fraction(*case["strict_PB_Dmax"]["B_target"])
+        else:
+            expected_init = case["shifts"]["a_allok_s0"]
+            s_cells_cur = case["stage1_PB"]["cells"]
+        assert trace[0]["a_prev"] == expected_init
+        prev_B_prior = B0_rat
+        for st_idx, st in enumerate(trace):
+            assert st["stage"] == st_idx
+            B_prior_st = Fraction(st["B_prior"][0], st["B_prior"][1])
+            if st_idx == 0:
+                assert B_prior_st == B0_rat
+                if "stage_cells" in st:
+                    scs = st["stage_cells"]
+                    b_sc = Fraction(*st["stage_cells_B"])
+                    bmax_sc = max(Fraction(sc["B_prime"][0], sc["B_prime"][1]) for sc in scs)
+                    assert b_sc == bmax_sc
+                    for sc in scs:
+                        verify_cell(sc, b_sc)
+                    s_cells_cur = scs
+            else:
+                assert st["a_prev"] == trace[st_idx - 1]["a_next"]
+                if "stage_cells" in st:
+                    scs = st["stage_cells"]
+                    b_sc = Fraction(*st["stage_cells_B"])
+                    bmax_sc = max(Fraction(sc["B_prime"][0], sc["B_prime"][1]) for sc in scs)
+                    assert b_sc == bmax_sc
+                    for sc in scs:
+                        verify_cell(sc, b_sc)
+                    assert B_prior_st == min(prev_B_prior, bmax_sc)
+                    s_cells_cur = scs
+                else:
+                    assert B_prior_st == prev_B_prior
+            prev_B_prior = B_prior_st
+
+            lam_st = deserialize_lam_list(st["lam_list"])
+            check_lam_list_against_cells(s_cells_cur, lam_st)
+
+            assert len(st["a_next"]) == n - 1 and st["a_next"][-1] == 0
+            for j, a_val in enumerate(st["a_next"][:-1], 1):
+                assert a_val >= st["a_prev"][j - 1]
+                assert RppAllOK(2, n, j, 0, a_val, 64) or RppAllOK(2, n, j, 0, a_val, 128)
+
+            dm_map = {(dw["j"], dw["k"]): dw for dw in st["dmax_witnesses"]}
+            for (_, _), dw in dm_map.items():
+                e = n - dw["k"]
+                assert 0 <= e < len(DMAX_TABLE[n])
+                assert dw["Dmax"] == DMAX_TABLE[n][e]
+                F_dw = Fraction(int(dw["F"][0]), int(dw["F"][1]))
+                assert F_dw == flagFdelta(n, dw["j"], dw["a"])
+                eta_dw = Fraction(int(dw["etaSq"][0]), int(dw["etaSq"][1]))
+                assert eta_dw == Fraction(1)
+                u_c = (dw["u_cert"][0], dw["u_cert"][1], Fraction(dw["u_cert"][2][0], dw["u_cert"][2][1]))
+                assert verify_dmax_witness_cell_sharp(
+                    n, dw["j"], dw["k"], dw["Dmax"], M_n_rat, F_dw, eta_dw, lam_st, B_target_rat, u_c
+                ), f"checkDmaxWitnessCellSharp failed n={n} {tkey} s={st_idx}"
+                total_dmax_wits += 1
+
+            for j in range(1, n - 1):
+                a_prev_j = st["a_prev"][j - 1]
+                a_next_j = st["a_next"][j - 1]
+                if a_next_j <= a_prev_j:
+                    continue
+                for k in range(2, n - j + 1):
+                    if t3w_ok_Q(n, j, k, a_next_j):
+                        continue
+                    if (j, k) in dm_map:
+                        assert dm_map[(j, k)]["a"] == a_next_j
+                    else:
+                        assert allow_pd, f"strict_PB_Dmax unclosed ({j},{k}) at n={n}, s={st_idx}"
+        assert trace[-1]["a_next"] == avec
+
+        if allow_pd:
+            for pname, plist in tr["prime_lists"].items():
+                cert_sub = (
+                    plist["cert_sub"][0],
+                    plist["cert_sub"][1],
+                    plist["cert_sub"][2],
+                    plist["cert_sub"][3],
+                    int(plist["cert_sub"][4]),
+                )
+                assert verify_log_bound_cert_sub(B_target_rat, D_val, plist["primes"], cert_sub), (
+                    f"log_bound_of_cert_sub failed n={n} {tkey} {pname}"
+                )
+                total_primes += 1
+                N_sqf = BASE_PRIMES_PROD[n]
+                for p in plist["primes"]:
+                    assert is_prime(p) and (D_val % p != 0)
+                    N_sqf *= p
+                assert N_sqf == int(plist["N_sqf"])
+                st_map = {x["stage"]: x["witnesses"] for x in plist["pd_stages"]}
+                for st in trace:
+                    st_idx = st["stage"]
+                    assert st_idx in st_map, f"Missing pd_stages stage={st_idx}"
+                    dm_set = {(dw["j"], dw["k"]) for dw in st["dmax_witnesses"]}
+                    wit_map = {(w["j"], w["k"]): w for w in st_map[st_idx]}
+                    B_stage_rat = Fraction(st["B_prior"][0], st["B_prior"][1])
+                    lam_st = deserialize_lam_list(st["lam_list"])
+                    for j in range(1, n - 1):
+                        a_prev_j = st["a_prev"][j - 1]
+                        a_next_j = st["a_next"][j - 1]
+                        if a_next_j <= a_prev_j:
+                            continue
+                        for k in range(2, n - j + 1):
+                            if t3w_ok_Q(n, j, k, a_next_j) or (j, k) in dm_set:
+                                continue
+                            assert (j, k) in wit_map, (
+                                f"Missing PD witness n={n} {tkey} {pname} s={st_idx} ({j},{k})"
+                            )
+                            w = wit_map[(j, k)]
+                            G_p = Fraction(int(w["G_p"][0]), int(w["G_p"][1]))
+                            u_cert = (
+                                w["u_cert"][0],
+                                w["u_cert"][1],
+                                Fraction(w["u_cert"][2][0], w["u_cert"][2][1]),
+                            )
+                            pd_cert = tuple(w["pd_cert"])
+                            assert verify_pd_witness_cell_sharp(
+                                n, j, k, a_next_j, B_stage_rat, M_n_rat, lam_st, N_sqf, G_p, u_cert, pd_cert
+                            ), f"checkPDWitnessCellSharp failed n={n} {tkey} {pname} s={st_idx} ({j},{k})"
+                            total_pd_wits += 1
+
+    return (
+        n,
+        total_base_certs,
+        total_cells,
+        total_dmax_wits,
+        total_pd_wits,
+        total_primes,
+        max_t,
+        max_ds_digits,
+    )
+
+
+def verify_all_from_json(json_path: str, workers: int = DEFAULT_WORKERS) -> None:
+    print(f"Verifying every certificate in {json_path} from scratch in pure Fraction/int arithmetic (workers={workers})...")
     with open(json_path) as f:
         data = json.load(f)
 
@@ -2346,265 +2661,23 @@ def verify_all_from_json(json_path: str) -> None:
     for _, cert in meta["schur_amgm_certs"].items():
         H_cert_map[(cert["n"], cert["r"])] = Fraction(cert["Hnum"], cert["Hden"])
 
-    total_cells = 0
-    total_dmax_wits = 0
-    total_pd_wits = 0
-    total_primes = 0
-    total_base_certs = 0
-    max_t = 0
-    max_ds_digits = 0
+    case_items = [
+        (int(n_str), case, H_cert_map)
+        for n_str, case in sorted(data["cases"].items(), key=lambda kv: int(kv[0]))
+    ]
+    if workers > 1 and len(case_items) > 1:
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            ver_results = list(executor.map(_verify_low_case_entry, case_items))
+    else:
+        ver_results = [_verify_low_case_entry(item) for item in case_items]
 
-    for n_str, case in data["cases"].items():
-        n = int(n_str)
-        assert case["dmaxTable"] == DMAX_TABLE[n]
-        sm = case["sharp_M"]
-        M_n_rat = Fraction(sm["M_n"][0], sm["M_n"][1])
-        if n <= 6:
-            assert M_n_rat >= Fraction(1, 1 << n)
-        else:
-            u_lo = Fraction(sm["u_lo"][0], sm["u_lo"][1])
-            u_hi = Fraction(sm["u_hi"][0], sm["u_hi"][1])
-            assert 0 <= u_lo <= u_hi <= 1
-            assert 2 * (n - 1) * u_lo <= n - 2
-            assert (n - 1) * u_lo * u_lo - (n - 2) * u_lo + 1 >= 0
-            assert (n - 1) * u_hi * u_hi - (n - 2) * u_hi + 1 <= 0
-            assert (u_hi * u_hi) / ((1 + 2 * u_lo - u_lo * u_lo) ** n) <= M_n_rat
-            assert Fraction(1, 1 << n) <= M_n_rat
-
-        assert len(case["shifts"]["a_allok_s0"]) == n - 1
-        assert case["shifts"]["a_allok_s0"][-1] == 0
-        for j, a in enumerate(case["shifts"]["a_allok_s0"][:-1], 1):
-            assert AllOK(2, n, j, 0, a), f"AllOK failed n={n}, j={j}, a={a}"
-
-        assert len(case["shifts"]["a_rpp_M16_s0"]) == n - 1
-        assert case["shifts"]["a_rpp_M16_s0"][-1] == 0
-        for j, a in enumerate(case["shifts"]["a_rpp_M16_s0"][:-1], 1):
-            assert RppAllOK(2, n, j, 0, a, 16), f"RppAllOK(M=16) failed n={n}, j={j}, a={a}"
-
-        assert len(case["shifts"]["a_rpp_M64_s0"]) == n - 1
-        assert case["shifts"]["a_rpp_M64_s0"][-1] == 0
-        for j, a in enumerate(case["shifts"]["a_rpp_M64_s0"][:-1], 1):
-            assert RppAllOK(2, n, j, 0, a, 64), f"RppAllOK(M=64) failed n={n}, j={j}, a={a}"
-
-        assert len(case["shifts"]["a_rpp_M128_s0"]) == n - 1
-        assert case["shifts"]["a_rpp_M128_s0"][-1] == 0
-        for j, a in enumerate(case["shifts"]["a_rpp_M128_s0"][:-1], 1):
-            assert RppAllOK(2, n, j, 0, a, 128), f"RppAllOK(M=128) failed n={n}, j={j}, a={a}"
-
-        bp = case["baseline_PB"]
-        effPow = Fraction(int(bp["effPow"][0]), int(bp["effPow"][1]))
-        if n < 14:
-            assert effPow == (Fraction(H0_LOW[n]) * flagKDual(n)) ** n
-        else:
-            assert effPow == CRR2_14**14
-        B0_base = Fraction(bp["cert_B0"][0], bp["cert_B0"][1])
-        bcert = (bp["cert"][0], bp["cert"][1], Fraction(bp["cert"][2][0], bp["cert"][2][1]))
-        assert checkRatLogCert(1, Fraction(1) / effPow, B0_base, bcert), f"Base B0 cert failed n={n}"
-        total_base_certs += 1
-
-        def verify_cell(c: Dict[str, Any], B_max: Fraction) -> None:
-            nonlocal total_cells, max_t, max_ds_digits
-            r = c["r"]
-            m = c["m"]
-            assert m == n - 1 - r
-            D_cell = c["D_cell"]
-            if r == 0:
-                assert D_cell == 1
-                H_r = Fraction(H0_LOW[n])
-            else:
-                H_r = H_cert_map[(n, r)]
-                assert H_r == Fraction(c["H_r"][0], c["H_r"][1])
-                for j_i in range(1, m + 1):
-                    je = effective_j_for_cell(n, r, c["a_supp"], j_i)
-                    assert 1 <= je <= n - 2
-            X = Fraction(4 * n * n * D_cell) / H_r
-            assert X == Fraction(int(c["X"][0]), int(c["X"][1]))
-            Fs = [Fraction(int(x[0]), int(x[1])) for x in c["Fs"]]
-            ds = [Fraction(int(x[0]), int(x[1])) for x in c["ds"]]
-            B_prime = Fraction(c["B_prime"][0], c["B_prime"][1])
-            cert = (c["cert"][0], c["cert"][1], Fraction(c["cert"][2][0], c["cert"][2][1]))
-            assert checkCellFinal(n, r, m, X, Fs, ds, B_prime, B_max, cert), (
-                f"checkCellFinal failed n={n}, r={r}, a={c['a_supp']}"
-            )
-            assert cellRatio(n, r, X, ds) == Fraction(int(c["cell_ratio"][0]), int(c["cell_ratio"][1]))
-            total_cells += 1
-            max_t = max(max_t, cert[1])
-            max_ds_digits = max(max_ds_digits, max(len(str(d.denominator)) for d in ds))
-
-        def check_lam_list_against_cells(
-            cells: Sequence[Dict[str, Any]], lam_list: Sequence[Tuple[int, Fraction]]
-        ) -> None:
-            for c in cells:
-                r = int(c["r"])
-                Dc = int(c["D_cell"])
-                assert Dc > 0
-                if r == 0:
-                    assert Dc == 1
-                pds = Fraction(1)
-                for x in c["ds"]:
-                    d_q = Fraction(int(x[0]), int(x[1]))
-                    assert d_q > 0
-                    pds *= d_q
-                lam_r = lookup_lambda_rat(lam_list, r)
-                assert lam_r > 0 and Fraction(Dc) / pds <= lam_r, (
-                    f"checkCellLambda failed n={n} r={r} D_cell={Dc}"
-                )
-
-        B_unsh = Fraction(*case["unshifted_PB"]["B_PB"])
-        for c in case["unshifted_PB"]["cells"]:
-            verify_cell(c, B_unsh)
-
-        B_allok = Fraction(*case["stage1_PB"]["B_PB"])
-        for c in case["stage1_PB"]["cells"]:
-            verify_cell(c, B_allok)
-
-        for tkey, allow_pd in [
-            ("strict_PB_Dmax", False),
-            ("trackA_strict_to_pd", True),
-            ("trackB_allok_to_pd", True),
-        ]:
-            tr = case[tkey]
-            D_val = tr["divisor_D"]
-            assert D_val == BASE_LCM_LOW[n]
-            B0_rat = Fraction(*tr["B0_PB"])
-            B_scen_rat = Fraction(*tr["B_scen"])
-            B_target_rat = Fraction(*tr["B_target"])
-            assert B_scen_rat <= B_target_rat, f"B_scen > B_target at n={n} {tkey}"
-            avec = tr["a_stage2"]
-            assert len(avec) == n - 1 and avec[-1] == 0
-            for j, a in enumerate(avec[:-1], 1):
-                assert RppAllOK(2, n, j, 0, a, 64) or RppAllOK(2, n, j, 0, a, 128)
-            for c in tr["cells"]:
-                verify_cell(c, B_scen_rat)
-
-            trace = tr["stage_trace"]
-            assert len(trace) >= 1
-            if tkey == "strict_PB_Dmax":
-                expected_init = case["shifts"]["a_unshifted_s0"]
-                s_cells_cur = case["unshifted_PB"]["cells"]
-            elif tkey == "trackA_strict_to_pd":
-                expected_init = case["strict_PB_Dmax"]["a_stage2"]
-                s_cells_cur = case["strict_PB_Dmax"]["cells"]
-                assert B0_rat == Fraction(*case["strict_PB_Dmax"]["B_target"])
-            else:
-                expected_init = case["shifts"]["a_allok_s0"]
-                s_cells_cur = case["stage1_PB"]["cells"]
-            assert trace[0]["a_prev"] == expected_init
-            prev_B_prior = B0_rat
-            for st_idx, st in enumerate(trace):
-                assert st["stage"] == st_idx
-                B_prior_st = Fraction(st["B_prior"][0], st["B_prior"][1])
-                if st_idx == 0:
-                    assert B_prior_st == B0_rat
-                    if "stage_cells" in st:
-                        scs = st["stage_cells"]
-                        b_sc = Fraction(*st["stage_cells_B"])
-                        bmax_sc = max(Fraction(sc["B_prime"][0], sc["B_prime"][1]) for sc in scs)
-                        assert b_sc == bmax_sc
-                        for sc in scs:
-                            verify_cell(sc, b_sc)
-                        s_cells_cur = scs
-                else:
-                    assert st["a_prev"] == trace[st_idx - 1]["a_next"]
-                    if "stage_cells" in st:
-                        scs = st["stage_cells"]
-                        b_sc = Fraction(*st["stage_cells_B"])
-                        bmax_sc = max(Fraction(sc["B_prime"][0], sc["B_prime"][1]) for sc in scs)
-                        assert b_sc == bmax_sc
-                        for sc in scs:
-                            verify_cell(sc, b_sc)
-                        assert B_prior_st == min(prev_B_prior, bmax_sc)
-                        s_cells_cur = scs
-                    else:
-                        assert B_prior_st == prev_B_prior
-                prev_B_prior = B_prior_st
-
-                lam_st = deserialize_lam_list(st["lam_list"])
-                check_lam_list_against_cells(s_cells_cur, lam_st)
-
-                assert len(st["a_next"]) == n - 1 and st["a_next"][-1] == 0
-                for j, a_val in enumerate(st["a_next"][:-1], 1):
-                    assert a_val >= st["a_prev"][j - 1]
-                    assert RppAllOK(2, n, j, 0, a_val, 64) or RppAllOK(2, n, j, 0, a_val, 128)
-
-                dm_map = {(dw["j"], dw["k"]): dw for dw in st["dmax_witnesses"]}
-                for (_, _), dw in dm_map.items():
-                    e = n - dw["k"]
-                    assert 0 <= e < len(DMAX_TABLE[n])
-                    assert dw["Dmax"] == DMAX_TABLE[n][e]
-                    F_dw = Fraction(int(dw["F"][0]), int(dw["F"][1]))
-                    assert F_dw == flagFdelta(n, dw["j"], dw["a"])
-                    eta_dw = Fraction(int(dw["etaSq"][0]), int(dw["etaSq"][1]))
-                    assert eta_dw == Fraction(1)
-                    u_c = (dw["u_cert"][0], dw["u_cert"][1], Fraction(dw["u_cert"][2][0], dw["u_cert"][2][1]))
-                    assert verify_dmax_witness_cell_sharp(
-                        n, dw["j"], dw["k"], dw["Dmax"], M_n_rat, F_dw, eta_dw, lam_st, B_target_rat, u_c
-                    ), f"checkDmaxWitnessCellSharp failed n={n} {tkey} s={st_idx}"
-                    total_dmax_wits += 1
-
-                for j in range(1, n - 1):
-                    a_prev_j = st["a_prev"][j - 1]
-                    a_next_j = st["a_next"][j - 1]
-                    if a_next_j <= a_prev_j:
-                        continue
-                    for k in range(2, n - j + 1):
-                        if t3w_ok_Q(n, j, k, a_next_j):
-                            continue
-                        if (j, k) in dm_map:
-                            assert dm_map[(j, k)]["a"] == a_next_j
-                        else:
-                            assert allow_pd, f"strict_PB_Dmax unclosed ({j},{k}) at n={n}, s={st_idx}"
-            assert trace[-1]["a_next"] == avec
-
-            if allow_pd:
-                for pname, plist in tr["prime_lists"].items():
-                    cert_sub = (
-                        plist["cert_sub"][0],
-                        plist["cert_sub"][1],
-                        plist["cert_sub"][2],
-                        plist["cert_sub"][3],
-                        int(plist["cert_sub"][4]),
-                    )
-                    assert verify_log_bound_cert_sub(B_target_rat, D_val, plist["primes"], cert_sub), (
-                        f"log_bound_of_cert_sub failed n={n} {tkey} {pname}"
-                    )
-                    total_primes += 1
-                    N_sqf = BASE_PRIMES_PROD[n]
-                    for p in plist["primes"]:
-                        assert is_prime(p) and (D_val % p != 0)
-                        N_sqf *= p
-                    assert N_sqf == int(plist["N_sqf"])
-                    st_map = {x["stage"]: x["witnesses"] for x in plist["pd_stages"]}
-                    for st in trace:
-                        st_idx = st["stage"]
-                        assert st_idx in st_map, f"Missing pd_stages stage={st_idx}"
-                        dm_set = {(dw["j"], dw["k"]) for dw in st["dmax_witnesses"]}
-                        wit_map = {(w["j"], w["k"]): w for w in st_map[st_idx]}
-                        B_stage_rat = Fraction(st["B_prior"][0], st["B_prior"][1])
-                        lam_st = deserialize_lam_list(st["lam_list"])
-                        for j in range(1, n - 1):
-                            a_prev_j = st["a_prev"][j - 1]
-                            a_next_j = st["a_next"][j - 1]
-                            if a_next_j <= a_prev_j:
-                                continue
-                            for k in range(2, n - j + 1):
-                                if t3w_ok_Q(n, j, k, a_next_j) or (j, k) in dm_set:
-                                    continue
-                                assert (j, k) in wit_map, (
-                                    f"Missing PD witness n={n} {tkey} {pname} s={st_idx} ({j},{k})"
-                                )
-                                w = wit_map[(j, k)]
-                                G_p = Fraction(int(w["G_p"][0]), int(w["G_p"][1]))
-                                u_cert = (
-                                    w["u_cert"][0],
-                                    w["u_cert"][1],
-                                    Fraction(w["u_cert"][2][0], w["u_cert"][2][1]),
-                                )
-                                pd_cert = tuple(w["pd_cert"])
-                                assert verify_pd_witness_cell_sharp(
-                                    n, j, k, a_next_j, B_stage_rat, M_n_rat, lam_st, N_sqf, G_p, u_cert, pd_cert
-                                ), f"checkPDWitnessCellSharp failed n={n} {tkey} {pname} s={st_idx} ({j},{k})"
-                                total_pd_wits += 1
+    total_base_certs = sum(r[1] for r in ver_results)
+    total_cells = sum(r[2] for r in ver_results)
+    total_dmax_wits = sum(r[3] for r in ver_results)
+    total_pd_wits = sum(r[4] for r in ver_results)
+    total_primes = sum(r[5] for r in ver_results)
+    max_t = max((r[6] for r in ver_results), default=0)
+    max_ds_digits = max((r[7] for r in ver_results), default=0)
 
     print(
         f"VERIFIED 100% PASS in pure Fraction/int: "
@@ -2628,14 +2701,22 @@ def main() -> None:
     parser.add_argument("--report", default=default_report, help="Output Markdown report path")
     parser.add_argument("--verify", action="store_true", help="Verify emitted JSON in pure Fraction/int")
     parser.add_argument("--verify-only", action="store_true", help="Only verify existing JSON")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_WORKERS,
+        help=f"Max worker processes across n (default: {DEFAULT_WORKERS}; 1 runs sequentially)",
+    )
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be >= 1")
 
     if args.verify_only:
-        verify_all_from_json(args.out)
+        verify_all_from_json(args.out, workers=args.workers)
         return
-    build_all(args.out, args.report)
+    build_all(args.out, args.report, workers=args.workers)
     if args.verify:
-        verify_all_from_json(args.out)
+        verify_all_from_json(args.out, workers=args.workers)
 
 
 if __name__ == "__main__":

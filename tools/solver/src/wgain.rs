@@ -115,6 +115,19 @@ fn compute_top_rem(
     sum
 }
 
+#[inline(always)]
+fn dec_deg_for_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16; 512]) {
+    let mv = &ct.masks[v];
+    for mw in 0..ct.nw {
+        let mut tbits = mv.w[mw] & uncov.w[mw];
+        while tbits != 0 {
+            let tb = tbits.trailing_zeros() as usize;
+            tbits &= tbits - 1;
+            deg[(mw << 6) + tb] -= 1;
+        }
+    }
+}
+
 /// Core weighted-gain `(B)/(E)` pruning loop.
 ///
 /// `use_cap2_init` selects whether `IterDual` initializes round 0 with `Cap2` weights
@@ -127,6 +140,51 @@ pub fn wgain_prune_with_schedule(
     rem: usize,
     mode: WGainMode,
     use_cap2_init: bool,
+    scratch: &mut WGainScratch,
+) -> WGainStats {
+    wgain_prune_core(ct, uncov, forb, rem, mode, use_cap2_init, None, None, scratch)
+}
+
+/// Incremental-state version of `wgain_prune_with_schedule` using pre-maintained
+/// `cv[v] = |masks[v] ∩ uncov|` and `deg[t] = |coverers[t] \ forb|` (updating `deg`
+/// in-place whenever `(E)` forbids speeds).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn wgain_prune_inc(
+    ct: &CoverTables,
+    uncov: &BitSet,
+    forb: &mut BitSet,
+    rem: usize,
+    mode: WGainMode,
+    use_cap2_init: bool,
+    cv: &[u16; 513],
+    deg: &mut [u16; 512],
+    scratch: &mut WGainScratch,
+) -> WGainStats {
+    wgain_prune_core(
+        ct,
+        uncov,
+        forb,
+        rem,
+        mode,
+        use_cap2_init,
+        Some(cv),
+        Some(deg),
+        scratch,
+    )
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn wgain_prune_core(
+    ct: &CoverTables,
+    uncov: &BitSet,
+    forb: &mut BitSet,
+    rem: usize,
+    mode: WGainMode,
+    use_cap2_init: bool,
+    inc_cv: Option<&[u16; 513]>,
+    mut inc_deg: Option<&mut [u16; 512]>,
     scratch: &mut WGainScratch,
 ) -> WGainStats {
     if uncov.is_zero(ct.nw) {
@@ -159,18 +217,38 @@ pub fn wgain_prune_with_schedule(
     for round in 0..max_rounds {
         rounds = round + 1;
 
-        // 1. Compute live degree deg[t] for each t in uncov_t; prune immediately if deg[t] == 0.
-        for &t16 in &scratch.uncov_t {
-            let t = t16 as usize;
-            let d = ct.coverer_bits[t].count_and_not(forb, ct.cov_nw) as u16;
-            if d == 0 {
-                return WGainStats {
-                    pruned: true,
-                    deletions: total_deletions,
-                    rounds,
-                };
+        // 1. Check/compute live degree deg[t] for each t in uncov_t; prune immediately if deg[t] == 0.
+        if let Some(ref deg_ext) = inc_deg {
+            for &t16 in &scratch.uncov_t {
+                let t = t16 as usize;
+                let d = deg_ext[t];
+                debug_assert_eq!(
+                    d as u32,
+                    ct.coverer_bits[t].count_and_not(forb, ct.cov_nw),
+                    "incremental deg mismatch in wgain at t={t}"
+                );
+                if d == 0 {
+                    return WGainStats {
+                        pruned: true,
+                        deletions: total_deletions,
+                        rounds,
+                    };
+                }
+                scratch.deg[t] = d;
             }
-            scratch.deg[t] = d;
+        } else {
+            for &t16 in &scratch.uncov_t {
+                let t = t16 as usize;
+                let d = ct.coverer_bits[t].count_and_not(forb, ct.cov_nw) as u16;
+                if d == 0 {
+                    return WGainStats {
+                        pruned: true,
+                        deletions: total_deletions,
+                        rounds,
+                    };
+                }
+                scratch.deg[t] = d;
+            }
         }
 
         // 2. Assign integer weights w[t] and accumulate sum_w.
@@ -196,22 +274,27 @@ pub fn wgain_prune_with_schedule(
             WGainMode::IterDual => {
                 if round == 0 {
                     if use_cap2_init {
-                        for &v16 in &scratch.allowed_v {
-                            let v = v16 as usize;
-                            let m = &ct.masks[v];
-                            let mut c = 0u32;
-                            for i in 0..ct.nw {
-                                c += (m.w[i] & uncov.w[i]).count_ones();
+                        let cv_ref: &[u16; 513] = if let Some(ext_cv) = inc_cv {
+                            ext_cv
+                        } else {
+                            for &v16 in &scratch.allowed_v {
+                                let v = v16 as usize;
+                                let m = &ct.masks[v];
+                                let mut c = 0u32;
+                                for i in 0..ct.nw {
+                                    c += (m.w[i] & uncov.w[i]).count_ones();
+                                }
+                                scratch.cv[v] = c as u16;
                             }
-                            scratch.cv[v] = c as u16;
-                        }
+                            &scratch.cv
+                        };
                         for &t16 in &scratch.uncov_t {
                             let t = t16 as usize;
                             let mut mx = 0u16;
                             for &v16 in &ct.coverers[t] {
                                 let v = v16 as usize;
                                 if !forb.test(v) {
-                                    let c = scratch.cv[v];
+                                    let c = cv_ref[v];
                                     if c > mx {
                                         mx = c;
                                     }
@@ -289,6 +372,9 @@ pub fn wgain_prune_with_schedule(
             let g = scratch.gains[v];
             if g < kth && g + ub_rem_m1 < sum_w {
                 forb.set(v);
+                if let Some(ref mut deg_ext) = inc_deg {
+                    dec_deg_for_v(ct, v, uncov, deg_ext);
+                }
                 round_del += 1;
             }
         }
@@ -879,6 +965,58 @@ mod tests {
                 .map(|v| canonical_orbit_key_pub(v, q))
                 .collect();
             assert_eq!(orb0, orb4, "orbit mismatch n={n} p={p}");
+        }
+    }
+
+    #[test]
+    fn test_wgain_inc_matches_exact() {
+        for &(n, p, rem_lo, rem_hi) in &[(9usize, 199u32, 3usize, 7usize), (12, 307, 3, 8)] {
+            let ct = CoverTables::new(n, p);
+            let nodes = sample_residual_nodes(&ct, n, rem_lo, rem_hi, 100);
+            let mut scr1 = WGainScratch::new();
+            let mut scr2 = WGainScratch::new();
+            for nd in &nodes {
+                let mut cv = [0u16; 513];
+                for v in 1..=ct.half {
+                    let mut c = 0u32;
+                    for i in 0..ct.nw {
+                        c += (ct.masks[v].w[i] & nd.uncov.w[i]).count_ones();
+                    }
+                    cv[v] = c as u16;
+                }
+                let mut deg0 = [0u16; 512];
+                for t in 0..ct.half {
+                    if nd.uncov.test(t) {
+                        deg0[t] = ct.coverer_bits[t].count_and_not(&nd.forb, ct.cov_nw) as u16;
+                    }
+                }
+                for &mode in &[WGainMode::InvDeg, WGainMode::InvDegSq, WGainMode::IterDual] {
+                    for &cap2_init in &[false, true] {
+                        let mut f1 = nd.forb;
+                        let mut f2 = nd.forb;
+                        let mut d2 = deg0;
+                        let st1 = wgain_prune_with_schedule(
+                            &ct, &nd.uncov, &mut f1, nd.rem, mode, cap2_init, &mut scr1,
+                        );
+                        let st2 = wgain_prune_inc(
+                            &ct, &nd.uncov, &mut f2, nd.rem, mode, cap2_init, &cv, &mut d2, &mut scr2,
+                        );
+                        assert_eq!(st1, st2);
+                        assert_eq!(f1, f2);
+                        if !st2.pruned {
+                            for t in 0..ct.half {
+                                if nd.uncov.test(t) {
+                                    assert_eq!(
+                                        d2[t] as u32,
+                                        ct.coverer_bits[t].count_and_not(&f2, ct.cov_nw),
+                                        "deg mismatch at t={t}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

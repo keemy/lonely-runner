@@ -106,3 +106,126 @@ impl BitSet {
         c
     }
 }
+
+/// Compile-time fixed-width bitset (`NW` 64-bit words) so `cover_dfs_fast<NW>` keeps
+/// `covered` / `forb` / `uncov` completely in registers and unrolls popcount loops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SmallBitSet<const NW: usize> {
+    pub w: [u64; NW],
+}
+
+#[allow(dead_code)]
+impl<const NW: usize> SmallBitSet<NW> {
+    pub const ZERO: Self = Self { w: [0; NW] };
+
+    #[inline(always)]
+    pub fn from_bitset(b: &BitSet) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = b.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, bit: usize) {
+        self.w[bit >> 6] |= 1u64 << (bit & 63);
+    }
+
+    #[inline(always)]
+    pub fn test(&self, bit: usize) -> bool {
+        (self.w[bit >> 6] & (1u64 << (bit & 63))) != 0
+    }
+
+    #[inline(always)]
+    pub fn or_bitset(&self, other: &BitSet) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = self.w[i] | other.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn and_not_from_bitset(full: &BitSet, covered: &Self) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = full.w[i] & !covered.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn is_subset_of_bitset(&self, other: &BitSet) -> bool {
+        let mut diff = 0u64;
+        let mut i = 0;
+        while i < NW {
+            diff |= self.w[i] & !other.w[i];
+            i += 1;
+        }
+        diff == 0
+    }
+
+    #[inline(always)]
+    pub fn is_eq_bitset(&self, other: &BitSet) -> bool {
+        let mut diff = 0u64;
+        let mut i = 0;
+        while i < NW {
+            diff |= self.w[i] ^ other.w[i];
+            i += 1;
+        }
+        diff == 0
+    }
+
+    #[inline(always)]
+    pub fn count_ones(&self) -> u32 {
+        let mut c = 0u32;
+        let mut i = 0;
+        while i < NW {
+            c += self.w[i].count_ones();
+            i += 1;
+        }
+        c
+    }
+
+    #[inline(always)]
+    pub fn count_and_bitset(&self, other: &BitSet) -> u32 {
+        let mut c = 0u32;
+        let mut i = 0;
+        while i < NW {
+            c += (self.w[i] & other.w[i]).count_ones();
+            i += 1;
+        }
+        c
+    }
+
+    #[inline(always)]
+    pub fn count_bitset_and_not(bits: &BitSet, forb: &Self) -> u32 {
+        let mut c = 0u32;
+        let mut i = 0;
+        while i < NW {
+            c += (bits.w[i] & !forb.w[i]).count_ones();
+            i += 1;
+        }
+        c
+    }
+
+    #[inline(always)]
+    pub fn first_diff_from_bitset(full: &BitSet, covered: &Self) -> Option<usize> {
+        let mut i = 0;
+        while i < NW {
+            let d = full.w[i] & !covered.w[i];
+            if d != 0 {
+                return Some((i << 6) + d.trailing_zeros() as usize);
+            }
+            i += 1;
+        }
+        None
+    }
+}
