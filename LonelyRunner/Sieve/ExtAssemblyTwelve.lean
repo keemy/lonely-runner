@@ -1,58 +1,70 @@
 module
 
-public import LonelyRunner.Sieve.ExtAssembly
-public meta import LonelyRunner.Sieve.ProductBound
+public import LonelyRunner.Sieve.ZonotopeAssembly
 
 @[expose] public section
 
 /-!
-# `k = 12` rust-empty list (`primesElevenTrust`)
+# `k = 12` rust-empty DualCap+V2 list (`primesElevenTrust`)
 
-`I_ext(11, 12, p) = ∅` for each `p` was printed `EMPTY` by `lr-solver solve 11 p 2,2,3`
-and recorded in `RustTrustLog`. Greedy `primesEleven` is **not** this list: small
-primes (`13..43`, `59`, `61`, `73`, `89`) are survivors at `ell = 12`.
+Consecutive `42`-prime list `[47..263]` (`ln D ≈ 216.36 > 215.23`), cleared via
+`lr-solver` with `LR_WSHIFT=1` (`[2,2,3]` at `ell = 12` for all primes except `61, 73`,
+which clear at `[2,2,2,3]`, `ell = 24`) and recorded in `RustTrustLog`.
+Threshold proved strictly in pure kernel `decide` via `DualCap + 2D HKZ Voronoi`.
 -/
+
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
+set_option exponentiation.threshold 512
 
 namespace LonelyRunner
 
 open scoped BigOperators
 
-/-- Rust-empty 42-prime list for `k = 12` (`n = 11`, `H₀ = 530`, chain `[2,2,3]`). -/
+/-- Rust-empty 42-prime DualCap+V2 list `[47..263]` for `k = 12` (`n = 11`, `H₀ = 530`). -/
 def primesElevenTrust : List ℕ :=
-  [47, 53, 67, 71, 79, 83, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151,
-    157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239,
-    241, 251, 257, 263, 269, 271, 277, 281]
+  [47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131,
+    137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223,
+    227, 229, 233, 239, 241, 251, 257, 263]
 
 /-- Exact modulus `baseLcm 11 * ∏ primesElevenTrust`. -/
 def modulusElevenTrust : ℕ :=
-  27720 * 47 * 53 * 67 * 71 * 79 * 83 * 97 * 101 * 103 * 107 * 109 * 113 * 127 * 131 *
-    137 * 139 * 149 * 151 * 157 * 163 * 167 * 173 * 179 * 181 * 191 * 193 * 197 * 199 *
-    211 * 223 * 227 * 229 * 233 * 239 * 241 * 251 * 257 * 263 * 269 * 271 * 277 * 281
+  27720 * 47 * 53 * 59 * 61 * 67 * 71 * 73 * 79 * 83 * 89 * 97 * 101 * 103 * 107 *
+    109 * 113 * 127 * 131 * 137 * 139 * 149 * 151 * 157 * 163 * 167 * 173 * 179 * 181 *
+    191 * 193 * 197 * 199 * 211 * 223 * 227 * 229 * 233 * 239 * 241 * 251 * 257 * 263
 
 theorem extSieveLcm_primesElevenTrust :
     extSieveLcm 11 primesElevenTrust = modulusElevenTrust := by
   unfold extSieveLcm primesElevenTrust modulusElevenTrust
   rw [baseLcm_eleven]
-  native_decide
+  decide
 
-set_option maxHeartbeats 4000000 in
-/-- Threshold for `k = 12` (`n = 11` moving, `H₀ = 530`) on `primesElevenTrust`. -/
-theorem flag_ellipsoid_threshold_eleven_trust :
+/-- Pure-kernel DualCap+V2 threshold for `k = 12` (`n = 11`, `H₀ = 530`) on `primesElevenTrust`. -/
+theorem flag_dual_v2_threshold_eleven_trust :
     1 ≤ ((extSieveLcm 11 primesElevenTrust : ℚ) ^ 2) *
-      (((530 : ℚ) * flagK 11) ^ 11) := by
+      (((530 : ℚ) * flagKDual 11) ^ 11) := by
   rw [extSieveLcm_primesElevenTrust]
-  unfold modulusElevenTrust
-  native_decide
+  refine threshold_of_qpair
+    (cQP := QPair.powNat (QPair.reduce (QPair.mul (QPair.ofNat 530) (flagKDualQP 11))) 11)
+    (QPair.powNat_valid (QPair.reduce_valid (QPair.mul_valid (QPair.ofNat_valid 530)
+      (flagKDualQP_valid (by omega)))) 11)
+    ?_ (by decide)
+  rw [QPair.toRat_powNat,
+    QPair.toRat_reduce (QPair.mul_valid (QPair.ofNat_valid 530) (flagKDualQP_valid (by omega))),
+    QPair.toRat_mul, QPair.toRat_ofNat, toRat_flagKDualQP (by omega)]; push_cast; rfl
 
-/-- Ready-to-use `k = 12` (`n = 11`) assembler for `primesElevenTrust`. -/
+/-- Ready-to-use `k = 12` (`n = 11`) DualCap+V2 assembler for `primesElevenTrust`. -/
 theorem posInt_eleven_of_primeDivs_trust
     (hprev : ∀ m < 11, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
     (hdiv : ∀ p ∈ primesElevenTrust, ∀ v : Fin 11 → ℕ,
       Function.Injective v → (∀ i, 0 < v i) → ¬ HasLR v → p ∣ speedProd v) :
     LonelyRunnerPosInt 11 ((1 : ℝ) / ((11 : ℕ) + 1)) :=
-  posInt_of_primeDivs (n := 11) (H₀ := 530) (by omega)
-    (flagC_pos_all (by omega)) (by norm_num) primesElevenTrust hdiv
-    (fun hv_pos hprim hce => ellipsoid_speed_product_bound_eleven hprev hv_pos hprim hce)
-    flag_ellipsoid_threshold_eleven_trust
+  posInt_of_primeDivs_pow (n := 11) (C := ((530 : ℚ) * flagKDual 11) ^ 11) (by omega)
+    (pow_nonneg (mul_nonneg (by norm_num)
+      (le_of_lt (flagKDual_pos_of_check
+        (checkDualV2Hyps_six_to_twentyone 11 (by omega) (by omega))))) 11)
+    primesElevenTrust hdiv
+    (fun hv_pos hprim hce => ellipsoid_speed_product_bound_dual_v2_eleven hprev hv_pos hprim hce)
+    flag_dual_v2_threshold_eleven_trust
 
 end LonelyRunner

@@ -62,7 +62,7 @@ lake build FastSieve +FastSieve:dynlib LonelyRunner.ThirteenRunners
 | 9 | `primesEightUniform` | **live** (`NineRunners`) | 18 | 181 | 94.70 | +5.46 | `[3,3]` `fix0` (`ell=9`), FastSieve shards |
 | 10 | `primesNineFast` | **live** (`TenRunners`) | 23 | 257 | 126.64 | +2.06 | `[5,2]` `fix0` (`ell=10`), FastSieve shards |
 | 11 | `primesTenB` | **live** (`ElevenRunners`) | 32 | 263 | 170.59 | +3.56 | `[2,2,2,2,11]` (`p ≤ 109`, `176`); Idea B `[2,2,2,2]` (`p > 110`, `16`), FastSieve shards |
-| 12 | `primesElevenTrust` | **live** (`TwelveRunners`, rust-trust) | 42 | 281 | 221.85 | +4.97 | `[2,2,3]` (`ell=12`), `lr-solver` EMPTY + `rustEmptyLog_sound` |
+| 12 | `primesElevenTrust` | **live** (`TwelveRunners`, rust-trust, DualCap+V2) | 42 | 263 | 216.36 | **+1.13** DualCap | `[2,2,3]` (`ell=12`, 40p) + `[2,2,2,3]` (`ell=24` for `61,73`) w/ `WSHIFT+O4`, `lr-solver` EMPTY + `rustEmptyLog_sound` |
 | 13 | `primesTwelveTrust` | **live** (`ThirteenRunners`, rust-trust) | 46 | 439 | 273.87 | **+1.30** DualCap | `[2,2,2,2]` (`ell=16`) Idea B, `lr-solver` tight-only + `rustTightLog_sound` |
 | 14 | `primesThirteen` | threshold (`DualCap+V2`) | 67 | 367 | 343.46 | +5.62 | greedy `p > n+1` (`ExtAssemblyHigh` / `ZonotopeAssembly`) |
 | 15 | `primesFourteenRR2` | threshold (**Tier A+**, drops `439`) | 78 | 433 | 409.44 | +0.15 | greedy `p > n+1` (`RelationRankSchur`) |
@@ -84,7 +84,7 @@ k=10 primesNineFast      [19, 137, 139, 149, 157, 163, 167, 173, 179, 181, 191, 
 k=11 primesTenB          [31, 43, 53, 97, 103, 107, 109, 127, 131, 137, 139, 149, 151, 157, 163,
                           167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239,
                           241, 251, 263]
-k=12 primesElevenTrust   [47..281] (42 primes; excludes small survivors at [2,2,3])
+k=12 primesElevenTrust   [47..263] (42 consecutive primes; DualCap+V2; 61,73 @ ell=24; Staged Track A `TwelveRunnersStaged` uses 35p [47..227])
 k=13 primesTwelveTrust   [167..439] (46 primes; excludes 17..163, 173)
 ```
 
@@ -107,7 +107,7 @@ k=13 primesTwelveTrust   [167..439] (46 primes; excludes 17..163, 173)
 | 9 | `bench k9` **0.13s** | FastSieve shards **1.4s** wall | `NineRunners` | 18 shards (`p=181` slowest) |
 | 10 | `[5,2]` ~**11s** (192 core-s) | FastSieve shards **53s** wall (~7m core) | `TenRunners` | 23 shards (`p=251` 53s; `p=257` 48s) |
 | 11 | orbit-CRT **57.6s** | FastSieve hybrid **~10m** + **4.0h** (`p=263` B) | `ElevenRunners` | kernel-checked; `p=263` 14,455s |
-| 12 | `[2,2,3]` **~55s** emit (8T) | glue **2.5s** | `TwelveRunners` | rust-trust EMPTY |
+| 12 | `WSHIFT+O4` **18.17s** emit (`42p`; `35p` **13.58s**, 18T) | glue **3.90s** (`0` warnings) | `TwelveRunners` / `TwelveRunnersStaged` | rust-trust EMPTY (`DualCap+V2` `[47..263]`, staged Track A `[47..227]`) |
 | 13 | `[2,2,2,2]` O4 **~52m** emit (8T) | glue **1.7s** | `ThirteenRunners` | rust-trust tight-only + DualCap |
 | 14–21 | — | Pure-kernel `by decide` bound stack (see below) | `ZonotopeAssembly`..`BudgetTablesExt` | thresholds + assemblers; emptiness open |
 

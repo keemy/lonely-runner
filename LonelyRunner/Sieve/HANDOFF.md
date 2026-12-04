@@ -9,7 +9,7 @@ All agents: **read this first, then claim a task** before editing. Never edit a 
   - `k = 9`: FastSieve shards + `primesEightUniform` (`[3, 3]`, `ell = 9`, `H₀ = 228`) in `NineRunners`.
   - `k = 10`: FastSieve shards + `primesNineFast` (`[5, 2]`, `ell = 10`, `H₀ = 316`) in `TenRunners`.
   - `k = 11`: kernel-checked hybrid `primesTenB` (`[2,2,2,2,11]` for `p ≤ 109`; Idea-B `fastTightOrbitChainSearch` `ell = 16` for `p > 110`, `H₀ = 416`, `ln D ≈ 170.59`) in `ElevenRunners`.
-  - `k = 12`: rust-trust `primesElevenTrust` (`[2,2,3]`, `ell = 12`, 42 primes, max `281`, `H₀ = 530`, `ln D ≈ 221.85`; axiom `rustEmptyLog_sound`) in `TwelveRunners`.
+  - `k = 12`: rust-trust `primesElevenTrust` (consecutive `42` primes `[47..263]`, `DualCap+V2` pure-kernel `decide`, `H₀ = 530`, `ln D = 216.36 > 215.23`, `40` primes `[2,2,3]` + `61,73` `[2,2,2,3]` w/ `WSHIFT+O4` in **`18.17s`**, axiom `rustEmptyLog_sound`) in `TwelveRunners`; staged Track A `35`-prime `[47..227]` wiring (`13.58s` emit) in `TwelveRunnersStaged`.
   - `k = 13`: rust-trust `primesTwelveTrust` (`[2,2,2,2]`, `ell = 16`, 46 primes, `167..439`, DualCap, Idea B, `H₀ = 659`, `ln D ≈ 273.87`; axiom `rustTightLog_sound`) in `ThirteenRunners`.
 - **Target frontier is `k = 18..21` (`n = 17..20`).** Do not replay Allikvere (`k = 16`, Zenodo `23304361`), Toner (`k = 17`, Zenodo `23552885`), or Silver (`k = 18`, Zenodo `24662550`) searches.
 - **Unconditional certified bounds & glue through `k = 21`** (`0 sorry`, `0 warnings`, pure kernel `by decide`, `0 native_decide`, strictly `[propext, Classical.choice, Quot.sound]`):
