@@ -763,4 +763,122 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_lower_k_multi_lever_equivalence() {
+        use std::collections::HashSet;
+        use crate::solver::{
+            SolveConfig, SolverOpts, canonical_orbit_key_pub, solve_prime_with_full_opts,
+        };
+
+        let cases: &[(usize, u32, &[u32])] = &[
+            (6, 71, &[2, 2]),
+            (6, 47, &[2, 2, 2]),
+            (6, 41, &[2, 2, 2, 7]),
+            (7, 71, &[2, 2]),
+        ];
+
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+
+            let mut orbit_sets: Vec<(bool, Vec<Vec<u32>>)> = Vec::new();
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+
+                for &wshift in &[false, true] {
+                    let mut base = solve_prime_with_full_opts(
+                        &cfg,
+                        SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wshift: Some(wshift),
+                            wgain_mode: Some(0),
+                            lpcut: Some(0),
+                            lpactive: Some(false),
+                            lpwarm: Some(false),
+                            lprcf: Some(false),
+                            ..SolverOpts::default()
+                        },
+                    );
+                    norm(&mut base.survivors);
+
+                    let wmodes: &[usize] = if wshift { &[1, 2, 3] } else { &[2] };
+                    for &wmode in wmodes {
+                        let mut stacked = solve_prime_with_full_opts(
+                            &cfg,
+                            SolverOpts {
+                                orderly_lvl: Some(ord_lvl),
+                                orderly_leaf: Some(ord_leaf),
+                                wshift: Some(wshift),
+                                wgain_mode: Some(wmode),
+                                lpcut: Some(3),
+                                lpcut_max: Some(20),
+                                lpactive: Some(true),
+                                lprcf: Some(true),
+                                ..SolverOpts::default()
+                            },
+                        );
+                        norm(&mut stacked.survivors);
+                        assert_eq!(
+                            stacked.empty, base.empty,
+                            "empty mismatch n={n} p={p} ord={ord_lvl} wshift={wshift} wgain={wmode}"
+                        );
+                        assert_eq!(
+                            stacked.level1_covers, base.level1_covers,
+                            "l1_covers mismatch n={n} p={p} ord={ord_lvl} wshift={wshift} wgain={wmode}"
+                        );
+                        assert_eq!(
+                            stacked.survivors, base.survivors,
+                            "survivors mismatch n={n} p={p} ord={ord_lvl} wshift={wshift} wgain={wmode}"
+                        );
+                        assert!(
+                            stacked.lp_calls > 0,
+                            "expected lp_calls > 0 for n={n} p={p} ord={ord_lvl}"
+                        );
+                        assert!(
+                            stacked.wgain_prunes > 0 || stacked.wgain_dels > 0,
+                            "expected wgain activity for n={n} p={p} ord={ord_lvl} wgain={wmode}"
+                        );
+                        if wshift && wmode == 2 {
+                            orbit_sets.push((stacked.empty, stacked.survivors));
+                        }
+                    }
+                }
+            }
+
+            // Cross-check orderly=0 vs orderly=4 orbit equivalence with all levers active.
+            assert_eq!(orbit_sets.len(), 2);
+            assert_eq!(orbit_sets[0].0, orbit_sets[1].0);
+            let q = steps.iter().product::<u32>() * p;
+            let orb0: HashSet<Vec<u32>> = orbit_sets[0]
+                .1
+                .iter()
+                .map(|v| canonical_orbit_key_pub(v, q))
+                .collect();
+            let orb4: HashSet<Vec<u32>> = orbit_sets[1]
+                .1
+                .iter()
+                .map(|v| canonical_orbit_key_pub(v, q))
+                .collect();
+            assert_eq!(orb0, orb4, "orbit mismatch n={n} p={p}");
+        }
+    }
 }

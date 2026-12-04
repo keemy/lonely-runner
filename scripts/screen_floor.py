@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""General-k floor screening driver and Tier-B bound analyzer for lr-solver.
+"""General-k floor screening driver and certified-bound analyzer for lr-solver.
 
-Drives `./tools/solver/target/release/lr-solver solve` across any `k` (composite or
+Drives `./tools/solver/target/release/lr-solver solve` across `k = 3..21` (composite or
 prime `K = n + 1`, prime `p`, or composite prime power `q^e`) with:
   - `LR_WSHIFT=1` by default (Toner Lemma C.3 weighted shift; disable via `--no-wshift`)
-  - `LR_ORDERLY=4 LR_ORDERLY_LEAF=1` automatically when `p` is prime (and automatically
-    omitted when `p` is composite, because `lr-solver` requires prime modulus `p` for
-    orderly canonicalization).
+  - `LR_ORDERLY=4 LR_ORDERLY_LEAF=1` automatically when `p` is prime (override via
+    `--orderly-mode {0,1,3,4}`; automatically omitted when `p` is composite because
+    `lr-solver` requires prime modulus `p` for orderly canonicalization)
+  - Optional forwarding for `--wgain`, `--lpactive`, `--lpcut`, `--lpcut-max`,
+    `--lpwarm`, `--lprcf`, `--lpcuts`, and `--branch` (all cleared from inherited env).
 
 Also provides `--summary-bound` to compute exact greedy `p_max` impact for any
-`(k, logB, baseLcm, extras, dropped_primes)`.
+`(k, logB, baseLcm, extras, dropped_primes)` across built-in certified bounds for `k = 7..21`.
 """
 from __future__ import annotations
 
 import argparse
+from fractions import Fraction
 import json
 import math
 import os
@@ -27,18 +30,76 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOLVER = ROOT / "tools" / "solver" / "target" / "release" / "lr-solver"
 
-# Reference thresholds from LonelyRunner/Sieve/BOUNDS.md & RelationRankTierB.lean.
-# For k=18 and k=19, exact rational constants from RelationRankTierB.lean:
-#   k=18 (n=17): cTB_17 = 610889 / 10^39, logB = -(17/2)*ln(cTB_17) = 650.0566...
-#   k=19 (n=18): cTB_18 = 3459062 / 10^43, logB = -(18/2)*ln(cTB_18) = 755.5882...
-DEFAULT_TIER_B_LOG_B: dict[int, float] = {
-    16: -(15 / 2.0) * math.log(1135044 / 10**33),  # ~465.3204
-    17: -(16 / 2.0) * math.log(909567 / 10**36),   # ~553.3788
-    18: -(17 / 2.0) * math.log(610889 / 10**39),   # ~650.0566
-    19: -(18 / 2.0) * math.log(3459062 / 10**43),  # ~755.5882
+# Exact certified H0 constants from ProductBound / ProductBoundExt / ProductBoundExtHigh / Bounds20_21.
+CERTIFIED_H0: dict[int, int] = {
+    6: 101,
+    7: 157,
+    8: 228,
+    9: 316,
+    10: 416,
+    11: 530,
+    12: 659,
+    13: 802,
+    14: 961,
+    15: 1133,
+    16: 1320,
+    17: 1522,
+    18: 1739,
+    19: 1971,
+    20: 2217,
 }
-# Exact cTB_16QP for k=17 (n=16) if queried:
-# Note in BOUNDS.md k=17 logB = 553.38 (check exact constant if needed).
+
+
+def _flag_b_rat(n: int, r: int) -> Fraction:
+    return Fraction(2 * r, (n + 1) * (n + 1 - r)) ** 2
+
+
+def _flag_c_rat(n: int, r: int) -> Fraction:
+    return _flag_b_rat(n, r + 1) - _flag_b_rat(n, r)
+
+
+def _flag_c_dual_rat(n: int, r: int) -> Fraction:
+    if r == n - 2:
+        return Fraction(1, 3)
+    if r == n - 3:
+        return _flag_b_rat(n, n - 1) - Fraction(1, 3) - _flag_b_rat(n, n - 3)
+    return _flag_c_rat(n, r)
+
+
+def _flag_k_dual_rat(n: int) -> Fraction:
+    out = Fraction(1, 1)
+    for r in range(n - 1):
+        out *= _flag_c_dual_rat(n, r)
+    return out
+
+
+def _dual_cap_v2_log_b(k: int) -> float:
+    n = k - 1
+    return -(n / 2.0) * math.log(float(CERTIFIED_H0[n] * _flag_k_dual_rat(n)))
+
+
+# Reference thresholds from LonelyRunner/Sieve/BOUNDS.md:
+# - k = 7..14, 20..21: DualCap + 2D-Voronoi (ZonotopeAssembly.lean / Bounds20_21.lean)
+# - k = 15: Relation-Rank Tier A+ (RelationRankSchur.lean, cRR2_14 = 404469 / 10^31)
+# - k = 16..19: Relation-Rank Tier B (RelationRankTierB.lean)
+DEFAULT_TIER_B_LOG_B: dict[int, float] = {
+    **{k: _dual_cap_v2_log_b(k) for k in range(7, 15)},
+    15: -(14 / 2.0) * math.log(404469 / 10**31),  # ~409.2887 (Tier A+)
+    16: -(15 / 2.0) * math.log(1135044 / 10**33),  # ~465.3204 (Tier B)
+    17: -(16 / 2.0) * math.log(909567 / 10**36),   # ~553.3788 (Tier B)
+    18: -(17 / 2.0) * math.log(610889 / 10**39),   # ~650.0566 (Tier B)
+    19: -(18 / 2.0) * math.log(3459062 / 10**43),  # ~755.5882 (Tier B)
+    20: _dual_cap_v2_log_b(20),                    # ~907.9363 (DualCap+V2)
+    21: _dual_cap_v2_log_b(21),                    # ~1034.4458 (DualCap+V2)
+}
+
+DEFAULT_LOG_B_SOURCE: dict[int, str] = {
+    **{k: "DualCap+V2" for k in range(7, 15)},
+    15: "RelRank Tier A+",
+    **{k: "RelRank Tier B" for k in range(16, 20)},
+    20: "DualCap+V2",
+    21: "DualCap+V2",
+}
 
 
 def is_prime(n: int) -> bool:
@@ -174,6 +235,14 @@ def parse_solver_output(stdout: str, stderr: str, timeout_ms: int | None, max_su
     gcd_hits = grab_int(r"\bgcd=(\d+)")
     few_ext = grab_int(r"\bfew_ext=(\d+)")
     threads_used = grab_int(r"\bthreads=(\d+)")
+    wgain_prunes = grab_int(r"WGAINSTATS\b[^\n]*\bprunes=(\d+)")
+    wgain_dels = grab_int(r"WGAINSTATS\b[^\n]*\bdels=(\d+)")
+    lp_calls = grab_int(r"LPSTATS\b[^\n]*\bcalls=(\d+)")
+    lp_prunes = grab_int(r"LPSTATS\b[^\n]*\bprunes=(\d+)")
+    lp_fixed = grab_int(r"LPSTATS\b[^\n]*\bfixed=(\d+)")
+    lp_warms = grab_int(r"LPSTATS\b[^\n]*\bwarms=(\d+)")
+    lp_cg_calls = grab_int(r"LPSTATS\b[^\n]*\bcg_calls=(\d+)")
+    lp_cg_prunes = grab_int(r"LPSTATS\b[^\n]*\bcg_prunes=(\d+)")
 
     surv_match = re.search(
         r"total survivors collected:\s*(\d+)\s*\(tight_only=(true|false),\s*non_tight=(\d+)\)",
@@ -241,6 +310,14 @@ def parse_solver_output(stdout: str, stderr: str, timeout_ms: int | None, max_su
         "gcd": gcd_hits,
         "few_ext": few_ext,
         "threads": threads_used,
+        "wgain_prunes": wgain_prunes,
+        "wgain_dels": wgain_dels,
+        "lp_calls": lp_calls,
+        "lp_prunes": lp_prunes,
+        "lp_fixed": lp_fixed,
+        "lp_warms": lp_warms,
+        "lp_cg_calls": lp_cg_calls,
+        "lp_cg_prunes": lp_cg_prunes,
         "survivors": survivors,
         "tight_only": tight_only,
         "non_tight": non_tight,
@@ -250,6 +327,21 @@ def parse_solver_output(stdout: str, stderr: str, timeout_ms: int | None, max_su
         "shard_items": shard_items,
         "shard_total": shard_total,
     }
+
+
+def _resolve_effective_lpcut(
+    lpcut: int | None,
+    lpactive: bool,
+    lpwarm: bool,
+    lprcf: bool,
+    lpcuts: int,
+    branch: int,
+) -> int:
+    if lpcut is not None:
+        return lpcut
+    if lpactive or lpwarm or lprcf or lpcuts > 0 or branch in (1, 3):
+        return 3
+    return 0
 
 
 def run_single_solve(
@@ -266,26 +358,46 @@ def run_single_solve(
     no_orderly: bool,
     skip_tight: bool,
     no_ext: bool,
+    orderly_mode: int | None = None,
+    wgain: int = 0,
+    lpactive: bool = False,
+    lpcut: int | None = None,
+    lpcut_max: int | None = None,
+    lpwarm: bool = False,
+    lprcf: bool = False,
+    lpcuts: int = 0,
+    branch: int = 0,
 ) -> dict[str, Any]:
     n = k - 1
     env = os.environ.copy()
-    for var in (
-        "LR_WSHIFT",
-        "LR_ORDERLY",
-        "LR_ORDERLY_LEAF",
-        "LR_SPLIT_DEPTH",
-        "LR_SHARD",
-        "LR_SHARD_INFO",
-        "LR_SKIP_TIGHT",
-    ):
-        env.pop(var, None)
+    for var in list(env.keys()):
+        if var.startswith("LR_"):
+            env.pop(var, None)
 
     env["LR_WSHIFT"] = "1" if wshift else "0"
     p_is_prime = is_prime(p)
-    use_orderly = p_is_prime and not no_orderly
-    if use_orderly:
-        env["LR_ORDERLY"] = "4"
+    req_orderly = 4 if orderly_mode is None else orderly_mode
+    use_orderly_mode = req_orderly if (p_is_prime and not no_orderly and req_orderly > 0) else 0
+    if use_orderly_mode > 0:
+        env["LR_ORDERLY"] = str(use_orderly_mode)
         env["LR_ORDERLY_LEAF"] = "1"
+    if wgain > 0:
+        env["LR_WGAIN"] = str(wgain)
+    eff_lpcut = _resolve_effective_lpcut(lpcut, lpactive, lpwarm, lprcf, lpcuts, branch)
+    if eff_lpcut > 0:
+        env["LR_LPCUT"] = str(eff_lpcut)
+    if lpcut_max is not None:
+        env["LR_LPCUT_MAX"] = str(lpcut_max)
+    if lpactive:
+        env["LR_LPACTIVE"] = "1"
+    if lpwarm:
+        env["LR_LPWARM"] = "1"
+    if lprcf:
+        env["LR_LPRCF"] = "1"
+    if lpcuts > 0:
+        env["LR_LPCUTS"] = str(lpcuts)
+    if branch > 0:
+        env["LR_BRANCH"] = str(branch)
     if split_depth is not None:
         env["LR_SPLIT_DEPTH"] = str(split_depth)
     if shard is not None:
@@ -342,7 +454,15 @@ def run_single_solve(
             "p_is_prime": p_is_prime,
             "chain": chain,
             "wshift": wshift,
-            "orderly": 4 if use_orderly else 0,
+            "orderly": use_orderly_mode,
+            "wgain": wgain,
+            "lpactive": lpactive,
+            "lpcut": eff_lpcut,
+            "lpcut_max": lpcut_max,
+            "lpwarm": lpwarm,
+            "lprcf": lprcf,
+            "lpcuts": lpcuts,
+            "branch": branch,
             "split_depth": split_depth,
             "shard": shard,
             "skip_tight_requested": skip_tight,
@@ -391,7 +511,8 @@ def run_summary_bound(args: argparse.Namespace) -> None:
     k = args.k
     log_b = args.log_b if args.log_b is not None else DEFAULT_TIER_B_LOG_B.get(k)
     if log_b is None:
-        raise SystemExit(f"No built-in Tier B logB for k={k}; please pass --log-b")
+        raise SystemExit(f"No built-in certified logB for k={k} (supported: 7..21); please pass --log-b")
+    bound_src = "custom --log-b" if args.log_b is not None else DEFAULT_LOG_B_SOURCE.get(k, "built-in")
     base_lcm = args.base_lcm if args.base_lcm is not None else compute_base_lcm(k)
     extras = [int(x.strip()) for x in args.extras.split(",") if x.strip()] if args.extras else []
     dropped = {int(x.strip()) for x in args.dropped_primes.split(",") if x.strip()} if args.dropped_primes else set()
@@ -406,11 +527,15 @@ def run_summary_bound(args: argparse.Namespace) -> None:
             f"lnD={r['ln_D']:.4f} | logB={r['logB']:.4f} | margin=+{r['margin']:.4f}"
         )
 
-    print(f"=== Greedy Bound Summary for k={k} (n={k-1}, baseLcm={base_lcm}, logB={log_b:.4f}) ===")
+    print(
+        f"=== Greedy Bound Summary for k={k} (n={k-1}, baseLcm={base_lcm}, "
+        f"logB={log_b:.4f} [{bound_src}]) ==="
+    )
     print(fmt_row("baseline (no drop)", baseline))
     if dropped:
         print(fmt_row(f"dropped ({len(dropped)} primes)", dropped_only))
-        added = [p for p in dropped_only["primes"] if p > baseline["p_max"]]
+        base_pmax = baseline["p_max"] if baseline["p_max"] is not None else 0
+        added = [p for p in dropped_only["primes"] if p > base_pmax]
         print(f"  -> dropped primes: {sorted(dropped)}")
         print(f"  -> new top primes added vs baseline: {added}")
     if extras:
@@ -429,6 +554,7 @@ def run_summary_bound(args: argparse.Namespace) -> None:
                 json.dumps(
                     {
                         "mode": "summary_bound",
+                        "bound_source": bound_src,
                         "baseline": {kk: vv for kk, vv in baseline.items() if kk != "primes"},
                         "dropped_only": {kk: vv for kk, vv in dropped_only.items() if kk != "primes"},
                         "with_extras": {kk: vv for kk, vv in with_extras.items() if kk != "primes"},
@@ -439,8 +565,8 @@ def run_summary_bound(args: argparse.Namespace) -> None:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="General-k lr-solver floor screening and Tier-B bound tool")
-    ap.add_argument("--k", type=int, required=True, help="Total number of runners k = n + 1")
+    ap = argparse.ArgumentParser(description="General-k lr-solver floor screening and certified-bound tool (k = 3..21)")
+    ap.add_argument("--k", type=int, required=True, help="Total number of runners k = n + 1 (supported: 3..21)")
     ap.add_argument("--primes", default="", help="Comma list and/or inclusive ranges (e.g. '71,83,89' or '71-113')")
     ap.add_argument("--chains", default="", help="Semicolon-separated chains (e.g. '2,3,3;2,2,3,3')")
     ap.add_argument("--timeout-ms", type=int, default=12000, help="Per-run solver timeout in ms (0 = no timeout)")
@@ -451,6 +577,51 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--skip-tight", action="store_true", help="Request LR_SKIP_TIGHT=1 (note: stock tools/solver ignores it and reports tight_only/non_tight)")
     ap.add_argument("--no-wshift", action="store_true", help="Disable LR_WSHIFT (sets LR_WSHIFT=0)")
     ap.add_argument("--no-orderly", action="store_true", help="Disable LR_ORDERLY even for prime p")
+    ap.add_argument(
+        "--orderly-mode",
+        type=int,
+        choices=[0, 1, 3, 4],
+        default=None,
+        help="Override LR_ORDERLY level for prime p (default: 4; 0 disables)",
+    )
+    ap.add_argument(
+        "--wgain",
+        type=int,
+        choices=[0, 1, 2, 3],
+        default=0,
+        help="Set LR_WGAIN=0|1|2|3 (sbdd4 weighted-gain pruning)",
+    )
+    ap.add_argument(
+        "--lpactive",
+        action="store_true",
+        help="Set LR_LPACTIVE=1 (active-set LP; auto-sets LR_LPCUT=3 if --lpcut omitted)",
+    )
+    ap.add_argument("--lpcut", type=int, default=None, help="Set LR_LPCUT=N (min rem for LP cut)")
+    ap.add_argument("--lpcut-max", type=int, default=None, help="Set LR_LPCUT_MAX=N (max rem for LP cut)")
+    ap.add_argument(
+        "--lpwarm",
+        action="store_true",
+        help="Set LR_LPWARM=1 (warm-start LP; auto-sets LR_LPCUT=3 if --lpcut omitted)",
+    )
+    ap.add_argument(
+        "--lprcf",
+        action="store_true",
+        help="Set LR_LPRCF=1 (LP reduced-cost fixing; auto-sets LR_LPCUT=3 if --lpcut omitted)",
+    )
+    ap.add_argument(
+        "--lpcuts",
+        type=int,
+        choices=[0, 1, 2],
+        default=0,
+        help="Set LR_LPCUTS=0|1|2 (0-1/2 Chvatal-Gomory cuts)",
+    )
+    ap.add_argument(
+        "--branch",
+        type=int,
+        choices=[0, 1, 2, 3],
+        default=0,
+        help="Set LR_BRANCH=0|1|2|3 (0=MRV, 1=DualMrv, 2=Cap2Strong, 3=LpDualStrong)",
+    )
     ap.add_argument("--no-ext", action="store_true", help="Pass --no-ext to lr-solver")
     ap.add_argument("--out-jsonl", default="", help="Append JSONL records to this path")
     ap.add_argument("--solver", default=str(DEFAULT_SOLVER), help="Path to lr-solver binary")
@@ -468,6 +639,9 @@ def main() -> None:
     ap = build_arg_parser()
     args = ap.parse_args()
 
+    if args.k < 3 or args.k > 21:
+        ap.error(f"--k must be in 3..21 (got k={args.k}; lr-solver MAX_N=20)")
+
     if args.summary_bound:
         run_summary_bound(args)
         if not args.primes:
@@ -484,6 +658,15 @@ def main() -> None:
     chains = [c.strip() for c in args.chains.split(";") if c.strip()] if args.chains else default_chains_for_k(args.k)
     timeout_ms = None if args.timeout_ms <= 0 else args.timeout_ms
     wshift = not args.no_wshift
+
+    eff_lpcut = _resolve_effective_lpcut(
+        args.lpcut, args.lpactive, args.lpwarm, args.lprcf, args.lpcuts, args.branch
+    )
+    if args.lpcut is None and eff_lpcut > 0:
+        print(
+            f"NOTE: auto-setting LR_LPCUT={eff_lpcut} for LP lever (override with --lpcut N).",
+            file=sys.stderr,
+        )
 
     if args.skip_tight:
         print(
@@ -511,10 +694,28 @@ def main() -> None:
                 no_orderly=args.no_orderly,
                 skip_tight=args.skip_tight,
                 no_ext=args.no_ext,
+                orderly_mode=args.orderly_mode,
+                wgain=args.wgain,
+                lpactive=args.lpactive,
+                lpcut=args.lpcut,
+                lpcut_max=args.lpcut_max,
+                lpwarm=args.lpwarm,
+                lprcf=args.lprcf,
+                lpcuts=args.lpcuts,
+                branch=args.branch,
             )
             if out_path is not None:
                 with out_path.open("a") as f:
                     f.write(json.dumps(res) + "\n")
+
+            extras = []
+            if args.wgain > 0:
+                extras.append(f"wgain={args.wgain}(p={res.get('wgain_prunes')},d={res.get('wgain_dels')})")
+            if eff_lpcut > 0:
+                extras.append(f"lp={eff_lpcut}(c={res.get('lp_calls')},p={res.get('lp_prunes')})")
+            if args.branch > 0:
+                extras.append(f"branch={args.branch}")
+            extra_str = (" " + " ".join(extras)) if extras else ""
 
             print(
                 f"k={res['k']} p={res['p']} (prime={res['p_is_prime']}) chain=[{res['chain']}] "
@@ -523,7 +724,8 @@ def main() -> None:
                 f"t={res.get('elapsed_ms')}ms nodes={res.get('cover_nodes')} "
                 f"l1={res.get('l1_covers')} lifts={res.get('lifts')} "
                 f"gcd={res.get('gcd')} few_ext={res.get('few_ext')} "
-                f"surv={res.get('survivors')} tight_only={res.get('tight_only')} non_tight={res.get('non_tight')}",
+                f"surv={res.get('survivors')} tight_only={res.get('tight_only')} non_tight={res.get('non_tight')}"
+                f"{extra_str}",
                 flush=True,
             )
 
