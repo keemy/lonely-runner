@@ -333,6 +333,109 @@ def find_adversary(n: int, p: int, e_target: int, E_max: int, seed: int = 42) ->
     return None
 
 
+def find_mixed_adversary(
+    n: int,
+    p: int,
+    e_target: int,
+    M: int,
+    seed: int = 42,
+    trials: int = 60,
+    steps: int = 4000,
+) -> Tuple[Optional[list[int]], int, int]:
+    """Find an explicit primitive tuple (v_0, r_1, ..., r_{n-1}) mod M with
+    val_p(v_0) = e_target - 1, gcd(v, M) = 1, p ∤ r_i for i >= 1, ZERO grid
+    witnesses T in 1..M-1 (covering all divisors d | M), and ZERO WShift
+    witnesses at any divisor d | M."""
+    q_rem = M
+    while q_rem % p == 0:
+        q_rem //= p
+    v0 = (p ** (e_target - 1)) * q_rem
+    divs = [d for d in range(2, M + 1) if M % d == 0]
+    cands = [x for x in range(1, M) if x % p != 0]
+
+    def has_any_wshift(tup: list[int]) -> bool:
+        for d in divs:
+            if any(x % d == 0 for x in tup) and any(x % d != 0 for x in tup):
+                if sum(single_wshift_cost(n, d, x) for x in tup) < d:
+                    return True
+        return False
+
+    good_pairs = []
+    for T in range(1, M // 2 + 1):
+        rem0 = (T * v0) % M
+        if (n + 1) * min(rem0, M - rem0) >= M:
+            good_pairs.append(T)
+    if not good_pairs:
+        tup = [v0] + [1] * (n - 1)
+        if not has_any_wshift(tup):
+            return tup, 0, 0
+        return None, 0, 0
+
+    masks = {}
+    for x in cands:
+        m = 0
+        for idx, T in enumerate(good_pairs):
+            rem = (T * x) % M
+            if (n + 1) * min(rem, M - rem) < M:
+                m |= 1 << idx
+        masks[x] = m
+
+    tot = len(good_pairs)
+    rng = random.Random(seed)
+    best_cov = 0
+    for _ in range(trials):
+        cur = [1] + [rng.choice(cands) for _ in range(n - 2)]
+        for _ in range(steps):
+            cov = 0
+            for x in cur:
+                cov |= masks[x]
+            bc = bin(cov).count("1")
+            tup = [v0] + cur
+            if bc > best_cov and not has_any_wshift(tup):
+                best_cov = bc
+            if bc == tot and not has_any_wshift(tup):
+                for T in range(1, M):
+                    if all((n + 1) * min((T * x) % M, M - (T * x) % M) >= M for x in tup):
+                        raise AssertionError(f"Unexpected mixed witness T={T} mod {M}")
+                if math.gcd(*tup, M) != 1:
+                    raise AssertionError("Mixed adversary not primitive")
+                return tup, tot, tot
+            idx = rng.randrange(1, n - 1)
+            old = cur[idx]
+            cur[idx] = rng.choice(cands)
+            ncov = 0
+            for x in cur:
+                ncov |= masks[x]
+            nbc = bin(ncov).count("1")
+            if nbc < bc or (nbc == tot and has_any_wshift([v0] + cur)):
+                cur[idx] = old
+    return None, best_cov, tot
+
+
+def probe_mixed_obstructions() -> None:
+    """Test mixed-modulus LiftTree obstructions (2^5@96/192, 3^3@54/108, 5^2@150) across n=6..20."""
+    print("=== Mixed-modulus LiftTree obstructions (n = 6..20, k = 7..21) ===")
+    cases = [
+        ("2^5", 2, 5, 96),
+        ("2^5", 2, 5, 192),
+        ("3^3", 3, 3, 54),
+        ("3^3", 3, 3, 108),
+        ("5^2", 5, 2, 150),
+    ]
+    blocked_12_20 = True
+    for label, p, e_t, M in cases:
+        print(f"\n--- {label} (p^{e_t}={p**e_t}) @ M={M} ---")
+        for n in range(6, 21):
+            tup, cov, tot = find_mixed_adversary(n, p, e_t, M)
+            if tup is not None:
+                print(f"  n={n:2d} (k={n+1:2d}): BLOCKED ({cov}/{tot} good T) ex mod {M} = {tup[:6]}...")
+            else:
+                if n >= 12:
+                    blocked_12_20 = False
+                print(f"  n={n:2d} (k={n+1:2d}): WITNESS SURVIVES (best cov {cov}/{tot})")
+    print(f"\nSummary: n=12..20 100% blocked across 2^5, 3^3, 5^2 mixed moduli: {blocked_12_20}")
+
+
 def base_lcm(n: int) -> int:
     res = 1
     for j in range(2, n + 2):
@@ -355,7 +458,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Search LiftTree certificates and forced-divisor obstructions.")
     parser.add_argument("--workers", type=int, default=4, help="Max worker processes (<= 4)")
     parser.add_argument("--emit-lean", action="store_true", help="Print Lean definitions for verified compact trees")
+    parser.add_argument("--mixed", action="store_true", help="Probe mixed-modulus LiftTree obstructions (Silver #3)")
     args = parser.parse_args()
+    if args.mixed:
+        probe_mixed_obstructions()
+        return
     workers = min(max(1, args.workers), 4)
 
     print("=== 1. Forced-divisor benchmarks (k = 17..21, n = 16..20) ===")
