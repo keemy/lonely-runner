@@ -27,6 +27,10 @@ pub struct GpuParams {
     pub max_leaves: u32,
     pub max_overflow: u32,
     pub num_items: u32,
+    pub p: u32,
+    pub o3_len: u32,
+    pub rank1_stride: u32,
+    pub num_rho: u32,
 }
 
 #[repr(C)]
@@ -39,9 +43,29 @@ pub struct GpuWorkItem {
     pub depth: u16,
     pub branch_t: u16,
     pub cand_pos: u16,
+    pub rho: u16,
+    pub sigma: u16,
+    pub t1: u16,
+    pub _pad: u16,
 }
 
 impl GpuWorkItem {
+    #[inline]
+    pub fn with_rho(mut self, rho: u16) -> Self {
+        self.rho = rho;
+        self.sigma = 0;
+        self.t1 = 0xFFFF;
+        self
+    }
+
+    #[inline]
+    pub fn with_o4(mut self, rho: u16, sigma: u16, t1: u16) -> Self {
+        self.rho = rho;
+        self.sigma = sigma;
+        self.t1 = t1;
+        self
+    }
+
     pub fn from_state(
         rem: usize,
         covered: &BitSet,
@@ -69,6 +93,10 @@ impl GpuWorkItem {
             depth: depth as u16,
             branch_t: 0xFFFF,
             cand_pos: 0,
+            rho: 0,
+            sigma: 0,
+            t1: 0xFFFF,
+            _pad: 0,
         }
     }
 
@@ -99,6 +127,10 @@ impl GpuWorkItem {
             depth: depth as u16,
             branch_t: 0xFFFF,
             cand_pos: 0,
+            rho: 0,
+            sigma: 0,
+            t1: 0xFFFF,
+            _pad: 0,
         }
     }
 
@@ -126,8 +158,7 @@ pub struct GpuLeaf {
 unsafe extern "C" {
     fn lr_metal_init(
         msl_source: *const c_char,
-        half_p: u32,
-        cov_nw32: u32,
+        kernel_nw: u32,
         masks: *const u32,
         masks_len: usize,
         coverer_bits: *const u32,
@@ -136,6 +167,15 @@ unsafe extern "C" {
         coverers_flat_len: usize,
         coverers_off: *const u32,
         coverers_off_len: usize,
+        o3_rfwd: *const u16,
+        o3_len: usize,
+        o3_rinv: *const u16,
+        inv4096: *const u16,
+        inv4096_len: usize,
+        inv_mod_p: *const u16,
+        inv_mod_p_len: usize,
+        rank1_flat: *const u16,
+        rank1_flat_len: usize,
         err_buf: *mut c_char,
         err_len: usize,
         dev_name_out: *mut c_char,
@@ -148,7 +188,7 @@ unsafe extern "C" {
         num_items: u32,
         max_leaves: u32,
         max_overflow: u32,
-        items_ptr_out: *mut *mut GpuWorkItem,
+        items_ptr_out: *mut *mut u8,
         err_buf: *mut c_char,
         err_len: usize,
     ) -> c_int;
@@ -166,7 +206,7 @@ unsafe extern "C" {
         slot: u32,
         leaves_ptr_out: *mut *const GpuLeaf,
         raw_leaves_out: *mut u32,
-        ov_ptr_out: *mut *const GpuWorkItem,
+        ov_ptr_out: *mut *const u8,
         raw_ov_out: *mut u32,
         nodes_out: *mut u64,
         prunes_out: *mut u64,
@@ -182,8 +222,14 @@ pub struct MetalDfsContext {
     pub device_name: String,
     pub nw32: u32,
     pub cov_nw32: u32,
+    pub kernel_nw: usize,
+    pub item_bytes: usize,
     pub half: u32,
     pub n: u32,
+    pub p: u32,
+    pub o3_len: u32,
+    pub rank1_stride: u32,
+    pub num_rho: u32,
 }
 
 // Objective-C Metal objects and slot mutexes inside LrMetalCtx are thread-safe.
@@ -238,26 +284,54 @@ fn bitset_to_u32_20(bs: &BitSet) -> [u32; ITEM_WORDS] {
     out
 }
 
+pub fn select_kernel_nw(half: usize, cov_nw32: u32) -> usize {
+    for &nw in &[4usize, 5, 7, 10, 14, 16, 20] {
+        if cov_nw32 <= nw as u32 && half < 32 * nw {
+            return nw;
+        }
+    }
+    20
+}
+
 impl MetalDfsContext {
     pub fn new(ct: &CoverTables) -> Result<Self, String> {
+        Self::new_with_orderly(ct, &[], &[], &[], &[], 0, 0)
+    }
+
+    pub fn new_with_o3(ct: &CoverTables, o3_rfwd: &[u16], o3_rinv: &[u16]) -> Result<Self, String> {
+        Self::new_with_orderly(ct, o3_rfwd, o3_rinv, &[], &[], 0, 0)
+    }
+
+    pub fn new_with_orderly(
+        ct: &CoverTables,
+        o3_rfwd: &[u16],
+        o3_rinv: &[u16],
+        inv_mod_p: &[u16],
+        rank1_flat: &[u16],
+        rank1_stride: usize,
+        num_rho: usize,
+    ) -> Result<Self, String> {
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = ct;
+            let _ = (ct, o3_rfwd, o3_rinv, inv_mod_p, rank1_flat, rank1_stride, num_rho);
             Err("Metal GPU DFS is only supported on macOS".to_string())
         }
         #[cfg(target_os = "macos")]
         {
+            debug_assert_eq!(o3_rfwd.len(), o3_rinv.len());
             let nw32 = ((ct.half + 31) / 32).max(1) as u32;
             let cov_nw32 = ((ct.half + 1 + 31) / 32).max(1) as u32;
-            let mut masks = vec![0u32; (ct.half + 1) * ITEM_WORDS];
+            let kernel_nw = select_kernel_nw(ct.half, cov_nw32);
+            let item_bytes = 8 * kernel_nw + 64;
+            let mut masks = vec![0u32; (ct.half + 1) * kernel_nw];
             for v in 0..=ct.half {
                 let words = bitset_to_u32_20(&ct.masks[v]);
-                masks[v * ITEM_WORDS..(v + 1) * ITEM_WORDS].copy_from_slice(&words);
+                masks[v * kernel_nw..(v + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
             }
-            let mut coverer_bits = vec![0u32; ct.half * ITEM_WORDS];
+            let mut coverer_bits = vec![0u32; ct.half * kernel_nw];
             for t in 0..ct.half {
                 let words = bitset_to_u32_20(&ct.coverer_bits[t]);
-                coverer_bits[t * ITEM_WORDS..(t + 1) * ITEM_WORDS].copy_from_slice(&words);
+                coverer_bits[t * kernel_nw..(t + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
             }
             let mut coverers_flat = Vec::new();
             let mut coverers_off = Vec::with_capacity(ct.half + 1);
@@ -267,6 +341,12 @@ impl MetalDfsContext {
             }
             coverers_off.push(coverers_flat.len() as u32);
 
+            let mut inv4096 = Vec::with_capacity(ct.half + 2);
+            inv4096.push(4096u16);
+            for d in 1..=(ct.half + 1) {
+                inv4096.push((4096 / d).max(1) as u16);
+            }
+
             let c_src = CString::new(MSL_SOURCE).map_err(|e| e.to_string())?;
             let mut err_buf = [0 as c_char; 512];
             let mut dev_buf = [0 as c_char; 128];
@@ -274,8 +354,7 @@ impl MetalDfsContext {
             let raw = unsafe {
                 lr_metal_init(
                     c_src.as_ptr(),
-                    ct.half as u32,
-                    cov_nw32,
+                    kernel_nw as u32,
                     masks.as_ptr(),
                     masks.len(),
                     coverer_bits.as_ptr(),
@@ -284,6 +363,15 @@ impl MetalDfsContext {
                     coverers_flat.len(),
                     coverers_off.as_ptr(),
                     coverers_off.len(),
+                    o3_rfwd.as_ptr(),
+                    o3_rfwd.len(),
+                    o3_rinv.as_ptr(),
+                    inv4096.as_ptr(),
+                    inv4096.len(),
+                    inv_mod_p.as_ptr(),
+                    inv_mod_p.len(),
+                    rank1_flat.as_ptr(),
+                    rank1_flat.len(),
                     err_buf.as_mut_ptr(),
                     err_buf.len(),
                     dev_buf.as_mut_ptr(),
@@ -304,8 +392,14 @@ impl MetalDfsContext {
                 device_name,
                 nw32,
                 cov_nw32,
+                kernel_nw,
+                item_bytes,
                 half: ct.half as u32,
                 n: ct.n as u32,
+                p: ct.p,
+                o3_len: o3_rfwd.len() as u32,
+                rank1_stride: rank1_stride as u32,
+                num_rho: num_rho as u32,
             })
         }
     }
@@ -334,7 +428,7 @@ impl MetalDfsContext {
                     max_overflow,
                 });
             }
-            let mut items_ptr: *mut GpuWorkItem = std::ptr::null_mut();
+            let mut items_ptr: *mut u8 = std::ptr::null_mut();
             let mut err_buf = [0 as c_char; 512];
             let rc = unsafe {
                 lr_metal_slot_prepare(
@@ -354,8 +448,42 @@ impl MetalDfsContext {
                     .into_owned();
                 return Err(msg);
             }
+            let knw = self.kernel_nw;
+            let stride = self.item_bytes;
             unsafe {
-                std::ptr::copy_nonoverlapping(items.as_ptr(), items_ptr, items.len());
+                for (idx, it) in items.iter().enumerate() {
+                    let base = items_ptr.add(idx * stride);
+                    std::ptr::copy_nonoverlapping(
+                        it.covered.as_ptr() as *const u8,
+                        base,
+                        knw * 4,
+                    );
+                    std::ptr::copy_nonoverlapping(
+                        it.forb.as_ptr() as *const u8,
+                        base.add(knw * 4),
+                        knw * 4,
+                    );
+                    std::ptr::copy_nonoverlapping(
+                        it.acc.as_ptr() as *const u8,
+                        base.add(knw * 8),
+                        48,
+                    );
+                    let tail: [u16; 8] = [
+                        it.rem,
+                        it.depth,
+                        it.branch_t,
+                        it.cand_pos,
+                        it.rho,
+                        it.sigma,
+                        it.t1,
+                        it._pad,
+                    ];
+                    std::ptr::copy_nonoverlapping(
+                        tail.as_ptr() as *const u8,
+                        base.add(knw * 8 + 48),
+                        16,
+                    );
+                }
             }
             let params = GpuParams {
                 n: self.n,
@@ -370,6 +498,10 @@ impl MetalDfsContext {
                 max_leaves,
                 max_overflow,
                 num_items,
+                p: self.p,
+                o3_len: self.o3_len,
+                rank1_stride: self.rank1_stride,
+                num_rho: self.num_rho,
             };
             let rc2 = unsafe {
                 lr_metal_slot_commit(
@@ -415,7 +547,7 @@ impl MetalDfsContext {
                 });
             }
             let mut leaves_ptr: *const GpuLeaf = std::ptr::null();
-            let mut ov_ptr: *const GpuWorkItem = std::ptr::null();
+            let mut ov_ptr: *const u8 = std::ptr::null();
             let mut raw_leaves = 0u32;
             let mut raw_ov = 0u32;
             let mut nodes = 0u64;
@@ -449,8 +581,51 @@ impl MetalDfsContext {
                 leaves_out.extend_from_slice(sl);
             }
             if raw_ov > 0 && !ov_ptr.is_null() {
-                let so = unsafe { std::slice::from_raw_parts(ov_ptr, raw_ov as usize) };
-                ov_out.extend_from_slice(so);
+                let knw = self.kernel_nw;
+                let stride = self.item_bytes;
+                ov_out.reserve(raw_ov as usize);
+                unsafe {
+                    for idx in 0..(raw_ov as usize) {
+                        let base = ov_ptr.add(idx * stride);
+                        let mut covered = [0u32; ITEM_WORDS];
+                        let mut forb = [0u32; ITEM_WORDS];
+                        let mut acc = [0u16; 24];
+                        let mut tail = [0u16; 8];
+                        std::ptr::copy_nonoverlapping(
+                            base,
+                            covered.as_mut_ptr() as *mut u8,
+                            knw * 4,
+                        );
+                        std::ptr::copy_nonoverlapping(
+                            base.add(knw * 4),
+                            forb.as_mut_ptr() as *mut u8,
+                            knw * 4,
+                        );
+                        std::ptr::copy_nonoverlapping(
+                            base.add(knw * 8),
+                            acc.as_mut_ptr() as *mut u8,
+                            48,
+                        );
+                        std::ptr::copy_nonoverlapping(
+                            base.add(knw * 8 + 48),
+                            tail.as_mut_ptr() as *mut u8,
+                            16,
+                        );
+                        ov_out.push(GpuWorkItem {
+                            covered,
+                            forb,
+                            acc,
+                            rem: tail[0],
+                            depth: tail[1],
+                            branch_t: tail[2],
+                            cand_pos: tail[3],
+                            rho: tail[4],
+                            sigma: tail[5],
+                            t1: tail[6],
+                            _pad: tail[7],
+                        });
+                    }
+                }
             }
             Ok(SlotCollectStatus::Ok { nodes, prunes })
         }
