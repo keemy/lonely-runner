@@ -1,0 +1,3 @@
+SURVIVOR n=19 (k=20) p=127 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=3216.92ms cover_nodes=2747 cap_prunes=81 lift_prunes=1325851671 l1_covers=4907 lifts=60357780 (fast=37760869 full=1664259 gcd=24565 few_ext=18412728) threads=14
+  example survivor (mod 4064): [1, 18, 16, 14, 13, 11, 10, 17, 15, 7, 6, 4, 3, 8, 5, 12, 9, 2, 19]
+  total survivors collected: 2000 (tight_only=false, non_tight=1984, tight_lift_only=false, non_tight_lift=1984)

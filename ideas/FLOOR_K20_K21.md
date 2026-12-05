@@ -26,3 +26,14 @@ Plan: (1) survivor census at small p, (2) classify families (2-adic / W near-mis
   Survivors are in `ideas/floor/k20_p211_chains.txt`.
   ⇒ Floor obstacles at k = 20 look like: (i) dyadic ladders, which die after one more ×2 at p = 211 (cheap); (ii) tight-type
   vectors (the tight orbit and variants like "18→36"), which survive every ℓ with 20 ∤ ℓ and need ×5 or a tight lemma.
+- 09:48 — **Tight-variant census** (`scripts/tight_variants.py n r`: exact rational check of "no strictly lonely time"
+  over all ≤ r replacements k → 2k or 3k in (1..n)):
+  - n = 19 (k = 20): **exactly one variant, u* = (1..17, 19, 36), i.e. 18 → 36.** ML(u*) = 1/20 exactly.
+  - n = 20 (k = 21): none with ≤ 2 replacements.
+  - **IMPORTANT, beyond the floor:** u* is tight, so its orbit is improper at *every* level ℓp with 5 ∤ ℓ, for *every* prime p.
+    The k = 20 composite-K tight-lift path (`is_tight_lift_mod_q` / `isTightLiftMod` / `rustTightLiftLog`,
+    `hypTightH_20_of_trees`) only knows the standard orbit (1..19). So `tight_lift_only` can never be true at k = 20 unless
+    the u* orbit is also handled. Needed: (a) the solver/Lean tight-lift predicate extended to "standard orbit OR u* orbit",
+    and (b) an interval-model theorem for u* (generalize `CompositeTightOrbit.interval_model`, which is specific to (1..K)),
+    **or** run ×5 lifts on the u* survivors only.
+  - k = 20 p = 211 ℓ = 64 (150 s, unfinished): 64 survivors = 32 tight + 32 u*. Still no ladders.
