@@ -1,19 +1,19 @@
-//! Fixed-width stack-allocated bitsets (`BitSet8`, 512 bits, covering primes up to `p ≤ 1025`).
-//! Uses `BitSet4` (256 bits, `p ≤ 513`) internally when `half ≤ 256` via active word count `nw`,
+//! Fixed-width stack-allocated bitsets (`BitSet10`, 640 bits, covering primes up to `p ≤ 1281`).
+//! Uses smaller `SmallBitSet<NW>` (`NW ∈ 1..=10`) internally via active word count `nw`,
 //! keeping all hot cover-search bitmaps in ARM64/x86_64 registers with zero heap allocation.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct BitSet {
-    pub w: [u64; 8],
+    pub w: [u64; 10],
 }
 
 #[allow(dead_code)]
 impl BitSet {
-    pub const ZERO: Self = Self { w: [0; 8] };
+    pub const ZERO: Self = Self { w: [0; 10] };
 
     #[inline(always)]
     pub fn full(nbits: usize) -> Self {
-        debug_assert!(nbits <= 512);
+        debug_assert!(nbits <= 640);
         let mut s = Self::ZERO;
         let full_words = nbits / 64;
         let rem = nbits % 64;

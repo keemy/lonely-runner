@@ -2117,7 +2117,7 @@ fn solve_track_div(
     let all_close = |btgt: f64| -> bool {
         base_items.iter().all(|(_wl, wh, cf)| {
             solve_interval_stage2_sound(
-                n, max_j, cf, a_init_sub, &rpp_w_n[wh], b0_f, btgt, &pdd_logs, m_f, dmax_tab, 12, false, &eh,
+                n, max_j, cf, a_init_sub, &rpp_w_n[wh], b0_f, btgt, &pdd_logs, m_f, dmax_tab, 24, false, &eh,
             ) <= btgt
         })
     };
@@ -2156,7 +2156,7 @@ fn solve_track_div(
             let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
             let cf = to_cells_float(&sp);
             let b_cand = solve_interval_stage2_sound(
-                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 12, true, &eh,
+                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 24, true, &eh,
             );
             if b_cand <= b_tgt_f - cm {
                 merged.last_mut().unwrap().1 = wh;
@@ -2223,7 +2223,7 @@ fn solve_track_div(
             };
             let mut lam_cur = compute_lam_map_from_cells(&cells_cur);
 
-            for st_idx in 0..12 {
+            for st_idx in 0..24 {
                 if st_idx >= 1 {
                     let cand_cells: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur)).collect();
                     let b_cand_rat = cand_cells.iter().map(|c| c.b_prime.clone()).max().unwrap();

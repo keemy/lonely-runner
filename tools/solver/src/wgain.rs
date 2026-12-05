@@ -24,32 +24,32 @@ pub enum WGainMode {
 }
 
 pub struct WGainScratch {
-    deg: [u16; 512],
-    w: [u64; 512],
-    gains: [u64; 513],
-    cv: [u16; 513],
-    max_c: [u16; 512],
-    best_gain: [u64; 512],
+    deg: [u16; 640],
+    w: [u64; 640],
+    gains: [u64; 641],
+    cv: [u16; 641],
+    max_c: [u16; 640],
+    best_gain: [u64; 640],
     allowed_v: Vec<u16>,
     uncov_t: Vec<u16>,
-    uncov_arr: [u16; 512],
-    allowed_arr: [u16; 512],
+    uncov_arr: [u16; 640],
+    allowed_arr: [u16; 640],
     top: [u64; MAX_N],
 }
 
 impl WGainScratch {
     pub fn new() -> Self {
         Self {
-            deg: [0; 512],
-            w: [0; 512],
-            gains: [0; 513],
-            cv: [0; 513],
-            max_c: [0; 512],
-            best_gain: [0; 512],
-            allowed_v: Vec::with_capacity(512),
-            uncov_t: Vec::with_capacity(512),
-            uncov_arr: [0; 512],
-            allowed_arr: [0; 512],
+            deg: [0; 640],
+            w: [0; 640],
+            gains: [0; 641],
+            cv: [0; 641],
+            max_c: [0; 640],
+            best_gain: [0; 640],
+            allowed_v: Vec::with_capacity(640),
+            uncov_t: Vec::with_capacity(640),
+            uncov_arr: [0; 640],
+            allowed_arr: [0; 640],
             top: [0; MAX_N],
         }
     }
@@ -94,7 +94,7 @@ fn collect_allowed(ct: &CoverTables, forb: &BitSet, out: &mut Vec<u16>) {
 
 #[inline(always)]
 fn compute_top_rem(
-    gains: &[u64; 513],
+    gains: &[u64; 641],
     allowed_v: &[u16],
     rem: usize,
     top: &mut [u64; MAX_N],
@@ -121,7 +121,7 @@ fn compute_top_rem(
 }
 
 #[inline(always)]
-fn dec_deg_for_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16; 512]) {
+fn dec_deg_for_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16; 640]) {
     let mv = &ct.masks[v];
     for mw in 0..ct.nw {
         let mut tbits = mv.w[mw] & uncov.w[mw];
@@ -163,8 +163,8 @@ pub fn wgain_prune_inc(
     mode: WGainMode,
     use_cap2_init: bool,
     hw_weighted: bool,
-    cv: &[u16; 513],
-    deg: &mut [u16; 512],
+    cv: &[u16; 641],
+    deg: &mut [u16; 640],
     scratch: &mut WGainScratch,
 ) -> WGainStats {
     wgain_prune_core(
@@ -191,8 +191,8 @@ fn wgain_prune_core(
     mode: WGainMode,
     use_cap2_init: bool,
     hw_weighted: bool,
-    inc_cv: Option<&[u16; 513]>,
-    mut inc_deg: Option<&mut [u16; 512]>,
+    inc_cv: Option<&[u16; 641]>,
+    mut inc_deg: Option<&mut [u16; 640]>,
     scratch: &mut WGainScratch,
 ) -> WGainStats {
     if uncov.is_zero(ct.nw) {
@@ -288,7 +288,7 @@ fn wgain_prune_core(
             WGainMode::IterDual => {
                 if round == 0 {
                     if use_cap2_init {
-                        let cv_ref: &[u16; 513] = if let Some(ext_cv) = inc_cv {
+                        let cv_ref: &[u16; 641] = if let Some(ext_cv) = inc_cv {
                             ext_cv
                         } else {
                             for &v16 in &scratch.allowed_v {
@@ -1131,7 +1131,7 @@ mod tests {
         for i in 0..ct.nw {
             need += uncov.w[i].count_ones();
         }
-        let mut cv = [0u16; 513];
+        let mut cv = [0u16; 641];
         let mut top = [0u32; MAX_N];
         for v in 1..=ct.half {
             if forb.test(v) {
@@ -1469,7 +1469,7 @@ mod tests {
             let mut scr1 = WGainScratch::new();
             let mut scr2 = WGainScratch::new();
             for nd in &nodes {
-                let mut cv = [0u16; 513];
+                let mut cv = [0u16; 641];
                 for v in 1..=ct.half {
                     let mut c = 0u32;
                     for i in 0..ct.nw {
@@ -1477,7 +1477,7 @@ mod tests {
                     }
                     cv[v] = c as u16;
                 }
-                let mut deg0 = [0u16; 512];
+                let mut deg0 = [0u16; 640];
                 for t in 0..ct.half {
                     if nd.uncov.test(t) {
                         deg0[t] = ct.coverer_bits[t].count_and_not(&nd.forb, ct.cov_nw) as u16;
