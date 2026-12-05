@@ -224,6 +224,18 @@ fn cmd_solve(args: &[String]) {
             non_tight_lift == 0,
             non_tight_lift,
         );
+        // Opt-in census hook (Floor-k20-21): LR_DUMP_SURV=<path> appends every collected survivor
+        // as one line "n p ell v0,v1,...". No effect on search or output when unset.
+        if let Ok(path) = std::env::var("LR_DUMP_SURV") {
+            if !path.is_empty() {
+                if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+                    for v in &st.survivors {
+                        let s: Vec<String> = v.iter().map(|x| x.to_string()).collect();
+                        let _ = writeln!(f, "{} {} {} {}", n, p, st.ell, s.join(","));
+                    }
+                }
+            }
+        }
     }
 }
 
