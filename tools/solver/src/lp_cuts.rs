@@ -132,7 +132,7 @@ pub fn build_cols_from_bitset(
     forb: &BitSet,
 ) -> (Vec<Vec<u64>>, Vec<usize>, Vec<usize>, usize) {
     let uncov = ct.full.and_not(covered, ct.nw);
-    let mut pos = [u16::MAX; 512];
+    let mut pos = [u16::MAX; 640];
     let mut u_times = Vec::new();
     for w in 0..ct.nw {
         let mut bits = uncov.w[w];
@@ -928,7 +928,7 @@ fn separate_cg_cuts(
 
     // Diversified selection so cuts don't all pile on one pair
     let mut selected: Vec<CgCut> = Vec::with_capacity(max_3 + max_5);
-    let mut use_cnt = vec![0u8; cols.first().map(|_| 512).unwrap_or(512)];
+    let mut use_cnt = vec![0u8; cols.first().map(|_| 640).unwrap_or(640)];
 
     let mut picked3 = 0usize;
     for &(_viol, t3) in &cands3 {
@@ -1430,7 +1430,7 @@ pub fn pick_branch_time_and_order(
     }
 
     // Modes 2 & 3: compute cv[v] for all allowed v in 1..=ct.half and sort descending
-    let mut cv = [0u16; 513];
+    let mut cv = [0u16; 641];
     let mut sorted_cv: Vec<(u16, u16)> = Vec::with_capacity(ct.half);
     for v in 1..=ct.half {
         if forb.test(v) {
@@ -1828,7 +1828,7 @@ mod tests {
         if need == 0 {
             return false;
         }
-        let mut cv = [0u16; 513];
+        let mut cv = [0u16; 641];
         let mut top = [0u32; MAX_N];
         for v in 1..=ct.half {
             if forb.test(v) {
@@ -2339,7 +2339,7 @@ mod tests {
         for w in 0..ct.nw {
             need += uncov.w[w].count_ones();
         }
-        let mut cv = [0u16; 513];
+        let mut cv = [0u16; 641];
         let mut top = [0u32; MAX_N];
         for v in 1..=ct.half {
             if forb.test(v) {

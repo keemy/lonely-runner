@@ -96,8 +96,9 @@ ENV:
   LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..5 (default 0) LR_CLIQUE=0|1|2 (default 0)
   LR_HW=0|1|2 (default 0)    LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3
   LR_UNIT_PROP=0|1 (default auto)
-  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)    LR_GPU_BATCH=32768
-  LR_GPU_STEPS=8192
+  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)    LR_GPU_BATCH=65536
+  LR_GPU_STEPS=4096          LR_GPU_CPU_STEAL=0|1 (default 1)
+  LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
   LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -880,6 +881,18 @@ fn main() {
     if let Ok(x) = env::var("LR_GPU_STEPS") {
         solver::GPU_STEPS.store(
             x.parse::<usize>().expect("invalid LR_GPU_STEPS").max(256),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_CPU_STEAL") {
+        solver::GPU_CPU_STEAL.store(
+            x.parse().expect("invalid LR_GPU_CPU_STEAL"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_U19_LIFT5") {
+        solver::U19_LIFT5.store(
+            x.parse().expect("invalid LR_U19_LIFT5"),
             std::sync::atomic::Ordering::Relaxed,
         );
     }
@@ -1705,6 +1718,46 @@ mod tests {
                         },
                     ),
                     (
+                        "B1_wgain1_up",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(1),
+                            unit_prop: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "B1_wgain2_up",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(2),
+                            unit_prop: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "B1_clique1",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            clique_mode: Some(1),
+                            unit_prop: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "B1_clique2",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            clique_mode: Some(2),
+                            unit_prop: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
                         "B1_hw2",
                         solver::SolverOpts {
                             orderly_lvl: Some(ord_lvl),
@@ -1716,11 +1769,12 @@ mod tests {
                         },
                     ),
                     (
-                        "B1_hw2_br4",
+                        "B1_hw2_clique2_br4",
                         solver::SolverOpts {
                             orderly_lvl: Some(ord_lvl),
                             orderly_leaf: Some(ord_leaf),
                             wgain_mode: Some(3),
+                            clique_mode: Some(2),
                             unit_prop: Some(true),
                             hw_mode: Some(2),
                             branch_mode: Some(4),
@@ -1874,5 +1928,149 @@ mod tests {
         assert_eq!(gst11.empty, base11.empty);
         assert_eq!(gst11.level1_covers, base11.level1_covers);
         assert_eq!(gst11.survivors, base11.survivors);
+    }
+
+    #[test]
+    fn test_metal_gpu_hw_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        let cases: &[(usize, u32, &[u32], usize)] = &[
+            (7, 43, &[2, 2], 4),
+            (8, 89, &[2], 4),
+            (11, 199, &[2, 2], 5),
+            (11, 331, &[2], 5),
+        ];
+        for &(n, p, steps, grem) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let mut base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            for v in base.survivors.iter_mut() {
+                v.sort_unstable();
+            }
+            base.survivors.sort();
+
+            for &(hw, wg, steal) in &[(1usize, 0usize, 1usize), (2usize, 1usize, 0usize), (2usize, 1usize, 1usize)] {
+                let mut gst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        hw_mode: Some(hw),
+                        wgain_mode: Some(wg),
+                        unit_prop: Some(true),
+                        branch_mode: Some(4),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(grem),
+                        gpu_cpu_steal: Some(steal),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                for v in gst.survivors.iter_mut() {
+                    v.sort_unstable();
+                }
+                gst.survivors.sort();
+                assert_eq!(gst.empty, base.empty, "hw gpu empty mismatch n={n} p={p} hw={hw} wg={wg} steal={steal}");
+                assert_eq!(gst.level1_covers, base.level1_covers, "hw gpu l1 mismatch n={n} p={p} hw={hw} wg={wg} steal={steal}");
+                assert_eq!(gst.survivors, base.survivors, "hw gpu surv mismatch n={n} p={p} hw={hw} wg={wg} steal={steal}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_overflow_no_drop() {
+        let ct = CoverTables::new(7, 43);
+        let gctx = match crate::metal_gpu::MetalDfsContext::new(&ct) {
+            Ok(g) => g,
+            Err(err) if err.contains("MTLCreateSystemDefaultDevice") => return,
+            Err(err) => panic!("Metal init failed: {err}"),
+        };
+        let mut items = Vec::new();
+        for &v1 in &ct.coverers[0] {
+            let v1u = v1 as usize;
+            let cov = ct.masks[1].or(&ct.masks[v1u], ct.nw);
+            let mut acc = [0u32; crate::math::MAX_N];
+            acc[0] = 1;
+            acc[1] = v1u as u32;
+            items.push(crate::metal_gpu::GpuWorkItem::from_state(
+                ct.n - 2,
+                &cov,
+                &crate::bitset::BitSet::ZERO,
+                &acc,
+                2,
+            ));
+        }
+        let cfg = crate::metal_gpu::GpuLaunchConfig {
+            unit_prop: true,
+            use_wgain: false,
+            use_branch4: true,
+            use_hw: 1,
+            step_budget: 256,
+        };
+        let drain_all = |max_l: u32, max_o: u32| -> Vec<[u16; 24]> {
+            let mut pending = items.clone();
+            let mut all_leaves = Vec::new();
+            while !pending.is_empty() {
+                let mut next_ov = Vec::new();
+                for ch in pending.chunks(8) {
+                    let out = gctx
+                        .run_batch_with_limits(ch, cfg, max_l, max_o)
+                        .expect("gpu drain batch");
+                    all_leaves.extend(out.leaves);
+                    next_ov.extend(out.overflow);
+                }
+                pending = next_ov;
+            }
+            all_leaves
+                .into_iter()
+                .map(|l| {
+                    let mut a = l.acc;
+                    a[..ct.n].sort_unstable();
+                    a
+                })
+                .collect()
+        };
+        let mut norm_big = drain_all(262_144, 65_536);
+        let mut norm_tiny = drain_all(64, 128);
+        assert!(!norm_big.is_empty());
+        norm_big.sort();
+        norm_tiny.sort();
+        assert_eq!(norm_big.len(), norm_tiny.len(), "overflow recovery dropped or duplicated leaves");
+        assert_eq!(norm_big, norm_tiny);
+    }
+
+    #[test]
+    fn test_p_gt_1025_bitset_and_metal() {
+        let ct = CoverTables::new(10, 1031);
+        assert_eq!(ct.half, 515);
+        assert_eq!(ct.nw, 9);
+        assert_eq!(ct.cov_nw, 9);
+        assert!(ct.full.test(514));
+        assert!(!ct.full.test(515));
+        let s = crate::bitset::SmallBitSet::<9>::from_bitset(&ct.masks[515]);
+        assert!(s.count_ones() > 0);
+        if let Ok(gctx) = crate::metal_gpu::MetalDfsContext::new(&ct) {
+            assert_eq!(gctx.nw32, 17);
+            assert_eq!(gctx.cov_nw32, 17);
+        }
     }
 }

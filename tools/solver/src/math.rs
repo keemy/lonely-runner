@@ -175,7 +175,7 @@ impl CoverTables {
         // The cover tables only use the time grid mod p, so nothing else here assumes primality.
         assert!(p >= 3 && p % 2 == 1, "p must be an odd modulus, got {p}");
         let half = ((p - 1) / 2) as usize;
-        assert!(half <= 512, "p too large for 512-bit BitSet (max p = 1025), got {p}");
+        assert!(half <= 640, "p too large for 640-bit BitSet (max p = 1281), got {p}");
         let nw = (half + 63) / 64;
         let cov_nw = (half + 1 + 63) / 64;
         let full = BitSet::full(half);
@@ -335,7 +335,7 @@ impl LevelTables {
             }
         }
         if !is_prime(p) {
-            let q_max = q.min(512);
+            let q_max = q.min(640);
             for d in 4..=q_max {
                 if q % d == 0 && !is_prime(d) {
                     wshift_d.push(d);

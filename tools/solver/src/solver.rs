@@ -1,19 +1,20 @@
 //! 18-core multithreaded modular sieve solver, CRT splitter, prime surveyor,
 //! and verified `CoverCert` / `LiftCert` generator.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::bitset::{BitSet, SmallBitSet};
 use crate::cert::{CoverCert, LiftCert};
 use crate::math::{CoverTables, LevelTables, MAX_N, compute_fix0_schedule, gcd};
 
-/// Precomputed reciprocals `1.0 / (i as f64)` for `1 <= i <= 512` (exact IEEE-754 parity with `1.0 / (mx as f64)`).
-const INV_F64: [f64; 513] = {
-    let mut t = [0.0f64; 513];
+/// Precomputed reciprocals `1.0 / (i as f64)` for `1 <= i <= 640` (exact IEEE-754 parity with `1.0 / (mx as f64)`).
+const INV_F64: [f64; 641] = {
+    let mut t = [0.0f64; 641];
     let mut i = 1usize;
-    while i <= 512 {
+    while i <= 640 {
         t[i] = 1.0 / (i as f64);
         i += 1;
     }
@@ -62,6 +63,10 @@ pub static GPU_REM: AtomicUsize = AtomicUsize::new(0);
 pub static GPU_BATCH: AtomicUsize = AtomicUsize::new(65_536);
 /// Step budget per GPU work item before overflow-splitting (`env LR_GPU_STEPS`, default `4096`).
 pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(4_096);
+/// Allow idle CPU threads to steal fresh frontier items concurrently with GPU (`env LR_GPU_CPU_STEAL`, default `1`).
+pub static GPU_CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
+/// Targeted x5 follow-up lift check on `n == 19` `u* = (1..17, 19, 36)` survivors when `5 ∤ ell` (`env LR_U19_LIFT5`, default `0`).
+pub static U19_LIFT5: AtomicUsize = AtomicUsize::new(0);
 
 struct LpwBufs {
     stack: Vec<crate::lpw::LpState>,
@@ -83,7 +88,7 @@ thread_local! {
         y: Vec::new(),
         d: Vec::new(),
         rk: Vec::new(),
-        yt: vec![0.0; 520],
+        yt: vec![0.0; 648],
     });
     static LP_SCR: std::cell::RefCell<crate::lp::LpScratch> = std::cell::RefCell::new(crate::lp::LpScratch::new());
     static LP_ACTIVE: std::cell::RefCell<ActiveLpBufs> = std::cell::RefCell::new(ActiveLpBufs {
@@ -133,6 +138,8 @@ pub struct SolverOpts {
     pub hw_mode: Option<usize>,
     pub gpu_mode: Option<usize>,
     pub gpu_rem: Option<usize>,
+    pub gpu_cpu_steal: Option<usize>,
+    pub u19_lift5: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -192,15 +199,15 @@ pub struct SolveStats {
 
 #[derive(Clone)]
 struct DfsNodeState {
-    cv: [u16; 513],
-    deg: [u16; 512],
+    cv: [u16; 641],
+    deg: [u16; 640],
 }
 
 impl DfsNodeState {
     fn new() -> Self {
         Self {
-            cv: [0u16; 513],
-            deg: [0u16; 512],
+            cv: [0u16; 641],
+            deg: [0u16; 640],
         }
     }
 }
@@ -249,11 +256,62 @@ struct LocalStats {
     gpu_prunes: u64,
     gpu_batches: u64,
     gpu_items: u64,
+    in_gpu_steal: bool,
     tmp_y: Vec<f64>,
     tmp_loads: Vec<f64>,
     cg_cols: Vec<Vec<u64>>,
     cg_vids: Vec<usize>,
     cg_y0: Vec<f64>,
+}
+
+struct GpuHubState {
+    frontier: VecDeque<crate::metal_gpu::GpuWorkItem>,
+    leaves: VecDeque<Vec<crate::metal_gpu::GpuLeaf>>,
+    active_top_workers: usize,
+    active_gpu_batches: usize,
+    active_cpu_stealers: usize,
+    top_done: bool,
+}
+
+struct GpuWorkHub {
+    mu: Mutex<GpuHubState>,
+    cv: Condvar,
+}
+
+impl GpuWorkHub {
+    fn new(top_workers: usize) -> Self {
+        Self {
+            mu: Mutex::new(GpuHubState {
+                frontier: VecDeque::with_capacity(65_536),
+                leaves: VecDeque::with_capacity(64),
+                active_top_workers: top_workers,
+                active_gpu_batches: 0,
+                active_cpu_stealers: 0,
+                top_done: top_workers == 0,
+            }),
+            cv: Condvar::new(),
+        }
+    }
+
+    fn reset(&self, top_workers: usize) {
+        let mut st = self.mu.lock().unwrap();
+        st.frontier.clear();
+        st.leaves.clear();
+        st.active_top_workers = top_workers;
+        st.active_gpu_batches = 0;
+        st.active_cpu_stealers = 0;
+        st.top_done = top_workers == 0;
+        self.cv.notify_all();
+    }
+
+    fn push_frontier(&self, buf: &mut Vec<crate::metal_gpu::GpuWorkItem>) {
+        if buf.is_empty() {
+            return;
+        }
+        let mut st = self.mu.lock().unwrap();
+        st.frontier.extend(buf.drain(..));
+        self.cv.notify_all();
+    }
 }
 
 struct ChainContext {
@@ -279,7 +337,12 @@ struct ChainContext {
     gpu_rem: usize,
     gpu_batch: usize,
     gpu_steps: u32,
+    gpu_cpu_steal: usize,
     gpu_ctx: Option<crate::metal_gpu::MetalDfsContext>,
+    gpu_hub: Option<Arc<GpuWorkHub>>,
+    u19_lift5: bool,
+    u19_lvl5_cache: OnceLock<LevelTables>,
+    u19_lift5_closed: OnceLock<bool>,
     ell: u32,
     ell_fix: u32,
     // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
@@ -388,13 +451,20 @@ impl ChainContext {
         let gpu_mode = opts.gpu_mode.unwrap_or_else(|| GPU_MODE.load(Ordering::Relaxed));
         let gpu_batch = GPU_BATCH.load(Ordering::Relaxed).max(256);
         let gpu_steps = GPU_STEPS.load(Ordering::Relaxed).max(256) as u32;
+        let gpu_cpu_steal = opts
+            .gpu_cpu_steal
+            .unwrap_or_else(|| GPU_CPU_STEAL.load(Ordering::Relaxed));
+        let u19_lift5 = n == 19
+            && use_ext
+            && !steps.iter().product::<u32>().is_multiple_of(5)
+            && opts.u19_lift5.unwrap_or_else(|| U19_LIFT5.load(Ordering::Relaxed) > 0);
         let ct = CoverTables::new(n, p);
         let mut gpu_rem = 0usize;
         let mut gpu_ctx = None;
         if gpu_mode > 0 && n >= 5 {
             let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
             let target_rem = if raw_rem == 0 {
-                n.saturating_sub(4).clamp(4, 9)
+                n.saturating_sub(6).clamp(5, 9)
             } else {
                 raw_rem.clamp(2, 11)
             };
@@ -408,6 +478,11 @@ impl ChainContext {
                 }
             }
         }
+        let gpu_hub = if gpu_ctx.is_some() {
+            Some(Arc::new(GpuWorkHub::new(0)))
+        } else {
+            None
+        };
         let mut allowed_full = BitSet::full(ct.half + 1);
         allowed_full.w[0] &= !1u64;
         let orderly = orderly_lvl >= 1;
@@ -514,7 +589,12 @@ impl ChainContext {
             gpu_rem,
             gpu_batch,
             gpu_steps,
+            gpu_cpu_steal,
             gpu_ctx,
+            gpu_hub,
+            u19_lift5,
+            u19_lvl5_cache: OnceLock::new(),
+            u19_lift5_closed: OnceLock::new(),
             ell: cur_ell,
             ell_fix,
         }
@@ -673,6 +753,13 @@ fn lift_step_search(
                 }
                 // Survived this level!
                 if is_last_step {
+                    if ctx.u19_lift5
+                        && n == 19
+                        && is_tight_variant_u19_mod_q(&u_buf[..19], lvl.q as u64)
+                        && check_u19_lift5_closes(ctx, &u_buf[..19], stats, stop, deadline)
+                    {
+                        continue;
+                    }
                     stats.survivors.push(u_buf[..n].to_vec());
                     if max_surv == 1 || stats.survivors.len() >= max_surv {
                         stop.store(true, Ordering::Relaxed);
@@ -813,6 +900,13 @@ fn check_level1_tuple(
             } else {
                 stats.gcd_hits += 1;
             }
+            return true;
+        }
+        if ctx.u19_lift5
+            && n == 19
+            && is_tight_variant_u19_mod_q(&acc[..19], lvl.q as u64)
+            && check_u19_lift5_closes(ctx, &acc[..19], stats, stop, deadline)
+        {
             return true;
         }
         stats.survivors.push(acc[..n].to_vec());
@@ -1308,7 +1402,7 @@ fn init_dfs_node_state(ct: &CoverTables, uncov: &BitSet, forb: &BitSet, st: &mut
 }
 
 #[inline(always)]
-fn dec_cv_for_newly_cov(ct: &CoverTables, newly_cov: &BitSet, cv: &mut [u16; 513]) {
+fn dec_cv_for_newly_cov(ct: &CoverTables, newly_cov: &BitSet, cv: &mut [u16; 641]) {
     for w in 0..ct.nw {
         let mut bits = newly_cov.w[w];
         while bits != 0 {
@@ -1323,7 +1417,7 @@ fn dec_cv_for_newly_cov(ct: &CoverTables, newly_cov: &BitSet, cv: &mut [u16; 513
 }
 
 #[inline(always)]
-fn dec_deg_for_one_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16; 512]) {
+fn dec_deg_for_one_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16; 640]) {
     let mv = &ct.masks[v];
     for mw in 0..ct.nw {
         let mut tbits = mv.w[mw] & uncov.w[mw];
@@ -1336,7 +1430,7 @@ fn dec_deg_for_one_v(ct: &CoverTables, v: usize, uncov: &BitSet, deg: &mut [u16;
 }
 
 #[inline(always)]
-fn dec_deg_for_new_forb(ct: &CoverTables, new_forb: &BitSet, uncov: &BitSet, deg: &mut [u16; 512]) {
+fn dec_deg_for_new_forb(ct: &CoverTables, new_forb: &BitSet, uncov: &BitSet, deg: &mut [u16; 640]) {
     for w in 0..ct.cov_nw {
         let mut bits = new_forb.w[w];
         while bits != 0 {
@@ -1351,7 +1445,7 @@ fn dec_deg_for_new_forb(ct: &CoverTables, new_forb: &BitSet, uncov: &BitSet, deg
 }
 
 #[inline(always)]
-fn pick_mrv_time_from_deg(ct: &CoverTables, uncov: &BitSet, deg: &[u16; 512]) -> Option<(usize, u32)> {
+fn pick_mrv_time_from_deg(ct: &CoverTables, uncov: &BitSet, deg: &[u16; 640]) -> Option<(usize, u32)> {
     let mut best_t = usize::MAX;
     let mut best_deg = u32::MAX;
     for w in 0..ct.nw {
@@ -1522,7 +1616,7 @@ fn eval_cap_prune(
     rem: usize,
     uncov: &BitSet,
     forb: &BitSet,
-    cv: &[u16; 513],
+    cv: &[u16; 641],
     need_out: &mut u32,
     top_out: &mut [u32; MAX_N],
     have_cap_out: &mut bool,
@@ -1649,7 +1743,7 @@ fn eval_clique_prune(
     }
 
     // Mode 2: dynamic forb-aware greedy clique + exact |K| == rem fixing.
-    let mut times = [0u32; 512];
+    let mut times = [0u32; 640];
     let mut nu = 0usize;
     for w in 0..ct.nw {
         let mut bits = uncov.w[w];
@@ -1717,7 +1811,7 @@ fn eval_hw_unweighted(
     rem: usize,
     uncov: &BitSet,
     forb: &BitSet,
-    cv: &[u16; 513],
+    cv: &[u16; 641],
     need: u32,
     top: &[u32; MAX_N],
     stats: &mut LocalStats,
@@ -1908,6 +2002,7 @@ fn cover_dfs_fast<const NW: usize>(
         return true;
     }
     if ctx.gpu_rem > 0
+        && !stats.in_gpu_steal
         && rem >= 2
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
@@ -1918,8 +2013,10 @@ fn cover_dfs_fast<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ));
         stats.gpu_items += 1;
-        if stats.gpu_queue.len() >= ctx.gpu_batch {
-            return flush_gpu_queue(ctx, stats, stop, max_surv, deadline, 1);
+        if stats.gpu_queue.len() >= 1024 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue);
+            }
         }
         return true;
     }
@@ -1937,7 +2034,7 @@ fn cover_dfs_fast<const NW: usize>(
     let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
     let cap = CAP_PRUNE.load(Ordering::Relaxed);
     let mut need = 0u32;
-    let mut cv = [0u16; 513];
+    let mut cv = [0u16; 641];
     let mut top = [0u32; MAX_N];
     let mut have_cap = false;
     if cap >= 1 && rem >= CAP_MIN_REM.load(Ordering::Relaxed).max(2) {
@@ -2507,8 +2604,129 @@ fn eval_hw_unweighted_small<const NW: usize>(
     true
 }
 
+#[inline]
+fn eval_clique_prune_small<const NW: usize>(
+    ctx: &ChainContext,
+    rem: usize,
+    uncov: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+    deg: &mut [u16],
+    stats: &mut LocalStats,
+) -> (bool, bool) {
+    let ct = &ctx.ct;
+    if ctx.clique_mode == 1 {
+        if !ct.has_disjoint_pairs {
+            return (false, false);
+        }
+        let mut cand = *uncov;
+        let mut k = 0usize;
+        while !cand.is_zero() {
+            let mut best_t = usize::MAX;
+            let mut best_d = u16::MAX;
+            let mut w = 0;
+            while w < NW {
+                let mut bits = cand.w[w];
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let t = (w << 6) + b;
+                    let d = deg[t];
+                    if d < best_d {
+                        best_d = d;
+                        best_t = t;
+                    }
+                }
+                w += 1;
+            }
+            if best_t == usize::MAX {
+                break;
+            }
+            k += 1;
+            if k > rem {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            let dt = &ct.disjoint_times[best_t];
+            let mut w = 0;
+            while w < NW {
+                cand.w[w] &= dt.w[w];
+                w += 1;
+            }
+        }
+        return (false, false);
+    }
+
+    let mut times = [0u32; 640];
+    let mut nu = 0usize;
+    let mut w = 0;
+    while w < NW {
+        let mut bits = uncov.w[w];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let t = (w << 6) + b;
+            let d = deg[t];
+            if d == 0 {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            times[nu] = ((d as u32) << 16) | (t as u32);
+            nu += 1;
+        }
+        w += 1;
+    }
+    if nu <= rem {
+        return (false, false);
+    }
+    times[..nu].sort_unstable();
+
+    let mut used_cov = SmallBitSet::<NW>::ZERO;
+    let mut k = 0usize;
+    for &packed in &times[..nu] {
+        let t = (packed & 0xFFFF) as usize;
+        let cov_t = &ct.coverer_bits[t];
+        let mut overlap = 0u64;
+        let mut w = 0;
+        while w < NW {
+            overlap |= cov_t.w[w] & !forb.w[w] & used_cov.w[w];
+            w += 1;
+        }
+        if overlap == 0 {
+            k += 1;
+            if k > rem {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            let mut w = 0;
+            while w < NW {
+                used_cov.w[w] |= cov_t.w[w] & !forb.w[w];
+                w += 1;
+            }
+        }
+    }
+
+    if k == rem {
+        let mut new_forb = SmallBitSet::<NW>::ZERO;
+        let mut w = 0;
+        while w < NW {
+            new_forb.w[w] = ctx.allowed_full.w[w] & !forb.w[w] & !used_cov.w[w];
+            w += 1;
+        }
+        if !new_forb.is_zero() {
+            *forb = forb.or(&new_forb);
+            dec_deg_for_new_forb_small::<NW>(ct, &new_forb, uncov, deg);
+            stats.clique_fixed += new_forb.count_ones() as u64;
+            return (false, true);
+        }
+    }
+    (false, false)
+}
+
 /// Fast register-resident `SmallBitSet<NW>` DFS for algebraic pruning/branching
-/// (`wgain`, `unit_prop`, `hw`, `branch_mode == 4`, `orderly_lvl <= 5`, `lpcut == 0`, `clique == 0`).
+/// (`wgain`, `clique`, `unit_prop`, `hw`, `branch_mode == 4`, `orderly_lvl <= 5`, `lpcut == 0`).
 #[allow(clippy::too_many_arguments)]
 fn cover_dfs_fast_alg<const NW: usize>(
     ctx: &ChainContext,
@@ -2547,6 +2765,7 @@ fn cover_dfs_fast_alg<const NW: usize>(
         return true;
     }
     if ctx.gpu_rem > 0
+        && !stats.in_gpu_steal
         && rem >= 2
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
@@ -2557,8 +2776,10 @@ fn cover_dfs_fast_alg<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ));
         stats.gpu_items += 1;
-        if stats.gpu_queue.len() >= ctx.gpu_batch {
-            return flush_gpu_queue(ctx, stats, stop, max_surv, deadline, 1);
+        if stats.gpu_queue.len() >= 1024 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue);
+            }
         }
         return true;
     }
@@ -2638,6 +2859,59 @@ fn cover_dfs_fast_alg<const NW: usize>(
         stats,
     ) {
         return true;
+    }
+
+    if ctx.clique_mode > 0 && rem >= 2 {
+        let (pruned, fixed_any) = {
+            let deg_s = small_stack.deg_at_mut(orig_depth);
+            eval_clique_prune_small::<NW>(ctx, rem, &uncov, &mut forb, deg_s, stats)
+        };
+        if pruned {
+            return true;
+        }
+        if fixed_any {
+            let (forced_after, new_need) = {
+                let (cv_s, deg_s) = small_stack.node_mut(orig_depth);
+                match unit_propagate_small::<NW>(
+                    ctx,
+                    &mut rem,
+                    &mut covered,
+                    &mut uncov,
+                    &mut forb,
+                    acc,
+                    &mut depth,
+                    cv_s,
+                    deg_s,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                ) {
+                    Ok(res) => res,
+                    Err(ret) => return ret,
+                }
+            };
+            need = new_need;
+            if rem == 1 {
+                return handle_rem1_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+            }
+            if forced_after > 0
+                && eval_cap_prune_small::<NW>(
+                    ctx,
+                    rem,
+                    &uncov,
+                    &forb,
+                    small_stack.cv_at(orig_depth),
+                    need,
+                    skip_cap2,
+                    &mut top,
+                    &mut have_cap,
+                    stats,
+                )
+            {
+                return true;
+            }
+        }
     }
 
     if ctx.hw_mode >= 1
@@ -2792,7 +3066,7 @@ fn cover_dfs_fast_alg<const NW: usize>(
                 }
             }
             if best_t != usize::MAX {
-                let mut cand = [0u32; 512];
+                let mut cand = [0u32; 640];
                 let mut m = 0usize;
                 {
                     let cv_s = small_stack.cv_at(orig_depth);
@@ -3028,6 +3302,7 @@ fn cover_dfs(
         return true;
     }
     if ctx.gpu_rem > 0
+        && !stats.in_gpu_steal
         && rem >= 2
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
@@ -3038,8 +3313,10 @@ fn cover_dfs(
                 rem, &covered, &forb, acc, depth,
             ));
         stats.gpu_items += 1;
-        if stats.gpu_queue.len() >= ctx.gpu_batch {
-            return flush_gpu_queue(ctx, stats, stop, max_surv, deadline, 1);
+        if stats.gpu_queue.len() >= 1024 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue);
+            }
         }
         return true;
     }
@@ -3272,7 +3549,7 @@ fn cover_dfs(
     let mut lp_bound_val = 0.0f64;
     let want_lp_vectors = ctx.branch_mode == 1 || ctx.branch_mode == 3;
     if lpmin > 0 && rem >= lpmin && rem >= 2 && rem <= lpmax {
-        let mut pos = [u16::MAX; 512];
+        let mut pos = [u16::MAX; 640];
         let mut nu = 0usize;
         for w in 0..ct.nw {
             let mut bits = uncov.w[w];
@@ -3867,7 +4144,7 @@ fn cover_dfs(
                 }
             }
             if best_t != usize::MAX {
-                let mut cand = [0u32; 512];
+                let mut cand = [0u32; 640];
                 let mut m = 0usize;
                 for &v16 in &ct.coverers[best_t] {
                     let v = v16 as usize;
@@ -4224,6 +4501,7 @@ fn check_gpu_leaves_slice(
     true
 }
 
+#[allow(dead_code)]
 fn dispatch_gpu_items_list(
     ctx: &ChainContext,
     mut pending: Vec<crate::metal_gpu::GpuWorkItem>,
@@ -4257,7 +4535,14 @@ fn dispatch_gpu_items_list(
                 }
             }
             let out = gctx
-                .run_batch(chunk, ctx.unit_prop, use_wgain, use_branch4, ctx.gpu_steps)
+                .run_batch(
+                    chunk,
+                    ctx.unit_prop,
+                    use_wgain,
+                    use_branch4,
+                    ctx.hw_mode.min(2) as u32,
+                    ctx.gpu_steps,
+                )
                 .expect("Metal GPU run_batch failed");
             stats_out.gpu_batches += 1;
             stats_out.gpu_nodes += out.nodes;
@@ -4310,6 +4595,7 @@ fn dispatch_gpu_items_list(
     !stop.load(Ordering::Relaxed)
 }
 
+#[allow(dead_code)]
 fn flush_gpu_queue(
     ctx: &ChainContext,
     stats: &mut LocalStats,
@@ -4479,6 +4765,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     }
 
     let threads = cfg.threads.max(1).min(work.len().max(1));
+    if let Some(hub) = ctx.gpu_hub.as_ref() {
+        hub.reset(threads);
+    }
     let next_idx = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let total_cover = AtomicU64::new(0);
@@ -4511,7 +4800,166 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_gpu_batches = AtomicU64::new(0);
     let total_gpu_items = AtomicU64::new(0);
 
-    let per_thread_out: Vec<(Vec<Vec<u32>>, Vec<crate::metal_gpu::GpuWorkItem>)> = std::thread::scope(|s| {
+    let per_thread_out: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
+        let mut gpu_coord_handle = None;
+        if let (Some(gctx), Some(hub_arc)) = (ctx.gpu_ctx.as_ref(), ctx.gpu_hub.as_ref()) {
+            let ctx_ref = &ctx;
+            let stop_ref = &stop;
+            let tgn = &total_gpu_nodes;
+            let tgp = &total_gpu_prunes;
+            let tgb = &total_gpu_batches;
+            let hub = Arc::clone(hub_arc);
+            let step_budget = if deadline.is_some() {
+                ctx_ref.gpu_steps.min(2048)
+            } else {
+                ctx_ref.gpu_steps
+            };
+            let launch_cfg = crate::metal_gpu::GpuLaunchConfig {
+                unit_prop: ctx_ref.unit_prop,
+                use_wgain: ctx_ref.wgain_mode > 0,
+                use_branch4: ctx_ref.branch_mode == 4,
+                use_hw: ctx_ref.hw_mode.min(2) as u32,
+                step_budget,
+            };
+            gpu_coord_handle = Some(s.spawn(move || {
+                use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
+                let mut in_flight: [Option<(SlotTicket, Vec<crate::metal_gpu::GpuWorkItem>)>; 2] =
+                    [None, None];
+                let mut next_collect_slot: usize = 0;
+                let mut tmp_leaves = Vec::with_capacity(65_536);
+                let mut tmp_ov = Vec::with_capacity(16_384);
+
+                loop {
+                    if let Some(dl) = deadline {
+                        if Instant::now() >= dl {
+                            stop_ref.store(true, Ordering::Relaxed);
+                            hub.cv.notify_all();
+                        }
+                    }
+
+                    // Fill any idle GPU slots directly from the front of hub.frontier
+                    if !stop_ref.load(Ordering::Relaxed) {
+                        for slot in 0..2usize {
+                            if in_flight[slot].is_some() || stop_ref.load(Ordering::Relaxed) {
+                                continue;
+                            }
+                            let batch: Vec<crate::metal_gpu::GpuWorkItem> = {
+                                let mut st = hub.mu.lock().unwrap();
+                                if st.frontier.is_empty() {
+                                    Vec::new()
+                                } else {
+                                    let take_n = st.frontier.len().min(ctx_ref.gpu_batch);
+                                    st.active_gpu_batches += 1;
+                                    let mut b = Vec::with_capacity(take_n);
+                                    for _ in 0..take_n {
+                                        if let Some(it) = st.frontier.pop_front() {
+                                            b.push(it);
+                                        }
+                                    }
+                                    b
+                                }
+                            };
+                            if !batch.is_empty() {
+                                let max_ov = (batch.len() * 16 + 8192).min(4_194_304) as u32;
+                                let ticket = gctx
+                                    .launch_slot(
+                                        slot,
+                                        &batch,
+                                        launch_cfg,
+                                        DEFAULT_MAX_LEAVES,
+                                        max_ov,
+                                    )
+                                    .expect("Metal GPU launch_slot failed");
+                                in_flight[slot] = Some((ticket, batch));
+                            }
+                        }
+                    }
+
+                    // Collect one in-flight slot (while the other slot continues running on Metal)
+                    let collect_slot = if in_flight[next_collect_slot].is_some() {
+                        Some(next_collect_slot)
+                    } else if in_flight[1 - next_collect_slot].is_some() {
+                        Some(1 - next_collect_slot)
+                    } else {
+                        None
+                    };
+
+                    if let Some(cs) = collect_slot {
+                        next_collect_slot = 1 - cs;
+                        let (ticket, batch) = in_flight[cs].take().unwrap();
+                        tmp_leaves.clear();
+                        tmp_ov.clear();
+                        let (bnodes, bprunes) = match gctx
+                            .collect_slot(ticket, &mut tmp_leaves, &mut tmp_ov)
+                            .expect("Metal GPU collect_slot failed")
+                        {
+                            SlotCollectStatus::Ok { nodes, prunes } => (nodes, prunes),
+                            SlotCollectStatus::Truncated { raw_leaves, raw_ov } => gctx
+                                .recover_truncated_batch(
+                                    cs,
+                                    &batch,
+                                    launch_cfg,
+                                    ticket.max_leaves,
+                                    ticket.max_overflow,
+                                    raw_leaves,
+                                    raw_ov,
+                                    &mut tmp_leaves,
+                                    &mut tmp_ov,
+                                )
+                                .expect("Metal GPU recover_truncated_batch failed"),
+                        };
+                        tgb.fetch_add(1, Ordering::Relaxed);
+                        tgn.fetch_add(bnodes, Ordering::Relaxed);
+                        tgp.fetch_add(bprunes, Ordering::Relaxed);
+                        {
+                            let mut st = hub.mu.lock().unwrap();
+                            if !tmp_leaves.is_empty() && !stop_ref.load(Ordering::Relaxed) {
+                                st.leaves.push_back(std::mem::take(&mut tmp_leaves));
+                            }
+                            if !tmp_ov.is_empty() && !stop_ref.load(Ordering::Relaxed) {
+                                for it in tmp_ov.drain(..).rev() {
+                                    st.frontier.push_front(it);
+                                }
+                            }
+                            st.active_gpu_batches -= 1;
+                            hub.cv.notify_all();
+                        }
+                        continue;
+                    }
+
+                    if stop_ref.load(Ordering::Relaxed) {
+                        hub.cv.notify_all();
+                        break;
+                    }
+
+                    let st = hub.mu.lock().unwrap();
+                    if st.frontier.is_empty()
+                        && st.top_done
+                        && st.active_gpu_batches == 0
+                        && st.active_cpu_stealers == 0
+                    {
+                        hub.cv.notify_all();
+                        break;
+                    }
+                    let _ = hub.cv.wait_timeout(st, Duration::from_millis(2)).unwrap();
+                }
+
+                // Ensure no Metal slot remains in flight if aborted early via stop/deadline
+                for slot in 0..2usize {
+                    if let Some((ticket, _)) = in_flight[slot].take() {
+                        tmp_leaves.clear();
+                        tmp_ov.clear();
+                        let _ = gctx.collect_slot(ticket, &mut tmp_leaves, &mut tmp_ov);
+                        let mut st = hub.mu.lock().unwrap();
+                        if st.active_gpu_batches > 0 {
+                            st.active_gpu_batches -= 1;
+                        }
+                        hub.cv.notify_all();
+                    }
+                }
+            }));
+        }
+
         let mut handles = Vec::with_capacity(threads);
         for _ in 0..threads {
             let ctx_ref = &ctx;
@@ -4543,10 +4991,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let tclp = &total_clique_prunes;
             let tclf = &total_clique_fixed;
             let thwp = &total_hw_prunes;
-            let tgn = &total_gpu_nodes;
-            let tgp = &total_gpu_prunes;
-            let tgb = &total_gpu_batches;
             let tgi = &total_gpu_items;
+            let hub_opt = ctx_ref.gpu_hub.as_ref().map(Arc::clone);
             let max_s = cfg.max_survivors;
             let use_fast = ctx_ref.wgain_mode == 0
                 && !ctx_ref.unit_prop
@@ -4558,9 +5004,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let use_fast_alg = !use_fast
                 && ctx_ref.lpcut == 0
                 && (ctx_ref.branch_mode == 0 || ctx_ref.branch_mode == 4)
-                && ctx_ref.clique_mode == 0
                 && ctx_ref.orderly_lvl <= 5
                 && (ctx_ref.wgain_mode > 0
+                    || ctx_ref.clique_mode > 0
                     || ctx_ref.hw_mode > 0
                     || ctx_ref.branch_mode == 4
                     || ctx_ref.unit_prop);
@@ -4581,6 +5027,113 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 } else {
                     None
                 };
+
+                macro_rules! run_cpu_subproblem {
+                    ($rem:expr, $cov:expr, $forb:expr, $acc:expr, $depth:expr) => {{
+                        if use_fast {
+                            macro_rules! go_fast {
+                                ($nw:expr) => {{
+                                    cover_dfs_fast::<$nw>(
+                                        ctx_ref,
+                                        $rem,
+                                        SmallBitSet::from_bitset(&$cov),
+                                        SmallBitSet::from_bitset(&$forb),
+                                        $acc,
+                                        $depth,
+                                        &mut ls,
+                                        stop_ref,
+                                        max_s,
+                                        deadline,
+                                    );
+                                }};
+                            }
+                            match ctx_ref.ct.cov_nw {
+                                1 => go_fast!(1),
+                                2 => go_fast!(2),
+                                3 => go_fast!(3),
+                                4 => go_fast!(4),
+                                5 => go_fast!(5),
+                                6 => go_fast!(6),
+                                7 => go_fast!(7),
+                                8 => go_fast!(8),
+                                9 => go_fast!(9),
+                                _ => go_fast!(10),
+                            }
+                        } else if use_fast_alg {
+                            let s_stack = small_stack.as_mut().unwrap();
+                            let wg_scr = wgain_scr.as_mut().unwrap();
+                            macro_rules! go_fast_alg {
+                                ($nw:expr) => {{
+                                    let cov_s = SmallBitSet::<$nw>::from_bitset(&$cov);
+                                    let forb_s = SmallBitSet::<$nw>::from_bitset(&$forb);
+                                    let uncov_s = SmallBitSet::<$nw>::and_not_from_bitset(
+                                        &ctx_ref.ct.full,
+                                        &cov_s,
+                                    );
+                                    let (cv_s, deg_s) = s_stack.node_mut($depth);
+                                    init_dfs_node_state_small::<$nw>(
+                                        &ctx_ref.ct,
+                                        &uncov_s,
+                                        &forb_s,
+                                        cv_s,
+                                        deg_s,
+                                    );
+                                    cover_dfs_fast_alg::<$nw>(
+                                        ctx_ref,
+                                        $rem,
+                                        cov_s,
+                                        forb_s,
+                                        $acc,
+                                        $depth,
+                                        s_stack,
+                                        wg_scr,
+                                        &mut ls,
+                                        stop_ref,
+                                        max_s,
+                                        deadline,
+                                    );
+                                }};
+                            }
+                            match ctx_ref.ct.cov_nw {
+                                1 => go_fast_alg!(1),
+                                2 => go_fast_alg!(2),
+                                3 => go_fast_alg!(3),
+                                4 => go_fast_alg!(4),
+                                5 => go_fast_alg!(5),
+                                6 => go_fast_alg!(6),
+                                7 => go_fast_alg!(7),
+                                8 => go_fast_alg!(8),
+                                9 => go_fast_alg!(9),
+                                _ => go_fast_alg!(10),
+                            }
+                        } else {
+                            let init_uncov = ctx_ref.ct.full.and_not(&$cov, ctx_ref.ct.nw);
+                            init_dfs_node_state(
+                                &ctx_ref.ct,
+                                &init_uncov,
+                                &$forb,
+                                &mut dfs_stack[$depth],
+                            );
+                            lpw_reset(ctx_ref.lpwarm);
+                            lp_active_reset(ctx_ref.lpactive);
+                            cover_dfs(
+                                ctx_ref,
+                                $rem,
+                                $cov,
+                                $forb,
+                                $acc,
+                                $depth,
+                                &mut dfs_stack,
+                                &mut ls,
+                                stop_ref,
+                                max_s,
+                                deadline,
+                            );
+                        }
+                    }};
+                }
+
+                // Phase 1: top-of-tree CPU search
                 while !stop_ref.load(Ordering::Relaxed) {
                     let idx = next_ref.fetch_add(1, Ordering::Relaxed);
                     if idx >= work_ref.len() {
@@ -4609,163 +5162,118 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             collect_o5_forb(ctx_ref, &item.acc, item.depth, true, &mut ls, &mut item.forb);
                         }
                     }
-                    if use_fast {
-                        match ctx_ref.ct.cov_nw {
-                            1 => {
-                                cover_dfs_fast::<1>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            2 => {
-                                cover_dfs_fast::<2>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            3 => {
-                                cover_dfs_fast::<3>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            4 => {
-                                cover_dfs_fast::<4>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            5 => {
-                                cover_dfs_fast::<5>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            6 => {
-                                cover_dfs_fast::<6>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
-                            }
-                            _ => {
-                                cover_dfs_fast::<8>(
-                                    ctx_ref,
-                                    item.rem,
-                                    SmallBitSet::from_bitset(&item.covered),
-                                    SmallBitSet::from_bitset(&item.forb),
-                                    &mut item.acc,
-                                    item.depth,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
-                                );
+                    run_cpu_subproblem!(item.rem, item.covered, item.forb, &mut item.acc, item.depth);
+                }
+
+                // Phase 2: concurrent GPU leaf lifting + CPU frontier stealing
+                if let Some(hub) = hub_opt.as_ref() {
+                    {
+                        let mut st = hub.mu.lock().unwrap();
+                        if !ls.gpu_queue.is_empty() && !stop_ref.load(Ordering::Relaxed) {
+                            st.frontier.extend(ls.gpu_queue.drain(..));
+                        } else {
+                            ls.gpu_queue.clear();
+                        }
+                        st.active_top_workers -= 1;
+                        if st.active_top_workers == 0 {
+                            st.top_done = true;
+                        }
+                        hub.cv.notify_all();
+                    }
+
+                    loop {
+                        if stop_ref.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        if let Some(dl) = deadline {
+                            if Instant::now() >= dl {
+                                stop_ref.store(true, Ordering::Relaxed);
+                                hub.cv.notify_all();
+                                break;
                             }
                         }
-                    } else if use_fast_alg {
-                        let s_stack = small_stack.as_mut().unwrap();
-                        let wg_scr = wgain_scr.as_mut().unwrap();
-                        macro_rules! run_fast_alg {
-                            ($nw:expr) => {{
-                                let cov_s = SmallBitSet::<$nw>::from_bitset(&item.covered);
-                                let forb_s = SmallBitSet::<$nw>::from_bitset(&item.forb);
-                                let uncov_s = SmallBitSet::<$nw>::and_not_from_bitset(&ctx_ref.ct.full, &cov_s);
-                                let (cv_s, deg_s) = s_stack.node_mut(item.depth);
-                                init_dfs_node_state_small::<$nw>(&ctx_ref.ct, &uncov_s, &forb_s, cv_s, deg_s);
-                                cover_dfs_fast_alg::<$nw>(
-                                    ctx_ref,
-                                    item.rem,
-                                    cov_s,
-                                    forb_s,
-                                    &mut item.acc,
-                                    item.depth,
-                                    s_stack,
-                                    wg_scr,
-                                    &mut ls,
-                                    stop_ref,
-                                    max_s,
-                                    deadline,
+
+                        let mut stolen_batch: Vec<crate::metal_gpu::GpuWorkItem> = Vec::new();
+                        let mut leaf_batch: Option<Vec<crate::metal_gpu::GpuLeaf>> = None;
+                        let mut should_exit = false;
+
+                        {
+                            let mut st = hub.mu.lock().unwrap();
+                            if let Some(lf) = st.leaves.pop_front() {
+                                leaf_batch = Some(lf);
+                            } else if ctx_ref.gpu_cpu_steal > 0
+                                && st.frontier.len() >= 128
+                                && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF)
+                            {
+                                let take_n = st.frontier.len().min(16);
+                                for _ in 0..take_n {
+                                    if st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF) {
+                                        if let Some(it) = st.frontier.pop_back() {
+                                            stolen_batch.push(it);
+                                        }
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                if !stolen_batch.is_empty() {
+                                    st.active_cpu_stealers += 1;
+                                }
+                            } else if st.top_done
+                                && st.frontier.is_empty()
+                                && st.active_gpu_batches == 0
+                                && st.active_cpu_stealers == 0
+                                && st.leaves.is_empty()
+                            {
+                                hub.cv.notify_all();
+                                should_exit = true;
+                            } else {
+                                let _ = hub.cv.wait_timeout(st, Duration::from_millis(2)).unwrap();
+                                continue;
+                            }
+                        }
+
+                        if should_exit {
+                            break;
+                        }
+                        if let Some(lf_vec) = leaf_batch {
+                            if !check_gpu_leaves_slice(ctx_ref, &lf_vec, &mut ls, stop_ref, max_s, deadline) {
+                                hub.cv.notify_all();
+                                break;
+                            }
+                            continue;
+                        }
+                        if !stolen_batch.is_empty() {
+                            ls.in_gpu_steal = true;
+                            for gitem in &stolen_batch {
+                                if stop_ref.load(Ordering::Relaxed) {
+                                    break;
+                                }
+                                if ctx_ref.orderly_lvl >= 3 && gitem.depth >= 2 {
+                                    ensure_of(ctx_ref, ctx_ref.root_rank[gitem.acc[1] as usize], &mut ls);
+                                }
+                                let (cov_b, forb_b) = gitem.to_bitsets();
+                                let mut acc_b = [0u32; MAX_N];
+                                for i in 0..(gitem.depth as usize).min(MAX_N) {
+                                    acc_b[i] = gitem.acc[i] as u32;
+                                }
+                                run_cpu_subproblem!(
+                                    gitem.rem as usize,
+                                    cov_b,
+                                    forb_b,
+                                    &mut acc_b,
+                                    gitem.depth as usize
                                 );
-                            }};
+                            }
+                            ls.in_gpu_steal = false;
+                            {
+                                let mut st = hub.mu.lock().unwrap();
+                                st.active_cpu_stealers -= 1;
+                                hub.cv.notify_all();
+                            }
                         }
-                        match ctx_ref.ct.cov_nw {
-                            1 => run_fast_alg!(1),
-                            2 => run_fast_alg!(2),
-                            3 => run_fast_alg!(3),
-                            4 => run_fast_alg!(4),
-                            5 => run_fast_alg!(5),
-                            6 => run_fast_alg!(6),
-                            7 => run_fast_alg!(7),
-                            _ => run_fast_alg!(8),
-                        }
-                    } else {
-                        let init_uncov = ctx_ref.ct.full.and_not(&item.covered, ctx_ref.ct.nw);
-                        init_dfs_node_state(&ctx_ref.ct, &init_uncov, &item.forb, &mut dfs_stack[item.depth]);
-                        lpw_reset(ctx_ref.lpwarm);
-                        lp_active_reset(ctx_ref.lpactive);
-                        cover_dfs(
-                            ctx_ref,
-                            item.rem,
-                            item.covered,
-                            item.forb,
-                            &mut item.acc,
-                            item.depth,
-                            &mut dfs_stack,
-                            &mut ls,
-                            stop_ref,
-                            max_s,
-                            deadline,
-                        );
                     }
                 }
+
                 tc.fetch_add(ls.cover_nodes, Ordering::Relaxed);
                 tl1.fetch_add(ls.level1_covers, Ordering::Relaxed);
                 tli.fetch_add(ls.lift_checks, Ordering::Relaxed);
@@ -4791,44 +5299,20 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 tclp.fetch_add(ls.clique_prunes, Ordering::Relaxed);
                 tclf.fetch_add(ls.clique_fixed, Ordering::Relaxed);
                 thwp.fetch_add(ls.hw_prunes, Ordering::Relaxed);
-                tgn.fetch_add(ls.gpu_nodes, Ordering::Relaxed);
-                tgp.fetch_add(ls.gpu_prunes, Ordering::Relaxed);
-                tgb.fetch_add(ls.gpu_batches, Ordering::Relaxed);
                 tgi.fetch_add(ls.gpu_items, Ordering::Relaxed);
-                (ls.survivors, ls.gpu_queue)
+                ls.survivors
             }));
         }
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
+        let res: Vec<Vec<Vec<u32>>> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        if let Some(gh) = gpu_coord_handle {
+            gh.join().unwrap();
+        }
+        res
     });
 
     let mut survivors = Vec::new();
-    let mut gpu_tail = Vec::new();
-    for (sv, gq) in per_thread_out {
+    for sv in per_thread_out {
         survivors.extend(sv);
-        gpu_tail.extend(gq);
-    }
-    if !gpu_tail.is_empty() && !stop.load(Ordering::Relaxed) && survivors.len() < cfg.max_survivors {
-        let mut gstats = LocalStats::default();
-        dispatch_gpu_items_list(
-            &ctx,
-            gpu_tail,
-            cfg.threads.max(1),
-            &mut gstats,
-            &stop,
-            cfg.max_survivors.saturating_sub(survivors.len()).max(1),
-            deadline,
-        );
-        total_l1.fetch_add(gstats.level1_covers, Ordering::Relaxed);
-        total_lifts.fetch_add(gstats.lift_checks, Ordering::Relaxed);
-        total_fast.fetch_add(gstats.fast_witness_hits, Ordering::Relaxed);
-        total_full.fetch_add(gstats.full_witness_hits, Ordering::Relaxed);
-        total_gcd.fetch_add(gstats.gcd_hits, Ordering::Relaxed);
-        total_few.fetch_add(gstats.few_except_hits, Ordering::Relaxed);
-        total_lift_prunes.fetch_add(gstats.lift_prunes, Ordering::Relaxed);
-        total_gpu_nodes.fetch_add(gstats.gpu_nodes, Ordering::Relaxed);
-        total_gpu_prunes.fetch_add(gstats.gpu_prunes, Ordering::Relaxed);
-        total_gpu_batches.fetch_add(gstats.gpu_batches, Ordering::Relaxed);
-        survivors.extend(gstats.survivors);
     }
     if survivors.len() >= cfg.max_survivors {
         survivors.truncate(cfg.max_survivors);
@@ -5972,6 +6456,254 @@ pub fn is_tight_lift_or_u19_mod_q(v: &[u32], q: u64) -> bool {
     is_tight_lift_mod_q(v, q) || is_tight_variant_u19_mod_q(v, q)
 }
 
+/// Targeted `x5` closure check (`LR_U19_LIFT5=1`) when a `u* = (1..17, 19, 36)` orbit survivor
+/// reaches the end of an `ell`-chain where `5 ∤ ell`. Returns `true` iff every `5^19` lift mod `5*ell*p`
+/// has a witness or `ext` divisibility obstruction, using exact witness-MRV domain partitioning.
+fn check_u19_lift5_closes(
+    ctx: &ChainContext,
+    v_parent: &[u32],
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+) -> bool {
+    let _ = v_parent;
+    if ctx.ct.n != 19 || v_parent.len() != 19 || ctx.ell.is_multiple_of(5) {
+        return false;
+    }
+    if let Some(&cached) = ctx.u19_lift5_closed.get() {
+        return cached;
+    }
+
+    let lvl5 = ctx
+        .u19_lvl5_cache
+        .get_or_init(|| LevelTables::new(19, 5 * ctx.ell, ctx.ct.p));
+    let q_old = ctx.levels.last().map(|l| l.q).unwrap_or(ctx.ct.p);
+    let q5 = lvl5.q;
+
+    let mut vp = [0u32; 19];
+    let mut div5_mask = [0u8; 19];
+    for (i, &b) in U19_TIGHT_BASE.iter().enumerate() {
+        vp[i] = (b % (q_old as u64)) as u32;
+        for a in 0..5u32 {
+            if (vp[i] + a * q_old).is_multiple_of(5) {
+                div5_mask[i] |= 1u8 << a;
+            }
+        }
+    }
+
+    let num_t = lvl5.witness_times.len().min(512);
+    let mut good_masks = Vec::with_capacity(num_t);
+    for &t in &lvl5.witness_times[..num_t] {
+        let mut row = [0u8; 19];
+        for i in 0..19usize {
+            let mut m = 0u8;
+            for a in 0..5u32 {
+                let ui = vp[i] + a * q_old;
+                if crate::math::gap_holds(19, t, q5, ui) {
+                    m |= 1u8 << a;
+                }
+            }
+            row[i] = m;
+        }
+        good_masks.push(row);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dom_dfs(
+        ctx: &ChainContext,
+        lvl5: &LevelTables,
+        q_old: u32,
+        vp: &[u32; 19],
+        div5_mask: &[u8; 19],
+        good_masks: &[[u8; 19]],
+        dom: [u8; 19],
+        stats: &mut LocalStats,
+        stop: &AtomicBool,
+        deadline: Option<Instant>,
+    ) -> Result<bool, bool> {
+        stats.lift_checks += 1;
+        if (stats.lift_checks & 0x3FFF) == 0 {
+            if stop.load(Ordering::Relaxed) {
+                return Err(false);
+            }
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    stop.store(true, Ordering::Relaxed);
+                    return Err(false);
+                }
+            }
+        }
+
+        // `fewExcept(19, 5)` kills any lift with `<= 4` coordinates non-divisible by 5.
+        let mut can_non_div5 = 0usize;
+        let mut all_singletons = true;
+        for i in 0..19usize {
+            let d = dom[i];
+            if d == 0 {
+                return Ok(true);
+            }
+            if (d & !div5_mask[i]) != 0 {
+                can_non_div5 += 1;
+            }
+            if d.count_ones() > 1 {
+                all_singletons = false;
+            }
+        }
+        if can_non_div5 <= 4 {
+            stats.few_except_hits += 1;
+            return Ok(true);
+        }
+
+        if all_singletons {
+            let mut u = [0u32; 19];
+            for i in 0..19usize {
+                let a = dom[i].trailing_zeros();
+                u[i] = vp[i] + a * q_old;
+            }
+            if let Some((is_few, _, _)) = lvl5.check_div_obstruction(&u, true, ctx.use_wshift) {
+                if is_few {
+                    stats.few_except_hits += 1;
+                } else {
+                    stats.gcd_hits += 1;
+                }
+                return Ok(true);
+            }
+            if lvl5.find_witness(&u).is_some() {
+                stats.full_witness_hits += 1;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+
+        // Scan precomputed witness times for either universal witness or min-bad-coords split
+        let mut best_ti = usize::MAX;
+        let mut best_kbad = usize::MAX;
+        let mut best_bad_bits = usize::MAX;
+        for (ti, row) in good_masks.iter().enumerate() {
+            let mut dead = false;
+            let mut kbad = 0usize;
+            let mut bad_bits = 0usize;
+            for i in 0..19usize {
+                let d = dom[i];
+                let g = row[i];
+                if (d & g) == 0 {
+                    dead = true;
+                    break;
+                }
+                let bad = d & !g;
+                if bad != 0 {
+                    kbad += 1;
+                    bad_bits += bad.count_ones() as usize;
+                    if kbad > best_kbad {
+                        break;
+                    }
+                }
+            }
+            if dead {
+                continue;
+            }
+            if kbad == 0 {
+                stats.fast_witness_hits += 1;
+                return Ok(true);
+            }
+            if (kbad, bad_bits) < (best_kbad, best_bad_bits) {
+                best_kbad = kbad;
+                best_bad_bits = bad_bits;
+                best_ti = ti;
+                if kbad == 1 && bad_bits == 1 {
+                    break;
+                }
+            }
+        }
+
+        if best_ti != usize::MAX {
+            let row = &good_masks[best_ti];
+            let mut cur_dom = dom;
+            for i in 0..19usize {
+                let bad = cur_dom[i] & !row[i];
+                if bad != 0 {
+                    let mut child = cur_dom;
+                    child[i] = bad;
+                    match dom_dfs(
+                        ctx,
+                        lvl5,
+                        q_old,
+                        vp,
+                        div5_mask,
+                        good_masks,
+                        child,
+                        stats,
+                        stop,
+                        deadline,
+                    )? {
+                        true => {}
+                        false => return Ok(false),
+                    }
+                    cur_dom[i] &= row[i];
+                    if cur_dom[i] == 0 {
+                        return Ok(true);
+                    }
+                }
+            }
+            // Note: remaining tuples have `cur_dom[i] ⊆ row[i]` for all `i`, so time `best_ti` closes all of them.
+            stats.fast_witness_hits += 1;
+            return Ok(true);
+        }
+
+        // Fallback if all precomputed times died on this box: branch on smallest multi-value coordinate
+        let mut pick_i = 0usize;
+        let mut pick_cnt = 10u32;
+        for i in 0..19usize {
+            let c = dom[i].count_ones();
+            if c > 1 && c < pick_cnt {
+                pick_cnt = c;
+                pick_i = i;
+            }
+        }
+        let mut bits = dom[pick_i];
+        while bits != 0 {
+            let a = bits.trailing_zeros();
+            bits &= bits - 1;
+            let mut child = dom;
+            child[pick_i] = 1u8 << a;
+            if !dom_dfs(
+                ctx,
+                lvl5,
+                q_old,
+                vp,
+                div5_mask,
+                good_masks,
+                child,
+                stats,
+                stop,
+                deadline,
+            )? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    match dom_dfs(
+        ctx,
+        lvl5,
+        q_old,
+        &vp,
+        &div5_mask,
+        &good_masks,
+        [0b11111u8; 19],
+        stats,
+        stop,
+        deadline,
+    ) {
+        Ok(closed) => {
+            let _ = ctx.u19_lift5_closed.set(closed);
+            closed
+        }
+        Err(_) => false,
+    }
+}
+
 /// Reusable single-leaf lift evaluator for `knuth::run_lift` (`klift`).
 pub struct LiftEvaluator {
     ctx: ChainContext,
@@ -6065,6 +6797,8 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             hw_mode: Some(0),
             gpu_mode: Some(0),
             gpu_rem: Some(0),
+            gpu_cpu_steal: Some(0),
+            u19_lift5: Some(false),
         },
     );
     let ct = &ctx.ct;
@@ -6179,7 +6913,7 @@ mod tests {
     #[test]
     fn test_inv_f64_exact_parity() {
         assert_eq!(INV_F64[0], 0.0);
-        for i in 1..=512 {
+        for i in 1..=640 {
             assert_eq!(INV_F64[i].to_bits(), (1.0f64 / (i as f64)).to_bits());
         }
     }
@@ -6223,6 +6957,38 @@ mod tests {
         let mut u_bad = u_star.clone();
         u_bad[18] = (u_bad[18] + 1) % (q19 as u32);
         assert!(!is_tight_lift_or_u19_mod_q(&u_bad, q19));
+    }
+
+    #[test]
+    fn test_u19_lift5_closes_u_star() {
+        let ctx = ChainContext::new_with_opts(
+            19,
+            211,
+            &[2, 2],
+            true,
+            SolverOpts {
+                u19_lift5: Some(true),
+                ..SolverOpts::default()
+            },
+        );
+        let q = ctx.levels.last().unwrap().q as u64;
+        assert_eq!(q, 4 * 211);
+        let c = 17u64;
+        let u_star_rot: Vec<u32> = U19_TIGHT_BASE
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                let x = (c * b) % q;
+                if i % 2 == 0 { (q - x) as u32 } else { x as u32 }
+            })
+            .collect();
+        assert!(is_tight_variant_u19_mod_q(&u_star_rot, q));
+        let mut stats = LocalStats::default();
+        let stop = AtomicBool::new(false);
+        assert!(
+            check_u19_lift5_closes(&ctx, &u_star_rot, &mut stats, &stop, None),
+            "expected targeted x5 lift to close u* orbit mod 4*211"
+        );
     }
 
     #[test]

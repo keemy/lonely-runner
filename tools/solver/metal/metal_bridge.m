@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define ITEM_WORDS 20
+
 typedef struct {
     uint32_t n;
     uint32_t half_p;
@@ -13,16 +15,16 @@ typedef struct {
     uint32_t unit_prop;
     uint32_t use_wgain;
     uint32_t use_branch4;
+    uint32_t use_hw;
     uint32_t step_budget;
     uint32_t max_leaves;
     uint32_t max_overflow;
     uint32_t num_items;
-    uint32_t _pad;
 } GpuParams;
 
 typedef struct {
-    uint32_t covered[16];
-    uint32_t forb[16];
+    uint32_t covered[ITEM_WORDS];
+    uint32_t forb[ITEM_WORDS];
     uint16_t acc[24];
     uint16_t rem;
     uint16_t depth;
@@ -40,13 +42,6 @@ typedef struct {
 } GpuSgStats;
 
 typedef struct {
-    id<MTLDevice> device;
-    id<MTLCommandQueue> queue;
-    id<MTLComputePipelineState> pipeline;
-    id<MTLBuffer> masks_buf;
-    id<MTLBuffer> coverer_bits_buf;
-    id<MTLBuffer> coverers_flat_buf;
-    id<MTLBuffer> coverers_off_buf;
     id<MTLBuffer> params_buf;
     id<MTLBuffer> ctrl_buf;
     id<MTLBuffer> items_buf;
@@ -57,7 +52,22 @@ typedef struct {
     size_t leaves_cap;
     id<MTLBuffer> sg_stats_buf;
     size_t sg_stats_cap;
+    id<MTLCommandBuffer> pending_cmd;
+    uint32_t pending_total_sgs;
+    uint32_t pending_num_items;
     pthread_mutex_t lock;
+} LrMetalSlot;
+
+typedef struct {
+    id<MTLDevice> device;
+    id<MTLCommandQueue> queue;
+    id<MTLComputePipelineState> pipeline;
+    uint32_t sgs_per_tg;
+    id<MTLBuffer> masks_buf;
+    id<MTLBuffer> coverer_bits_buf;
+    id<MTLBuffer> coverers_flat_buf;
+    id<MTLBuffer> coverers_off_buf;
+    LrMetalSlot slots[2];
     char dev_name[128];
 } LrMetalCtx;
 
@@ -67,8 +77,70 @@ static void write_err(char *buf, size_t len, const char *msg) {
     }
 }
 
+static uint64_t fnv1a_64(const char *s) {
+    uint64_t h = 14695981039346656037ULL;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        h ^= (uint64_t)(*p);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static id<MTLComputePipelineState> build_pipeline_with_cache(
+    id<MTLDevice> device,
+    id<MTLFunction> fn,
+    const char *msl_source,
+    const char *kernel_name,
+    NSError **err_out
+) {
+    id<MTLComputePipelineState> pipeline = nil;
+    if (@available(macOS 11.0, *)) {
+        NSString *devName = [device name] ?: @"apple";
+        uint64_t h = fnv1a_64(msl_source) ^ fnv1a_64(kernel_name) ^ fnv1a_64([devName UTF8String]);
+        NSString *cachePath = [NSTemporaryDirectory()
+            stringByAppendingPathComponent:[NSString stringWithFormat:@"lr_metal_%s_%016llx.binarchive", kernel_name, h]];
+        NSURL *cacheURL = [NSURL fileURLWithPath:cachePath];
+
+        MTLBinaryArchiveDescriptor *archDesc = [[MTLBinaryArchiveDescriptor alloc] init];
+        BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:cachePath];
+        if (exists) {
+            archDesc.url = cacheURL;
+        }
+        NSError *archErr = nil;
+        id<MTLBinaryArchive> archive = [device newBinaryArchiveWithDescriptor:archDesc error:&archErr];
+        if (!archive && exists) {
+            // Corrupt/stale cache file: fall back to a fresh empty archive
+            archDesc.url = nil;
+            archive = [device newBinaryArchiveWithDescriptor:archDesc error:&archErr];
+            exists = NO;
+        }
+        if (archive) {
+            MTLComputePipelineDescriptor *pdesc = [[MTLComputePipelineDescriptor alloc] init];
+            pdesc.computeFunction = fn;
+            pdesc.binaryArchives = @[archive];
+            NSError *perr = nil;
+            pipeline = [device newComputePipelineStateWithDescriptor:pdesc
+                                                              options:MTLPipelineOptionNone
+                                                           reflection:nil
+                                                                error:&perr];
+            if (pipeline && !exists) {
+                NSError *serr = nil;
+                if ([archive addComputePipelineFunctionsWithDescriptor:pdesc error:&serr]) {
+                    [archive serializeToURL:cacheURL error:&serr];
+                }
+            }
+            if (pipeline) {
+                return pipeline;
+            }
+        }
+    }
+    return [device newComputePipelineStateWithFunction:fn error:err_out];
+}
+
 void *lr_metal_init(
     const char *msl_source,
+    uint32_t half_p,
+    uint32_t cov_nw32,
     const uint32_t *masks,
     size_t masks_len,
     const uint32_t *coverer_bits,
@@ -93,6 +165,19 @@ void *lr_metal_init(
             write_err(err_buf, err_len, "newCommandQueue returned nil");
             return NULL;
         }
+        const char *kernel_name = "cover_dfs_simd_nw20";
+        uint32_t sgs_per_tg = 2;
+        if (cov_nw32 <= 5 && half_p <= 160) {
+            kernel_name = "cover_dfs_simd_nw5";
+            sgs_per_tg = 4;
+        } else if (cov_nw32 <= 10 && half_p <= 320) {
+            kernel_name = "cover_dfs_simd_nw10";
+            sgs_per_tg = 4;
+        } else if (cov_nw32 <= 16 && half_p <= 512) {
+            kernel_name = "cover_dfs_simd_nw16";
+            sgs_per_tg = 2;
+        }
+
         NSString *src = [NSString stringWithUTF8String:msl_source];
         MTLCompileOptions *opts = [[MTLCompileOptions alloc] init];
         NSError *err = nil;
@@ -101,12 +186,13 @@ void *lr_metal_init(
             write_err(err_buf, err_len, err ? [[err localizedDescription] UTF8String] : "MSL compile error");
             return NULL;
         }
-        id<MTLFunction> fn = [lib newFunctionWithName:@"cover_dfs_simd_kernel"];
+        NSString *kns = [NSString stringWithUTF8String:kernel_name];
+        id<MTLFunction> fn = [lib newFunctionWithName:kns];
         if (!fn) {
-            write_err(err_buf, err_len, "cover_dfs_simd_kernel not found in MSL library");
+            write_err(err_buf, err_len, "selected cover_dfs_simd kernel not found in MSL library");
             return NULL;
         }
-        id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:fn error:&err];
+        id<MTLComputePipelineState> pipeline = build_pipeline_with_cache(device, fn, msl_source, kernel_name, &err);
         if (!pipeline) {
             write_err(err_buf, err_len, err ? [[err localizedDescription] UTF8String] : "pipeline build error");
             return NULL;
@@ -131,13 +217,16 @@ void *lr_metal_init(
         ctx->device = device;
         ctx->queue = queue;
         ctx->pipeline = pipeline;
+        ctx->sgs_per_tg = sgs_per_tg;
         ctx->masks_buf = masks_buf;
         ctx->coverer_bits_buf = cov_bits_buf;
         ctx->coverers_flat_buf = flat_buf;
         ctx->coverers_off_buf = off_buf;
-        ctx->params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
-        ctx->ctrl_buf = [device newBufferWithLength:8 * sizeof(uint32_t) options:MTLResourceStorageModeShared];
-        pthread_mutex_init(&ctx->lock, NULL);
+        for (int s = 0; s < 2; s++) {
+            ctx->slots[s].params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
+            ctx->slots[s].ctrl_buf = [device newBufferWithLength:8 * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+            pthread_mutex_init(&ctx->slots[s].lock, NULL);
+        }
 
         const char *dname = [[device name] UTF8String];
         snprintf(ctx->dev_name, sizeof(ctx->dev_name), "%s", dname ? dname : "Apple GPU");
@@ -148,127 +237,193 @@ void *lr_metal_init(
     }
 }
 
-int lr_metal_run_batch(
+int lr_metal_slot_prepare(
     void *ctx_ptr,
-    const GpuParams *params_in,
-    const GpuWorkItem *items,
+    uint32_t slot,
     uint32_t num_items,
-    GpuWorkItem *overflow_out,
-    uint32_t max_overflow,
-    uint32_t *out_overflow_cnt,
-    GpuLeaf *leaves_out,
     uint32_t max_leaves,
-    uint32_t *out_leaf_cnt,
-    uint64_t *out_nodes,
-    uint64_t *out_prunes,
+    uint32_t max_overflow,
+    GpuWorkItem **items_ptr_out,
     char *err_buf,
     size_t err_len
 ) {
     @autoreleasepool {
-        if (!ctx_ptr || num_items == 0) {
-            *out_overflow_cnt = 0;
-            *out_leaf_cnt = 0;
-            *out_nodes = 0;
-            *out_prunes = 0;
-            return 0;
+        if (!ctx_ptr || slot >= 2) {
+            write_err(err_buf, err_len, "invalid ctx or slot");
+            return -1;
         }
         LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
-        pthread_mutex_lock(&ctx->lock);
+        LrMetalSlot *S = &ctx->slots[slot];
+        pthread_mutex_lock(&S->lock);
+        if (S->pending_cmd != nil) {
+            [S->pending_cmd waitUntilCompleted];
+            S->pending_cmd = nil;
+        }
         id<MTLDevice> dev = ctx->device;
+        size_t req_items = num_items > 0 ? (size_t)num_items : 1;
+        if (req_items > S->items_cap) {
+            size_t new_cap = req_items < 4096 ? 4096 : req_items * 2;
+            S->items_buf = [dev newBufferWithLength:new_cap * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
+            S->items_cap = new_cap;
+        }
+        size_t req_ov = max_overflow > 0 ? (size_t)max_overflow : 1;
+        if (req_ov > S->ov_cap) {
+            size_t new_cap = req_ov < 8192 ? 8192 : req_ov;
+            S->ov_buf = [dev newBufferWithLength:new_cap * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
+            S->ov_cap = new_cap;
+        }
+        size_t req_leaves = max_leaves > 0 ? (size_t)max_leaves : 1;
+        if (req_leaves > S->leaves_cap) {
+            S->leaves_buf = [dev newBufferWithLength:req_leaves * sizeof(GpuLeaf) options:MTLResourceStorageModeShared];
+            S->leaves_cap = req_leaves;
+        }
+        uint32_t max_sgs = 4096;
+        uint32_t needed_sgs = num_items < max_sgs ? num_items : max_sgs;
+        uint32_t sgs_per_tg = ctx->sgs_per_tg;
+        uint32_t num_tgs = (needed_sgs + sgs_per_tg - 1) / sgs_per_tg;
+        if (num_tgs == 0) num_tgs = 1;
+        uint32_t total_sgs = num_tgs * sgs_per_tg;
+        if (total_sgs > S->sg_stats_cap) {
+            S->sg_stats_buf = [dev newBufferWithLength:(size_t)total_sgs * sizeof(GpuSgStats) options:MTLResourceStorageModeShared];
+            S->sg_stats_cap = total_sgs;
+        }
+        if (!S->items_buf || !S->ov_buf || !S->leaves_buf || !S->sg_stats_buf) {
+            write_err(err_buf, err_len, "Metal shared buffer allocation failed");
+            pthread_mutex_unlock(&S->lock);
+            return -1;
+        }
+        *items_ptr_out = (GpuWorkItem *)[S->items_buf contents];
+        pthread_mutex_unlock(&S->lock);
+        return 0;
+    }
+}
 
-        GpuParams params = *params_in;
-        params.max_leaves = max_leaves;
-        params.max_overflow = max_overflow;
-        params.num_items = num_items;
-        memcpy([ctx->params_buf contents], &params, sizeof(GpuParams));
+int lr_metal_slot_commit(
+    void *ctx_ptr,
+    uint32_t slot,
+    const GpuParams *params_in,
+    char *err_buf,
+    size_t err_len
+) {
+    @autoreleasepool {
+        if (!ctx_ptr || slot >= 2) {
+            write_err(err_buf, err_len, "invalid ctx or slot");
+            return -1;
+        }
+        LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
+        LrMetalSlot *S = &ctx->slots[slot];
+        pthread_mutex_lock(&S->lock);
+        uint32_t num_items = params_in->num_items;
+        if (num_items == 0) {
+            S->pending_cmd = nil;
+            S->pending_total_sgs = 0;
+            S->pending_num_items = 0;
+            pthread_mutex_unlock(&S->lock);
+            return 0;
+        }
 
-        const uint32_t sgs_per_tg = 2;
-        const uint32_t threads_per_tg = sgs_per_tg * 32;
+        uint32_t sgs_per_tg = ctx->sgs_per_tg;
+        uint32_t threads_per_tg = sgs_per_tg * 32;
         uint32_t max_sgs = 4096;
         uint32_t needed_sgs = num_items < max_sgs ? num_items : max_sgs;
         uint32_t num_tgs = (needed_sgs + sgs_per_tg - 1) / sgs_per_tg;
         if (num_tgs == 0) num_tgs = 1;
         uint32_t total_sgs = num_tgs * sgs_per_tg;
 
-        if (num_items > ctx->items_cap) {
-            size_t new_cap = num_items < 4096 ? 4096 : (size_t)num_items * 2;
-            ctx->items_buf = [dev newBufferWithLength:new_cap * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
-            ctx->items_cap = new_cap;
-        }
-        memcpy([ctx->items_buf contents], items, (size_t)num_items * sizeof(GpuWorkItem));
-
-        size_t req_ov = max_overflow > 0 ? max_overflow : 1;
-        if (req_ov > ctx->ov_cap) {
-            ctx->ov_buf = [dev newBufferWithLength:req_ov * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
-            ctx->ov_cap = req_ov;
-        }
-
-        size_t req_leaves = max_leaves > 0 ? max_leaves : 1;
-        if (req_leaves > ctx->leaves_cap) {
-            ctx->leaves_buf = [dev newBufferWithLength:req_leaves * sizeof(GpuLeaf) options:MTLResourceStorageModeShared];
-            ctx->leaves_cap = req_leaves;
-        }
-
-        if (total_sgs > ctx->sg_stats_cap) {
-            ctx->sg_stats_buf = [dev newBufferWithLength:(size_t)total_sgs * sizeof(GpuSgStats) options:MTLResourceStorageModeShared];
-            ctx->sg_stats_cap = total_sgs;
-        }
-
-        memset([ctx->ctrl_buf contents], 0, 8 * sizeof(uint32_t));
-        memset([ctx->sg_stats_buf contents], 0, (size_t)total_sgs * sizeof(GpuSgStats));
+        memcpy([S->params_buf contents], params_in, sizeof(GpuParams));
+        memset([S->ctrl_buf contents], 0, 8 * sizeof(uint32_t));
+        memset([S->sg_stats_buf contents], 0, (size_t)total_sgs * sizeof(GpuSgStats));
 
         id<MTLCommandBuffer> cmd = [ctx->queue commandBuffer];
+        if (!cmd) {
+            write_err(err_buf, err_len, "commandBuffer returned nil");
+            pthread_mutex_unlock(&S->lock);
+            return -1;
+        }
         id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
         [enc setComputePipelineState:ctx->pipeline];
-        [enc setBuffer:ctx->params_buf offset:0 atIndex:0];
+        [enc setBuffer:S->params_buf offset:0 atIndex:0];
         [enc setBuffer:ctx->masks_buf offset:0 atIndex:1];
         [enc setBuffer:ctx->coverer_bits_buf offset:0 atIndex:2];
         [enc setBuffer:ctx->coverers_flat_buf offset:0 atIndex:3];
         [enc setBuffer:ctx->coverers_off_buf offset:0 atIndex:4];
-        [enc setBuffer:ctx->items_buf offset:0 atIndex:5];
-        [enc setBuffer:ctx->ov_buf offset:0 atIndex:6];
-        [enc setBuffer:ctx->leaves_buf offset:0 atIndex:7];
-        [enc setBuffer:ctx->ctrl_buf offset:0 atIndex:8];
-        [enc setBuffer:ctx->sg_stats_buf offset:0 atIndex:9];
+        [enc setBuffer:S->items_buf offset:0 atIndex:5];
+        [enc setBuffer:S->ov_buf offset:0 atIndex:6];
+        [enc setBuffer:S->leaves_buf offset:0 atIndex:7];
+        [enc setBuffer:S->ctrl_buf offset:0 atIndex:8];
+        [enc setBuffer:S->sg_stats_buf offset:0 atIndex:9];
 
         MTLSize tg_size = MTLSizeMake(threads_per_tg, 1, 1);
         MTLSize grid_size = MTLSizeMake(num_tgs, 1, 1);
         [enc dispatchThreadgroups:grid_size threadsPerThreadgroup:tg_size];
         [enc endEncoding];
         [cmd commit];
-        [cmd waitUntilCompleted];
 
-        if ([cmd status] != MTLCommandBufferStatusCompleted) {
-            NSError *cerr = [cmd error];
-            write_err(err_buf, err_len, cerr ? [[cerr localizedDescription] UTF8String] : "GPU command buffer failed");
-            pthread_mutex_unlock(&ctx->lock);
+        S->pending_cmd = cmd;
+        S->pending_total_sgs = total_sgs;
+        S->pending_num_items = num_items;
+        pthread_mutex_unlock(&S->lock);
+        return 0;
+    }
+}
+
+int lr_metal_slot_wait(
+    void *ctx_ptr,
+    uint32_t slot,
+    const GpuLeaf **leaves_ptr_out,
+    uint32_t *raw_leaves_out,
+    const GpuWorkItem **ov_ptr_out,
+    uint32_t *raw_ov_out,
+    uint64_t *nodes_out,
+    uint64_t *prunes_out,
+    char *err_buf,
+    size_t err_len
+) {
+    @autoreleasepool {
+        if (!ctx_ptr || slot >= 2) {
+            write_err(err_buf, err_len, "invalid ctx or slot");
             return -1;
         }
-
-        const uint32_t *ctrl = (const uint32_t *)[ctx->ctrl_buf contents];
-        uint32_t raw_leaves = ctrl[1];
-        uint32_t raw_ov = ctrl[2];
-        uint32_t cl_leaves = raw_leaves < max_leaves ? raw_leaves : max_leaves;
-        uint32_t cl_ov = raw_ov < max_overflow ? raw_ov : max_overflow;
-        if (cl_leaves > 0 && leaves_out) {
-            memcpy(leaves_out, [ctx->leaves_buf contents], (size_t)cl_leaves * sizeof(GpuLeaf));
+        LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
+        LrMetalSlot *S = &ctx->slots[slot];
+        pthread_mutex_lock(&S->lock);
+        if (S->pending_cmd == nil) {
+            *leaves_ptr_out = NULL;
+            *raw_leaves_out = 0;
+            *ov_ptr_out = NULL;
+            *raw_ov_out = 0;
+            *nodes_out = 0;
+            *prunes_out = 0;
+            pthread_mutex_unlock(&S->lock);
+            return 0;
         }
-        if (cl_ov > 0 && overflow_out) {
-            memcpy(overflow_out, [ctx->ov_buf contents], (size_t)cl_ov * sizeof(GpuWorkItem));
-        }
-        *out_leaf_cnt = cl_leaves;
-        *out_overflow_cnt = cl_ov;
 
-        const GpuSgStats *sgs = (const GpuSgStats *)[ctx->sg_stats_buf contents];
+        [S->pending_cmd waitUntilCompleted];
+        if ([S->pending_cmd status] != MTLCommandBufferStatusCompleted) {
+            NSError *cerr = [S->pending_cmd error];
+            write_err(err_buf, err_len, cerr ? [[cerr localizedDescription] UTF8String] : "GPU command buffer failed");
+            S->pending_cmd = nil;
+            pthread_mutex_unlock(&S->lock);
+            return -1;
+        }
+        S->pending_cmd = nil;
+
+        const uint32_t *ctrl = (const uint32_t *)[S->ctrl_buf contents];
+        *raw_leaves_out = ctrl[1];
+        *raw_ov_out = ctrl[2];
+        *leaves_ptr_out = (const GpuLeaf *)[S->leaves_buf contents];
+        *ov_ptr_out = (const GpuWorkItem *)[S->ov_buf contents];
+
+        const GpuSgStats *sgs = (const GpuSgStats *)[S->sg_stats_buf contents];
         uint64_t sum_nodes = 0;
         uint64_t sum_prunes = 0;
-        for (uint32_t i = 0; i < total_sgs; i++) {
+        for (uint32_t i = 0; i < S->pending_total_sgs; i++) {
             sum_nodes += sgs[i].nodes;
             sum_prunes += sgs[i].prunes;
         }
-        *out_nodes = sum_nodes;
-        *out_prunes = sum_prunes;
-        pthread_mutex_unlock(&ctx->lock);
+        *nodes_out = sum_nodes;
+        *prunes_out = sum_prunes;
+        pthread_mutex_unlock(&S->lock);
         return 0;
     }
 }
@@ -277,7 +432,15 @@ void lr_metal_destroy(void *ctx_ptr) {
     @autoreleasepool {
         if (ctx_ptr) {
             LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
-            pthread_mutex_destroy(&ctx->lock);
+            for (int s = 0; s < 2; s++) {
+                pthread_mutex_lock(&ctx->slots[s].lock);
+                if (ctx->slots[s].pending_cmd != nil) {
+                    [ctx->slots[s].pending_cmd waitUntilCompleted];
+                    ctx->slots[s].pending_cmd = nil;
+                }
+                pthread_mutex_unlock(&ctx->slots[s].lock);
+                pthread_mutex_destroy(&ctx->slots[s].lock);
+            }
             free(ctx);
         }
     }

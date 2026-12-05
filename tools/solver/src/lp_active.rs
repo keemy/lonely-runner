@@ -28,14 +28,14 @@ pub struct ActiveLpScratch {
     collab: Vec<i32>,
     rowk: Vec<F>,
     // Active-set and separation buffers
-    cv: [u16; 513],
-    allowed: [bool; 513],
-    loads: [f64; 513],
+    cv: [u16; 641],
+    allowed: [bool; 641],
+    loads: [f64; 641],
     cand: Vec<(u16, u16)>,
     v_act: Vec<u16>,
     act_masks: Vec<BitSet>,
     uncov_times: Vec<u16>,
-    time_pos: [u16; 512],
+    time_pos: [u16; 640],
     y_raw: Vec<f64>,
     best_y_raw: Vec<f64>,
     nz_times: Vec<(usize, f64)>,
@@ -61,32 +61,32 @@ impl ActiveLpScratch {
 
     pub fn new() -> Self {
         Self {
-            y_time: vec![0.0; 512],
+            y_time: vec![0.0; 640],
             t: Vec::with_capacity(64 * 256),
             b: Vec::with_capacity(64),
-            c: Vec::with_capacity(512),
+            c: Vec::with_capacity(640),
             rowlab: Vec::with_capacity(64),
-            collab: Vec::with_capacity(512),
-            rowk: Vec::with_capacity(512),
-            cv: [0u16; 513],
-            allowed: [false; 513],
-            loads: [0.0f64; 513],
-            cand: Vec::with_capacity(512),
+            collab: Vec::with_capacity(640),
+            rowk: Vec::with_capacity(640),
+            cv: [0u16; 641],
+            allowed: [false; 641],
+            loads: [0.0f64; 641],
+            cand: Vec::with_capacity(640),
             v_act: Vec::with_capacity(64),
             act_masks: Vec::with_capacity(64),
-            uncov_times: Vec::with_capacity(512),
-            time_pos: [u16::MAX; 512],
-            y_raw: Vec::with_capacity(512),
-            best_y_raw: Vec::with_capacity(512),
+            uncov_times: Vec::with_capacity(640),
+            time_pos: [u16::MAX; 640],
+            y_raw: Vec::with_capacity(640),
+            best_y_raw: Vec::with_capacity(640),
             nz_times: Vec::with_capacity(64),
             viol: Vec::with_capacity(256),
-            deg_act: Vec::with_capacity(512),
-            crash_ord: Vec::with_capacity(512),
+            deg_act: Vec::with_capacity(640),
+            crash_ord: Vec::with_capacity(640),
             row_used: Vec::with_capacity(64),
-            a_orig: Vec::with_capacity(512),
-            cov_arr: vec![BitSet::ZERO; 512],
-            t_deg: Vec::with_capacity(512),
-            tk_cov: Vec::with_capacity(512),
+            a_orig: Vec::with_capacity(640),
+            cov_arr: vec![BitSet::ZERO; 640],
+            t_deg: Vec::with_capacity(640),
+            tk_cov: Vec::with_capacity(640),
         }
     }
 }
@@ -1195,7 +1195,7 @@ mod tests {
         early: bool,
         sc: &mut LpScratch,
     ) -> (f64, bool, u32, usize, usize, Vec<usize>) {
-        let mut pos = [u16::MAX; 512];
+        let mut pos = [u16::MAX; 640];
         let mut nu = 0usize;
         for w in 0..ct.nw {
             let mut bits = uncov.w[w];

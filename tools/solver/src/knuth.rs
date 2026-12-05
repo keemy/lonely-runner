@@ -124,7 +124,7 @@ pub fn probe_o(ct: &CoverTables, n: usize, split: usize, seed: u64, ord: Option<
     let mut depth = 1usize;
     let mut w = 1.0f64;
     let target = 1 + split.min(n - 1).max(1);
-    let mut kids: Vec<(usize, BitSet)> = Vec::with_capacity(512);
+    let mut kids: Vec<(usize, BitSet)> = Vec::with_capacity(640);
     let mut entered = false;
     let pp = ct.p as u64;
     loop {
@@ -163,7 +163,7 @@ pub fn probe_o(ct: &CoverTables, n: usize, split: usize, seed: u64, ord: Option<
         }
         // capacity cuts (only in cover_dfs region)
         let mut need = 0u32;
-        let mut cv = [0u16; 513];
+        let mut cv = [0u16; 641];
         let mut top = [0u32; MAX_N];
         let have_cap = !in_split;
         if have_cap {
