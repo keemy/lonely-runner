@@ -1,0 +1,15 @@
+[package]
+name = "lr-wbounds"
+version = "0.1.0"
+edition = "2024"
+description = "Fast exact-rational W-sliced R++, SchurShapeW, RelationCaps, and two-stage PB->PD builder & verifier (MIT)"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = false
+
+[profile.test]
+opt-level = 2

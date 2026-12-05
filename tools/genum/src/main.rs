@@ -190,6 +190,48 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
     (json, maxg_final)
 }
 
+fn jobs_for_n15() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=15 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: a == 6,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 900, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 2500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 3200, run_thmk: false, sc_cap_fallback: Some(3969) });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 7500, run_thmk: false, sc_cap_fallback: Some(21875) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 18000, run_thmk: false, sc_cap_fallback: Some(21609) });
+    jobs
+}
+
+fn jobs_for_n16() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=16 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: a == 6,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 1000, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 1200, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 2000, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 2700, run_thmk: false, sc_cap_fallback: Some(3375) });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 6000, run_thmk: false, sc_cap_fallback: Some(15625) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 15436, run_thmk: false, sc_cap_fallback: Some(21609) });
+    jobs
+}
+
 fn jobs_for_n17() -> Vec<CellJob> {
     let mut jobs = Vec::new();
     for a in 5..=17 {
@@ -465,6 +507,45 @@ fn main() {
                 ("n18_SetII", 18, jobs_for_n18_set_ii()),
                 ("n19", 19, jobs_for_n19()),
                 ("n20", 20, jobs_for_n20()),
+            ];
+            let mut sections = Vec::new();
+            for (key, n, jobs) in configs {
+                let t_n = Instant::now();
+                let mut cell_jsons = Vec::new();
+                for job in &jobs {
+                    let (cj, maxg) = run_and_serialize_cell(n, job, threads);
+                    eprintln!("[{}] ({}, {}) gmin={} -> maxg={}", key, job.r, job.a, job.g_min, maxg);
+                    cell_jsons.push(cj);
+                }
+                let dt_n = t_n.elapsed().as_secs_f64();
+                let sec = format!(
+                    "  \"{}\": {{\n    \"n\": {},\n    \"k\": {},\n    \"total_time_s\": {:.4},\n    \"cells\": [\n{}\n    ]\n  }}",
+                    key, n, n + 1, dt_n, cell_jsons.join(",\n")
+                );
+                sections.push(sec);
+            }
+            let full_json = format!(
+                "{{\n  \"algo_version\": \"{}\",\n  \"mit_attribution\": \"David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)\",\n  \"threads\": {},\n{}\n}}\n",
+                ALGO_VERSION, threads, sections.join(",\n")
+            );
+            let mut f = File::create(&out_path).expect("failed to create output JSON");
+            f.write_all(full_json.as_bytes()).expect("failed to write output JSON");
+            println!("Wrote {}", out_path);
+        }
+        "export-json-low" => {
+            let mut out_path = String::from("genum_caps_k16_k17.json");
+            let mut threads = 8usize;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--out" => { out_path = args[i + 1].clone(); i += 2; }
+                    "--threads" => { threads = args[i + 1].parse().unwrap(); i += 2; }
+                    other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
+                }
+            }
+            let configs: Vec<(&str, usize, Vec<CellJob>)> = vec![
+                ("n15", 15, jobs_for_n15()),
+                ("n16", 16, jobs_for_n16()),
             ];
             let mut sections = Vec::new();
             for (key, n, jobs) in configs {
