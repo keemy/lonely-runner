@@ -2,7 +2,7 @@
 
 Living strategy & benchmark digest. Lean claims and active tasks: [`LonelyRunner/Sieve/HANDOFF.md`](LonelyRunner/Sieve/HANDOFF.md). Bounds & prime sets: [`LonelyRunner/Sieve/BOUNDS.md`](LonelyRunner/Sieve/BOUNDS.md). Solver run plan: [`ideas/PLAN_k18_k19.md`](ideas/PLAN_k18_k19.md). Zonotope proofs: [`LonelyRunner/Sieve/HANDOFF_ZONOTOPE.md`](LonelyRunner/Sieve/HANDOFF_ZONOTOPE.md).
 
-**Indexing:** Lean `k` = total runners, `n = k - 1` moving (papers' `k` = Lean `n`). `k = 18 ⇔ n = 17`, `k = 19 ⇔ n = 18`, `k = 20 ⇔ n = 19`, `k = 21 ⇔ n = 20`. Do not replay Allikvere (`k = 16`, Zenodo `23304361`), Toner (`k = 17`, Zenodo `23552885`), or Silver (`k = 18`, Zenodo `24662550`) searches.
+**Indexing:** Lean `k` = total runners, `n = k - 1` moving (papers' `k` = Lean `n`). `k = 18 ⇔ n = 17`, `k = 19 ⇔ n = 18`, `k = 20 ⇔ n = 19`, `k = 21 ⇔ n = 20`. Do not replay Allikvere (`k = 16`, Zenodo `23304361`), Toner (`k = 17`, Zenodo `23552885`), or Silver (`k = 18`, Zenodo `24662550`; `k = 19`, Zenodo `24822932`) searches. **Frontier is now `k = 20, 21`** (Silver closed `k = 19` on 2026-12-05).
 
 _Last cleaned: 2026-12-04. Consolidated superseded R17–R24 status diaries, intermediate pre-Tier-B budgets, and duplicate notes; incorporated landed `RelationRankTierB`, `WeightedShiftC2`, `TightOrbitLrc1`, `lp_active` (`LR_LPACTIVE`), `lp_cuts` (`LR_BRANCH`/`LR_LPCUTS`), `wgain` (`LR_WGAIN`), and Silver Wave 1–3A Lean modules (`Bounds20_21`, `ForcedPrimePowers`, `WeightedGain`, `WeightedRounding`, `StagedClosure`, `TorusRppClosure`, `CompositeTightOrbit`, `FlagGeometry`, `BudgetTablesExt`)._
 

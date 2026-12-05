@@ -1,0 +1,574 @@
+//! lr-genum: Exact odd-ternary relation-lattice enumerator and Theorem K refuter.
+//!
+//! Adapted with MIT attribution from David H. Silver (`github.com/silverdavi/lonely-runner`,
+//! Zenodo `10.5281/zenodo.24822932`).
+
+mod enum_search;
+mod lattice;
+mod riesz;
+mod sha256;
+mod thmk;
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Write;
+use std::time::Instant;
+
+use enum_search::{run_cell, AdmittedLattice, EnumConfig};
+use sha256::sha256_hex;
+use thmk::{find_thmk_cert, Ratio, ThmKCert};
+
+const ALGO_VERSION: &str = "lr-genum-v1.0.0";
+
+struct CellJob {
+    r: usize,
+    a: usize,
+    g_min: u64,
+    run_thmk: bool,
+    /// When `profile_cap_only` is true (e.g. `g_min > scCap`), we confirm 0 profiles
+    /// survive above `max_fallback_cap` (using `scCap` from `RelationCaps.lean`).
+    sc_cap_fallback: Option<u64>,
+}
+
+fn format_ratio_json(r: &Ratio) -> String {
+    format!("[{}, {}]", r.num, r.den)
+}
+
+fn format_i8_mat_json(m: &[Vec<i8>]) -> String {
+    let rows: Vec<String> = m
+        .iter()
+        .map(|row| {
+            let cs: Vec<String> = row.iter().map(|x| x.to_string()).collect();
+            format!("[{}]", cs.join(", "))
+        })
+        .collect();
+    format!("[{}]", rows.join(", "))
+}
+
+fn format_i128_mat_json(m: &[Vec<i128>]) -> String {
+    let rows: Vec<String> = m
+        .iter()
+        .map(|row| {
+            let cs: Vec<String> = row.iter().map(|x| x.to_string()).collect();
+            format!("[{}]", cs.join(", "))
+        })
+        .collect();
+    format!("[{}]", rows.join(", "))
+}
+
+fn format_thmk_cert_json(cert: &ThmKCert, avg: &Ratio) -> String {
+    let pivs: Vec<String> = cert.pivots.iter().map(|p| p.to_string()).collect();
+    let ainv: Vec<String> = cert
+        .a_inv
+        .iter()
+        .map(|row| {
+            let cs: Vec<String> = row.iter().map(format_ratio_json).collect();
+            format!("[{}]", cs.join(", "))
+        })
+        .collect();
+    let wterms: Vec<String> = cert
+        .w_terms
+        .iter()
+        .map(|(z, c)| {
+            let zs: Vec<String> = z.iter().map(|x| x.to_string()).collect();
+            format!("{{\"z\": [{}], \"c\": {}}}", zs.join(", "), format_ratio_json(c))
+        })
+        .collect();
+    let betas: Vec<String> = cert.beta.iter().map(format_ratio_json).collect();
+    let bcos: Vec<String> = cert.b_cos.iter().map(format_ratio_json).collect();
+    format!(
+        "{{\"pivots\": [{}], \"aInv\": [{}], \"xHi\": {}, \"yCut\": {}, \"beta\": [{}], \"bCos\": [{}], \"wTerms\": [{}], \"evalThmKAvg\": {}}}",
+        pivs.join(", "),
+        ainv.join(", "),
+        format_ratio_json(&cert.x_hi),
+        format_ratio_json(&cert.y_cut),
+        betas.join(", "),
+        bcos.join(", "),
+        wterms.join(", "),
+        format_ratio_json(avg)
+    )
+}
+
+fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u64) {
+    let t0 = Instant::now();
+    let res = run_cell(&EnumConfig {
+        n,
+        r: job.r,
+        a: job.a,
+        g_min: job.g_min,
+        threads,
+        use_g_rowsym: true,
+        use_b0_sym: true,
+        explicit_profiles: None,
+    });
+    let dt = t0.elapsed().as_secs_f64();
+
+    let mut by_orbit: BTreeMap<Vec<i128>, Vec<&AdmittedLattice>> = BTreeMap::new();
+    for lat in &res.distinct_lattices {
+        by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
+    }
+
+    let maxg_pre_thmk = res.max_g_found as u64;
+    let mut thmk_all_ok = true;
+    let mut orbit_jsons = Vec::new();
+    for (_sig, lats) in &by_orbit {
+        let rep = lats[0];
+        if job.run_thmk {
+            match find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, job.a) {
+                Ok((cert, avg)) => {
+                    orbit_jsons.push(format!(
+                        "{{\"g_sat\": {}, \"profile\": {:?}, \"count_in_orbit\": {}, \"sample_basis\": {}, \"ker_basis\": {}, \"thmk_cert_n_eq_a\": {}}}",
+                        rep.sat.g_sat,
+                        rep.profile,
+                        lats.len(),
+                        format_i8_mat_json(&rep.sample_basis),
+                        format_i128_mat_json(&rep.sat.ker_basis),
+                        format_thmk_cert_json(&cert, &avg)
+                    ));
+                }
+                Err(e) => {
+                    thmk_all_ok = false;
+                    orbit_jsons.push(format!(
+                        "{{\"g_sat\": {}, \"profile\": {:?}, \"count_in_orbit\": {}, \"sample_basis\": {}, \"ker_basis\": {}, \"thmk_error\": \"{}\"}}",
+                        rep.sat.g_sat,
+                        rep.profile,
+                        lats.len(),
+                        format_i8_mat_json(&rep.sample_basis),
+                        format_i128_mat_json(&rep.sat.ker_basis),
+                        e
+                    ));
+                }
+            }
+        }
+    }
+
+    let maxg_final = if res.admitted_bases == 0 {
+        let raw_cap = job.g_min - 1;
+        match job.sc_cap_fallback {
+            Some(sc) => raw_cap.min(sc),
+            None => raw_cap,
+        }
+    } else if job.run_thmk && thmk_all_ok {
+        job.g_min - 1
+    } else {
+        maxg_pre_thmk
+    };
+
+    let digest_input = format!(
+        "{}|n={}|r={}|a={}|gmin={}|profs={}|leaves={}|adm={}|orbits={}|maxg_pre={}|maxg={}",
+        ALGO_VERSION,
+        n,
+        job.r,
+        job.a,
+        job.g_min,
+        res.profiles_count,
+        res.leaves_explored,
+        res.admitted_bases,
+        by_orbit.len(),
+        maxg_pre_thmk,
+        maxg_final
+    );
+    let digest = sha256_hex(digest_input.as_bytes());
+
+    let json = format!(
+        "      {{\n        \"r\": {},\n        \"a\": {},\n        \"g_min\": {},\n        \"profiles_count\": {},\n        \"leaves\": {},\n        \"admitted_bases\": {},\n        \"distinct_lattices\": {},\n        \"num_orbits\": {},\n        \"maxg_pre_thmk\": {},\n        \"maxg\": {},\n        \"thmk_refuted_all\": {},\n        \"timing_s\": {:.4},\n        \"sha256\": \"{}\",\n        \"surviving_orbits\": [{}]\n      }}",
+        job.r,
+        job.a,
+        job.g_min,
+        res.profiles_count,
+        res.leaves_explored,
+        res.admitted_bases,
+        res.distinct_lattices.len(),
+        by_orbit.len(),
+        maxg_pre_thmk,
+        maxg_final,
+        job.run_thmk && thmk_all_ok && !by_orbit.is_empty(),
+        dt,
+        digest,
+        orbit_jsons.join(", ")
+    );
+    (json, maxg_final)
+}
+
+fn jobs_for_n17() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=17 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: a == 6,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    // At n=17, check (5, 7) at gmin=543 (or 420); check 420!
+    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2836, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 3100, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 5365, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 18376, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 60026, run_thmk: false, sc_cap_fallback: Some(60025) });
+    jobs
+}
+
+fn jobs_for_n18_set_i() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=18 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: a == 6,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 543, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 3100, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2850, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 3400, run_thmk: false, sc_cap_fallback: Some(3267) });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 21876, run_thmk: false, sc_cap_fallback: Some(21875) });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 48500, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs
+}
+
+fn jobs_for_n18_set_ii() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=18 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: a == 6,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 1380, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2850, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 2850, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 18376, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 48500, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs
+}
+
+fn jobs_for_n19() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=19 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: false,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 1380, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 2400, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 2850, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 15436, run_thmk: false, sc_cap_fallback: Some(15435) });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 39376, run_thmk: false, sc_cap_fallback: Some(39375) });
+    jobs
+}
+
+fn jobs_for_n20() -> Vec<CellJob> {
+    let mut jobs = Vec::new();
+    for a in 5..=20 {
+        jobs.push(CellJob {
+            r: 4,
+            a,
+            g_min: 1,
+            run_thmk: false,
+            sc_cap_fallback: None,
+        });
+    }
+    jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 1200, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2400, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 15436, run_thmk: false, sc_cap_fallback: Some(15435) });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 42876, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        eprintln!("Usage: lr-genum <cell|crosscheck18|thmk-check|export-json> [options]");
+        std::process::exit(1);
+    }
+    match args[1].as_str() {
+        "cell" => {
+            let mut n = 18usize;
+            let mut r = 5usize;
+            let mut a = 7usize;
+            let mut g_min = 420u64;
+            let mut threads = 12usize;
+            let mut no_sym = false;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--n" => { n = args[i + 1].parse().unwrap(); i += 2; }
+                    "--r" => { r = args[i + 1].parse().unwrap(); i += 2; }
+                    "--a" => { a = args[i + 1].parse().unwrap(); i += 2; }
+                    "--gmin" => { g_min = args[i + 1].parse().unwrap(); i += 2; }
+                    "--threads" => { threads = args[i + 1].parse().unwrap(); i += 2; }
+                    "--no-sym" => { no_sym = true; i += 1; }
+                    other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
+                }
+            }
+            let t0 = Instant::now();
+            let res = run_cell(&EnumConfig {
+                n,
+                r,
+                a,
+                g_min,
+                threads,
+                use_g_rowsym: !no_sym,
+                use_b0_sym: !no_sym,
+                explicit_profiles: None,
+            });
+            let dt = t0.elapsed().as_secs_f64();
+            println!(
+                "cell ({}, {}) n={} gmin={}: profiles={}, leaves={}, admitted_bases={}, distinct_lattices={}, orbits={}, maxg={}, time={:.3}s",
+                res.r, res.a, res.n, res.g_min, res.profiles_count, res.leaves_explored,
+                res.admitted_bases, res.distinct_lattices.len(), res.num_orbits, res.max_g_found, dt
+            );
+            let mut by_orbit: BTreeMap<Vec<i128>, Vec<&AdmittedLattice>> = BTreeMap::new();
+            for lat in &res.distinct_lattices {
+                by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
+            }
+            for (idx, (_sig, lats)) in by_orbit.iter().enumerate() {
+                let rep = lats[0];
+                println!(
+                    "  orbit #{}: count={}, g={}, profile={:?}, ker={:?}, sample_H={:?}",
+                    idx + 1, lats.len(), rep.sat.g_sat, rep.profile, rep.sat.ker_basis, rep.sample_basis
+                );
+            }
+        }
+        "crosscheck18" => {
+            let mut threads = 12usize;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--threads" => { threads = args[i + 1].parse().unwrap(); i += 2; }
+                    other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
+                }
+            }
+            for job in jobs_for_n18_set_ii() {
+                let t0 = Instant::now();
+                let res = run_cell(&EnumConfig {
+                    n: 18,
+                    r: job.r,
+                    a: job.a,
+                    g_min: job.g_min,
+                    threads,
+                    use_g_rowsym: true,
+                    use_b0_sym: true,
+                    explicit_profiles: None,
+                });
+                let dt = t0.elapsed().as_secs_f64();
+                println!(
+                    "n=18 ({},{}) gmin={:>5}: profs={:>2}, leaves={:>10}, adm={:>4}, lats={:>3}, orbits={:>2}, maxg={:>5}, {:.3}s",
+                    job.r, job.a, job.g_min, res.profiles_count, res.leaves_explored,
+                    res.admitted_bases, res.distinct_lattices.len(), res.num_orbits, res.max_g_found, dt
+                );
+            }
+        }
+        "thmk-check" => {
+            for &(n, r, a, gmin) in &[
+                (18usize, 4usize, 6usize, 1u64),
+                (18, 5, 6, 1),
+                (18, 5, 7, 420),
+                (17, 4, 6, 1),
+                (17, 5, 6, 1),
+                (17, 5, 7, 420),
+                (19, 5, 6, 1),
+                (19, 5, 7, 420),
+                (20, 5, 6, 1),
+                (20, 5, 7, 420),
+            ] {
+                let res = run_cell(&EnumConfig {
+                    n,
+                    r,
+                    a,
+                    g_min: gmin,
+                    threads: 12,
+                    use_g_rowsym: true,
+                    use_b0_sym: true,
+                    explicit_profiles: None,
+                });
+                let mut by_orbit: BTreeMap<Vec<i128>, Vec<&AdmittedLattice>> = BTreeMap::new();
+                for lat in &res.distinct_lattices {
+                    by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
+                }
+                let mut ok_cnt = 0usize;
+                let mut fail_cnt = 0usize;
+                for (_sig, lats) in &by_orbit {
+                    let rep = lats[0];
+                    match find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, a) {
+                        Ok((cert, avg)) => {
+                            ok_cnt += 1;
+                            if by_orbit.len() <= 8 {
+                                println!(
+                                    "  n={} ({},{}) g={}: ThmK OK (w_terms={}, b_deg={}, avg={:.5})",
+                                    n, r, a, rep.sat.g_sat, cert.w_terms.len(), cert.b_cos.len() - 1, avg.to_f64()
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            fail_cnt += 1;
+                            println!("  n={} ({},{}) g={}: ThmK FAIL: {}", n, r, a, rep.sat.g_sat, e);
+                        }
+                    }
+                }
+                println!(
+                    "thmk-check n={} ({},{}) gmin={}: orbits={}, ok={}, fail={}",
+                    n, r, a, gmin, by_orbit.len(), ok_cnt, fail_cnt
+                );
+            }
+        }
+        "export-json" => {
+            let mut out_path = String::from("genum_caps_k18_k21.json");
+            let mut threads = 12usize;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--out" => { out_path = args[i + 1].clone(); i += 2; }
+                    "--threads" => { threads = args[i + 1].parse().unwrap(); i += 2; }
+                    other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
+                }
+            }
+            let configs: Vec<(&str, usize, Vec<CellJob>)> = vec![
+                ("n17", 17, jobs_for_n17()),
+                ("n18_SetI", 18, jobs_for_n18_set_i()),
+                ("n18_SetII", 18, jobs_for_n18_set_ii()),
+                ("n19", 19, jobs_for_n19()),
+                ("n20", 20, jobs_for_n20()),
+            ];
+            let mut sections = Vec::new();
+            for (key, n, jobs) in configs {
+                let t_n = Instant::now();
+                let mut cell_jsons = Vec::new();
+                for job in &jobs {
+                    let (cj, maxg) = run_and_serialize_cell(n, job, threads);
+                    eprintln!("[{}] ({}, {}) gmin={} -> maxg={}", key, job.r, job.a, job.g_min, maxg);
+                    cell_jsons.push(cj);
+                }
+                let dt_n = t_n.elapsed().as_secs_f64();
+                let sec = format!(
+                    "  \"{}\": {{\n    \"n\": {},\n    \"k\": {},\n    \"total_time_s\": {:.4},\n    \"cells\": [\n{}\n    ]\n  }}",
+                    key, n, n + 1, dt_n, cell_jsons.join(",\n")
+                );
+                sections.push(sec);
+            }
+            let full_json = format!(
+                "{{\n  \"algo_version\": \"{}\",\n  \"mit_attribution\": \"David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)\",\n  \"threads\": {},\n{}\n}}\n",
+                ALGO_VERSION, threads, sections.join(",\n")
+            );
+            let mut f = File::create(&out_path).expect("failed to create output JSON");
+            f.write_all(full_json.as_bytes()).expect("failed to write output JSON");
+            println!("Wrote {}", out_path);
+        }
+        other => {
+            eprintln!("Unknown command: {}", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn test_symmetry_equivalence_4_6_5_6_5_7() {
+        for &(r, a, gmin) in &[(4, 6, 1u64), (4, 7, 1u64), (5, 6, 1u64), (5, 7, 420u64)] {
+            let res_nosym = run_cell(&EnumConfig {
+                n: 18,
+                r,
+                a,
+                g_min: gmin,
+                threads: 12,
+                use_g_rowsym: false,
+                use_b0_sym: false,
+                explicit_profiles: None,
+            });
+            let res_sym = run_cell(&EnumConfig {
+                n: 18,
+                r,
+                a,
+                g_min: gmin,
+                threads: 12,
+                use_g_rowsym: true,
+                use_b0_sym: true,
+                explicit_profiles: None,
+            });
+            assert_eq!(
+                res_nosym.num_orbits, res_sym.num_orbits,
+                "orbit mismatch for ({},{})", r, a
+            );
+            assert_eq!(
+                res_nosym.max_g_found, res_sym.max_g_found,
+                "maxg mismatch for ({},{})", r, a
+            );
+            let sigs_nosym: BTreeSet<_> = res_nosym
+                .distinct_lattices
+                .iter()
+                .map(|l| l.orbit_sig.clone())
+                .collect();
+            let sigs_sym: BTreeSet<_> = res_sym
+                .distinct_lattices
+                .iter()
+                .map(|l| l.orbit_sig.clone())
+                .collect();
+            assert_eq!(sigs_nosym, sigs_sym, "orbit sig set mismatch for ({},{})", r, a);
+        }
+    }
+
+    #[test]
+    fn test_thmk_certs_n18() {
+        for &(r, a, gmin) in &[(4usize, 6usize, 1u64), (5, 6, 1), (5, 7, 420)] {
+            let res = run_cell(&EnumConfig {
+                n: 18,
+                r,
+                a,
+                g_min: gmin,
+                threads: 12,
+                use_g_rowsym: true,
+                use_b0_sym: true,
+                explicit_profiles: None,
+            });
+            let mut by_orbit: BTreeMap<Vec<i128>, Vec<&AdmittedLattice>> = BTreeMap::new();
+            for lat in &res.distinct_lattices {
+                by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
+            }
+            for (_sig, lats) in by_orbit {
+                let rep = lats[0];
+                let res_cert = find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, a);
+                assert!(res_cert.is_ok(), "ThmK failed on n=18 ({},{}) g={}", r, a, rep.sat.g_sat);
+            }
+        }
+    }
+}

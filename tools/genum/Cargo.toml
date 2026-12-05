@@ -1,0 +1,15 @@
+[package]
+name = "lr-genum"
+version = "0.1.0"
+edition = "2024"
+description = "Exact odd-ternary relation-lattice enumerator and Theorem K refutation finder (MIT, adapted from David H. Silver)"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = false
+
+[profile.test]
+opt-level = 2

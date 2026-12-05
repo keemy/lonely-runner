@@ -1,2 +1,7 @@
 /.lake
 /build
+.DS_Store
+**/.DS_Store
+.tmp.driveupload/
+tools/*/target/
+scripts/staged_cells_w*_data.json
