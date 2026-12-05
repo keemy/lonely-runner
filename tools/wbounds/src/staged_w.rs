@@ -2117,7 +2117,7 @@ fn solve_track_div(
     let all_close = |btgt: f64| -> bool {
         base_items.iter().all(|(_wl, wh, cf)| {
             solve_interval_stage2_sound(
-                n, max_j, cf, a_init_sub, &rpp_w_n[wh], b0_f, btgt, &pdd_logs, m_f, dmax_tab, 10, false, &eh,
+                n, max_j, cf, a_init_sub, &rpp_w_n[wh], b0_f, btgt, &pdd_logs, m_f, dmax_tab, 12, false, &eh,
             ) <= btgt
         })
     };
@@ -2156,7 +2156,7 @@ fn solve_track_div(
             let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
             let cf = to_cells_float(&sp);
             let b_cand = solve_interval_stage2_sound(
-                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 8, true, &eh,
+                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 12, true, &eh,
             );
             if b_cand <= b_tgt_f - cm {
                 merged.last_mut().unwrap().1 = wh;
@@ -3124,7 +3124,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
         (
             "metadata".into(),
             JsonValue::Object(vec![
-                ("algo".into(), JsonValue::Str("Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW M=64, PddWaste + Dmax, Rust lr-wbounds)".into())),
+                ("algo".into(), JsonValue::Str("Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW M=128, PddWaste + Dmax, Rust lr-wbounds)".into())),
                 ("mit_attribution".into(), JsonValue::Str("David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)".into())),
                 ("total_elapsed_s".into(), JsonValue::Float(elapsed)),
             ]),
@@ -3317,3 +3317,4 @@ fn json_to_track_div(tname: &str, dlab: &str, res: &JsonValue) -> TrackDivResult
         prime_variants,
     }
 }
+

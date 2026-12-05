@@ -10,7 +10,7 @@
 //!   `gain[v] + sum(top[0..rem - 1]) < sum_{t in U} w[t]`, `v` cannot belong to any
 //!   valid completion -> forbid `v` in `forb`.
 
-use crate::bitset::BitSet;
+use crate::bitset::{BitSet, SmallBitSet};
 use crate::math::{CoverTables, MAX_N};
 
 pub const SCALE: u64 = 1 << 20;
@@ -32,6 +32,8 @@ pub struct WGainScratch {
     best_gain: [u64; 512],
     allowed_v: Vec<u16>,
     uncov_t: Vec<u16>,
+    uncov_arr: [u16; 512],
+    allowed_arr: [u16; 512],
     top: [u64; MAX_N],
 }
 
@@ -46,6 +48,8 @@ impl WGainScratch {
             best_gain: [0; 512],
             allowed_v: Vec::with_capacity(512),
             uncov_t: Vec::with_capacity(512),
+            uncov_arr: [0; 512],
+            allowed_arr: [0; 512],
             top: [0; MAX_N],
         }
     }
@@ -511,6 +515,403 @@ pub fn wgain_prune(
     scratch: &mut WGainScratch,
 ) -> WGainStats {
     wgain_prune_with_schedule(ct, uncov, forb, rem, mode, false, scratch)
+}
+
+#[inline(always)]
+pub fn dec_deg_for_v_small<const NW: usize>(
+    ct: &CoverTables,
+    v: usize,
+    uncov: &SmallBitSet<NW>,
+    deg: &mut [u16],
+) {
+    let mv = &ct.masks[v];
+    let mut mw = 0;
+    while mw < NW {
+        let mut tbits = mv.w[mw] & uncov.w[mw];
+        while tbits != 0 {
+            let tb = tbits.trailing_zeros() as usize;
+            tbits &= tbits - 1;
+            deg[(mw << 6) + tb] -= 1;
+        }
+        mw += 1;
+    }
+}
+
+/// Register-resident `SmallBitSet<NW>` version of `wgain_prune_inc`:
+/// zero `Vec` churn, unrolled `0..NW` word loops, fused degree check + weight assignment,
+/// and in-place `allowed_arr` compaction on `(E)` deletions.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn wgain_prune_small<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+    allowed_full: &BitSet,
+    rem: usize,
+    mode: WGainMode,
+    use_cap2_init: bool,
+    hw_weighted: bool,
+    cv: &[u16],
+    deg: &mut [u16],
+    scratch: &mut WGainScratch,
+) -> WGainStats {
+    if uncov.is_zero() {
+        return WGainStats::default();
+    }
+    if rem == 0 {
+        return WGainStats {
+            pruned: true,
+            hw_pruned: false,
+            deletions: 0,
+            rounds: 1,
+        };
+    }
+
+    debug_assert!(rem <= MAX_N);
+    let mut nu = 0usize;
+    let mut w_idx = 0;
+    while w_idx < NW {
+        let mut bits = uncov.w[w_idx];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            scratch.uncov_arr[nu] = ((w_idx << 6) + b) as u16;
+            nu += 1;
+        }
+        w_idx += 1;
+    }
+
+    let mut na = 0usize;
+    let mut w_idx = 0;
+    while w_idx < NW {
+        let mut bits = allowed_full.w[w_idx] & !forb.w[w_idx];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            scratch.allowed_arr[na] = ((w_idx << 6) + b) as u16;
+            na += 1;
+        }
+        w_idx += 1;
+    }
+
+    if na == 0 {
+        return WGainStats {
+            pruned: true,
+            hw_pruned: false,
+            deletions: 0,
+            rounds: 1,
+        };
+    }
+
+    let max_rounds: u32 = 3;
+    let mut total_deletions = 0u32;
+    let mut rounds = 0u32;
+    let mut last_sum_w = 0u64;
+    let mut last_top_sum = 0u64;
+
+    for round in 0..max_rounds {
+        rounds = round + 1;
+
+        // 1+2. Fused live degree check (deg[t] == 0 -> prune) and weight assignment.
+        let mut sum_w = 0u64;
+        match mode {
+            WGainMode::InvDeg => {
+                for &t16 in &scratch.uncov_arr[..nu] {
+                    let t = t16 as usize;
+                    let d = deg[t] as u64;
+                    debug_assert_eq!(
+                        d as u32,
+                        SmallBitSet::<NW>::count_bitset_and_not(&ct.coverer_bits[t], forb),
+                        "incremental deg mismatch in wgain_small at t={t}"
+                    );
+                    if d == 0 {
+                        return WGainStats {
+                            pruned: true,
+                            hw_pruned: false,
+                            deletions: total_deletions,
+                            rounds,
+                        };
+                    }
+                    let wt = SCALE / d;
+                    scratch.w[t] = wt;
+                    sum_w += wt;
+                }
+            }
+            WGainMode::InvDegSq => {
+                for &t16 in &scratch.uncov_arr[..nu] {
+                    let t = t16 as usize;
+                    let d = deg[t] as u64;
+                    debug_assert_eq!(
+                        d as u32,
+                        SmallBitSet::<NW>::count_bitset_and_not(&ct.coverer_bits[t], forb),
+                        "incremental deg mismatch in wgain_small at t={t}"
+                    );
+                    if d == 0 {
+                        return WGainStats {
+                            pruned: true,
+                            hw_pruned: false,
+                            deletions: total_deletions,
+                            rounds,
+                        };
+                    }
+                    let wt = (SCALE / (d * d)).max(1);
+                    scratch.w[t] = wt;
+                    sum_w += wt;
+                }
+            }
+            WGainMode::IterDual => {
+                if round == 0 {
+                    if use_cap2_init {
+                        for &t16 in &scratch.uncov_arr[..nu] {
+                            let t = t16 as usize;
+                            let d = deg[t];
+                            debug_assert_eq!(
+                                d as u32,
+                                SmallBitSet::<NW>::count_bitset_and_not(&ct.coverer_bits[t], forb),
+                                "incremental deg mismatch in wgain_small at t={t}"
+                            );
+                            if d == 0 {
+                                return WGainStats {
+                                    pruned: true,
+                                    hw_pruned: false,
+                                    deletions: total_deletions,
+                                    rounds,
+                                };
+                            }
+                            let mut mx = 0u16;
+                            for &v16 in &ct.coverers[t] {
+                                let v = v16 as usize;
+                                if !forb.test(v) {
+                                    let c = cv[v];
+                                    if c > mx {
+                                        mx = c;
+                                    }
+                                }
+                            }
+                            let wt = (SCALE / (mx as u64)).max(1);
+                            scratch.w[t] = wt;
+                            sum_w += wt;
+                        }
+                    } else {
+                        for &t16 in &scratch.uncov_arr[..nu] {
+                            let t = t16 as usize;
+                            let d = deg[t] as u64;
+                            debug_assert_eq!(
+                                d as u32,
+                                SmallBitSet::<NW>::count_bitset_and_not(&ct.coverer_bits[t], forb),
+                                "incremental deg mismatch in wgain_small at t={t}"
+                            );
+                            if d == 0 {
+                                return WGainStats {
+                                    pruned: true,
+                                    hw_pruned: false,
+                                    deletions: total_deletions,
+                                    rounds,
+                                };
+                            }
+                            let wt = (SCALE / (d * d)).max(1);
+                            scratch.w[t] = wt;
+                            sum_w += wt;
+                        }
+                    }
+                } else {
+                    let top_max = scratch.top[0].max(1);
+                    for &t16 in &scratch.uncov_arr[..nu] {
+                        let t = t16 as usize;
+                        let d = deg[t];
+                        debug_assert_eq!(
+                            d as u32,
+                            SmallBitSet::<NW>::count_bitset_and_not(&ct.coverer_bits[t], forb),
+                            "incremental deg mismatch in wgain_small at t={t}"
+                        );
+                        if d == 0 {
+                            return WGainStats {
+                                pruned: true,
+                                hw_pruned: false,
+                                deletions: total_deletions,
+                                rounds,
+                            };
+                        }
+                        let mut bg = 1u64;
+                        for &v16 in &ct.coverers[t] {
+                            let v = v16 as usize;
+                            if !forb.test(v) {
+                                let g = scratch.gains[v];
+                                if g > bg {
+                                    bg = g;
+                                }
+                            }
+                        }
+                        let boosted = ((scratch.w[t].saturating_mul(top_max)) / bg)
+                            .clamp(1, MAX_W);
+                        scratch.w[t] = boosted;
+                        sum_w += boosted;
+                    }
+                }
+            }
+        }
+
+        // 3. Accumulate gain[v] = sum_{t in uncov ∩ masks[v]} w[t].
+        scratch.gains[..=ct.half].fill(0);
+        for &t16 in &scratch.uncov_arr[..nu] {
+            let t = t16 as usize;
+            let wt = scratch.w[t];
+            for &v16 in &ct.coverers[t] {
+                scratch.gains[v16 as usize] += wt;
+            }
+        }
+
+        // 4. Compute top[0..rem] largest gains over allowed_arr[..na] and check (B).
+        let top_rem_sum = compute_top_rem(
+            &scratch.gains,
+            &scratch.allowed_arr[..na],
+            rem,
+            &mut scratch.top,
+        );
+        if top_rem_sum < sum_w {
+            return WGainStats {
+                pruned: true,
+                hw_pruned: false,
+                deletions: total_deletions,
+                rounds,
+            };
+        }
+        last_sum_w = sum_w;
+        last_top_sum = top_rem_sum;
+
+        // 5. O(1)-per-class (E) sibling deletion + in-place compaction of allowed_arr[..na].
+        let kth = scratch.top[rem - 1];
+        let ub_rem_m1 = top_rem_sum - kth;
+        let mut round_del = 0u32;
+        let mut new_na = 0usize;
+        for idx in 0..na {
+            let v16 = scratch.allowed_arr[idx];
+            let v = v16 as usize;
+            let g = scratch.gains[v];
+            if g < kth && g + ub_rem_m1 < sum_w {
+                forb.set(v);
+                dec_deg_for_v_small::<NW>(ct, v, uncov, deg);
+                round_del += 1;
+            } else {
+                scratch.allowed_arr[new_na] = v16;
+                new_na += 1;
+            }
+        }
+        na = new_na;
+        total_deletions += round_del;
+
+        if round_del > 0 && na == 0 {
+            return WGainStats {
+                pruned: true,
+                hw_pruned: false,
+                deletions: total_deletions,
+                rounds,
+            };
+        }
+
+        let should_continue = match mode {
+            WGainMode::InvDeg | WGainMode::InvDegSq => round_del > 0,
+            WGainMode::IterDual => {
+                round_del > 0
+                    || (round < 1 && top_rem_sum.saturating_mul(3) <= sum_w.saturating_mul(4))
+            }
+        };
+        if !should_continue {
+            break;
+        }
+    }
+
+    // 6. Optional weighted Hunter–Worsley star overlap tightening on tight slack.
+    if hw_weighted && rem >= 2 && last_top_sum >= last_sum_w {
+        let m = na;
+        if m < rem {
+            return WGainStats {
+                pruned: true,
+                hw_pruned: true,
+                deletions: total_deletions,
+                rounds,
+            };
+        }
+        let slack = last_top_sum - last_sum_w;
+        if m <= 48 && slack <= scratch.top[0] {
+            let mut sorted = [(0u64, 0u16); 48];
+            for (idx, &v16) in scratch.allowed_arr[..m].iter().enumerate() {
+                sorted[idx] = (scratch.gains[v16 as usize], v16);
+            }
+            sorted[..m].sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            let mut feasible = false;
+            for i in 0..=(m - rem) {
+                let (g0, v0_16) = sorted[i];
+                if g0 >= last_sum_w {
+                    feasible = true;
+                    break;
+                }
+                if g0 + ((rem as u64 - 1).saturating_mul(sorted[i + 1].0)) < last_sum_w {
+                    break;
+                }
+                let rem_need = last_sum_w - g0;
+                let v0 = v0_16 as usize;
+                let m0 = &ct.masks[v0];
+                let mut m0_uncov = [0u64; NW];
+                let mut nw_i = 0;
+                while nw_i < NW {
+                    m0_uncov[nw_i] = m0.w[nw_i] & uncov.w[nw_i];
+                    nw_i += 1;
+                }
+                let mut top_res = [0u64; MAX_N];
+                let mut kth_res = 0u64;
+                for j in (i + 1)..m {
+                    let (gj, vj16) = sorted[j];
+                    if gj <= kth_res {
+                        break;
+                    }
+                    let vj = vj16 as usize;
+                    let mv = &ct.masks[vj];
+                    let mut ov_w = 0u64;
+                    let mut nw_j = 0;
+                    while nw_j < NW {
+                        let mut bits = m0_uncov[nw_j] & mv.w[nw_j];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            ov_w += scratch.w[(nw_j << 6) + b];
+                        }
+                        nw_j += 1;
+                    }
+                    let rg = gj - ov_w;
+                    if rg > kth_res {
+                        let mut pos = rem - 2;
+                        while pos > 0 && top_res[pos - 1] < rg {
+                            top_res[pos] = top_res[pos - 1];
+                            pos -= 1;
+                        }
+                        top_res[pos] = rg;
+                        kth_res = top_res[rem - 2];
+                    }
+                }
+                let res_sum: u64 = top_res[..rem - 1].iter().sum();
+                if res_sum >= rem_need {
+                    feasible = true;
+                    break;
+                }
+            }
+            if !feasible {
+                return WGainStats {
+                    pruned: true,
+                    hw_pruned: true,
+                    deletions: total_deletions,
+                    rounds,
+                };
+            }
+        }
+    }
+
+    WGainStats {
+        pruned: false,
+        hw_pruned: false,
+        deletions: total_deletions,
+        rounds,
+    }
 }
 
 #[cfg(test)]

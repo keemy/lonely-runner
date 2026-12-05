@@ -244,16 +244,16 @@ fn jobs_for_n17() -> Vec<CellJob> {
         });
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    // At n=17, check (5, 7) at gmin=543 (or 420); check 420!
-    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    // At n=17, all 157 orbits of (5, 7) are refuted by Theorem K (maxg = 0).
+    jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 9, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 10, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 11, g_min: 2836, run_thmk: false, sc_cap_fallback: Some(2835) });
     jobs.push(CellJob { r: 5, a: 12, g_min: 3100, run_thmk: false, sc_cap_fallback: None });
     jobs.push(CellJob { r: 6, a: 7, g_min: 5365, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 18376, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 60026, run_thmk: false, sc_cap_fallback: Some(60025) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 12000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 54000, run_thmk: false, sc_cap_fallback: Some(60025) });
     jobs
 }
 
@@ -293,15 +293,18 @@ fn jobs_for_n18_set_ii() -> Vec<CellJob> {
         });
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 9, g_min: 1380, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 10, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 11, g_min: 2850, run_thmk: false, sc_cap_fallback: Some(2835) });
-    jobs.push(CellJob { r: 5, a: 12, g_min: 2850, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 1900, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2500, run_thmk: false, sc_cap_fallback: Some(2835) });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 2500, run_thmk: false, sc_cap_fallback: None });
+    for a in 13..=18 {
+        jobs.push(CellJob { r: 5, a, g_min: 2500, run_thmk: false, sc_cap_fallback: None });
+    }
     jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 18376, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 48500, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 12000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 37000, run_thmk: false, sc_cap_fallback: Some(42875) });
     jobs
 }
 
@@ -317,15 +320,18 @@ fn jobs_for_n19() -> Vec<CellJob> {
         });
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 9, g_min: 1380, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 10, g_min: 2400, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 11, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 12, g_min: 2850, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 1000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 1500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    for a in 13..=19 {
+        jobs.push(CellJob { r: 5, a, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    }
     jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 15436, run_thmk: false, sc_cap_fallback: Some(15435) });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 39376, run_thmk: false, sc_cap_fallback: Some(39375) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 10000, run_thmk: false, sc_cap_fallback: Some(15435) });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 32000, run_thmk: false, sc_cap_fallback: Some(39375) });
     jobs
 }
 
@@ -341,15 +347,18 @@ fn jobs_for_n20() -> Vec<CellJob> {
         });
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 7, g_min: 420, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 8, g_min: 880, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 9, g_min: 1200, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 10, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 11, g_min: 2400, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 12, g_min: 2600, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 300, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 900, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 1300, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 12, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    for a in 13..=20 {
+        jobs.push(CellJob { r: 5, a, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    }
     jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 15436, run_thmk: false, sc_cap_fallback: Some(15435) });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 42876, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 8500, run_thmk: false, sc_cap_fallback: Some(15435) });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 29000, run_thmk: false, sc_cap_fallback: Some(42875) });
     jobs
 }
 
@@ -489,6 +498,31 @@ fn main() {
                     n, r, a, gmin, by_orbit.len(), ok_cnt, fail_cnt
                 );
             }
+        }
+        "export-patch-r5" => {
+            let out_path = args.get(2).cloned().unwrap_or_else(|| "/tmp/genum_patch_r5.json".to_string());
+            let threads = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(12usize);
+            let configs: Vec<(&str, usize, Vec<CellJob>)> = vec![
+                ("n18_SetII", 18, jobs_for_n18_set_ii()),
+                ("n19", 19, jobs_for_n19()),
+                ("n20", 20, jobs_for_n20()),
+            ];
+            let mut entries = Vec::new();
+            for (key, n, jobs) in configs {
+                let mut cell_jsons = Vec::new();
+                for job in &jobs {
+                    if job.r == 5 && job.a >= 13 {
+                        let (cj, maxg) = run_and_serialize_cell(n, job, threads);
+                        eprintln!("[patch {}] ({}, {}) gmin={} -> maxg={}", key, job.r, job.a, job.g_min, maxg);
+                        cell_jsons.push(cj);
+                    }
+                }
+                entries.push(format!("  \"{}\": [\n{}\n  ]", key, cell_jsons.join(",\n")));
+            }
+            let full_json = format!("{{\n{}\n}}\n", entries.join(",\n"));
+            let mut f = File::create(&out_path).expect("failed to create patch JSON");
+            f.write_all(full_json.as_bytes()).expect("failed to write patch JSON");
+            println!("Wrote {}", out_path);
         }
         "export-json" => {
             let mut out_path = String::from("genum_caps_k18_k21.json");
