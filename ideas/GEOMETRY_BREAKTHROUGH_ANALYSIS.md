@@ -48,3 +48,37 @@ Case: exactly one coordinate divisible by p, `v_1 = p·w`. To use it we need tim
 ## 5. If someone wants to test multiplicity cheaply (needs user OK; IDEAS bans Idea C)
 Measure X and emptiness for the "w odd" case at one top prime (e.g. k = 19, p = 787). The test: do n−1 residues mod 2p, all nonzero mod p,
 cover every odd time mod 2p at threshold `1/(n+1)`? About 1–2 h to prototype on top of `lr-solver`. Only worth pursuing further if X ≲ 10.
+
+## 6. Round 2 (2026-12-05, after Silver closed k = 19; frontier k = 20/21)
+
+### 6a. Case-coupled sieve: checked against the cell data, and it doesn't pay
+Idea: the product bound is a max over relation-rank cells `(r, a_supp)`. If the binding cells were *structured* (few explicit
+small relations), those residues would lie on a codim-r subspace mod p. They could be sieved far more cheaply, and the global max would drop.
+Data (`scripts/staged_cells_data.json`, Stage-1 AllOK per-cell bounds, n = 20): max by rank is
+`r=4: 867.3, r=5: 864.1, r=6: 853.5, r=7: 842.9, r=8: 829.9`, and r ≤ 3 is empty. The cells are **flat**, about 13 nats per rank step.
+Carving out every r ≤ 7 cell gains only about 37 nats, and the relation types at higher rank/support are far too many to enumerate.
+Not a breakthrough.
+
+### 6b. Uniform large-p ("top primes free") is the same geometry, and vacuous at p ~ 10³
+A level-1 cover mod p means the order-p subgroup `⟨a/p⟩ ⊂ T^n` misses the lonely box Q (side `(n−1)/(n+1)`). Flatness / KL / Minkowski then
+force short relations `h·a ≡ 0 (mod p)` only once `p ≫ (2/s)^n ≈ 3·10^6` (n = 19). Below that, random tuples already have relations of
+ℓ1 ≈ 5, so there's no constraint. Making it effective is exactly the flag product bound (`ln‖v‖ ≈ 42` per coordinate), so it adds nothing.
+
+### 6c. The floor is the biggest *math* lever left (k = 21, best bound 839.37, `D_forced` for n = 20)
+| usable floor | p_max | relative level-1 cost (Σ p^6) |
+|---|---|---|
+| 23 | 863 | 1.00 |
+| 61 | 907 | 1.30 |
+| 113 | 953 | 1.88 |
+| 163 | 997 | 2.55 |
+| 211 | **1039 (> 1025 solver limit)** | 3.55 |
+| 263 | 1091 | 4.83 |
+
+So the floor decides both a ~2–5× cost factor and whether k = 21 fits in the solver at all. Small-prime survivors are **not** small-height
+vectors. Example: R19's k = 19 p = 127 survivor has min-height unit scaling 53 ≈ 0.42p, i.e. generic. They are **2-adic families**: most
+coordinates ≡ 0 mod 2^5..2^8. They are near-misses of Toner's W (Lemma C.3): for that example, `Σ g_i⌈2d/(K g_i)⌉ = 40` vs `d = 32`.
+A family-level lemma for these (a sharper W, or a C.2-style criterion for "few low-valuation coordinates") is the concrete math target.
+
+### 6d. Bottom line
+No order-of-magnitude math lever is visible with current tools. Realistic math gains at k = 21 are: floor (~2.5–3.5×; this is what makes
+k = 21 fit), plus more geometry (~1.5× per 50 nats). After that, GPU.
