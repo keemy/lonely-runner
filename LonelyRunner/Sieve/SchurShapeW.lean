@@ -1052,6 +1052,26 @@ theorem direct_W_cert_of_grid {n r : ℕ} (hn : 0 < n) (hr : 1 ≤ r) (hrn : r <
     (cert := ⟨cNum, cDen, R_lo_num, R_lo_den, C_bot_num, C_bot_den, grid⟩)
     (Bool.and_eq_true _ _ |>.mpr ⟨hgrid, htail⟩) u hu0 hu hW
 
+/-- Lift an `r = 1` direct `W`-bound to `r = 0` using `shapeQ (u 0) = shapeQ 1 = 2`. -/
+theorem direct_W_r0_of_r1 {n : ℕ} (hn : 0 < n) (H_val : ℝ)
+    (u : Fin n → ℝ) (hu0 : u ⟨0, hn⟩ = 1)
+    (h1 : H_val * (∏ i : Fin n, u i) ^ ((2 : ℝ) / n) ≤
+      totalW u * ∏ j : Fin (n - 1), shapeQ (u ⟨1 + j.1, by omega⟩)) :
+    (2 * H_val) * (∏ i : Fin n, u i) ^ ((2 : ℝ) / n) ≤
+      totalW u * ∏ i : Fin n, shapeQ (u i) := by
+  have hsplit := fin_prod_split2 (a := 1) (b := n - 1) (by omega) (fun i => shapeQ (u i))
+  have hhead : (∏ i : Fin 1, shapeQ (u ⟨i.1, by omega⟩)) = 2 := by
+    rw [Fin.prod_univ_one]
+    change shapeQ (u ⟨0, hn⟩) = 2
+    rw [hu0, shapeQ_eq_speedWeight]
+    unfold Staged.speedWeight
+    norm_num
+  have hprod : (∏ i : Fin n, shapeQ (u i)) =
+      2 * ∏ j : Fin (n - 1), shapeQ (u ⟨1 + j.1, by omega⟩) := by
+    rw [hsplit, hhead]
+  rw [hprod]
+  nlinarith
+
 end DirectWCertSection
 
 /-! ## §5  Schur-W Jensen Certificate (`SchurWJensenCert`, `schur_W_jensen_cert`) -/
