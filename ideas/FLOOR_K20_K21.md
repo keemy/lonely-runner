@@ -37,3 +37,37 @@ Plan: (1) survivor census at small p, (2) classify families (2-adic / W near-mis
     and (b) an interval-model theorem for u* (generalize `CompositeTightOrbit.interval_model`, which is specific to (1..K)),
     **or** run ×5 lifts on the u* survivors only.
   - k = 20 p = 211 ℓ = 64 (150 s, unfinished): 64 survivors = 32 tight + 32 u*. Still no ladders.
+- 16:23 — **Batch at ℓ = 32 (`[2,2,2,2,2]`, 120 s caps):**
+  | k | p | result | dominant survivors |
+  |---|---|---|---|
+  | 20 | 151 | 16 survivors, all tight (unfinished) | tight orbit only |
+  | 20 | 127 | ≥ 2000 | ladder `(0,0,1,2,3,4,5,…)` (1824) + variants |
+  | 20 | 101 | ≥ 2000 | ladder `(0,0,1,2,3,4,4|5,…)` |
+  | 21 | 211 ℓ=16 / ℓ=32 | ≥ 2000 / ≥ 2000 | ladder `(0,0,1,2,3,4,4…)` / `(0,0,1,2,3,4,5,…)` |
+  | 21 | 127 | ≥ 2000 | ladder `(0,0,1,2,3,4,5,…)` + variants |
+  **The dyadic ladder is THE floor family at k = 20/21.** It grows with each ×2: at ℓ = 2^m the profile is `(0,0,1,…,m−1, m,…)`.
+  So doubling the 2-power alone may never clear it below ~211 (it cleared at k = 20 p = 211, but not at k = 21 p = 211).
+  Why W can't fire: the union bound `S_d = Σ g⌈2d/(Kg)⌉` equals d for d ≤ 8 (exact dyadic tiling) and exceeds d for d ≥ 16.
+  **Real-variable analysis (equality case d = 2):** with D = even coords and t0 in the D-lonely interval I
+  (`|I| ≥ 2(1/(|D|+1) − δ)/max_D v`), the obstruction needs every odd runner to stay inside `N_0 ∪ N_{1/2}` along I.
+  That forces `v_odd ≤ (n−1)/2 · max_D v`, which is a constraint, not a contradiction. So no easy W-sharpening is in sight.
+  Next test: an odd lift (×3), which should break the dyadic tiling.
+- 16:30 — **Odd lift ×3 (ℓ = 48, 120 s caps):**
+  - k = 21 p = 211 `[2,2,2,2,3]`: 16 survivors, **all tight**, so the ladders are gone in the explored part (ℓ = 32 alone did not clear them).
+  - k = 21 p = 127: `[2,2,2,2,3]` found 8 non-tight after only 2067 covers (slow: ×3 last). `[3,2,2,2,2]` hit the 2000 cap in 3.7 s:
+    ladders `(0,0,1,2,3,4,…)` with ~7 coordinates prime to 3. **The ladders survive ℓ = 48 at p = 127.**
+  - k = 20 p = 127 ℓ = 48: ≥ 1984 ladders. k = 20 p = 101 ℓ = 48: TIMEOUT.
+  ⇒ With ×2/×3 lifting, the k = 20/21 floor sits around **150–211**. Below that the ladders are robust, so a ladder lemma would be needed.
+  **Ladder mechanism** (from the CRT split T = s/2^m + r/p): coords ≡ 0 mod 2^m see only the level-1 time r. For every hole r
+  of that "rest" subsystem, the m+1 ladder runners must cover all of Z_{2^m}, and their bad sets (each ≈ 2δ·2^m) tile it
+  dyadically. It is a two-branch structure (Allikvere Prop 4.2 style): a near-cover by n−m−1 runners plus a dyadic tiling.
+  No clean lemma found yet.
+- 16:31 — **u* is a k = 20 blocker at EVERY prime (verified directly):** u* = (1..17,19,36) has **0 grid witnesses** at
+  p = 941, 947, 211 for ℓ = 16, 32, 48, 64, and 8 witnesses once 20 | ℓ (ℓ = 20, 40, 80), exactly like the standard tight orbit.
+  So k = 20 tight-lift-only runs (`--mode tight-lift`) can never pass while u* is unhandled. Fix options:
+  (a) solver: let `is_tight_lift_mod_q` accept the u* orbit too (k = 20 only);
+  (b) Lean: generalize `CompositeTightOrbit` §1 (`liftVec`, `DiagLift`, `interval_model`, …, hard-coded to base `(i+1)`) to an
+      arbitrary tight base vector b, then build `HypTightH`-style certificates for b = u* at d = 4 and d = 5, and extend
+      `isTightLiftMod` / `rustTightLiftLog` to the union of both orbits;
+  (c) or pay ×5 lifts on the u* survivors only (what the tight-lift machinery was built to avoid).
+  k = 21: no tight variant found with ≤ 2 replacements (k → 2k, 3k). Wider families are still unchecked.

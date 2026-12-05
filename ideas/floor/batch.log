@@ -1,3 +1,31 @@
 SURVIVOR n=19 (k=20) p=127 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=3216.92ms cover_nodes=2747 cap_prunes=81 lift_prunes=1325851671 l1_covers=4907 lifts=60357780 (fast=37760869 full=1664259 gcd=24565 few_ext=18412728) threads=14
   example survivor (mod 4064): [1, 18, 16, 14, 13, 11, 10, 17, 15, 7, 6, 4, 3, 8, 5, 12, 9, 2, 19]
   total survivors collected: 2000 (tight_only=false, non_tight=1984, tight_lift_only=false, non_tight_lift=1984)
+SURVIVOR n=19 (k=20) p=151 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=120001.05ms cover_nodes=1148708 cap_prunes=361446 lift_prunes=71960635386 l1_covers=2493350 lifts=1923298726 (fast=1088947100 full=49404868 gcd=9177770 few_ext=634736175) threads=14
+  example survivor (mod 4832): [1, 18, 16, 15, 14, 12, 11, 10, 9, 8, 7, 13, 6, 5, 4, 3, 17, 2, 19]
+  total survivors collected: 16 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+SURVIVOR n=19 (k=20) p=101 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=12918.77ms cover_nodes=1255 cap_prunes=34 lift_prunes=7312866315 l1_covers=5064 lifts=138120952 (fast=115717742 full=1708015 gcd=23848 few_ext=9546077) threads=14
+  example survivor (mod 3232): [1920, 1632, 2944, 1120, 512, 28, 416, 1824, 720, 3040, 1728, 816, 928, 5, 610, 1336, 1517, 1344, 3072]
+  total survivors collected: 2000 (tight_only=false, non_tight=2000, tight_lift_only=false, non_tight_lift=2000)
+SURVIVOR n=20 (k=21) p=211 steps=[2,2,2,2] ell=16 ell_fix=1 mode=I_ext time=245.55ms cover_nodes=91540 cap_prunes=85530 lift_prunes=205569438 l1_covers=51043 lifts=4832962 (fast=2964089 full=165531 gcd=130412 few_ext=1259372) threads=14
+  example survivor (mod 3376): [1, 19, 17, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 16, 5, 4, 3, 18, 2, 20]
+  total survivors collected: 2000 (tight_only=false, non_tight=1992, tight_lift_only=false, non_tight_lift=1992)
+SURVIVOR n=20 (k=21) p=211 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=7244.43ms cover_nodes=821037 cap_prunes=724228 lift_prunes=5311766622 l1_covers=785173 lifts=166133493 (fast=84788682 full=8544142 gcd=2163913 few_ext=62067360) threads=14
+  example survivor (mod 6752): [1, 19, 17, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 16, 5, 4, 3, 18, 2, 20]
+  total survivors collected: 2000 (tight_only=false, non_tight=1984, tight_lift_only=false, non_tight_lift=1984)
+SURVIVOR n=20 (k=21) p=127 steps=[2,2,2,2,2] ell=32 ell_fix=1 mode=I_ext time=1282.49ms cover_nodes=428 cap_prunes=6 lift_prunes=1081017935 l1_covers=427 lifts=28749860 (fast=19353564 full=1793100 gcd=2173 few_ext=6598214) threads=14
+  example survivor (mod 4064): [1, 780, 1952, 2040, 2688, 2039, 1696, 2672, 1280, 1664, 2944, 1792, 2432, 1152, 1408, 3584, 3200, 774, 128, 3072]
+  total survivors collected: 2000 (tight_only=false, non_tight=2000, tight_lift_only=false, non_tight_lift=2000)
+SURVIVOR n=20 (k=21) p=211 steps=[2,2,2,2,3] ell=48 ell_fix=1 mode=I_ext time=120000.55ms cover_nodes=2782342 cap_prunes=2146241 lift_prunes=164632404909 l1_covers=3624583 lifts=1357085744 (fast=786973076 full=62734247 gcd=13978550 few_ext=435503890) threads=14
+  example survivor (mod 10128): [1, 19, 17, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 16, 5, 4, 3, 18, 2, 20]
+  total survivors collected: 16 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+SURVIVOR n=20 (k=21) p=127 steps=[2,2,2,2,3] ell=48 ell_fix=1 mode=I_ext time=120002.02ms cover_nodes=1200 cap_prunes=6 lift_prunes=171995015248 l1_covers=2067 lifts=1001031347 (fast=932834763 full=26423035 gcd=1966972 few_ext=37462553) threads=14
+  example survivor (mod 6096): [1, 18, 16, 14, 13, 11, 10, 17, 15, 7, 6, 4, 3, 8, 5, 12, 9, 2, 19, 20]
+  total survivors collected: 24 (tight_only=false, non_tight=8, tight_lift_only=false, non_tight_lift=8)
+SURVIVOR n=19 (k=20) p=127 steps=[2,2,2,2,3] ell=48 ell_fix=1 mode=I_ext time=9930.68ms cover_nodes=2967 cap_prunes=81 lift_prunes=12704948065 l1_covers=8202 lifts=108482114 (fast=83633469 full=1940300 gcd=523062 few_ext=19536734) threads=14
+  example survivor (mod 6096): [1, 18, 16, 14, 13, 11, 10, 17, 15, 7, 6, 4, 3, 8, 5, 12, 9, 2, 19]
+  total survivors collected: 2000 (tight_only=false, non_tight=1984, tight_lift_only=false, non_tight_lift=1984)
+TIMEOUT n=19 (k=20) p=101 steps=[2,2,2,2,3] ell=48 ell_fix=1 mode=I_ext time=120008.10ms cover_nodes=3822 cap_prunes=122 lift_prunes=94502374812 l1_covers=15723 lifts=580922797 (fast=519809285 full=14311559 gcd=1191131 few_ext=19258567) threads=14
+SURVIVOR n=20 (k=21) p=127 steps=[3,2,2,2,2] ell=48 ell_fix=1 mode=I_ext time=3666.44ms cover_nodes=474 cap_prunes=6 lift_prunes=3584809731 l1_covers=819 lifts=125559686 (fast=78772214 full=15751795 gcd=604263 few_ext=28397343) threads=14
+  example survivor (mod 6096): [1, 2050, 3984, 2802, 2688, 2801, 5760, 3180, 3312, 3696, 912, 2808, 4464, 1152, 2424, 5616, 5232, 1790, 2160, 3072]
+  total survivors collected: 2000 (tight_only=false, non_tight=2000, tight_lift_only=false, non_tight_lift=2000)
