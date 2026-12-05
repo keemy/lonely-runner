@@ -105,6 +105,16 @@ impl BitSet {
         }
         c
     }
+
+    /// Popcount of `self`.
+    #[inline(always)]
+    pub fn count_ones(&self, nw: usize) -> u32 {
+        let mut c = 0u32;
+        for i in 0..nw {
+            c += self.w[i].count_ones();
+        }
+        c
+    }
 }
 
 /// Compile-time fixed-width bitset (`NW` 64-bit words) so `cover_dfs_fast<NW>` keeps

@@ -162,6 +162,11 @@ pub struct CoverTables {
     /// Bitset version of `coverers[t]` (bit `v` set iff `v` covers time `t`, for fast MRV popcount!).
     pub coverer_bits: Vec<BitSet>,
     pub cov_nw: usize,
+    /// `disjoint_times[t]`: bit `s` (`0 <= s < half`) set iff `s != t` and
+    /// `coverer_bits[t] ∩ coverer_bits[s] = ∅` (static Cayley disjointness graph).
+    pub disjoint_times: Vec<BitSet>,
+    /// True iff `disjoint_times[t]` is non-empty for some `t`.
+    pub has_disjoint_pairs: bool,
 }
 
 impl CoverTables {
@@ -187,6 +192,21 @@ impl CoverTables {
                 }
             }
         }
+        let mut disjoint_times = vec![BitSet::ZERO; half];
+        let mut has_disjoint_pairs = false;
+        for t in 0..half {
+            for s in (t + 1)..half {
+                let mut overlap = 0u64;
+                for w in 0..cov_nw {
+                    overlap |= coverer_bits[t].w[w] & coverer_bits[s].w[w];
+                }
+                if overlap == 0 {
+                    disjoint_times[t].set(s);
+                    disjoint_times[s].set(t);
+                    has_disjoint_pairs = true;
+                }
+            }
+        }
         Self {
             n,
             p,
@@ -197,6 +217,8 @@ impl CoverTables {
             coverers,
             coverer_bits,
             cov_nw,
+            disjoint_times,
+            has_disjoint_pairs,
         }
     }
 }

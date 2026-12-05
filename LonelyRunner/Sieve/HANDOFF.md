@@ -28,6 +28,7 @@ Verify with `lake build LonelyRunner.ThirteenRunners` (never `lake build LonelyR
 | Agent / chat | Claimed files or task | Status |
 |---|---|---|
 | *(none)* | — | — |
+| Floor-k20-21 | Small-prime floor program for k = 20/21: survivor census + family lemma. NEW files only: `ideas/FLOOR_K20_K21.md`, `ideas/floor/*`, `scripts/floor_census.py`, `LonelyRunner/Sieve/FloorFamily*.lean`; plus an additive `LR_DUMP_SURV` survivor-dump hook in `tools/solver/src/main.rs` (no behaviour change). | in progress |
 
 Protocol: add a row with a short agent name, exact files you will touch, and `in progress`. Remove the row once done.
 

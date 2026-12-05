@@ -91,9 +91,10 @@ USAGE:
 
 ENV:
   LR_CAP=0|1|2 (default 2)     LR_CAP_MIN_REM=2     LR_LIFT_PRUNE=1|0 (default 1)
-  LR_WSHIFT=0|1 (default 0)    LR_LPCUT=0|R (default 0)  LR_LPCUT_MAX=20
-  LR_LPWARM=0|1 (default 0)    LR_LPRCF=0|1 (default 0)
-  LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3          LR_UNIT_PROP=0|1 (default auto)
+  LR_LPCUT=0|R (default 0)  LR_LPCUT_MAX=20          LR_LPWARM=0|1 (default 0)
+  LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..5 (default 0) LR_CLIQUE=0|1|2 (default 0)
+  LR_HW=0|1|2 (default 0)    LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3
+  LR_UNIT_PROP=0|1 (default auto)
   LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -182,6 +183,17 @@ fn cmd_solve(args: &[String]) {
         println!(
             "WGAINSTATS prunes={} dels={}",
             st.wgain_prunes, st.wgain_dels
+        );
+    }
+    if st.clique_prunes > 0
+        || st.clique_fixed > 0
+        || st.hw_prunes > 0
+        || solver::CLIQUE_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0
+        || solver::HW_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0
+    {
+        println!(
+            "ALGSTATS clique_prunes={} clique_fixed={} hw_prunes={}",
+            st.clique_prunes, st.clique_fixed, st.hw_prunes
         );
     }
     if st.lp_calls > 0 || solver::LPCUT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
@@ -805,6 +817,18 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    if let Ok(x) = env::var("LR_CLIQUE") {
+        solver::CLIQUE_MODE.store(
+            x.parse().expect("invalid LR_CLIQUE"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_HW") {
+        solver::HW_MODE.store(
+            x.parse().expect("invalid LR_HW"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
     if let Ok(x) = env::var("LR_ORDERLY_AUTO") {
         solver::ORDERLY_AUTO.store(
             x != "0" && !x.is_empty(),
@@ -1400,6 +1424,152 @@ mod tests {
                         wg.wgain_prunes > 0 || wg.wgain_dels > 0,
                         "expected wgain={wmode} activity on n={n} p={p}"
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_algebraic_levers_cover_equivalence() {
+        let ct_small = CoverTables::new(7, 43);
+        assert!(
+            ct_small.has_disjoint_pairs,
+            "expected disjoint pairs in CoverTables(7, 43) where p < k^2"
+        );
+        let cases: &[(usize, u32, &[u32])] = &[
+            (7, 43, &[2, 2]),
+            (7, 71, &[2]),
+            (8, 89, &[2]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+
+                let configs: &[(&str, solver::SolverOpts)] = &[
+                    (
+                        "clique1",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            clique_mode: Some(1),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "clique2",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            clique_mode: Some(2),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "hw1",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            hw_mode: Some(1),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "hw2_wgain3",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(3),
+                            hw_mode: Some(2),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "branch4_corr_mrv",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            branch_mode: Some(4),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "branch5_near_corr_mrv",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            branch_mode: Some(5),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "combined_all",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(3),
+                            clique_mode: Some(2),
+                            hw_mode: Some(2),
+                            branch_mode: Some(4),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                ];
+
+                for &(label, opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                    norm(&mut st.survivors);
+                    assert_eq!(
+                        st.empty, base.empty,
+                        "{label}: empty mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.level1_covers, base.level1_covers,
+                        "{label}: l1_covers mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.survivors, base.survivors,
+                        "{label}: survivors mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    if n == 7 && p == 43 && label == "clique2" {
+                        assert!(
+                            st.clique_prunes > 0 || st.clique_fixed > 0,
+                            "expected clique2 activity on (7, 43) ord={ord_lvl}"
+                        );
+                    }
+                    if label == "hw2_wgain3" {
+                        assert!(
+                            st.hw_prunes > 0 || st.wgain_prunes > 0,
+                            "expected hw2_wgain3 activity on ({n}, {p}) ord={ord_lvl}"
+                        );
+                    }
                 }
             }
         }

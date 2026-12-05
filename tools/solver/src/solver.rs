@@ -50,6 +50,10 @@ pub static WGAIN_MIN_REM: AtomicUsize = AtomicUsize::new(3);
 pub static UNIT_PROP: AtomicUsize = AtomicUsize::new(2);
 /// Adaptive `LR_ORDERLY=auto` / `LR_ORDERLY_AUTO=1` mode.
 pub static ORDERLY_AUTO: AtomicBool = AtomicBool::new(false);
+/// Algebraic Cayley disjointness clique packing pruning (`0=off`, `1=static Cayley`, `2=dynamic + |K|==rem fixing`; env `LR_CLIQUE`).
+pub static CLIQUE_MODE: AtomicUsize = AtomicUsize::new(0);
+/// Hunter-Worsley star overlap tightening (`0=off`, `1=unweighted`, `2=unweighted + weighted inside wgain`; env `LR_HW`).
+pub static HW_MODE: AtomicUsize = AtomicUsize::new(0);
 
 struct LpwBufs {
     stack: Vec<crate::lpw::LpState>,
@@ -117,6 +121,8 @@ pub struct SolverOpts {
     pub wgain_mode: Option<usize>,
     pub wgain_min_rem: Option<usize>,
     pub unit_prop: Option<bool>,
+    pub clique_mode: Option<usize>,
+    pub hw_mode: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -164,6 +170,9 @@ pub struct SolveStats {
     pub lp_cg_ns: u64,
     pub wgain_prunes: u64,
     pub wgain_dels: u64,
+    pub clique_prunes: u64,
+    pub clique_fixed: u64,
+    pub hw_prunes: u64,
 }
 
 #[derive(Clone)]
@@ -217,6 +226,9 @@ struct LocalStats {
     lp_cg_ns: u64,
     wgain_prunes: u64,
     wgain_dels: u64,
+    clique_prunes: u64,
+    clique_fixed: u64,
+    hw_prunes: u64,
     tmp_y: Vec<f64>,
     tmp_loads: Vec<f64>,
     cg_cols: Vec<Vec<u64>>,
@@ -242,6 +254,8 @@ struct ChainContext {
     wgain_mode: usize,
     wgain_min_rem: usize,
     unit_prop: bool,
+    clique_mode: usize,
+    hw_mode: usize,
     ell: u32,
     ell_fix: u32,
     // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
@@ -345,6 +359,8 @@ impl ChainContext {
             1 => true,
             _ => wgain_mode > 0 || lpcut > 0,
         });
+        let clique_mode = opts.clique_mode.unwrap_or_else(|| CLIQUE_MODE.load(Ordering::Relaxed));
+        let hw_mode = opts.hw_mode.unwrap_or_else(|| HW_MODE.load(Ordering::Relaxed));
         let ct = CoverTables::new(n, p);
         let mut allowed_full = BitSet::full(ct.half + 1);
         allowed_full.w[0] &= !1u64;
@@ -447,6 +463,8 @@ impl ChainContext {
             wgain_mode,
             wgain_min_rem,
             unit_prop,
+            clique_mode,
+            hw_mode,
             ell: cur_ell,
             ell_fix,
         }
@@ -1512,6 +1530,210 @@ fn eval_cap_prune(
     false
 }
 
+/// Greedy Cayley/dynamic disjointness clique lower bound on `uncov` (`LR_CLIQUE=1|2`).
+/// Returns `(pruned, fixed_any)`.
+/// - Mode 1: static `ct.disjoint_times` Cayley clique (fast exit when `!ct.has_disjoint_pairs`).
+/// - Mode 2: dynamic `forb`-aware clique + exact `|K| == rem` fixing (forbids any `v` outside the `K` coverer sets).
+#[inline]
+fn eval_clique_prune(
+    ctx: &ChainContext,
+    rem: usize,
+    uncov: &BitSet,
+    forb: &mut BitSet,
+    st: &mut DfsNodeState,
+    stats: &mut LocalStats,
+) -> (bool, bool) {
+    let ct = &ctx.ct;
+    if ctx.clique_mode == 1 {
+        if !ct.has_disjoint_pairs {
+            return (false, false);
+        }
+        let mut cand = *uncov;
+        let mut k = 0usize;
+        while !cand.is_zero(ct.nw) {
+            let mut best_t = usize::MAX;
+            let mut best_d = u16::MAX;
+            for w in 0..ct.nw {
+                let mut bits = cand.w[w];
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let t = (w << 6) + b;
+                    let d = st.deg[t];
+                    if d < best_d {
+                        best_d = d;
+                        best_t = t;
+                    }
+                }
+            }
+            if best_t == usize::MAX {
+                break;
+            }
+            k += 1;
+            if k > rem {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            for w in 0..ct.nw {
+                cand.w[w] &= ct.disjoint_times[best_t].w[w];
+            }
+        }
+        return (false, false);
+    }
+
+    // Mode 2: dynamic forb-aware greedy clique + exact |K| == rem fixing.
+    let mut times = [0u32; 512];
+    let mut nu = 0usize;
+    for w in 0..ct.nw {
+        let mut bits = uncov.w[w];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let t = (w << 6) + b;
+            let d = st.deg[t];
+            if d == 0 {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            times[nu] = ((d as u32) << 16) | (t as u32);
+            nu += 1;
+        }
+    }
+    if nu <= rem {
+        return (false, false);
+    }
+    times[..nu].sort_unstable();
+
+    let mut used_cov = BitSet::ZERO;
+    let mut k = 0usize;
+    for &packed in &times[..nu] {
+        let t = (packed & 0xFFFF) as usize;
+        let cov_t = &ct.coverer_bits[t];
+        let mut overlap = 0u64;
+        for w in 0..ct.cov_nw {
+            overlap |= cov_t.w[w] & !forb.w[w] & used_cov.w[w];
+        }
+        if overlap == 0 {
+            k += 1;
+            if k > rem {
+                stats.clique_prunes += 1;
+                stats.cap_prunes += 1;
+                return (true, false);
+            }
+            for w in 0..ct.cov_nw {
+                used_cov.w[w] |= cov_t.w[w] & !forb.w[w];
+            }
+        }
+    }
+
+    if k == rem {
+        let mut new_forb = BitSet::ZERO;
+        for w in 0..ct.cov_nw {
+            new_forb.w[w] = ctx.allowed_full.w[w] & !forb.w[w] & !used_cov.w[w];
+        }
+        if !new_forb.is_zero(ct.cov_nw) {
+            *forb = forb.or(&new_forb, ct.cov_nw);
+            dec_deg_for_new_forb(ct, &new_forb, uncov, &mut st.deg);
+            stats.clique_fixed += new_forb.count_ones(ct.cov_nw) as u64;
+            return (false, true);
+        }
+    }
+    (false, false)
+}
+
+/// Unweighted Hunter-Worsley star overlap tightening (`LR_HW >= 1`).
+/// Checks residual coverage conditioned on the first (largest-`cv`) chosen candidate among `T_slack`.
+#[inline]
+fn eval_hw_unweighted(
+    ctx: &ChainContext,
+    rem: usize,
+    uncov: &BitSet,
+    forb: &BitSet,
+    cv: &[u16; 513],
+    need: u32,
+    top: &[u32; MAX_N],
+    stats: &mut LocalStats,
+) -> bool {
+    let ct = &ctx.ct;
+    let tot: u32 = top[..rem].iter().sum();
+    if tot < need {
+        return false;
+    }
+    let slack = tot - need;
+    if slack > top[0] {
+        return false;
+    }
+    let min_c = top[rem - 1].saturating_sub(slack);
+    let mut cand = [(0u16, 0u16); 49];
+    let mut m = 0usize;
+    for w in 0..ct.cov_nw {
+        let mut bits = ctx.allowed_full.w[w] & !forb.w[w];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let v = (w << 6) + b;
+            let c = cv[v] as u32;
+            if c >= min_c {
+                cand[m] = (c as u16, v as u16);
+                m += 1;
+                if m > 48 {
+                    return false;
+                }
+            }
+        }
+    }
+    if m < rem {
+        stats.hw_prunes += 1;
+        stats.cap_prunes += 1;
+        return true;
+    }
+    cand[..m].sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    for i in 0..=(m - rem) {
+        let (c0_16, v0_16) = cand[i];
+        let c0 = c0_16 as u32;
+        if c0 >= need {
+            return false;
+        }
+        if c0 + (rem as u32 - 1) * (cand[i + 1].0 as u32) < need {
+            break;
+        }
+        let rem_need = need - c0;
+        let v0 = v0_16 as usize;
+        let uncov_not_v0 = uncov.and_not(&ct.masks[v0], ct.nw);
+        let mut top_res = [0u32; MAX_N];
+        let mut kth_res = 0u32;
+        for j in (i + 1)..m {
+            let (cj_16, vj_16) = cand[j];
+            if (cj_16 as u32) <= kth_res {
+                break;
+            }
+            let mv = &ct.masks[vj_16 as usize];
+            let mut rc = 0u32;
+            for nw_i in 0..ct.nw {
+                rc += (mv.w[nw_i] & uncov_not_v0.w[nw_i]).count_ones();
+            }
+            if rc > kth_res {
+                let mut pos = rem - 2;
+                while pos > 0 && top_res[pos - 1] < rc {
+                    top_res[pos] = top_res[pos - 1];
+                    pos -= 1;
+                }
+                top_res[pos] = rc;
+                kth_res = top_res[rem - 2];
+            }
+        }
+        let res_sum: u32 = top_res[..rem - 1].iter().sum();
+        if res_sum >= rem_need {
+            return false;
+        }
+    }
+    stats.hw_prunes += 1;
+    stats.cap_prunes += 1;
+    true
+}
+
 /// Fast register-resident `SmallBitSet<NW>` version of `handle_rem1` (zero heap/stack bloat).
 #[inline(always)]
 fn handle_rem1_small<const NW: usize>(
@@ -1879,6 +2101,74 @@ fn cover_dfs(
         return true;
     }
 
+    if ctx.clique_mode > 0 && rem >= 2 {
+        let (pruned, fixed_any) = eval_clique_prune(
+            ctx,
+            rem,
+            &uncov,
+            &mut forb,
+            &mut dfs_stack[orig_depth],
+            stats,
+        );
+        if pruned {
+            return true;
+        }
+        if fixed_any {
+            let forced_after = match unit_propagate(
+                ctx,
+                &mut rem,
+                &mut covered,
+                &mut uncov,
+                &mut forb,
+                acc,
+                &mut depth,
+                &mut dfs_stack[orig_depth],
+                stats,
+                stop,
+                max_surv,
+                deadline,
+            ) {
+                Ok(f) => f,
+                Err(ret) => return ret,
+            };
+            if rem == 1 {
+                return handle_rem1(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+            }
+            if forced_after > 0
+                && eval_cap_prune(
+                    ctx,
+                    rem,
+                    &uncov,
+                    &forb,
+                    &dfs_stack[orig_depth].cv,
+                    &mut need,
+                    &mut top,
+                    &mut have_cap,
+                    stats,
+                )
+            {
+                return true;
+            }
+        }
+    }
+
+    if ctx.hw_mode >= 1
+        && have_cap
+        && rem >= 2
+        && eval_hw_unweighted(
+            ctx,
+            rem,
+            &uncov,
+            &forb,
+            &dfs_stack[orig_depth].cv,
+            need,
+            &top,
+            stats,
+        )
+    {
+        return true;
+    }
+
     // Task S7: sbdd4-style weighted-gain `(B)/(E)` pruning (env LR_WGAIN=1|2|3).
     // Runs right after fast cap2 and BEFORE the LP block so `(E)` deletions also shrink the LP.
     if ctx.wgain_mode > 0 && rem >= ctx.wgain_min_rem && rem >= 2 {
@@ -1887,6 +2177,7 @@ fn cover_dfs(
             2 => crate::wgain::WGainMode::InvDegSq,
             _ => crate::wgain::WGainMode::IterDual,
         };
+        let hw_weighted = ctx.hw_mode >= 2;
         let wst = WGAIN_SCR.with(|cell| {
             let mut scr = cell.borrow_mut();
             let st = &mut dfs_stack[orig_depth];
@@ -1897,6 +2188,7 @@ fn cover_dfs(
                 rem,
                 wmode,
                 false,
+                hw_weighted,
                 &st.cv,
                 &mut st.deg,
                 &mut scr,
@@ -1904,7 +2196,11 @@ fn cover_dfs(
         });
         stats.wgain_dels += wst.deletions as u64;
         if wst.pruned {
-            stats.wgain_prunes += 1;
+            if wst.hw_pruned {
+                stats.hw_prunes += 1;
+            } else {
+                stats.wgain_prunes += 1;
+            }
             stats.cap_prunes += 1;
             return true;
         }
@@ -2503,6 +2799,135 @@ fn cover_dfs(
         LP_ACTIVE.with(|cell| cell.borrow_mut().valid[depth] = false);
     }
 
+    // Fast 2-step A A^T correlation MRV branching (LR_BRANCH=4: strict min_deg, 5: min_deg + 1).
+    if (ctx.branch_mode == 4 || ctx.branch_mode == 5) && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+        let mut min_deg = u16::MAX;
+        for w in 0..ct.nw {
+            let mut u = uncov.w[w];
+            while u != 0 {
+                let bit = u.trailing_zeros() as usize;
+                u &= u - 1;
+                let t = (w << 6) + bit;
+                let d = dfs_stack[orig_depth].deg[t];
+                if d == 0 {
+                    return true;
+                }
+                if d < min_deg {
+                    min_deg = d;
+                }
+            }
+        }
+        if min_deg != u16::MAX {
+            let deg_cap = if ctx.branch_mode == 4 { min_deg } else { min_deg + 1 };
+            let mut best_t = usize::MAX;
+            let mut best_score = u32::MAX;
+            let mut best_d = u16::MAX;
+            {
+                let st = &dfs_stack[orig_depth];
+                for w in 0..ct.nw {
+                    let mut u = uncov.w[w];
+                    while u != 0 {
+                        let bit = u.trailing_zeros() as usize;
+                        u &= u - 1;
+                        let t = (w << 6) + bit;
+                        let d = st.deg[t];
+                        if d <= deg_cap {
+                            let mut score = 0u32;
+                            for &v16 in &ct.coverers[t] {
+                                let v = v16 as usize;
+                                if !forb.test(v) {
+                                    score += st.cv[v] as u32;
+                                }
+                            }
+                            if (score, d, t) < (best_score, best_d, best_t) {
+                                best_score = score;
+                                best_d = d;
+                                best_t = t;
+                            }
+                        }
+                    }
+                }
+            }
+            if best_t != usize::MAX {
+                let mut cand = [0u32; 512];
+                let mut m = 0usize;
+                for &v16 in &ct.coverers[best_t] {
+                    let v = v16 as usize;
+                    if !forb.test(v) {
+                        cand[m] = ((dfs_stack[orig_depth].cv[v] as u32) << 16) | (v as u32);
+                        m += 1;
+                    }
+                }
+                cand[..m].sort_unstable_by(|a, b| b.cmp(a));
+                let mut cur_forb = forb;
+                for &packed in &cand[..m] {
+                    let v = (packed & 0xFFFF) as usize;
+                    if cur_forb.test(v) {
+                        continue;
+                    }
+                    if have_cap {
+                        let need2 = need.saturating_sub(dfs_stack[orig_depth].cv[v] as u32);
+                        let ub: u32 = top[..rem - 1].iter().sum();
+                        if need2 > ub {
+                            stats.cap_prunes += 1;
+                            cur_forb.set(v);
+                            dec_deg_for_one_v(ct, v, &uncov, &mut dfs_stack[orig_depth].deg);
+                            continue;
+                        }
+                    }
+                    let newly_cov = ct.masks[v].and_not(&covered, ct.nw);
+                    let next_cov = covered.or(&ct.masks[v], ct.nw);
+                    acc[depth] = v as u32;
+                    let mut child_forb = cur_forb;
+                    if ctx.orderly_lvl >= 3 {
+                        child_forb = child_forb.or(&stats.of[v], ct.cov_nw);
+                        if ctx.orderly_lvl >= 4 && depth + 1 >= 3 {
+                            collect_o4_forb(ctx, acc, depth + 1, false, &mut child_forb);
+                        }
+                        if ctx.orderly_lvl >= 5 && depth + 1 >= 4 {
+                            collect_o5_forb(ctx, acc, depth + 1, false, stats, &mut child_forb);
+                        }
+                    }
+                    if rem > 2 {
+                        let (lo_st, hi_st) = dfs_stack.split_at_mut(depth + 1);
+                        let par = &lo_st[orig_depth];
+                        let ch = &mut hi_st[0];
+                        ch.cv[1..=ct.half].copy_from_slice(&par.cv[1..=ct.half]);
+                        ch.deg[..ct.half].copy_from_slice(&par.deg[..ct.half]);
+                        if !newly_cov.is_zero(ct.nw) {
+                            dec_cv_for_newly_cov(ct, &newly_cov, &mut ch.cv);
+                        }
+                        if ctx.orderly_lvl >= 3 {
+                            let new_forb = child_forb.and_not(&cur_forb, ct.cov_nw);
+                            if !new_forb.is_zero(ct.cov_nw) {
+                                let child_uncov = ct.full.and_not(&next_cov, ct.nw);
+                                dec_deg_for_new_forb(ct, &new_forb, &child_uncov, &mut ch.deg);
+                            }
+                        }
+                    }
+                    if !cover_dfs(
+                        ctx,
+                        rem - 1,
+                        next_cov,
+                        child_forb,
+                        acc,
+                        depth + 1,
+                        dfs_stack,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                    ) {
+                        return false;
+                    }
+                    cur_forb.set(v);
+                    dec_deg_for_one_v(ct, v, &uncov, &mut dfs_stack[orig_depth].deg);
+                }
+                return true;
+            }
+        }
+    }
+
     // Track #3B: optional branching & sibling ordering (never alters orderly canonical keys).
     if ctx.branch_mode > 0 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
         let bmode = match ctx.branch_mode {
@@ -2935,6 +3360,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_lp_cg_ns = AtomicU64::new(0);
     let total_wgain_prunes = AtomicU64::new(0);
     let total_wgain_dels = AtomicU64::new(0);
+    let total_clique_prunes = AtomicU64::new(0);
+    let total_clique_fixed = AtomicU64::new(0);
+    let total_hw_prunes = AtomicU64::new(0);
 
     let per_thread_survivors: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
         let mut handles = Vec::with_capacity(threads);
@@ -2965,11 +3393,16 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let tlpcgn = &total_lp_cg_ns;
             let twgp = &total_wgain_prunes;
             let twgd = &total_wgain_dels;
+            let tclp = &total_clique_prunes;
+            let tclf = &total_clique_fixed;
+            let thwp = &total_hw_prunes;
             let max_s = cfg.max_survivors;
             let use_fast = ctx_ref.wgain_mode == 0
                 && !ctx_ref.unit_prop
                 && ctx_ref.lpcut == 0
                 && ctx_ref.branch_mode == 0
+                && ctx_ref.clique_mode == 0
+                && ctx_ref.hw_mode == 0
                 && ctx_ref.orderly_lvl <= 4;
             handles.push(s.spawn(move || {
                 let mut ls = LocalStats::default();
@@ -3149,6 +3582,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 tlpcgn.fetch_add(ls.lp_cg_ns, Ordering::Relaxed);
                 twgp.fetch_add(ls.wgain_prunes, Ordering::Relaxed);
                 twgd.fetch_add(ls.wgain_dels, Ordering::Relaxed);
+                tclp.fetch_add(ls.clique_prunes, Ordering::Relaxed);
+                tclf.fetch_add(ls.clique_fixed, Ordering::Relaxed);
+                thwp.fetch_add(ls.hw_prunes, Ordering::Relaxed);
                 ls.survivors
             }));
         }
@@ -3197,6 +3633,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         lp_cg_ns: total_lp_cg_ns.load(Ordering::Relaxed),
         wgain_prunes: total_wgain_prunes.load(Ordering::Relaxed),
         wgain_dels: total_wgain_dels.load(Ordering::Relaxed),
+        clique_prunes: total_clique_prunes.load(Ordering::Relaxed),
+        clique_fixed: total_clique_fixed.load(Ordering::Relaxed),
+        hw_prunes: total_hw_prunes.load(Ordering::Relaxed),
     }
 }
 
@@ -4357,6 +4796,8 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             wgain_mode: Some(0),
             wgain_min_rem: Some(3),
             unit_prop: Some(false),
+            clique_mode: Some(0),
+            hw_mode: Some(0),
         },
     );
     let ct = &ctx.ct;

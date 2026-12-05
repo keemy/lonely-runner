@@ -60,6 +60,7 @@ impl Default for WGainScratch {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WGainStats {
     pub pruned: bool,
+    pub hw_pruned: bool,
     pub deletions: u32,
     pub rounds: u32,
 }
@@ -142,7 +143,7 @@ pub fn wgain_prune_with_schedule(
     use_cap2_init: bool,
     scratch: &mut WGainScratch,
 ) -> WGainStats {
-    wgain_prune_core(ct, uncov, forb, rem, mode, use_cap2_init, None, None, scratch)
+    wgain_prune_core(ct, uncov, forb, rem, mode, use_cap2_init, false, None, None, scratch)
 }
 
 /// Incremental-state version of `wgain_prune_with_schedule` using pre-maintained
@@ -157,6 +158,7 @@ pub fn wgain_prune_inc(
     rem: usize,
     mode: WGainMode,
     use_cap2_init: bool,
+    hw_weighted: bool,
     cv: &[u16; 513],
     deg: &mut [u16; 512],
     scratch: &mut WGainScratch,
@@ -168,6 +170,7 @@ pub fn wgain_prune_inc(
         rem,
         mode,
         use_cap2_init,
+        hw_weighted,
         Some(cv),
         Some(deg),
         scratch,
@@ -183,6 +186,7 @@ fn wgain_prune_core(
     rem: usize,
     mode: WGainMode,
     use_cap2_init: bool,
+    hw_weighted: bool,
     inc_cv: Option<&[u16; 513]>,
     mut inc_deg: Option<&mut [u16; 512]>,
     scratch: &mut WGainScratch,
@@ -193,6 +197,7 @@ fn wgain_prune_core(
     if rem == 0 {
         return WGainStats {
             pruned: true,
+            hw_pruned: false,
             deletions: 0,
             rounds: 1,
         };
@@ -205,6 +210,7 @@ fn wgain_prune_core(
     if scratch.allowed_v.is_empty() {
         return WGainStats {
             pruned: true,
+            hw_pruned: false,
             deletions: 0,
             rounds: 1,
         };
@@ -213,6 +219,8 @@ fn wgain_prune_core(
     let max_rounds: u32 = 3;
     let mut total_deletions = 0u32;
     let mut rounds = 0u32;
+    let mut last_sum_w = 0u64;
+    let mut last_top_sum = 0u64;
 
     for round in 0..max_rounds {
         rounds = round + 1;
@@ -230,6 +238,7 @@ fn wgain_prune_core(
                 if d == 0 {
                     return WGainStats {
                         pruned: true,
+                        hw_pruned: false,
                         deletions: total_deletions,
                         rounds,
                     };
@@ -243,6 +252,7 @@ fn wgain_prune_core(
                 if d == 0 {
                     return WGainStats {
                         pruned: true,
+                        hw_pruned: false,
                         deletions: total_deletions,
                         rounds,
                     };
@@ -356,10 +366,13 @@ fn wgain_prune_core(
         if top_rem_sum < sum_w {
             return WGainStats {
                 pruned: true,
+                hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
             };
         }
+        last_sum_w = sum_w;
+        last_top_sum = top_rem_sum;
 
         // 5. O(1)-per-class (E) sibling deletion:
         //    ub(R \ {v}, rem - 1) <= ub_rem_m1 = sum(top[0..rem - 1]).
@@ -385,6 +398,7 @@ fn wgain_prune_core(
             if scratch.allowed_v.is_empty() {
                 return WGainStats {
                     pruned: true,
+                    hw_pruned: false,
                     deletions: total_deletions,
                     rounds,
                 };
@@ -402,8 +416,86 @@ fn wgain_prune_core(
         }
     }
 
+    // 6. Optional weighted Hunter–Worsley star overlap tightening on tight slack.
+    if hw_weighted && rem >= 2 && last_top_sum >= last_sum_w {
+        let m = scratch.allowed_v.len();
+        if m < rem {
+            return WGainStats {
+                pruned: true,
+                hw_pruned: true,
+                deletions: total_deletions,
+                rounds,
+            };
+        }
+        let slack = last_top_sum - last_sum_w;
+        if m <= 48 && slack <= scratch.top[0] {
+            let mut sorted = [(0u64, 0u16); 48];
+            for (idx, &v16) in scratch.allowed_v.iter().enumerate() {
+                sorted[idx] = (scratch.gains[v16 as usize], v16);
+            }
+            sorted[..m].sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            let mut feasible = false;
+            for i in 0..=(m - rem) {
+                let (g0, v0_16) = sorted[i];
+                if g0 >= last_sum_w {
+                    feasible = true;
+                    break;
+                }
+                if g0 + ((rem as u64 - 1).saturating_mul(sorted[i + 1].0)) < last_sum_w {
+                    break;
+                }
+                let rem_need = last_sum_w - g0;
+                let v0 = v0_16 as usize;
+                let m0 = &ct.masks[v0];
+                let mut top_res = [0u64; MAX_N];
+                let mut kth_res = 0u64;
+                for j in (i + 1)..m {
+                    let (gj, vj16) = sorted[j];
+                    if gj <= kth_res {
+                        break;
+                    }
+                    let vj = vj16 as usize;
+                    let mv = &ct.masks[vj];
+                    let mut ov_w = 0u64;
+                    for nw_i in 0..ct.nw {
+                        let mut bits = m0.w[nw_i] & mv.w[nw_i] & uncov.w[nw_i];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            ov_w += scratch.w[(nw_i << 6) + b];
+                        }
+                    }
+                    let rg = gj - ov_w;
+                    if rg > kth_res {
+                        let mut pos = rem - 2;
+                        while pos > 0 && top_res[pos - 1] < rg {
+                            top_res[pos] = top_res[pos - 1];
+                            pos -= 1;
+                        }
+                        top_res[pos] = rg;
+                        kth_res = top_res[rem - 2];
+                    }
+                }
+                let res_sum: u64 = top_res[..rem - 1].iter().sum();
+                if res_sum >= rem_need {
+                    feasible = true;
+                    break;
+                }
+            }
+            if !feasible {
+                return WGainStats {
+                    pruned: true,
+                    hw_pruned: true,
+                    deletions: total_deletions,
+                    rounds,
+                };
+            }
+        }
+    }
+
     WGainStats {
         pruned: false,
+        hw_pruned: false,
         deletions: total_deletions,
         rounds,
     }
@@ -999,7 +1091,7 @@ mod tests {
                             &ct, &nd.uncov, &mut f1, nd.rem, mode, cap2_init, &mut scr1,
                         );
                         let st2 = wgain_prune_inc(
-                            &ct, &nd.uncov, &mut f2, nd.rem, mode, cap2_init, &cv, &mut d2, &mut scr2,
+                            &ct, &nd.uncov, &mut f2, nd.rem, mode, cap2_init, false, &cv, &mut d2, &mut scr2,
                         );
                         assert_eq!(st1, st2);
                         assert_eq!(f1, f2);
