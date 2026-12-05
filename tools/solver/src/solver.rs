@@ -67,6 +67,8 @@ pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(4_096);
 pub static GPU_CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
 /// Targeted x5 follow-up lift check on `n == 19` `u* = (1..17, 19, 36)` survivors when `5 ∤ ell` (`env LR_U19_LIFT5`, default `0`).
 pub static U19_LIFT5: AtomicUsize = AtomicUsize::new(0);
+/// Exact witness-MRV domain partitioning (`dom_dfs`) for final prime-step lifts `5 <= c <= 7` (`env LR_DOM_LIFT`, default `1`).
+pub static DOM_LIFT: AtomicUsize = AtomicUsize::new(1);
 
 struct LpwBufs {
     stack: Vec<crate::lpw::LpState>,
@@ -140,6 +142,7 @@ pub struct SolverOpts {
     pub gpu_rem: Option<usize>,
     pub gpu_cpu_steal: Option<usize>,
     pub u19_lift5: Option<bool>,
+    pub dom_lift: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -343,6 +346,9 @@ struct ChainContext {
     u19_lift5: bool,
     u19_lvl5_cache: OnceLock<LevelTables>,
     u19_lift5_closed: OnceLock<bool>,
+    dom_lift: bool,
+    t13_lift7_closed: OnceLock<bool>,
+    u13_lift7_closed: OnceLock<bool>,
     ell: u32,
     ell_fix: u32,
     // Orderly root rule (Toner 2026, Appendix B). Enabled with LR_ORDERLY=1.
@@ -458,31 +464,8 @@ impl ChainContext {
             && use_ext
             && !steps.iter().product::<u32>().is_multiple_of(5)
             && opts.u19_lift5.unwrap_or_else(|| U19_LIFT5.load(Ordering::Relaxed) > 0);
+        let dom_lift = opts.dom_lift.unwrap_or_else(|| DOM_LIFT.load(Ordering::Relaxed) > 0);
         let ct = CoverTables::new(n, p);
-        let mut gpu_rem = 0usize;
-        let mut gpu_ctx = None;
-        if gpu_mode > 0 && n >= 5 {
-            let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
-            let target_rem = if raw_rem == 0 {
-                n.saturating_sub(6).clamp(5, 9)
-            } else {
-                raw_rem.clamp(2, 11)
-            };
-            match crate::metal_gpu::MetalDfsContext::new(&ct) {
-                Ok(gctx) => {
-                    gpu_rem = target_rem;
-                    gpu_ctx = Some(gctx);
-                }
-                Err(err) => {
-                    eprintln!("LR_GPU warning: Metal init failed ({err}); running on CPU");
-                }
-            }
-        }
-        let gpu_hub = if gpu_ctx.is_some() {
-            Some(Arc::new(GpuWorkHub::new(0)))
-        } else {
-            None
-        };
         let mut allowed_full = BitSet::full(ct.half + 1);
         allowed_full.w[0] &= !1u64;
         let orderly = orderly_lvl >= 1;
@@ -549,6 +532,56 @@ impl ChainContext {
             }
         }
         let hp1 = half + 1;
+        let mut gpu_rem = 0usize;
+        let mut gpu_ctx = None;
+        if gpu_mode > 0 && n >= 5 {
+            let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
+            let target_rem = if raw_rem == 0 {
+                n.saturating_sub(6).clamp(5, 9)
+            } else {
+                raw_rem.clamp(2, 11)
+            };
+            let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
+                if orderly_lvl >= 3 && root_t0 != usize::MAX {
+                    let rf = ct.coverers[root_t0].clone();
+                    let ri = rf.iter().map(|&r| inv[r as usize] as u16).collect();
+                    let imp = inv.iter().map(|&x| x as u16).collect();
+                    (rf, ri, imp)
+                } else {
+                    (Vec::new(), Vec::new(), Vec::new())
+                };
+            let (rank1_flat, rank1_stride, num_rho) = if orderly_lvl >= 4 && !rank1.is_empty() {
+                let mut flat = Vec::with_capacity(rank1.len() * hp1);
+                for rk in &rank1 {
+                    flat.extend_from_slice(rk);
+                }
+                (flat, hp1, rank1.len())
+            } else {
+                (Vec::new(), 0, 0)
+            };
+            match crate::metal_gpu::MetalDfsContext::new_with_orderly(
+                &ct,
+                &o3_rfwd,
+                &o3_rinv,
+                &inv_mod_p,
+                &rank1_flat,
+                rank1_stride,
+                num_rho,
+            ) {
+                Ok(gctx) => {
+                    gpu_rem = target_rem;
+                    gpu_ctx = Some(gctx);
+                }
+                Err(err) => {
+                    eprintln!("LR_GPU warning: Metal init failed ({err}); running on CPU");
+                }
+            }
+        }
+        let gpu_hub = if gpu_ctx.is_some() {
+            Some(Arc::new(GpuWorkHub::new(0)))
+        } else {
+            None
+        };
         let mut ratio = Vec::new();
         if orderly {
             ratio = vec![0u16; hp1 * hp1];
@@ -595,6 +628,9 @@ impl ChainContext {
             u19_lift5,
             u19_lvl5_cache: OnceLock::new(),
             u19_lift5_closed: OnceLock::new(),
+            dom_lift,
+            t13_lift7_closed: OnceLock::new(),
+            u13_lift7_closed: OnceLock::new(),
             ell: cur_ell,
             ell_fix,
         }
@@ -681,6 +717,71 @@ fn lift_step_search(
     let q_old = ctx.levels[step_idx].q;
     let lvl = &ctx.levels[step_idx + 1];
     let is_last_step = step_idx + 1 == ctx.steps.len();
+
+    if ctx.dom_lift && is_last_step && (5..=8).contains(&c) && crate::math::is_prime(c) && !q_old.is_multiple_of(c) && !fix0 {
+        if n == 13 && c == 7 && ctx.use_ext {
+            if is_tight_lift_mod_q(&v_parent[..13], q_old as u64) {
+                match ctx.t13_lift7_closed.get() {
+                    Some(&true) => return true,
+                    Some(&false) => {}
+                    None => {
+                        let mut canon = [0u32; 13];
+                        for i in 0..13 {
+                            canon[i] = ((i as u32) + 1) % q_old;
+                        }
+                        let mut dummy_stats = LocalStats::default();
+                        match dom_dfs_prime_lift(ctx, lvl, c, q_old, &canon, &mut dummy_stats, stop, 1, deadline) {
+                            Ok(true) => {
+                                let _ = ctx.t13_lift7_closed.set(true);
+                                stats.lift_checks += dummy_stats.lift_checks;
+                                stats.fast_witness_hits += dummy_stats.fast_witness_hits;
+                                stats.full_witness_hits += dummy_stats.full_witness_hits;
+                                stats.few_except_hits += dummy_stats.few_except_hits;
+                                stats.gcd_hits += dummy_stats.gcd_hits;
+                                return true;
+                            }
+                            Ok(false) => {
+                                let _ = ctx.t13_lift7_closed.set(false);
+                            }
+                            Err(()) => return false,
+                        }
+                    }
+                }
+            } else if is_tight_variant_u13_mod_q(&v_parent[..13], q_old as u64) {
+                match ctx.u13_lift7_closed.get() {
+                    Some(&true) => return true,
+                    Some(&false) => {}
+                    None => {
+                        let mut canon = [0u32; 13];
+                        for i in 0..13 {
+                            canon[i] = (U13_TIGHT_BASE[i] as u32) % q_old;
+                        }
+                        let mut dummy_stats = LocalStats::default();
+                        match dom_dfs_prime_lift(ctx, lvl, c, q_old, &canon, &mut dummy_stats, stop, 1, deadline) {
+                            Ok(true) => {
+                                let _ = ctx.u13_lift7_closed.set(true);
+                                stats.lift_checks += dummy_stats.lift_checks;
+                                stats.fast_witness_hits += dummy_stats.fast_witness_hits;
+                                stats.full_witness_hits += dummy_stats.full_witness_hits;
+                                stats.few_except_hits += dummy_stats.few_except_hits;
+                                stats.gcd_hits += dummy_stats.gcd_hits;
+                                return true;
+                            }
+                            Ok(false) => {
+                                let _ = ctx.u13_lift7_closed.set(false);
+                            }
+                            Err(()) => return false,
+                        }
+                    }
+                }
+            }
+        }
+        return match dom_dfs_prime_lift(ctx, lvl, c, q_old, &v_parent[..n], stats, stop, max_surv, deadline) {
+            Ok(true) => true,
+            Ok(false) => !(max_surv == 1 || stats.survivors.len() >= max_surv || stop.load(Ordering::Relaxed)),
+            Err(()) => false,
+        };
+    }
 
     #[allow(clippy::too_many_arguments)]
     fn coord_rec(
@@ -2007,11 +2108,28 @@ fn cover_dfs_fast<const NW: usize>(
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
     {
+        let (item_rho, item_sigma, item_t1) = if ctx.orderly_lvl >= 3 && depth >= 2 {
+            let r = ctx.root_rank[acc[1] as usize];
+            if ctx.root_t0 != usize::MAX && (r as usize) < ctx.ct.coverers[ctx.root_t0].len() {
+                if ctx.orderly_lvl >= 4 && depth >= 3 && (r as usize) < ctx.tau1_time.len() {
+                    let t1_val = ctx.tau1_time[r as usize];
+                    let t1_u16 = if t1_val == usize::MAX { 0xFFFF } else { t1_val as u16 };
+                    let sig = ctx.rank1[r as usize][acc[2] as usize];
+                    (r, sig, t1_u16)
+                } else {
+                    (r, 0, 0xFFFF)
+                }
+            } else {
+                (0, 0, 0xFFFF)
+            }
+        } else {
+            (0, 0, 0xFFFF)
+        };
         stats
             .gpu_queue
             .push(crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
                 rem, &covered, &forb, acc, depth,
-            ));
+            ).with_o4(item_rho, item_sigma, item_t1));
         stats.gpu_items += 1;
         if stats.gpu_queue.len() >= 1024 {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
@@ -2770,11 +2888,28 @@ fn cover_dfs_fast_alg<const NW: usize>(
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
     {
+        let (item_rho, item_sigma, item_t1) = if ctx.orderly_lvl >= 3 && depth >= 2 {
+            let r = ctx.root_rank[acc[1] as usize];
+            if ctx.root_t0 != usize::MAX && (r as usize) < ctx.ct.coverers[ctx.root_t0].len() {
+                if ctx.orderly_lvl >= 4 && depth >= 3 && (r as usize) < ctx.tau1_time.len() {
+                    let t1_val = ctx.tau1_time[r as usize];
+                    let t1_u16 = if t1_val == usize::MAX { 0xFFFF } else { t1_val as u16 };
+                    let sig = ctx.rank1[r as usize][acc[2] as usize];
+                    (r, sig, t1_u16)
+                } else {
+                    (r, 0, 0xFFFF)
+                }
+            } else {
+                (0, 0, 0xFFFF)
+            }
+        } else {
+            (0, 0, 0xFFFF)
+        };
         stats
             .gpu_queue
             .push(crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
                 rem, &covered, &forb, acc, depth,
-            ));
+            ).with_o4(item_rho, item_sigma, item_t1));
         stats.gpu_items += 1;
         if stats.gpu_queue.len() >= 1024 {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
@@ -3307,11 +3442,28 @@ fn cover_dfs(
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
     {
+        let (item_rho, item_sigma, item_t1) = if ctx.orderly_lvl >= 3 && depth >= 2 {
+            let r = ctx.root_rank[acc[1] as usize];
+            if ctx.root_t0 != usize::MAX && (r as usize) < ctx.ct.coverers[ctx.root_t0].len() {
+                if ctx.orderly_lvl >= 4 && depth >= 3 && (r as usize) < ctx.tau1_time.len() {
+                    let t1_val = ctx.tau1_time[r as usize];
+                    let t1_u16 = if t1_val == usize::MAX { 0xFFFF } else { t1_val as u16 };
+                    let sig = ctx.rank1[r as usize][acc[2] as usize];
+                    (r, sig, t1_u16)
+                } else {
+                    (r, 0, 0xFFFF)
+                }
+            } else {
+                (0, 0, 0xFFFF)
+            }
+        } else {
+            (0, 0, 0xFFFF)
+        };
         stats
             .gpu_queue
             .push(crate::metal_gpu::GpuWorkItem::from_state(
                 rem, &covered, &forb, acc, depth,
-            ));
+            ).with_o4(item_rho, item_sigma, item_t1));
         stats.gpu_items += 1;
         if stats.gpu_queue.len() >= 1024 {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
@@ -4809,17 +4961,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let tgp = &total_gpu_prunes;
             let tgb = &total_gpu_batches;
             let hub = Arc::clone(hub_arc);
-            let step_budget = if deadline.is_some() {
-                ctx_ref.gpu_steps.min(2048)
-            } else {
-                ctx_ref.gpu_steps
-            };
-            let launch_cfg = crate::metal_gpu::GpuLaunchConfig {
+            let base_step_budget = ctx_ref.gpu_steps;
+            let mut launch_cfg = crate::metal_gpu::GpuLaunchConfig {
                 unit_prop: ctx_ref.unit_prop,
                 use_wgain: ctx_ref.wgain_mode > 0,
                 use_branch4: ctx_ref.branch_mode == 4,
                 use_hw: ctx_ref.hw_mode.min(2) as u32,
-                step_budget,
+                step_budget: base_step_budget,
             };
             gpu_coord_handle = Some(s.spawn(move || {
                 use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
@@ -4831,9 +4979,14 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
 
                 loop {
                     if let Some(dl) = deadline {
-                        if Instant::now() >= dl {
+                        let now = Instant::now();
+                        if now >= dl {
                             stop_ref.store(true, Ordering::Relaxed);
                             hub.cv.notify_all();
+                        } else if dl.saturating_duration_since(now) < Duration::from_millis(1500) {
+                            launch_cfg.step_budget = base_step_budget.min(2048);
+                        } else {
+                            launch_cfg.step_budget = base_step_budget;
                         }
                     }
 
@@ -6395,6 +6548,9 @@ pub const U19_TIGHT_BASE: [u64; 19] = [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 36,
 ];
 
+/// `k = 14` (`n = 13`) secondary tight base `U13* = (1..11, 13, 24)`.
+pub const U13_TIGHT_BASE: [u64; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 24];
+
 /// True iff `v mod q` lies in the signed unit-orbit of `base` (assumed to contain `1`) modulo `q`.
 fn is_lift_of_base_mod_q(v: &[u32], q: u64, base: &[u64]) -> bool {
     let n = v.len();
@@ -6448,6 +6604,338 @@ pub fn is_tight_lift_mod_q(v: &[u32], q: u64) -> bool {
 /// True iff `v mod q` (`v.len() == 19`) lies in the signed unit-orbit of `u* = (1..17, 19, 36)`.
 pub fn is_tight_variant_u19_mod_q(v: &[u32], q: u64) -> bool {
     v.len() == 19 && is_lift_of_base_mod_q(v, q, &U19_TIGHT_BASE)
+}
+
+/// True iff `v mod q` (`v.len() == 13`) lies in the signed unit-orbit of `U13* = (1..11, 13, 24)`.
+pub fn is_tight_variant_u13_mod_q(v: &[u32], q: u64) -> bool {
+    v.len() == 13 && is_lift_of_base_mod_q(v, q, &U13_TIGHT_BASE)
+}
+
+/// General exact witness-MRV domain partitioning (`LR_DOM_LIFT=1`, default) for prime step `c` (`5 <= c <= 7`,
+/// `c ∤ q_old`). Uses canonical `first_nz` mod-`c` unit symmetry and `few_except_max_e(n, c)` (or `1` when
+/// `--no-ext`). Returns `Ok(true)` iff all `c^n` lifts of `v_parent` are closed, `Ok(false)` if a survivor
+/// was found and pushed to `stats.survivors`, or `Err(())` if stopped/timed out.
+#[allow(clippy::too_many_arguments)]
+fn dom_dfs_prime_lift(
+    ctx: &ChainContext,
+    lvl: &LevelTables,
+    c: u32,
+    q_old: u32,
+    v_parent: &[u32],
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+) -> Result<bool, ()> {
+    let n = ctx.ct.n;
+    debug_assert_eq!(v_parent.len(), n);
+    debug_assert!(c >= 5 && c <= 8 && crate::math::is_prime(c) && !q_old.is_multiple_of(c));
+
+    let q = lvl.q;
+    let half_q = q / 2;
+    let eff_max_e: usize = if ctx.use_ext {
+        crate::math::few_except_max_e(n as u32, c).max(1) as usize
+    } else {
+        1
+    };
+
+    let mut vp = [0u32; MAX_N];
+    let mut div_mask = [0u8; MAX_N];
+    let mut one_mask = [0u8; MAX_N];
+    for i in 0..n {
+        vp[i] = v_parent[i] % q_old;
+        for a in 0..c {
+            let rem = (vp[i] + a * q_old) % c;
+            if rem == 0 {
+                div_mask[i] |= 1u8 << a;
+            }
+            if rem == 1 {
+                one_mask[i] |= 1u8 << a;
+            }
+        }
+    }
+
+    // Build up to 512 witness times covering both pure `k * p` grid times and evenly spaced times across `1..=half_q`.
+    let mut ts: Vec<u32> = Vec::with_capacity(512);
+    let max_kp = (lvl.ell / 2).min(512);
+    for k in 1..=max_kp {
+        let t = k * ctx.ct.p;
+        if t >= 1 && t <= half_q {
+            ts.push(t);
+        }
+    }
+    let step = (half_q / 450).max(1);
+    let mut t = 1u32;
+    while t <= half_q && ts.len() < 512 {
+        if !t.is_multiple_of(ctx.ct.p) || (t / ctx.ct.p) > max_kp {
+            ts.push(t);
+        }
+        t += step;
+    }
+
+    let num_t = ts.len();
+    let mut good_masks = Vec::with_capacity(num_t);
+    for &wt in &ts {
+        let mut row = [0u8; MAX_N];
+        for i in 0..n {
+            let mut m = 0u8;
+            for a in 0..c {
+                let ui = vp[i] + a * q_old;
+                if crate::math::gap_holds(n as u32, wt, q, ui) {
+                    m |= 1u8 << a;
+                }
+            }
+            row[i] = m;
+        }
+        good_masks.push(row);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dom_rec(
+        ctx: &ChainContext,
+        lvl: &LevelTables,
+        n: usize,
+        q_old: u32,
+        eff_max_e: usize,
+        vp: &[u32; MAX_N],
+        div_mask: &[u8; MAX_N],
+        good_masks: &[[u8; MAX_N]],
+        dom: [u8; MAX_N],
+        active_start: usize,
+        active_end: usize,
+        pool: &mut Vec<u16>,
+        stats: &mut LocalStats,
+        stop: &AtomicBool,
+        max_surv: usize,
+        deadline: Option<Instant>,
+    ) -> Result<bool, ()> {
+        stats.lift_checks += 1;
+        if (stats.lift_checks & 0x3FFF) == 0 {
+            if stop.load(Ordering::Relaxed) {
+                return Err(());
+            }
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    stop.store(true, Ordering::Relaxed);
+                    return Err(());
+                }
+            }
+        }
+
+        let mut can_non_div = 0usize;
+        let mut all_singletons = true;
+        for i in 0..n {
+            let d = dom[i];
+            if d == 0 {
+                return Ok(true);
+            }
+            if (d & !div_mask[i]) != 0 {
+                can_non_div += 1;
+            }
+            if d.count_ones() > 1 {
+                all_singletons = false;
+            }
+        }
+        if can_non_div <= eff_max_e {
+            if can_non_div <= 1 {
+                stats.gcd_hits += 1;
+            } else {
+                stats.few_except_hits += 1;
+            }
+            return Ok(true);
+        }
+
+        if all_singletons {
+            let mut u = [0u32; MAX_N];
+            let mut g4 = [u64::MAX; 4];
+            for i in 0..n {
+                let a = dom[i].trailing_zeros();
+                let ui = vp[i] + a * q_old;
+                u[i] = ui;
+                let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+                g4[0] &= g[0];
+                g4[1] &= g[1];
+                g4[2] &= g[2];
+                g4[3] &= g[3];
+            }
+            if (g4[0] | g4[1] | g4[2] | g4[3]) != 0 {
+                stats.fast_witness_hits += 1;
+                return Ok(true);
+            }
+            if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u[..n], ctx.use_ext, ctx.use_wshift) {
+                if is_few {
+                    stats.few_except_hits += 1;
+                } else {
+                    stats.gcd_hits += 1;
+                }
+                return Ok(true);
+            }
+            if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u[..n], 4).is_some() {
+                stats.full_witness_hits += 1;
+                return Ok(true);
+            }
+            stats.survivors.push(u[..n].to_vec());
+            if max_surv == 1 || stats.survivors.len() >= max_surv {
+                stop.store(true, Ordering::Relaxed);
+            }
+            return Ok(false);
+        }
+
+        let next_start = pool.len();
+        let mut best_ti = usize::MAX;
+        let mut best_kbad = usize::MAX;
+        let mut best_bbits = usize::MAX;
+        for idx in active_start..active_end {
+            let ti = pool[idx] as usize;
+            let row = &good_masks[ti];
+            let mut dead = false;
+            let mut kbad = 0usize;
+            let mut bbits = 0usize;
+            for i in 0..n {
+                let d = dom[i];
+                let g = row[i];
+                if (d & g) == 0 {
+                    dead = true;
+                    break;
+                }
+                let bad = d & !g;
+                if bad != 0 {
+                    kbad += 1;
+                    bbits += bad.count_ones() as usize;
+                }
+            }
+            if dead {
+                continue;
+            }
+            if kbad == 0 {
+                pool.truncate(next_start);
+                stats.fast_witness_hits += 1;
+                return Ok(true);
+            }
+            pool.push(ti as u16);
+            if (kbad, bbits) < (best_kbad, best_bbits) {
+                best_kbad = kbad;
+                best_bbits = bbits;
+                best_ti = ti;
+            }
+        }
+        let next_end = pool.len();
+
+        if best_ti != usize::MAX {
+            let row = &good_masks[best_ti];
+            let mut cur_dom = dom;
+            for i in 0..n {
+                let bad = cur_dom[i] & !row[i];
+                if bad != 0 {
+                    let mut child = cur_dom;
+                    child[i] = bad;
+                    if !dom_rec(
+                        ctx,
+                        lvl,
+                        n,
+                        q_old,
+                        eff_max_e,
+                        vp,
+                        div_mask,
+                        good_masks,
+                        child,
+                        next_start,
+                        next_end,
+                        pool,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                    )? {
+                        pool.truncate(next_start);
+                        return Ok(false);
+                    }
+                    cur_dom[i] &= row[i];
+                    if cur_dom[i] == 0 {
+                        pool.truncate(next_start);
+                        return Ok(true);
+                    }
+                }
+            }
+            pool.truncate(next_start);
+            stats.fast_witness_hits += 1;
+            return Ok(true);
+        }
+
+        pool.truncate(next_start);
+        // Fallback when all precomputed witness times died on this box: branch on smallest multi-value coordinate
+        let mut pick_i = 0usize;
+        let mut pick_cnt = 10u32;
+        for i in 0..n {
+            let cnt = dom[i].count_ones();
+            if cnt > 1 && cnt < pick_cnt {
+                pick_cnt = cnt;
+                pick_i = i;
+            }
+        }
+        let mut bits = dom[pick_i];
+        while bits != 0 {
+            let a = bits.trailing_zeros();
+            bits &= bits - 1;
+            let mut child = dom;
+            child[pick_i] = 1u8 << a;
+            if !dom_rec(
+                ctx,
+                lvl,
+                n,
+                q_old,
+                eff_max_e,
+                vp,
+                div_mask,
+                good_masks,
+                child,
+                next_start,
+                next_start,
+                pool,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+            )? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    let full_mask = ((1u16 << c) - 1) as u8;
+    let mut pool: Vec<u16> = Vec::with_capacity(num_t * 16);
+    for ti in 0..num_t {
+        pool.push(ti as u16);
+    }
+    for fnz in 0..n.saturating_sub(eff_max_e) {
+        let mut dom = [full_mask; MAX_N];
+        for j in 0..fnz {
+            dom[j] = div_mask[j];
+        }
+        dom[fnz] = one_mask[fnz];
+        if !dom_rec(
+            ctx,
+            lvl,
+            n,
+            q_old,
+            eff_max_e,
+            &vp,
+            &div_mask,
+            &good_masks,
+            dom,
+            0,
+            num_t,
+            &mut pool,
+            stats,
+            stop,
+            max_surv,
+            deadline,
+        )? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// True iff `v mod q` lies in either the standard tight orbit or (when `n == 19`) the `u*` tight variant orbit.
@@ -6799,6 +7287,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             gpu_rem: Some(0),
             gpu_cpu_steal: Some(0),
             u19_lift5: Some(false),
+            dom_lift: Some(false),
         },
     );
     let ct = &ctx.ct;
@@ -6992,6 +7481,106 @@ mod tests {
     }
 
     #[test]
+    fn test_dom_dfs_prime_lift_matches_bruteforce() {
+        let cases: &[(usize, u32, &[u32])] = &[
+            (4, 17, &[2, 5]),
+            (5, 23, &[2, 5]),
+            (5, 19, &[2, 7]),
+            (6, 29, &[2, 7]),
+        ];
+        for &(n, p, steps) in cases {
+            for &use_ext in &[true, false] {
+                let cfg = SolveConfig {
+                    n,
+                    p,
+                    steps: steps.to_vec(),
+                    use_ext,
+                    threads: 2,
+                    max_survivors: 1,
+                    timeout: None,
+                    split_depth: 2,
+                };
+                let brute = solve_prime_with_full_opts(
+                    &cfg,
+                    SolverOpts {
+                        orderly_lvl: Some(0),
+                        orderly_leaf: Some(false),
+                        dom_lift: Some(false),
+                        ..SolverOpts::default()
+                    },
+                );
+                let dom = solve_prime_with_full_opts(
+                    &cfg,
+                    SolverOpts {
+                        orderly_lvl: Some(0),
+                        orderly_leaf: Some(false),
+                        dom_lift: Some(true),
+                        ..SolverOpts::default()
+                    },
+                );
+                assert_eq!(
+                    dom.empty, brute.empty,
+                    "dom_lift mismatch n={n} p={p} steps={steps:?} use_ext={use_ext}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_k14_lift7_closes_t13_and_u13() {
+        let p = 139u32;
+        let ctx = ChainContext::new_with_opts(
+            13,
+            p,
+            &[2, 2, 2, 2, 7],
+            true,
+            SolverOpts {
+                dom_lift: Some(true),
+                ..SolverOpts::default()
+            },
+        );
+        let q_old = ctx.levels[4].q;
+        assert_eq!(q_old, 16 * p);
+        let lvl = &ctx.levels[5];
+        assert_eq!(lvl.q, 112 * p);
+
+        let t13: [u32; 13] = std::array::from_fn(|i| ((i as u32) + 1) % q_old);
+        let u13: [u32; 13] = std::array::from_fn(|i| (U13_TIGHT_BASE[i] as u32) % q_old);
+
+        let mut stats = LocalStats::default();
+        let stop = AtomicBool::new(false);
+        assert_eq!(
+            dom_dfs_prime_lift(&ctx, lvl, 7, q_old, &t13, &mut stats, &stop, 1, None),
+            Ok(true),
+            "expected x7 dom_dfs to close T13 mod 112*139"
+        );
+        assert_eq!(
+            dom_dfs_prime_lift(&ctx, lvl, 7, q_old, &u13, &mut stats, &stop, 1, None),
+            Ok(true),
+            "expected x7 dom_dfs to close U13* mod 112*139"
+        );
+
+        let q64 = q_old as u64;
+        let c = 17u64;
+        let t13_rot: Vec<u32> = (1..=13u64)
+            .map(|b| {
+                let x = (c * b) % q64;
+                if b % 2 == 0 { (q64 - x) as u32 } else { x as u32 }
+            })
+            .collect();
+        let u13_rot: Vec<u32> = U13_TIGHT_BASE
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                let x = (c * b) % q64;
+                if i % 2 == 0 { (q64 - x) as u32 } else { x as u32 }
+            })
+            .collect();
+        assert!(is_tight_lift_mod_q(&t13_rot, q64));
+        assert!(is_tight_variant_u13_mod_q(&u13_rot, q64));
+    }
+
+    #[test]
     fn test_o5_unit_prop_wgain_orbit_equivalence() {
         let cases: &[(usize, u32, &[u32])] = &[
             (6, 31, &[2, 2, 2]),
@@ -7099,6 +7688,79 @@ mod tests {
                 assert_eq!(
                     orb_st, orb_base,
                     "{label}: orbit mismatch n={n} p={p} steps={steps:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_o3_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        for &(n, p, steps) in &[(8usize, 79u32, &[2u32][..]), (9, 101, &[2])] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q = steps.iter().product::<u32>() * p;
+            let base = solve_prime_with_full_opts(
+                &cfg,
+                SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wgain_mode: Some(1),
+                    hw_mode: Some(2),
+                    branch_mode: Some(4),
+                    unit_prop: Some(true),
+                    gpu_mode: Some(0),
+                    ..SolverOpts::default()
+                },
+            );
+            let orb_base: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| canonical_orbit_key_pub(v, q))
+                .collect();
+            for grem in [5usize, 6usize] {
+                let gst = solve_prime_with_full_opts(
+                    &cfg,
+                    SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wgain_mode: Some(1),
+                        hw_mode: Some(2),
+                        branch_mode: Some(4),
+                        unit_prop: Some(true),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(grem),
+                        gpu_cpu_steal: Some(0),
+                        ..SolverOpts::default()
+                    },
+                );
+                assert_eq!(gst.empty, base.empty, "o3 gpu empty mismatch n={n} p={p} rem={grem}");
+                assert_eq!(
+                    gst.level1_covers, base.level1_covers,
+                    "o3 gpu l1 mismatch n={n} p={p} rem={grem}"
+                );
+                let orb_gst: HashSet<Vec<u32>> = gst
+                    .survivors
+                    .iter()
+                    .map(|v| canonical_orbit_key_pub(v, q))
+                    .collect();
+                assert_eq!(
+                    orb_gst, orb_base,
+                    "o3 gpu orbit mismatch n={n} p={p} rem={grem}"
                 );
             }
         }

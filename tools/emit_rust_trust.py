@@ -52,6 +52,11 @@ class SolverLevers:
     wshift: bool = False
     wgain: int = 0
     wgain_min_rem: int | None = None
+    hw: int = 0
+    clique: int = 0
+    gpu: bool = False
+    gpu_rem: int | None = None
+    gpu_cpu_steal: int | None = None
     lpactive: bool = False
     lpcut: int | None = None
     lpcut_max: int | None = None
@@ -92,6 +97,16 @@ class SolverLevers:
             parts.append(f"LR_WGAIN={self.wgain}")
         if self.wgain_min_rem is not None:
             parts.append(f"LR_WGAIN_MIN_REM={self.wgain_min_rem}")
+        if self.hw > 0:
+            parts.append(f"LR_HW={self.hw}")
+        if self.clique > 0:
+            parts.append(f"LR_CLIQUE={self.clique}")
+        if self.gpu:
+            parts.append("LR_GPU=1")
+        if self.gpu_rem is not None:
+            parts.append(f"LR_GPU_REM={self.gpu_rem}")
+        if self.gpu_cpu_steal is not None:
+            parts.append(f"LR_GPU_CPU_STEAL={self.gpu_cpu_steal}")
         eff_lpcut = self.effective_lpcut()
         if eff_lpcut > 0:
             parts.append(f"LR_LPCUT={eff_lpcut}")
@@ -153,6 +168,16 @@ def build_solver_env(p: int, levers: SolverLevers) -> dict[str, str]:
         env["LR_WGAIN"] = str(levers.wgain)
     if levers.wgain_min_rem is not None:
         env["LR_WGAIN_MIN_REM"] = str(levers.wgain_min_rem)
+    if levers.hw > 0:
+        env["LR_HW"] = str(levers.hw)
+    if levers.clique > 0:
+        env["LR_CLIQUE"] = str(levers.clique)
+    if levers.gpu:
+        env["LR_GPU"] = "1"
+    if levers.gpu_rem is not None:
+        env["LR_GPU_REM"] = str(levers.gpu_rem)
+    if levers.gpu_cpu_steal is not None:
+        env["LR_GPU_CPU_STEAL"] = str(levers.gpu_cpu_steal)
 
     eff_lpcut = levers.effective_lpcut()
     if eff_lpcut > 0:
@@ -227,6 +252,9 @@ def parse_solve_metrics(out: str) -> dict[str, Any]:
         "few_ext": grab_int(r"\bfew_ext=(\d+)"),
         "wgain_prunes": grab_int(r"WGAINSTATS\b[^\n]*\bprunes=(\d+)"),
         "wgain_dels": grab_int(r"WGAINSTATS\b[^\n]*\bdels=(\d+)"),
+        "hw_prunes": grab_int(r"ALGSTATS\b[^\n]*\bhw_prunes=(\d+)"),
+        "gpu_nodes": grab_int(r"GPUSTATS\b[^\n]*\bnodes=(\d+)"),
+        "gpu_batches": grab_int(r"GPUSTATS\b[^\n]*\bbatches=(\d+)"),
         "lp_calls": grab_int(r"LPSTATS\b[^\n]*\bcalls=(\d+)"),
         "lp_prunes": grab_int(r"LPSTATS\b[^\n]*\bprunes=(\d+)"),
         "lp_fixed": grab_int(r"LPSTATS\b[^\n]*\bfixed=(\d+)"),
@@ -603,6 +631,11 @@ def format_metrics_suffix(m: dict[str, Any], levers: SolverLevers) -> str:
     if levers.wgain > 0 or m["wgain_prunes"] > 0 or m["wgain_dels"] > 0:
         parts.append(f"wg_prunes={m['wgain_prunes']}")
         parts.append(f"wg_dels={m['wgain_dels']}")
+    if levers.hw > 0 or m.get("hw_prunes", 0) > 0:
+        parts.append(f"hw_prunes={m.get('hw_prunes', 0)}")
+    if levers.gpu or m.get("gpu_nodes", 0) > 0:
+        parts.append(f"gpu_nodes={m.get('gpu_nodes', 0)}")
+        parts.append(f"gpu_batches={m.get('gpu_batches', 0)}")
     if levers.effective_lpcut() > 0 or m["lp_calls"] > 0:
         parts.append(f"lp_calls={m['lp_calls']}")
         parts.append(f"lp_prunes={m['lp_prunes']}")
@@ -629,6 +662,11 @@ def resolve_levers(args: argparse.Namespace) -> SolverLevers:
         wshift=args.wshift,
         wgain=args.wgain,
         wgain_min_rem=args.wgain_min_rem,
+        hw=args.hw,
+        clique=args.clique,
+        gpu=args.gpu,
+        gpu_rem=args.gpu_rem,
+        gpu_cpu_steal=args.gpu_cpu_steal,
         lpactive=args.lpactive,
         lpcut=args.lpcut,
         lpcut_max=args.lpcut_max,
@@ -762,6 +800,38 @@ def main() -> None:
         help="set LR_WGAIN_MIN_REM=N (min rem for weighted-gain pruning)",
     )
     ap.add_argument(
+        "--hw",
+        type=int,
+        choices=[0, 1, 2],
+        default=0,
+        help="set LR_HW=0|1|2 (Hunter-Worsley bound pruning)",
+    )
+    ap.add_argument(
+        "--clique",
+        type=int,
+        choices=[0, 1, 2],
+        default=0,
+        help="set LR_CLIQUE=0|1|2 (clique pruning)",
+    )
+    ap.add_argument(
+        "--gpu",
+        action="store_true",
+        help="set LR_GPU=1 (Metal GPU cover DFS)",
+    )
+    ap.add_argument(
+        "--gpu-rem",
+        type=int,
+        default=None,
+        help="set LR_GPU_REM=N (rem depth to offload to GPU)",
+    )
+    ap.add_argument(
+        "--gpu-cpu-steal",
+        type=int,
+        choices=[0, 1],
+        default=None,
+        help="set LR_GPU_CPU_STEAL=0|1 (allow CPU to steal back-of-deque frontier work while GPU runs)",
+    )
+    ap.add_argument(
         "--lpactive",
         action="store_true",
         help="set LR_LPACTIVE=1 (active-set LP; auto-sets LR_LPCUT=3 if --lpcut omitted)",
@@ -788,9 +858,9 @@ def main() -> None:
     ap.add_argument(
         "--branch",
         type=int,
-        choices=[0, 1, 2, 3],
+        choices=[0, 1, 2, 3, 4, 5],
         default=0,
-        help="set LR_BRANCH=0|1|2|3 (0=MRV, 1=DualMrv, 2=Cap2Strong, 3=LpDualStrong)",
+        help="set LR_BRANCH=0..5 (0=MRV, 1=DualMrv, 2=Cap2Strong, 3=LpDualStrong, 4=AA^T, 5=AA^T+2)",
     )
     ap.add_argument(
         "--dry-run",

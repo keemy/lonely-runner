@@ -20,17 +20,11 @@ typedef struct {
     uint32_t max_leaves;
     uint32_t max_overflow;
     uint32_t num_items;
+    uint32_t p;
+    uint32_t o3_len;
+    uint32_t rank1_stride;
+    uint32_t num_rho;
 } GpuParams;
-
-typedef struct {
-    uint32_t covered[ITEM_WORDS];
-    uint32_t forb[ITEM_WORDS];
-    uint16_t acc[24];
-    uint16_t rem;
-    uint16_t depth;
-    uint16_t branch_t;
-    uint16_t cand_pos;
-} GpuWorkItem;
 
 typedef struct {
     uint16_t acc[24];
@@ -63,10 +57,17 @@ typedef struct {
     id<MTLCommandQueue> queue;
     id<MTLComputePipelineState> pipeline;
     uint32_t sgs_per_tg;
+    uint32_t kernel_nw;
+    size_t item_bytes;
     id<MTLBuffer> masks_buf;
     id<MTLBuffer> coverer_bits_buf;
     id<MTLBuffer> coverers_flat_buf;
     id<MTLBuffer> coverers_off_buf;
+    id<MTLBuffer> o3_rfwd_buf;
+    id<MTLBuffer> o3_rinv_buf;
+    id<MTLBuffer> inv4096_buf;
+    id<MTLBuffer> inv_mod_p_buf;
+    id<MTLBuffer> rank1_flat_buf;
     LrMetalSlot slots[2];
     char dev_name[128];
 } LrMetalCtx;
@@ -139,8 +140,7 @@ static id<MTLComputePipelineState> build_pipeline_with_cache(
 
 void *lr_metal_init(
     const char *msl_source,
-    uint32_t half_p,
-    uint32_t cov_nw32,
+    uint32_t kernel_nw,
     const uint32_t *masks,
     size_t masks_len,
     const uint32_t *coverer_bits,
@@ -149,6 +149,15 @@ void *lr_metal_init(
     size_t coverers_flat_len,
     const uint32_t *coverers_off,
     size_t coverers_off_len,
+    const uint16_t *o3_rfwd,
+    size_t o3_len,
+    const uint16_t *o3_rinv,
+    const uint16_t *inv4096,
+    size_t inv4096_len,
+    const uint16_t *inv_mod_p,
+    size_t inv_mod_p_len,
+    const uint16_t *rank1_flat,
+    size_t rank1_flat_len,
     char *err_buf,
     size_t err_len,
     char *dev_name_out,
@@ -167,19 +176,37 @@ void *lr_metal_init(
         }
         const char *kernel_name = "cover_dfs_simd_nw20";
         uint32_t sgs_per_tg = 2;
-        if (cov_nw32 <= 5 && half_p <= 160) {
+        if (kernel_nw <= 4) {
+            kernel_nw = 4;
+            kernel_name = "cover_dfs_simd_nw4";
+            sgs_per_tg = 4;
+        } else if (kernel_nw <= 5) {
+            kernel_nw = 5;
             kernel_name = "cover_dfs_simd_nw5";
             sgs_per_tg = 4;
-        } else if (cov_nw32 <= 10 && half_p <= 320) {
+        } else if (kernel_nw <= 7) {
+            kernel_nw = 7;
+            kernel_name = "cover_dfs_simd_nw7";
+            sgs_per_tg = 4;
+        } else if (kernel_nw <= 10) {
+            kernel_nw = 10;
             kernel_name = "cover_dfs_simd_nw10";
             sgs_per_tg = 4;
-        } else if (cov_nw32 <= 16 && half_p <= 512) {
+        } else if (kernel_nw <= 14) {
+            kernel_nw = 14;
+            kernel_name = "cover_dfs_simd_nw14";
+            sgs_per_tg = 2;
+        } else if (kernel_nw <= 16) {
+            kernel_nw = 16;
             kernel_name = "cover_dfs_simd_nw16";
             sgs_per_tg = 2;
+        } else {
+            kernel_nw = 20;
         }
 
         NSString *src = [NSString stringWithUTF8String:msl_source];
         MTLCompileOptions *opts = [[MTLCompileOptions alloc] init];
+        opts.preprocessorMacros = @{ @"LR_SELECT_NW": @(kernel_nw) };
         NSError *err = nil;
         id<MTLLibrary> lib = [device newLibraryWithSource:src options:opts error:&err];
         if (!lib) {
@@ -197,6 +224,17 @@ void *lr_metal_init(
             write_err(err_buf, err_len, err ? [[err localizedDescription] UTF8String] : "pipeline build error");
             return NULL;
         }
+        if (getenv("LR_GPU_DEBUG") != NULL) {
+            fprintf(
+                stderr,
+                "GPUDBG kernel=%s maxThreadsPerTG=%lu simdWidth=%lu staticTGMem=%lu sgsPerTG=%u\n",
+                kernel_name,
+                (unsigned long)pipeline.maxTotalThreadsPerThreadgroup,
+                (unsigned long)pipeline.threadExecutionWidth,
+                (unsigned long)pipeline.staticThreadgroupMemoryLength,
+                sgs_per_tg
+            );
+        }
 
         id<MTLBuffer> masks_buf = [device newBufferWithBytes:masks
                                                       length:masks_len * sizeof(uint32_t)
@@ -212,16 +250,42 @@ void *lr_metal_init(
         id<MTLBuffer> off_buf = [device newBufferWithBytes:coverers_off
                                                     length:coverers_off_len * sizeof(uint32_t)
                                                    options:MTLResourceStorageModeShared];
+        size_t o3_bytes = (o3_len > 0 ? o3_len : 1) * sizeof(uint16_t);
+        id<MTLBuffer> o3_rfwd_buf = [device newBufferWithBytes:(o3_len > 0 ? o3_rfwd : &zero16)
+                                                        length:o3_bytes
+                                                       options:MTLResourceStorageModeShared];
+        id<MTLBuffer> o3_rinv_buf = [device newBufferWithBytes:(o3_len > 0 ? o3_rinv : &zero16)
+                                                        length:o3_bytes
+                                                       options:MTLResourceStorageModeShared];
+        size_t inv_bytes = (inv4096_len > 0 ? inv4096_len : 1) * sizeof(uint16_t);
+        id<MTLBuffer> inv4096_buf = [device newBufferWithBytes:(inv4096_len > 0 ? inv4096 : &zero16)
+                                                        length:inv_bytes
+                                                       options:MTLResourceStorageModeShared];
+        size_t inv_mod_bytes = (inv_mod_p_len > 0 ? inv_mod_p_len : 1) * sizeof(uint16_t);
+        id<MTLBuffer> inv_mod_p_buf = [device newBufferWithBytes:(inv_mod_p_len > 0 ? inv_mod_p : &zero16)
+                                                          length:inv_mod_bytes
+                                                         options:MTLResourceStorageModeShared];
+        size_t rank1_bytes = (rank1_flat_len > 0 ? rank1_flat_len : 1) * sizeof(uint16_t);
+        id<MTLBuffer> rank1_flat_buf = [device newBufferWithBytes:(rank1_flat_len > 0 ? rank1_flat : &zero16)
+                                                           length:rank1_bytes
+                                                          options:MTLResourceStorageModeShared];
 
         LrMetalCtx *ctx = (LrMetalCtx *)calloc(1, sizeof(LrMetalCtx));
         ctx->device = device;
         ctx->queue = queue;
         ctx->pipeline = pipeline;
         ctx->sgs_per_tg = sgs_per_tg;
+        ctx->kernel_nw = kernel_nw;
+        ctx->item_bytes = (size_t)(8u * kernel_nw + 64u);
         ctx->masks_buf = masks_buf;
         ctx->coverer_bits_buf = cov_bits_buf;
         ctx->coverers_flat_buf = flat_buf;
         ctx->coverers_off_buf = off_buf;
+        ctx->o3_rfwd_buf = o3_rfwd_buf;
+        ctx->o3_rinv_buf = o3_rinv_buf;
+        ctx->inv4096_buf = inv4096_buf;
+        ctx->inv_mod_p_buf = inv_mod_p_buf;
+        ctx->rank1_flat_buf = rank1_flat_buf;
         for (int s = 0; s < 2; s++) {
             ctx->slots[s].params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
             ctx->slots[s].ctrl_buf = [device newBufferWithLength:8 * sizeof(uint32_t) options:MTLResourceStorageModeShared];
@@ -243,7 +307,7 @@ int lr_metal_slot_prepare(
     uint32_t num_items,
     uint32_t max_leaves,
     uint32_t max_overflow,
-    GpuWorkItem **items_ptr_out,
+    uint8_t **items_ptr_out,
     char *err_buf,
     size_t err_len
 ) {
@@ -260,16 +324,17 @@ int lr_metal_slot_prepare(
             S->pending_cmd = nil;
         }
         id<MTLDevice> dev = ctx->device;
+        size_t item_bytes = ctx->item_bytes;
         size_t req_items = num_items > 0 ? (size_t)num_items : 1;
         if (req_items > S->items_cap) {
             size_t new_cap = req_items < 4096 ? 4096 : req_items * 2;
-            S->items_buf = [dev newBufferWithLength:new_cap * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
+            S->items_buf = [dev newBufferWithLength:new_cap * item_bytes options:MTLResourceStorageModeShared];
             S->items_cap = new_cap;
         }
         size_t req_ov = max_overflow > 0 ? (size_t)max_overflow : 1;
         if (req_ov > S->ov_cap) {
             size_t new_cap = req_ov < 8192 ? 8192 : req_ov;
-            S->ov_buf = [dev newBufferWithLength:new_cap * sizeof(GpuWorkItem) options:MTLResourceStorageModeShared];
+            S->ov_buf = [dev newBufferWithLength:new_cap * item_bytes options:MTLResourceStorageModeShared];
             S->ov_cap = new_cap;
         }
         size_t req_leaves = max_leaves > 0 ? (size_t)max_leaves : 1;
@@ -292,7 +357,7 @@ int lr_metal_slot_prepare(
             pthread_mutex_unlock(&S->lock);
             return -1;
         }
-        *items_ptr_out = (GpuWorkItem *)[S->items_buf contents];
+        *items_ptr_out = (uint8_t *)[S->items_buf contents];
         pthread_mutex_unlock(&S->lock);
         return 0;
     }
@@ -352,6 +417,11 @@ int lr_metal_slot_commit(
         [enc setBuffer:S->leaves_buf offset:0 atIndex:7];
         [enc setBuffer:S->ctrl_buf offset:0 atIndex:8];
         [enc setBuffer:S->sg_stats_buf offset:0 atIndex:9];
+        [enc setBuffer:ctx->o3_rfwd_buf offset:0 atIndex:10];
+        [enc setBuffer:ctx->o3_rinv_buf offset:0 atIndex:11];
+        [enc setBuffer:ctx->inv4096_buf offset:0 atIndex:12];
+        [enc setBuffer:ctx->inv_mod_p_buf offset:0 atIndex:13];
+        [enc setBuffer:ctx->rank1_flat_buf offset:0 atIndex:14];
 
         MTLSize tg_size = MTLSizeMake(threads_per_tg, 1, 1);
         MTLSize grid_size = MTLSizeMake(num_tgs, 1, 1);
@@ -372,7 +442,7 @@ int lr_metal_slot_wait(
     uint32_t slot,
     const GpuLeaf **leaves_ptr_out,
     uint32_t *raw_leaves_out,
-    const GpuWorkItem **ov_ptr_out,
+    const uint8_t **ov_ptr_out,
     uint32_t *raw_ov_out,
     uint64_t *nodes_out,
     uint64_t *prunes_out,
@@ -412,7 +482,7 @@ int lr_metal_slot_wait(
         *raw_leaves_out = ctrl[1];
         *raw_ov_out = ctrl[2];
         *leaves_ptr_out = (const GpuLeaf *)[S->leaves_buf contents];
-        *ov_ptr_out = (const GpuWorkItem *)[S->ov_buf contents];
+        *ov_ptr_out = (const uint8_t *)[S->ov_buf contents];
 
         const GpuSgStats *sgs = (const GpuSgStats *)[S->sg_stats_buf contents];
         uint64_t sum_nodes = 0;

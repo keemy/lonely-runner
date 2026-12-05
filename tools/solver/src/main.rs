@@ -97,8 +97,9 @@ ENV:
   LR_HW=0|1|2 (default 0)    LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3
   LR_UNIT_PROP=0|1 (default auto)
   LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)    LR_GPU_BATCH=65536
-  LR_GPU_STEPS=4096          LR_GPU_CPU_STEAL=0|1 (default 1)
+  LR_GPU_STEPS=8192          LR_GPU_CPU_STEAL=0|1 (default 1)
   LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
+  LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for final prime lifts c in 5..=7)
   LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -893,6 +894,12 @@ fn main() {
     if let Ok(x) = env::var("LR_U19_LIFT5") {
         solver::U19_LIFT5.store(
             x.parse().expect("invalid LR_U19_LIFT5"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_DOM_LIFT") {
+        solver::DOM_LIFT.store(
+            x.parse().expect("invalid LR_DOM_LIFT"),
             std::sync::atomic::Ordering::Relaxed,
         );
     }

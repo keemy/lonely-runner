@@ -3,19 +3,22 @@ module
 public import LonelyRunner.ElevenRunners
 public import LonelyRunner.Sieve.RustTrust
 public import LonelyRunner.Sieve.StagedCellsLow
+public import LonelyRunner.Sieve.TwelveWCerts
 
 @[expose] public section
 
 /-!
-# Staged Track A `k = 12` Proof (`primesElevenStrictPD_B47`: 35 primes `[47..227]`)
+# Unconditional `W`-Sliced and Legacy Staged `k = 12` Proofs
 
-Wires the `35`-prime staged Track A (`Strict → PD`, `log B = 175.81`, zero `hcoloop`)
-emptiness log directly into `StagedCellsLow.lonelyRunnerPosInt_strict_11_B47`.
-
-For the `31` primes shared with `RustTrustLog.lean` (`[47..227] \ {53, 59, 61, 73}`),
-divisibility is discharged via `rustEmptyLog_sound`; the remaining `4` small primes
-`[53, 59, 61, 73]` are parameterized via `hsmall` so `RustTrustLog.lean` stays strictly
-scoped to the fast `41`-prime `[2,2,3]` list.
+1. **Unconditional `W`-sliced `k = 12` (`TwelveWCerts.primesElevenW`: `35` primes `[47..241] \ {53, 59, 61, 73}`):**
+   `lonelyRunnerPosInt_eleven_W` and `lonelyRunnerConjecture_twelve_W` eliminate ALL external
+   `hsmall`/`F₁_stage`/`hcell₁`/`F₂_stage`/`hcell₂`/`hcoloop` parameters by wiring `LemmaWPlus` +
+   `FlagDispatch` (rational-radius `RppAllOKWRat 2` across all `0 ≤ s < j`) + `TwelveWCerts`
+   (three pure `r = 0` `W`-intervals covering `[1/2, 11/2]`) directly to the `35` primes already
+   present in `rustEmptyLog` at `(11, 12, p)` (dropping ALL `6` slowest primes `251, 257, 263,
+   269, 271, 277` from `TwelveRunners`).
+2. **Legacy parameterized staged Track A (`primesElevenStrictPD_B47`: `35` primes `[47..227]`):**
+   Retained for backwards compatibility against `StagedCellsLow.lonelyRunnerPosInt_strict_11_B47`.
 -/
 
 namespace LonelyRunner
@@ -157,5 +160,79 @@ theorem lonelyRunnerConjecture_twelve_staged {S₁ S₂ : ℕ}
   rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
   · exact posInt_lt_eleven_staged m hlt
   · exact lonelyRunnerPosInt_eleven_staged hsmall F₁_stage hF₁_end hcell₁ F₂_stage hF₂_end hcell₂
+
+/-! ### Unconditional `W`-Sliced `k = 12`: `35` primes `[47..241] \ {53, 59, 61, 73}` (`B_tgt = 183`) -/
+
+/-- Pure-kernel prime-product and log lower-bound certificate for `TwelveWCerts.primesElevenW`. -/
+theorem primesElevenW_primeCert_ok :
+    StagedCells.checkPrimeCert 27720 TwelveWCerts.B_tgt_eleven_W TwelveWCerts.primesElevenW
+      183 0 1 1 TwelveWCerts.modulusElevenW = true := by
+  decide +kernel
+
+private theorem dvd_27720_of_ce (v : Fin 11 → ℕ)
+    (hv : WeightedRounding.IsCounterexample v) (_hprim : WeightedRounding.IsPrimitive v) :
+    27720 ∣ speedProd v := by
+  rw [← StagedCellsLow.baseLcm_11_eq]
+  exact WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
+
+private theorem dvd_speedProd_of_mem_primesElevenW {p : ℕ} (hp : p ∈ TwelveWCerts.primesElevenW)
+    {v : Fin 11 → ℕ} (hv : WeightedRounding.IsCounterexample v) :
+    p ∣ speedProd v := by
+  have hmem : (11, 12, p) ∈ rustEmptyLog := by
+    have hall : ∀ q ∈ TwelveWCerts.primesElevenW, (11, 12, q) ∈ rustEmptyLog := by decide
+    exact hall p hp
+  have hppos : 0 < p := by
+    have hall : ∀ q ∈ TwelveWCerts.primesElevenW, 0 < q := by decide
+    exact hall p hp
+  exact dvd_speedProd_of_rustEmpty hmem (by omega) (by omega) hppos
+    posInt_lt_eleven_staged (injective_of_counterexample_of_prev posInt_lt_eleven_staged hv)
+    hv.1 hv.2
+
+/-- **Unconditional `W`-sliced `k = 12` integer theorem (`35` primes `[47..241] \ {53, 59, 61, 73}`).**
+Uses ZERO external `hsmall`/`hcell₁`/`hcell₂`/`hcoloop` parameters; drops ALL `6` slowest primes
+`251, 257, 263, 269, 271, 277` from `TwelveRunners`. -/
+theorem lonelyRunnerPosInt_eleven_W :
+    LonelyRunnerPosInt 11 ((1 : ℝ) / ((11 : ℕ) + 1)) := by
+  have hpc := StagedCells.checkPrimeCert_sound 27720 TwelveWCerts.B_tgt_eleven_W
+    TwelveWCerts.primesElevenW 183 0 1 1 TwelveWCerts.modulusElevenW
+    primesElevenW_primeCert_ok
+  have hmod_eq : 27720 * TwelveWCerts.NQ_eleven_W = TwelveWCerts.modulusElevenW := by
+    decide +kernel
+  have hNQ : (∏ q ∈ TwelveWCerts.primesElevenW.toFinset, q) = TwelveWCerts.NQ_eleven_W :=
+    Nat.eq_of_mul_eq_mul_left (by omega : 0 < 27720) (hpc.2.2.1.trans hmod_eq.symm)
+  have hlog_ge : (TwelveWCerts.B_tgt_eleven_W : ℝ) ≤
+      Real.log ((27720 * TwelveWCerts.NQ_eleven_W : ℕ) : ℝ) := by
+    rw [← hNQ]
+    exact hpc.2.2.2.le
+  have hdvd_ce : ∀ v : Fin 11 → ℕ,
+      WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+        27720 * TwelveWCerts.NQ_eleven_W ∣ speedProd v := by
+    intro v hv hprim
+    rw [← hNQ]
+    exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1
+      (dvd_27720_of_ce v hv hprim)
+      (fun q hq => dvd_speedProd_of_mem_primesElevenW (List.mem_toFinset.mp hq) hv)
+  simpa using FlagDispatch.lonelyRunnerPosInt_of_w_sliced_r0_chains_rat (n := 11) (M := 64)
+    (by omega) posInt_lt_eleven_staged
+    (D := 27720) (N_Q := TwelveWCerts.NQ_eleven_W)
+    (Q := TwelveWCerts.primesElevenW.toFinset)
+    (facs := TwelveWCerts.facsBase11) (tab := GcdShiftGen.dmaxTable 11)
+    (Mn := TwelveWCerts.Mn11) (B_tgt := TwelveWCerts.B_tgt_eleven_W)
+    (B_prior := none)
+    (by omega) hpc.2.1 hNQ TwelveWCerts.checkDvdFacs_27720 hdvd_ce hlog_ge
+    (fun _ _ _ _ h => by cases h)
+    GcdShiftGen.checkDmaxTable_11_ok TwelveWCerts.hMn11_bound
+    TwelveWCerts.allWIdx11 TwelveWCerts.H0Of11 TwelveWCerts.chainOf11 TwelveWCerts.capsOf11
+    TwelveWCerts.H0Of11_pos TwelveWCerts.r0Of11_ok
+    TwelveWCerts.cover_11_ok TwelveWCerts.shape_11_ok
+    TwelveWCerts.caps_11_all_ok TwelveWCerts.chains_11_all_ok
+
+/-- **Unconditional `W`-sliced `LonelyRunnerConjecture 12` (`35` primes `[47..241] \ {53, 59, 61, 73}`).** -/
+theorem lonelyRunnerConjecture_twelve_W : LonelyRunnerConjecture 12 := by
+  apply lonelyRunnerConjecture_of_posInt 11
+  intro m hm
+  rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
+  · exact posInt_lt_eleven_staged m hlt
+  · exact lonelyRunnerPosInt_eleven_W
 
 end LonelyRunner
