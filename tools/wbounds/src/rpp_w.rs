@@ -138,6 +138,7 @@ pub const BASE_W_GRID: &[(i128, i128)] = &[
 ];
 
 pub fn w_grid_for_n(n: usize) -> Vec<Q128> {
+    let cap = Q128::new(n as i128, 2);
     if n >= 17 {
         let mut grid: Vec<Q128> = BASE_W_GRID.iter().map(|&(a, b)| Q128::new(a, b)).collect();
         if n == 19 {
@@ -146,9 +147,17 @@ pub fn w_grid_for_n(n: usize) -> Vec<Q128> {
             grid.push(Q128::new(19, 2));
             grid.push(Q128::new(10, 1));
         }
+        // Refine [2.625, 4.125] to 1/16 step around the Stage-2 bottleneck slices.
+        for num in 43..=66i128 {
+            let q = Q128::new(num, 16);
+            if q <= cap {
+                grid.push(q);
+            }
+        }
+        grid.sort();
+        grid.dedup();
         grid
     } else {
-        let cap = Q128::new(n as i128, 2);
         let mut grid: Vec<Q128> = BASE_W_GRID
             .iter()
             .map(|&(a, b)| Q128::new(a, b))
@@ -517,8 +526,9 @@ pub fn emit_budget_tables_w_lean(
             let mut chunks: Vec<Vec<RppRow>> = Vec::new();
             let mut cur_chunk: Vec<RppRow> = Vec::new();
             let mut cur_j_cnt = 0usize;
+            let max_j_per_chunk = 2usize;
             for (_j, jrows) in by_j {
-                if cur_j_cnt >= 2 && !cur_chunk.is_empty() {
+                if cur_j_cnt >= max_j_per_chunk && !cur_chunk.is_empty() {
                     chunks.push(cur_chunk);
                     cur_chunk = Vec::new();
                     cur_j_cnt = 0;
@@ -573,14 +583,23 @@ pub fn emit_budget_tables_w_lean(
             cert_list_name, rho_min, m_grid
         ));
         out.push("  intro p hp e he".to_string());
-        out.push(format!(
-            "  simp only [{}, List.mem_cons, List.not_mem_nil, or_false] at hp",
-            cert_list_name
-        ));
-        let rfls = vec!["rfl"; cert_chunks.len()].join(" | ");
-        out.push(format!("  rcases hp with {}", rfls));
-        for (_, _, cthm) in &cert_chunks {
-            out.push(format!("  · exact {} e he", cthm));
+        if cert_chunks.len() <= 100 {
+            out.push(format!(
+                "  simp only [{}, List.mem_cons, List.not_mem_nil, or_false] at hp",
+                cert_list_name
+            ));
+            let rfls = vec!["rfl"; cert_chunks.len()].join(" | ");
+            out.push(format!("  rcases hp with {}", rfls));
+            for (_, _, cthm) in &cert_chunks {
+                out.push(format!("  · exact {} e he", cthm));
+            }
+        } else {
+            out.push(format!("  unfold {} at hp", cert_list_name));
+            for (_, _, cthm) in &cert_chunks {
+                out.push("  rcases List.mem_cons.mp hp with rfl | hp".to_string());
+                out.push(format!("  · exact {} e he", cthm));
+            }
+            out.push("  cases hp".to_string());
         }
         out.push(String::new());
 

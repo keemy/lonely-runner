@@ -8,6 +8,7 @@ pub mod lp;
 pub mod lp_active;
 pub mod lp_cuts;
 pub mod lpw;
+pub mod metal_gpu;
 pub mod wgain;
 mod math;
 mod solver;
@@ -95,6 +96,8 @@ ENV:
   LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..5 (default 0) LR_CLIQUE=0|1|2 (default 0)
   LR_HW=0|1|2 (default 0)    LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3
   LR_UNIT_PROP=0|1 (default auto)
+  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)    LR_GPU_BATCH=32768
+  LR_GPU_STEPS=8192
   LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -196,6 +199,12 @@ fn cmd_solve(args: &[String]) {
             st.clique_prunes, st.clique_fixed, st.hw_prunes
         );
     }
+    if st.gpu_items > 0 || st.gpu_batches > 0 || solver::GPU_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+        println!(
+            "GPUSTATS dev=\"{}\" items={} batches={} nodes={} prunes={}",
+            st.gpu_device, st.gpu_items, st.gpu_batches, st.gpu_nodes, st.gpu_prunes
+        );
+    }
     if st.lp_calls > 0 || solver::LPCUT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
         println!(
             "LPTIME setup={:.3}s solve={:.3}s rcf={:.3}s cg={:.3}s",
@@ -227,15 +236,36 @@ fn cmd_solve(args: &[String]) {
             .iter()
             .filter(|v| !solver::is_tight_lift_mod_q(v, q))
             .count();
+        let u19_tight = if n == 19 {
+            st.survivors
+                .iter()
+                .filter(|v| solver::is_tight_variant_u19_mod_q(v, q))
+                .count()
+        } else {
+            0
+        };
         println!("  example survivor (mod {}): {:?}", st.ell * p, st.survivors[0]);
-        println!(
-            "  total survivors collected: {} (tight_only={}, non_tight={}, tight_lift_only={}, non_tight_lift={})",
-            st.survivors.len(),
-            non_tight == 0,
-            non_tight,
-            non_tight_lift == 0,
-            non_tight_lift,
-        );
+        if n == 19 {
+            println!(
+                "  total survivors collected: {} (tight_only={}, non_tight={}, tight_lift_only={}, non_tight_lift={}, u19_tight={}, non_tight_or_u19_lift={})",
+                st.survivors.len(),
+                non_tight == 0,
+                non_tight,
+                non_tight_lift == 0,
+                non_tight_lift,
+                u19_tight,
+                non_tight_lift.saturating_sub(u19_tight),
+            );
+        } else {
+            println!(
+                "  total survivors collected: {} (tight_only={}, non_tight={}, tight_lift_only={}, non_tight_lift={})",
+                st.survivors.len(),
+                non_tight == 0,
+                non_tight,
+                non_tight_lift == 0,
+                non_tight_lift,
+            );
+        }
         // Opt-in census hook (Floor-k20-21): LR_DUMP_SURV=<path> appends every collected survivor
         // as one line "n p ell v0,v1,...". No effect on search or output when unset.
         if let Ok(path) = std::env::var("LR_DUMP_SURV") {
@@ -826,6 +856,30 @@ fn main() {
     if let Ok(x) = env::var("LR_HW") {
         solver::HW_MODE.store(
             x.parse().expect("invalid LR_HW"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU") {
+        solver::GPU_MODE.store(
+            x.parse().expect("invalid LR_GPU"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_REM") {
+        solver::GPU_REM.store(
+            x.parse().expect("invalid LR_GPU_REM"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_BATCH") {
+        solver::GPU_BATCH.store(
+            x.parse::<usize>().expect("invalid LR_GPU_BATCH").max(256),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_STEPS") {
+        solver::GPU_STEPS.store(
+            x.parse::<usize>().expect("invalid LR_GPU_STEPS").max(256),
             std::sync::atomic::Ordering::Relaxed,
         );
     }
@@ -1573,5 +1627,252 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_fast_alg_cover_equivalence() {
+        let cases: &[(usize, u32, &[u32])] = &[
+            (7, 43, &[2, 2]),
+            (7, 71, &[2]),
+            (8, 89, &[2]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 3,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true), (5u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        wgain_mode: Some(0),
+                        unit_prop: Some(false),
+                        hw_mode: Some(0),
+                        branch_mode: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+
+                // Also verify parity against generic `cover_dfs` explicitly for O0/O4
+                // (O5 baseline already uses generic `cover_dfs`).
+                if ord_lvl <= 4 {
+                    let mut generic = solver::solve_prime_with_full_opts(
+                        &cfg,
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(0),
+                            unit_prop: Some(false),
+                            lpcut: Some(99),
+                            lpcut_max: Some(99),
+                            ..solver::SolverOpts::default()
+                        },
+                    );
+                    norm(&mut generic.survivors);
+                    assert_eq!(generic.empty, base.empty);
+                    assert_eq!(generic.level1_covers, base.level1_covers);
+                    assert_eq!(generic.survivors, base.survivors);
+                }
+
+                let configs: &[(&str, solver::SolverOpts)] = &[
+                    (
+                        "B1_wgain3_up",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(3),
+                            unit_prop: Some(true),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "B1_hw2",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(3),
+                            unit_prop: Some(true),
+                            hw_mode: Some(2),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                    (
+                        "B1_hw2_br4",
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(3),
+                            unit_prop: Some(true),
+                            hw_mode: Some(2),
+                            branch_mode: Some(4),
+                            ..solver::SolverOpts::default()
+                        },
+                    ),
+                ];
+
+                for &(label, opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                    norm(&mut st.survivors);
+                    assert_eq!(
+                        st.empty, base.empty,
+                        "fast_alg {label}: empty mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.level1_covers, base.level1_covers,
+                        "fast_alg {label}: l1_covers mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        st.survivors, base.survivors,
+                        "fast_alg {label}: survivors mismatch n={n} p={p} ord={ord_lvl}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_cover_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                // Metal GPU unavailable inside strict sandbox; verified outside sandbox.
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        let cases: &[(usize, u32, &[u32])] = &[
+            (7, 43, &[2, 2]),
+            (7, 71, &[2]),
+            (8, 89, &[2]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            for &(ord_lvl, ord_leaf) in &[(0u32, false), (4u32, true)] {
+                let norm = |sv: &mut Vec<Vec<u32>>| {
+                    for v in sv.iter_mut() {
+                        if ord_lvl == 0 {
+                            v[1..].sort_unstable();
+                        } else {
+                            v.sort_unstable();
+                        }
+                    }
+                    sv.sort();
+                };
+                let mut base = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                norm(&mut base.survivors);
+
+                for &(wgain_mode, unit_prop, branch_mode) in &[(0usize, false, 0usize), (1usize, true, 4usize)] {
+                    let mut gst = solver::solve_prime_with_full_opts(
+                        &cfg,
+                        solver::SolverOpts {
+                            orderly_lvl: Some(ord_lvl),
+                            orderly_leaf: Some(ord_leaf),
+                            wgain_mode: Some(wgain_mode),
+                            unit_prop: Some(unit_prop),
+                            branch_mode: Some(branch_mode),
+                            gpu_mode: Some(1),
+                            gpu_rem: Some(4),
+                            ..solver::SolverOpts::default()
+                        },
+                    );
+                    norm(&mut gst.survivors);
+                    assert!(
+                        gst.gpu_batches > 0 && gst.gpu_nodes > 0,
+                        "expected Metal GPU execution on n={n} p={p} ord={ord_lvl}"
+                    );
+                    assert_eq!(
+                        gst.empty, base.empty,
+                        "gpu empty mismatch n={n} p={p} ord={ord_lvl} wg={wgain_mode}"
+                    );
+                    assert_eq!(
+                        gst.level1_covers, base.level1_covers,
+                        "gpu l1 mismatch n={n} p={p} ord={ord_lvl} wg={wgain_mode}"
+                    );
+                    assert_eq!(
+                        gst.survivors, base.survivors,
+                        "gpu survivors mismatch n={n} p={p} ord={ord_lvl} wg={wgain_mode}"
+                    );
+                }
+            }
+        }
+        // Also verify n=11 p=199 [2,2] O4+LEAF parity at gpu_rem=7
+        let cfg11 = SolveConfig {
+            n: 11,
+            p: 199,
+            steps: vec![2, 2],
+            use_ext: true,
+            threads: 8,
+            max_survivors: 50_000,
+            timeout: None,
+            split_depth: 2,
+        };
+        let mut base11 = solver::solve_prime_with_full_opts(
+            &cfg11,
+            solver::SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                ..solver::SolverOpts::default()
+            },
+        );
+        for v in base11.survivors.iter_mut() {
+            v.sort_unstable();
+        }
+        base11.survivors.sort();
+        let mut gst11 = solver::solve_prime_with_full_opts(
+            &cfg11,
+            solver::SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                wgain_mode: Some(1),
+                unit_prop: Some(true),
+                branch_mode: Some(4),
+                gpu_mode: Some(1),
+                gpu_rem: Some(7),
+                ..solver::SolverOpts::default()
+            },
+        );
+        for v in gst11.survivors.iter_mut() {
+            v.sort_unstable();
+        }
+        gst11.survivors.sort();
+        assert!(gst11.gpu_batches > 0 && gst11.gpu_nodes > 0);
+        assert_eq!(gst11.empty, base11.empty);
+        assert_eq!(gst11.level1_covers, base11.level1_covers);
+        assert_eq!(gst11.survivors, base11.survivors);
     }
 }

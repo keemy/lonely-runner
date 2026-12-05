@@ -444,7 +444,7 @@ pub fn build_grid_for_base(n: usize, ctag: &str, c_rat: &BigRat, target_g: usize
     (gd, cbot_true)
 }
 
-fn solve_r_lo(c_num: u64, c_den: u64, w_lo: &BigRat) -> (u64, u64) {
+pub fn solve_r_lo(c_num: u64, c_den: u64, w_lo: &BigRat) -> (u64, u64) {
     if c_num == c_den {
         return (1, 1);
     }
@@ -488,29 +488,75 @@ pub fn c_bases_for_n(n: usize) -> Vec<(String, BigRat)> {
             BigRat::from_i128(best_k, 100)
         }
     };
-    vec![
-        ("c1".to_string(), BigRat::one()),
-        ("copt".to_string(), copt),
-    ]
+    if n >= 17 {
+        vec![
+            ("c1".to_string(), BigRat::one()),
+            ("copt".to_string(), copt),
+            ("c115".to_string(), BigRat::from_i128(23, 20)),
+            ("c125".to_string(), BigRat::from_i128(5, 4)),
+            ("c138".to_string(), BigRat::from_i128(69, 50)),
+            ("c150".to_string(), BigRat::from_i128(3, 2)),
+            ("c200".to_string(), BigRat::from_i128(2, 1)),
+            ("c225".to_string(), BigRat::from_i128(9, 4)),
+            ("c260".to_string(), BigRat::from_i128(13, 5)),
+            ("c300".to_string(), BigRat::from_i128(3, 1)),
+            ("c350".to_string(), BigRat::from_i128(7, 2)),
+            ("c400".to_string(), BigRat::from_i128(4, 1)),
+        ]
+    } else {
+        vec![
+            ("c1".to_string(), BigRat::one()),
+            ("copt".to_string(), copt),
+        ]
+    }
 }
 
 pub fn w_lo_schedule(n: usize, include_sub_5_4: bool) -> Vec<BigRat> {
     let mut pts = Vec::new();
+    let lim = BigRat::from_i128(n as i128, 2);
+    if n >= 17 {
+        let start_num = if include_sub_5_4 { 5 } else { 10 };
+        for num in start_num..24 {
+            let q = BigRat::from_i128(num, 8);
+            if q < lim {
+                pts.push(q);
+            }
+        }
+        for num in 12..17 {
+            let q = BigRat::from_i128(num, 4);
+            if q < lim {
+                pts.push(q);
+            }
+        }
+        let mut cur = BigRat::from_i128(9, 2);
+        while cur < lim {
+            pts.push(cur.clone());
+            cur = cur.add(&BigRat::from_i128(1, 2));
+        }
+        for num in 43..=66i128 {
+            let q = BigRat::from_i128(num, 16);
+            if q < lim {
+                pts.push(q);
+            }
+        }
+        pts.sort();
+        pts.dedup();
+        return pts;
+    }
     let start_num = if include_sub_5_4 { 5 } else { 10 };
     for num in start_num..24 {
         let q = BigRat::from_i128(num, 8);
-        if q < BigRat::from_i128(n as i128, 2) {
+        if q < lim {
             pts.push(q);
         }
     }
     for num in 12..17 {
         let q = BigRat::from_i128(num, 4);
-        if q < BigRat::from_i128(n as i128, 2) {
+        if q < lim {
             pts.push(q);
         }
     }
     let mut cur = BigRat::from_i128(9, 2);
-    let lim = BigRat::from_i128(n as i128, 2);
     while cur < lim {
         pts.push(cur.clone());
         cur = cur.add(&BigRat::from_i128(1, 2));
@@ -608,12 +654,23 @@ pub fn active_ranks_for_n(n: usize) -> Vec<usize> {
 }
 
 pub fn solve_for_nr(n: usize, r: usize, grids_for_n: &[GridData], include_sub_5_4: bool) -> Vec<SchurWEntry> {
+    solve_for_nr_with_cap(n, r, grids_for_n, include_sub_5_4, BigRat::from_i128(11, 4), false)
+}
+
+pub fn solve_for_nr_with_cap(
+    n: usize,
+    r: usize,
+    grids_for_n: &[GridData],
+    include_sub_5_4: bool,
+    jensen_w_cap: BigRat,
+    emit_both_at_crossover: bool,
+) -> Vec<SchurWEntry> {
     let h_base = h_base_for_nr(n, r);
     let half = BigRat::from_i128(1, 2);
     let mut entries = Vec::new();
     let five_half = BigRat::from_i128(5, 2);
     let five_q = BigRat::from_i128(5, 4);
-    let elev_q = BigRat::from_i128(11, 4);
+    let elev_q = jensen_w_cap;
 
     for w_lo in w_lo_schedule(n, include_sub_5_4) {
         let mut best_dir: Option<SchurWEntry> = None;
@@ -745,19 +802,35 @@ pub fn solve_for_nr(n: usize, r: usize, grids_for_n: &[GridData], include_sub_5_
 
         let h_dir = best_dir.as_ref().map(|e| &e.h_val);
         let h_jen = best_jen.as_ref().map(|e| &e.h_val);
-        let emit_dir = h_dir.map_or(false, |hd| {
-            w_lo >= five_half || (h_jen.map_or(true, |hj| hd >= hj) && *hd > h_base)
-        });
-        let emit_jen = h_jen.map_or(false, |hj| {
-            w_lo <= elev_q && *hj > h_base && h_dir.map_or(true, |hd| hj > hd)
-        });
-        if emit_dir {
-            if let Some(e) = best_dir {
-                entries.push(e);
+        if emit_both_at_crossover {
+            let best_h = match (h_dir, h_jen) {
+                (Some(hd), Some(hj)) => if hd >= hj { hd } else { hj },
+                (Some(hd), None) => hd,
+                (None, Some(hj)) => hj,
+                (None, None) => continue,
+            };
+            if *best_h > h_base {
+                if h_jen.map_or(false, |hj| hj == best_h) {
+                    entries.push(best_jen.unwrap());
+                } else {
+                    entries.push(best_dir.unwrap());
+                }
             }
-        } else if emit_jen {
-            if let Some(e) = best_jen {
-                entries.push(e);
+        } else {
+            let emit_dir = h_dir.map_or(false, |hd| {
+                w_lo >= five_half || (h_jen.map_or(true, |hj| hd >= hj) && *hd > h_base)
+            });
+            let emit_jen = h_jen.map_or(false, |hj| {
+                w_lo <= elev_q && *hj > h_base && h_dir.map_or(true, |hd| hj > hd)
+            });
+            if emit_dir {
+                if let Some(e) = best_dir {
+                    entries.push(e);
+                }
+            } else if emit_jen {
+                if let Some(e) = best_jen {
+                    entries.push(e);
+                }
             }
         }
     }
@@ -1079,7 +1152,8 @@ pub fn run_cli(args: &[String]) {
                     break;
                 }
                 let (n, ref tag, ref cr) = grid_tasks[idx];
-                let (gd, _) = build_grid_for_base(n, tag, cr, 24);
+                let target_g = if n >= 17 { 48 } else { 24 };
+                let (gd, _) = build_grid_for_base(n, tag, cr, target_g);
                 assert!(check_bot_grid_ok(
                     gd.n, gd.c_num, gd.c_den, gd.cb_num, gd.cb_den, &gd.grid
                 ));
@@ -1111,7 +1185,18 @@ pub fn run_cli(args: &[String]) {
                     break;
                 }
                 let (n, r) = nr_tasks[idx];
-                let ents = solve_for_nr(n, r, &grids_by_n[&n], include_sub_5_4);
+                let ents = if n >= 17 {
+                    solve_for_nr_with_cap(
+                        n,
+                        r,
+                        &grids_by_n[&n],
+                        include_sub_5_4,
+                        BigRat::from_i128(6, 1),
+                        true,
+                    )
+                } else {
+                    solve_for_nr(n, r, &grids_by_n[&n], include_sub_5_4)
+                };
                 nmux.lock().unwrap()[idx] = Some(ents);
             });
         }

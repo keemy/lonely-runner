@@ -238,4 +238,59 @@ impl<const NW: usize> SmallBitSet<NW> {
         }
         None
     }
+
+    #[inline(always)]
+    pub fn is_zero(&self) -> bool {
+        let mut acc = 0u64;
+        let mut i = 0;
+        while i < NW {
+            acc |= self.w[i];
+            i += 1;
+        }
+        acc == 0
+    }
+
+    #[inline(always)]
+    pub fn or(&self, other: &Self) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = self.w[i] | other.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn and_not(&self, other: &Self) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = self.w[i] & !other.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn and_not_bitset(&self, other: &BitSet) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = self.w[i] & !other.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
+    pub fn count_and(&self, other: &Self) -> u32 {
+        let mut c = 0u32;
+        let mut i = 0;
+        while i < NW {
+            c += (self.w[i] & other.w[i]).count_ones();
+            i += 1;
+        }
+        c
+    }
 }
