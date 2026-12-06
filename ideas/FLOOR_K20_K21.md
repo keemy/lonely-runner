@@ -53,7 +53,7 @@ Plan: (1) survivor census at small p, (2) classify families (2-adic / W near-mis
   That forces `v_odd ≤ (n−1)/2 · max_D v`, which is a constraint, not a contradiction. So no easy W-sharpening is in sight.
   Next test: an odd lift (×3), which should break the dyadic tiling.
 - 16:30 — **Odd lift ×3 (ℓ = 48, 120 s caps):**
-  - k = 21 p = 211 `[2,2,2,2,3]`: 16 survivors, **all tight**, so the ladders are gone in the explored part (ℓ = 32 alone did not clear them).
+  - k = 21 p = 211 `[2,2,2,2,3]`: 16 survivors, **all tight**, so the ladders are gone in the explored part (ℓ = 32 alone did not clear them). *(Erratum 2026-12-06: this 120 s capped run was incomplete and the "ℓ = 48 clean" inference is FALSE — an explicit `h = 0` absorption survivor with `|R| = 14` covering `Z_211^*` lifted to `0 mod 48` plus `E mod 48 = (1,1,2,4,8,16)` has 0 witnesses on `1/10128` and passes `few_except` and `W` at every `d | 48`, e.g. `v = [2352, 2160, 5376, 1920, 7200, 2784, 4224, 6384, 4464, 3024, 48, 3216, 5712, 9552, 1, 1057, 1058, 4, 6968, 9712]`; see `FLOOR_small_primes_k20_k21.md` §2 and `PLAN_k20_k21.md`.)*
   - k = 21 p = 127: `[2,2,2,2,3]` found 8 non-tight after only 2067 covers (slow: ×3 last). `[3,2,2,2,2]` hit the 2000 cap in 3.7 s:
     ladders `(0,0,1,2,3,4,…)` with ~7 coordinates prime to 3. **The ladders survive ℓ = 48 at p = 127.**
   - k = 20 p = 127 ℓ = 48: ≥ 1984 ladders. k = 20 p = 101 ℓ = 48: TIMEOUT.

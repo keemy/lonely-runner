@@ -31,6 +31,10 @@ pub struct GpuParams {
     pub o3_len: u32,
     pub rank1_stride: u32,
     pub num_rho: u32,
+    pub wgain_rounds: u32,
+    pub wgain_min_rem: u32,
+    pub gpu_flags: u32,
+    pub _pad_params: u32,
 }
 
 #[repr(C)]
@@ -269,10 +273,13 @@ pub enum SlotCollectStatus {
 #[derive(Clone, Copy, Debug)]
 pub struct GpuLaunchConfig {
     pub unit_prop: bool,
-    pub use_wgain: bool,
+    pub use_wgain: u32,
     pub use_branch4: bool,
     pub use_hw: u32,
     pub step_budget: u32,
+    pub wgain_rounds: u32,
+    pub wgain_min_rem: u32,
+    pub gpu_flags: u32,
 }
 
 fn bitset_to_u32_20(bs: &BitSet) -> [u32; ITEM_WORDS] {
@@ -491,7 +498,7 @@ impl MetalDfsContext {
                 nw32: self.nw32,
                 cov_nw32: self.cov_nw32,
                 unit_prop: u32::from(cfg.unit_prop),
-                use_wgain: u32::from(cfg.use_wgain),
+                use_wgain: cfg.use_wgain,
                 use_branch4: u32::from(cfg.use_branch4),
                 use_hw: cfg.use_hw,
                 step_budget: cfg.step_budget,
@@ -502,6 +509,10 @@ impl MetalDfsContext {
                 o3_len: self.o3_len,
                 rank1_stride: self.rank1_stride,
                 num_rho: self.num_rho,
+                wgain_rounds: cfg.wgain_rounds,
+                wgain_min_rem: cfg.wgain_min_rem,
+                gpu_flags: cfg.gpu_flags,
+                _pad_params: 0,
             };
             let rc2 = unsafe {
                 lr_metal_slot_commit(
@@ -742,7 +753,7 @@ impl MetalDfsContext {
         &self,
         items: &[GpuWorkItem],
         unit_prop: bool,
-        use_wgain: bool,
+        use_wgain: u32,
         use_branch4: bool,
         use_hw: u32,
         step_budget: u32,
@@ -756,6 +767,9 @@ impl MetalDfsContext {
                 use_branch4,
                 use_hw,
                 step_budget,
+                wgain_rounds: if use_wgain >= 3 { 4 } else { 1 },
+                wgain_min_rem: 3,
+                gpu_flags: 7,
             },
             DEFAULT_MAX_LEAVES,
             max_ov,

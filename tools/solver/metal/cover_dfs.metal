@@ -20,6 +20,10 @@ struct GpuParams {
     uint32_t o3_len;
     uint32_t rank1_stride;
     uint32_t num_rho;
+    uint32_t wgain_rounds;
+    uint32_t wgain_min_rem;
+    uint32_t gpu_flags;
+    uint32_t _pad_params;
 };
 
 template<uint32_t NW>
@@ -75,6 +79,7 @@ struct SgScratch {
     uint32_t hw_m0[NW];
     uint32_t hw_g[49];
     uint16_t hw_v[49];
+    uint16_t top_v[16];
 };
 
 inline bool bit_test(const threadgroup uint32_t *bs, uint32_t bit) {
@@ -126,6 +131,44 @@ inline void sort_hw_desc(
         }
     }
     simdgroup_barrier(mem_flags::mem_threadgroup);
+}
+
+template<uint32_t NW, typename CountT>
+inline uint32_t refresh_deg_and_min(
+    const threadgroup uint32_t *uncov,
+    const threadgroup uint32_t *forb,
+    device const uint32_t *coverer_bits,
+    uint32_t half_p,
+    uint lane,
+    threadgroup CountT *deg
+) {
+    uint32_t nf[NW];
+    #pragma unroll
+    for (uint32_t w = 0; w < NW; w++) {
+        nf[w] = ~forb[w];
+    }
+    uint32_t best_packed = 0xFFFFFFFFu;
+    #pragma unroll
+    for (uint32_t k = 0; k < NW; k++) {
+        if (uncov[k] == 0u) continue;
+        uint32_t t = lane + (k << 5);
+        if (t < half_p && ((uncov[k] >> lane) & 1u) != 0u) {
+            device const uint32_t *cb = coverer_bits + t * NW;
+            uint32_t d = 0u;
+            #pragma unroll
+            for (uint32_t w = 0; w < NW; w++) {
+                if (nf[w] != 0u) {
+                    d += popcount(cb[w] & nf[w]);
+                }
+            }
+            deg[t] = (CountT)d;
+            uint32_t pk = (d << 10) | t;
+            if (pk < best_packed) best_packed = pk;
+        }
+    }
+    uint32_t g_pk = simd_min(best_packed);
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    return g_pk;
 }
 
 inline uint32_t full_word(uint32_t half_p, uint32_t w) {
@@ -197,6 +240,205 @@ inline void apply_o3_forb(
     simdgroup_barrier(mem_flags::mem_threadgroup);
 }
 
+inline uint32_t fold_mul_p(uint32_t a, uint32_t b, uint32_t p, uint32_t half_p) {
+    uint32_t x = (a * b) % p;
+    return (x > half_p) ? (p - x) : x;
+}
+
+template<uint32_t NW, uint32_t MAX_H, typename CountT>
+inline bool apply_o4_cut_and_forb(
+    constant GpuParams &params,
+    device const uint16_t *coverers_flat,
+    device const uint32_t *coverers_off,
+    device const uint16_t *inv_mod_p,
+    device const uint16_t *rank1_flat,
+    const threadgroup SgScratch<NW, MAX_H, CountT> &sg,
+    uint32_t new_depth,
+    uint32_t new_v,
+    uint lane,
+    threadgroup uint32_t *dst_forb
+) {
+    if ((params.gpu_flags & 128u) == 0u
+        || params.p == 0u
+        || params.rank1_stride == 0u
+        || (uint32_t)sg.rho >= params.num_rho
+        || sg.sigma == 0xFFFFu
+        || sg.t1 == 0xFFFFu
+        || new_depth < 4u) {
+        return false;
+    }
+    const uint32_t p = params.p;
+    const uint32_t half_p = params.half_p;
+    const uint32_t r_rho = (uint32_t)sg.acc[1];
+    if (r_rho == 0u || r_rho > half_p) return false;
+    const uint32_t ir = (uint32_t)inv_mod_p[r_rho];
+    const uint32_t sigma = (uint32_t)sg.sigma;
+    device const uint16_t *rk1 = rank1_flat + (uint32_t)sg.rho * params.rank1_stride;
+    const uint32_t lo = new_depth - 1u;
+
+    // 1. Incremental O4 cut (`o4_cut` with full=false)
+    bool my_cut = false;
+    uint32_t my_s = (lane < new_depth) ? (uint32_t)sg.acc[lane] : 0u;
+    uint32_t my_inv_s = 0u;
+    uint32_t my_b1 = 0u;
+    bool my_b1_in_pre = false;
+    if (lane < new_depth && my_s > 1u && my_s <= half_p) {
+        my_inv_s = (uint32_t)inv_mod_p[my_s];
+        my_b1 = fold_mul_p(my_s, r_rho, p, half_p);
+        for (uint32_t i = 0u; i < new_depth; i++) {
+            if ((uint32_t)sg.acc[i] == my_b1) {
+                my_b1_in_pre = true;
+                break;
+            }
+        }
+        if (my_b1_in_pre) {
+            if (lane >= lo || my_b1 == new_v) {
+                for (uint32_t ai = 0u; ai < new_depth; ai++) {
+                    uint32_t ratio = fold_mul_p((uint32_t)sg.acc[ai], my_inv_s, p, half_p);
+                    if ((uint32_t)rk1[ratio] < sigma) {
+                        my_cut = true;
+                        break;
+                    }
+                }
+            } else {
+                uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p);
+                if ((uint32_t)rk1[ratio] < sigma) {
+                    my_cut = true;
+                }
+            }
+        }
+    }
+    if (simd_or(my_cut ? 1u : 0u) != 0u) {
+        return true;
+    }
+
+    if (sigma == 0u) {
+        return false;
+    }
+
+    // 2. Incremental O4 forbid propagation (`collect_o4_forb_words` with full=false)
+    uint32_t f_words[NW];
+    #pragma unroll
+    for (uint32_t w = 0; w < NW; w++) {
+        f_words[w] = 0u;
+    }
+
+    // Case 2a & 2b: b1 not in pre
+    if (lane < new_depth && my_s > 1u && my_s <= half_p && !my_b1_in_pre) {
+        bool trig = false;
+        if (lane >= lo) {
+            for (uint32_t ai = 0u; ai < new_depth; ai++) {
+                uint32_t ratio = fold_mul_p((uint32_t)sg.acc[ai], my_inv_s, p, half_p);
+                if ((uint32_t)rk1[ratio] < sigma) {
+                    trig = true;
+                    break;
+                }
+            }
+        } else {
+            uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p);
+            if ((uint32_t)rk1[ratio] < sigma) {
+                trig = true;
+            }
+        }
+        if (trig && my_b1 >= 1u && my_b1 <= half_p) {
+            uint32_t wb = my_b1 >> 5;
+            uint32_t bb = 1u << (my_b1 & 31u);
+            if (wb < NW) f_words[wb] |= bb;
+        }
+    }
+
+    // Case 3: x_new = fold(new_v / r_rho)
+    if (new_v >= 1u && new_v <= half_p) {
+        uint32_t x_new = fold_mul_p(new_v, ir, p, half_p);
+        if (x_new > 1u && x_new <= half_p) {
+            uint32_t inv_x = (uint32_t)inv_mod_p[x_new];
+            bool hit_x = false;
+            if (lane < new_depth) {
+                uint32_t ratio = fold_mul_p((uint32_t)sg.acc[lane], inv_x, p, half_p);
+                if ((uint32_t)rk1[ratio] < sigma) {
+                    hit_x = true;
+                }
+            }
+            if (simd_or(hit_x ? 1u : 0u) != 0u) {
+                uint32_t wb = x_new >> 5;
+                uint32_t bb = 1u << (x_new & 31u);
+                if (lane == 0u && wb < NW) f_words[wb] |= bb;
+            }
+        }
+    }
+
+    // Case 4: prior acc[bi] / r_rho triggered by new_v
+    if (lane < lo) {
+        uint32_t xb = fold_mul_p((uint32_t)sg.acc[lane], ir, p, half_p);
+        if (xb > 1u && xb <= half_p) {
+            uint32_t inv_xb = (uint32_t)inv_mod_p[xb];
+            uint32_t ratio = fold_mul_p(new_v, inv_xb, p, half_p);
+            if ((uint32_t)rk1[ratio] < sigma) {
+                uint32_t wb = xb >> 5;
+                uint32_t bb = 1u << (xb & 31u);
+                if (wb < NW) f_words[wb] |= bb;
+            }
+        }
+    }
+
+    // Case 1: b1 in pre && (si == lo || b1 == new_v) -> forbid fold(s * coverers[t1][0..sigma])
+    // Notice only s == new_v and s == fold(new_v * r_rho) can match this incremental condition.
+    uint32_t s_cands[2] = {0u, 0u};
+    uint32_t n_cands = 0u;
+    if (new_v > 1u && new_v <= half_p) {
+        uint32_t b_nv = fold_mul_p(new_v, r_rho, p, half_p);
+        bool b_nv_in = false;
+        for (uint32_t i = 0u; i < new_depth; i++) {
+            if ((uint32_t)sg.acc[i] == b_nv) { b_nv_in = true; break; }
+        }
+        if (b_nv_in) {
+            s_cands[n_cands++] = new_v;
+        }
+    }
+    {
+        uint32_t s_alt = fold_mul_p(new_v, ir, p, half_p);
+        if (s_alt > 1u && s_alt != new_v && s_alt <= half_p) {
+            bool s_alt_in = false;
+            for (uint32_t i = 0u; i < new_depth; i++) {
+                if ((uint32_t)sg.acc[i] == s_alt) { s_alt_in = true; break; }
+            }
+            if (s_alt_in) {
+                s_cands[n_cands++] = s_alt;
+            }
+        }
+    }
+    if (n_cands > 0u) {
+        uint32_t off0 = coverers_off[(uint32_t)sg.t1];
+        uint32_t off1 = coverers_off[(uint32_t)sg.t1 + 1u];
+        uint32_t lim = min(sigma, off1 - off0);
+        for (uint32_t ci = 0u; ci < n_cands; ci++) {
+            uint32_t sc = s_cands[ci];
+            for (uint32_t base = 0u; base < lim; base += 32u) {
+                uint32_t idx = base + lane;
+                if (idx < lim) {
+                    uint32_t wv = (uint32_t)coverers_flat[off0 + idx];
+                    uint32_t fv = fold_mul_p(sc, wv, p, half_p);
+                    if (fv >= 1u && fv <= half_p) {
+                        uint32_t wb = fv >> 5;
+                        uint32_t bb = 1u << (fv & 31u);
+                        if (wb < NW) f_words[wb] |= bb;
+                    }
+                }
+            }
+        }
+    }
+
+    #pragma unroll
+    for (uint32_t w = 0; w < NW; w++) {
+        uint32_t gw = simd_or(f_words[w]);
+        if (lane == 0u && gw != 0u) {
+            dst_forb[w] |= gw;
+        }
+    }
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    return false;
+}
+
 template<uint32_t NW, uint32_t MAX_H, typename CountT, uint32_t SGS_PER_TG>
 inline void cover_dfs_impl(
     constant GpuParams &params,
@@ -219,8 +461,6 @@ inline void cover_dfs_impl(
     uint lane,
     uint sg_id
 ) {
-    (void)inv_mod_p;
-    (void)rank1_flat;
     const uint32_t half_p = params.half_p;
     const uint32_t n = params.n;
     const uint32_t nw32 = params.nw32;
@@ -268,6 +508,7 @@ inline void cover_dfs_impl(
         int sp = 0;
         uint32_t iters = 0u;
         const uint32_t rho_lim = (uint32_t)sg.rho;
+        bool w_warm = false;
 
         while (sp >= 0) {
             threadgroup StackFrame<NW> &F = sg.stack[sp];
@@ -320,226 +561,352 @@ inline void cover_dfs_impl(
                 local_nodes += 1;
                 iters += 1u;
 
-                bool pruned_in_up = false;
-                uint32_t min_deg = 0xFFFFu;
-                for (;;) {
+                bool pre_r0_ok = false;
+                bool pre_r0_del = false;
+                bool pre_prune_node = false;
+                bool forced_in_up = false;
+                uint32_t pre_g_loc[NW];
+                uint32_t pre_sum_w = 0u;
+                uint32_t pre_tot_g = 0u;
+                uint32_t pre_kth_g = 0u;
+                uint32_t pre_top0_g = 0u;
+                if (w_warm && (params.gpu_flags & 4096u) != 0u
+                    && params.use_wgain >= 3u
+                    && F.rem >= params.wgain_min_rem && F.rem >= 2u) {
                     if (lane < NW) {
                         sg.uncov[lane] = (lane < nw32) ? (full_word(half_p, lane) & ~F.covered[lane]) : 0u;
                     }
                     simdgroup_barrier(mem_flags::mem_threadgroup);
-
-                    bool any_uncov = false;
-                    #pragma unroll
-                    for (uint32_t w = 0; w < NW; w++) {
-                        if (sg.uncov[w] != 0u) { any_uncov = true; break; }
-                    }
-
-                    if (F.rem == 0u) {
-                        if (!any_uncov && lane == 0u) {
-                            emit_leaf(sg.acc, n, 0u, n, params.max_leaves, leaves_out, ctrl);
-                        }
-                        pruned_in_up = true;
-                        break;
-                    }
-
-                    if (F.rem == 1u) {
-                        if (!any_uncov) {
-                            #pragma unroll
-                            for (uint32_t k = 0; k < NW; k++) {
-                                uint32_t forb_k = F.forb[k];
-                                uint32_t v = lane + (k << 5);
-                                if (v >= 1u && v <= half_p && ((forb_k >> lane) & 1u) == 0u) {
-                                    emit_leaf(sg.acc, n, v, F.depth, params.max_leaves, leaves_out, ctrl);
-                                }
-                            }
-                        } else {
-                            uint32_t first_t = 0u;
-                            #pragma unroll
-                            for (uint32_t w = 0; w < NW; w++) {
-                                uint32_t uw = sg.uncov[w];
-                                if (uw != 0u) {
-                                    first_t = (w << 5) + ctz(uw);
-                                    break;
-                                }
-                            }
-                            uint32_t off0 = coverers_off[first_t];
-                            uint32_t off1 = coverers_off[first_t + 1u];
-                            for (uint32_t i = off0 + lane; i < off1; i += 32u) {
-                                uint32_t v = (uint32_t)coverers_flat[i];
-                                if (!bit_test(F.forb, v)) {
-                                    device const uint32_t *mv = masks + v * NW;
-                                    bool covers_all = true;
-                                    #pragma unroll
-                                    for (uint32_t w = 0; w < NW; w++) {
-                                        if ((sg.uncov[w] & ~mv[w]) != 0u) {
-                                            covers_all = false;
-                                            break;
-                                        }
-                                    }
-                                    if (covers_all) {
-                                        emit_leaf(sg.acc, n, v, F.depth, params.max_leaves, leaves_out, ctrl);
-                                    }
-                                }
-                            }
-                        }
-                        pruned_in_up = true;
-                        break;
-                    }
-
-                    if (!any_uncov) {
-                        min_deg = 0xFFFFu;
-                        break;
-                    }
-
-                    uint32_t nf[NW];
-                    #pragma unroll
-                    for (uint32_t w = 0; w < NW; w++) {
-                        nf[w] = ~F.forb[w];
-                    }
-                    uint32_t best_packed = 0xFFFFFFFFu;
+                    uint32_t uc_p[NW];
+                    bool pre_any_uc = false;
+                    uint32_t my_pre_sum = 0u;
                     #pragma unroll
                     for (uint32_t k = 0; k < NW; k++) {
-                        uint32_t t = lane + (k << 5);
-                        if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
-                            device const uint32_t *cb = coverer_bits + t * NW;
-                            uint32_t d = 0u;
+                        uint32_t ukw = sg.uncov[k];
+                        uc_p[k] = ukw;
+                        if (ukw != 0u) {
+                            pre_any_uc = true;
+                            uint32_t t = lane + (k << 5);
+                            if (t < half_p && ((ukw >> lane) & 1u) != 0u) {
+                                my_pre_sum += max(1u, (uint32_t)sg.w[t]);
+                            }
+                        }
+                    }
+                    if (pre_any_uc) {
+                        pre_sum_w = simd_sum(my_pre_sum);
+                        #pragma unroll
+                        for (uint32_t k = 0; k < NW; k++) {
+                            uint32_t v = lane + (k << 5);
+                            bool avail_v = (v >= 1u && v <= half_p) && (((F.forb[k] >> lane) & 1u) == 0u);
+                            uint32_t gv = 0u;
+                            if (avail_v) {
+                                device const uint32_t *mv = masks + v * NW;
+                                #pragma unroll
+                                for (uint32_t w = 0; w < NW; w++) {
+                                    if (uc_p[w] == 0u) continue;
+                                    uint32_t bits = mv[w] & uc_p[w];
+                                    uint32_t base_t = w << 5;
+                                    while (bits != 0u) {
+                                        uint32_t b = ctz(bits);
+                                        bits &= (bits - 1u);
+                                        gv += (uint32_t)sg.w[base_t + b];
+                                    }
+                                }
+                            }
+                            pre_g_loc[k] = gv;
+                        }
+                        uint32_t used_pg = 0u;
+                        for (uint32_t r = 0u; r < F.rem; r++) {
+                            uint32_t my_best = 0u;
                             #pragma unroll
-                            for (uint32_t w = 0; w < NW; w++) {
-                                d += popcount(cb[w] & nf[w]);
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                if (v >= 1u && v <= half_p && ((used_pg >> k) & 1u) == 0u && pre_g_loc[k] > 0u) {
+                                    uint32_t key = (pre_g_loc[k] << 10) | v;
+                                    if (key > my_best) my_best = key;
+                                }
                             }
-                            sg.deg[t] = (CountT)d;
-                            uint32_t pk = (d << 10) | t;
-                            if (pk < best_packed) best_packed = pk;
-                        }
-                    }
-                    uint32_t g_pk = simd_min(best_packed);
-                    min_deg = g_pk >> 10;
-                    uint32_t t_min = g_pk & 1023u;
-                    simdgroup_barrier(mem_flags::mem_threadgroup);
-
-                    if (min_deg == 0u) {
-                        local_prunes += 1;
-                        pruned_in_up = true;
-                        break;
-                    }
-                    if (min_deg == 1u && params.unit_prop != 0u) {
-                        uint32_t off0 = coverers_off[t_min];
-                        uint32_t off1 = coverers_off[t_min + 1u];
-                        uint32_t my_v = 0xFFFFFFFFu;
-                        for (uint32_t i = off0 + lane; i < off1; i += 32u) {
-                            uint32_t v = (uint32_t)coverers_flat[i];
-                            if (!bit_test(F.forb, v)) {
-                                if (v < my_v) my_v = v;
+                            uint32_t g_best = simd_max(my_best);
+                            uint32_t g_val = g_best >> 10;
+                            if (r == 0u) pre_top0_g = g_val;
+                            if (lane == 0u && r < 16u) {
+                                sg.top_v[r] = (g_val > 0u) ? (uint16_t)(g_best & 1023u) : 0u;
                             }
-                        }
-                        uint32_t v_forced = simd_min(my_v);
-                        if (v_forced > half_p) {
-                            local_prunes += 1;
-                            pruned_in_up = true;
-                            break;
-                        }
-                        if (lane < NW) {
-                            F.covered[lane] |= masks[v_forced * NW + lane];
-                        }
-                        if (lane == 0u) {
-                            sg.acc[F.depth] = (uint16_t)v_forced;
-                            F.depth += 1;
-                            F.rem -= 1;
+                            if (g_val == 0u) { pre_kth_g = 0u; break; }
+                            uint32_t best_v = g_best & 1023u;
+                            if (lane == (best_v & 31u)) {
+                                used_pg |= (1u << (best_v >> 5));
+                            }
+                            pre_tot_g += g_val;
+                            pre_kth_g = g_val;
                         }
                         simdgroup_barrier(mem_flags::mem_threadgroup);
-                        apply_o3_forb<NW>(v_forced, rho_lim, params.p, half_p, o3_rfwd, o3_rinv, lane, F.forb);
-                        continue;
+                        if (pre_tot_g < pre_sum_w) {
+                            pre_prune_node = true;
+                        } else {
+                            uint32_t ub_m1 = pre_tot_g - pre_kth_g;
+                            #pragma unroll
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                bool del_here = (v >= 1u && v <= half_p)
+                                    && (((F.forb[k] >> lane) & 1u) == 0u)
+                                    && pre_g_loc[k] < pre_kth_g
+                                    && (pre_g_loc[k] + ub_m1 < pre_sum_w);
+                                uint32_t dw = simd_or(del_here ? (1u << lane) : 0u);
+                                if (dw != 0u) {
+                                    pre_r0_del = true;
+                                    if (lane == 0u) F.forb[k] |= dw;
+                                }
+                            }
+                            if (pre_r0_del) {
+                                simdgroup_barrier(mem_flags::mem_threadgroup);
+                            }
+                            pre_r0_ok = true;
+                        }
                     }
-                    break;
                 }
-
-                simdgroup_barrier(mem_flags::mem_threadgroup);
-                if (pruned_in_up) {
+                if (pre_prune_node) {
+                    local_prunes += 1;
                     sp -= 1;
                     continue;
                 }
 
-                uint32_t need = 0u;
-                #pragma unroll
-                for (uint32_t w = 0; w < NW; w++) {
-                    need += popcount(sg.uncov[w]);
-                }
-                if (need == 0u) {
-                    if (lane == 0u) {
-                        F.branch_t = 0xFFFEu;
-                        F.cand_pos = 1u;
-                        F.have_cap = 0u;
+                bool pruned_in_up = false;
+                uint32_t casc = 0u;
+                for (;;) {
+                    uint32_t min_deg = 0xFFFFu;
+                    for (;;) {
+                        if (lane < NW) {
+                            sg.uncov[lane] = (lane < nw32) ? (full_word(half_p, lane) & ~F.covered[lane]) : 0u;
+                        }
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+
+                        bool any_uncov = false;
+                        #pragma unroll
+                        for (uint32_t w = 0; w < NW; w++) {
+                            if (sg.uncov[w] != 0u) { any_uncov = true; break; }
+                        }
+
+                        if (F.rem == 0u) {
+                            if (!any_uncov && lane == 0u) {
+                                emit_leaf(sg.acc, n, 0u, n, params.max_leaves, leaves_out, ctrl);
+                            }
+                            pruned_in_up = true;
+                            break;
+                        }
+
+                        if (F.rem == 1u) {
+                            if (!any_uncov) {
+                                #pragma unroll
+                                for (uint32_t k = 0; k < NW; k++) {
+                                    uint32_t forb_k = F.forb[k];
+                                    uint32_t v = lane + (k << 5);
+                                    if (v >= 1u && v <= half_p && ((forb_k >> lane) & 1u) == 0u) {
+                                        emit_leaf(sg.acc, n, v, F.depth, params.max_leaves, leaves_out, ctrl);
+                                    }
+                                }
+                            } else {
+                                uint32_t first_t = 0u;
+                                #pragma unroll
+                                for (uint32_t w = 0; w < NW; w++) {
+                                    uint32_t uw = sg.uncov[w];
+                                    if (uw != 0u) {
+                                        first_t = (w << 5) + ctz(uw);
+                                        break;
+                                    }
+                                }
+                                uint32_t off0 = coverers_off[first_t];
+                                uint32_t off1 = coverers_off[first_t + 1u];
+                                for (uint32_t i = off0 + lane; i < off1; i += 32u) {
+                                    uint32_t v = (uint32_t)coverers_flat[i];
+                                    if (!bit_test(F.forb, v)) {
+                                        device const uint32_t *mv = masks + v * NW;
+                                        bool covers_all = true;
+                                        #pragma unroll
+                                        for (uint32_t w = 0; w < NW; w++) {
+                                            if ((sg.uncov[w] & ~mv[w]) != 0u) {
+                                                covers_all = false;
+                                                break;
+                                            }
+                                        }
+                                        if (covers_all) {
+                                            emit_leaf(sg.acc, n, v, F.depth, params.max_leaves, leaves_out, ctrl);
+                                        }
+                                    }
+                                }
+                            }
+                            pruned_in_up = true;
+                            break;
+                        }
+
+                        if (!any_uncov) {
+                            min_deg = 0xFFFFu;
+                            break;
+                        }
+
+                        uint32_t g_pk = refresh_deg_and_min<NW, CountT>(
+                            sg.uncov, F.forb, coverer_bits, half_p, lane, sg.deg
+                        );
+                        min_deg = g_pk >> 10;
+                        uint32_t t_min = g_pk & 1023u;
+
+                        if (min_deg == 0u) {
+                            local_prunes += 1;
+                            pruned_in_up = true;
+                            break;
+                        }
+                        if (min_deg == 1u && params.unit_prop != 0u) {
+                            uint32_t off0 = coverers_off[t_min];
+                            uint32_t off1 = coverers_off[t_min + 1u];
+                            uint32_t my_v = 0xFFFFFFFFu;
+                            for (uint32_t i = off0 + lane; i < off1; i += 32u) {
+                                uint32_t v = (uint32_t)coverers_flat[i];
+                                if (!bit_test(F.forb, v)) {
+                                    if (v < my_v) my_v = v;
+                                }
+                            }
+                            uint32_t v_forced = simd_min(my_v);
+                            if (v_forced > half_p) {
+                                local_prunes += 1;
+                                pruned_in_up = true;
+                                break;
+                            }
+                            if (lane < NW) {
+                                F.covered[lane] |= masks[v_forced * NW + lane];
+                            }
+                            if (lane == 0u) {
+                                sg.acc[F.depth] = (uint16_t)v_forced;
+                                F.depth += 1;
+                                F.rem -= 1;
+                            }
+                            forced_in_up = true;
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
+                            apply_o3_forb<NW>(v_forced, rho_lim, params.p, half_p, o3_rfwd, o3_rinv, lane, F.forb);
+                            if (apply_o4_cut_and_forb<NW>(
+                                    params,
+                                    coverers_flat,
+                                    coverers_off,
+                                    inv_mod_p,
+                                    rank1_flat,
+                                    sg,
+                                    (uint32_t)F.depth,
+                                    v_forced,
+                                    lane,
+                                    F.forb
+                                )) {
+                                local_prunes += 1;
+                                pruned_in_up = true;
+                                break;
+                            }
+                            continue;
+                        }
+                        break;
                     }
+
                     simdgroup_barrier(mem_flags::mem_threadgroup);
-                } else {
+                    if (pruned_in_up) {
+                        break;
+                    }
+
+                    uint32_t need = 0u;
+                    #pragma unroll
+                    for (uint32_t w = 0; w < NW; w++) {
+                        need += popcount(sg.uncov[w]);
+                    }
+                    if (need == 0u) {
+                        if (lane == 0u) {
+                            F.branch_t = 0xFFFEu;
+                            F.cand_pos = 1u;
+                            F.have_cap = 0u;
+                        }
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                        break;
+                    }
+
                     uint32_t uc[NW];
                     #pragma unroll
                     for (uint32_t w = 0; w < NW; w++) {
                         uc[w] = sg.uncov[w];
                     }
+                    const bool skip_unw_cap = ((params.gpu_flags & 32768u) != 0u)
+                        && (params.use_wgain != 0u)
+                        && (F.rem >= params.wgain_min_rem)
+                        && (F.rem >= 2u);
                     uint32_t c_loc[NW];
-                    #pragma unroll
-                    for (uint32_t k = 0; k < NW; k++) {
-                        uint32_t v = lane + (k << 5);
-                        uint32_t forb_k = F.forb[k];
-                        bool valid_v = (v >= 1u && v <= half_p);
-                        bool avail_v = valid_v && (((forb_k >> lane) & 1u) == 0u);
-                        uint32_t c = 0u;
-                        if (avail_v) {
-                            device const uint32_t *mv = masks + v * NW;
+                    if (skip_unw_cap) {
+                        #pragma unroll
+                        for (uint32_t k = 0; k < NW; k++) {
+                            uint32_t v = lane + (k << 5);
+                            bool avail_v = (v >= 1u && v <= half_p) && (((F.forb[k] >> lane) & 1u) == 0u);
+                            c_loc[k] = avail_v ? 1u : 0u;
+                        }
+                        if (lane == 0u) {
+                            F.top_ub_m1 = 0u;
+                            F.have_cap = 0u;
+                            F.need = (uint16_t)need;
+                        }
+                    } else {
+                        #pragma unroll
+                        for (uint32_t k = 0; k < NW; k++) {
+                            uint32_t v = lane + (k << 5);
+                            uint32_t forb_k = F.forb[k];
+                            bool valid_v = (v >= 1u && v <= half_p);
+                            bool avail_v = valid_v && (((forb_k >> lane) & 1u) == 0u);
+                            uint32_t c = 0u;
+                            if (avail_v) {
+                                device const uint32_t *mv = masks + v * NW;
+                                #pragma unroll
+                                for (uint32_t w = 0; w < NW; w++) {
+                                    if (uc[w] != 0u) c += popcount(mv[w] & uc[w]);
+                                }
+                            }
+                            c_loc[k] = c;
+                            if (valid_v) {
+                                sg.cv[v] = (CountT)c;
+                            }
+                        }
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+
+                        uint32_t used_cv = 0u;
+                        uint32_t tot_cv = 0u;
+                        uint32_t kth_cv = 0u;
+                        uint32_t top0_cv = 0u;
+                        for (uint32_t r = 0; r < F.rem; r++) {
+                            uint32_t my_best = 0u;
                             #pragma unroll
-                            for (uint32_t w = 0; w < NW; w++) {
-                                c += popcount(mv[w] & uc[w]);
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                if (v >= 1u && v <= half_p && ((used_cv >> k) & 1u) == 0u && c_loc[k] > 0u) {
+                                    uint32_t key = (c_loc[k] << 10) | v;
+                                    if (key > my_best) my_best = key;
+                                }
                             }
+                            uint32_t g_best = simd_max(my_best);
+                            uint32_t c_val = g_best >> 10;
+                            if (r == 0u) top0_cv = c_val;
+                            if (c_val == 0u) { kth_cv = 0u; break; }
+                            uint32_t best_v = g_best & 1023u;
+                            if (lane == (best_v & 31u)) {
+                                used_cv |= (1u << (best_v >> 5));
+                            }
+                            tot_cv += c_val;
+                            kth_cv = c_val;
                         }
-                        c_loc[k] = c;
-                        if (valid_v) {
-                            sg.cv[v] = (CountT)c;
+                        if (tot_cv < need) {
+                            local_prunes += 1;
+                            pruned_in_up = true;
+                            break;
                         }
-                    }
-                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                        if (lane == 0u) {
+                            F.top_ub_m1 = (uint16_t)(tot_cv - kth_cv);
+                            F.have_cap = 1u;
+                            F.need = (uint16_t)need;
+                        }
 
-                    uint32_t used_cv = 0u;
-                    uint32_t tot_cv = 0u;
-                    uint32_t kth_cv = 0u;
-                    uint32_t top0_cv = 0u;
-                    for (uint32_t r = 0; r < F.rem; r++) {
-                        uint32_t my_best = 0u;
-                        #pragma unroll
-                        for (uint32_t k = 0; k < NW; k++) {
-                            uint32_t v = lane + (k << 5);
-                            if (v >= 1u && v <= half_p && ((used_cv >> k) & 1u) == 0u && c_loc[k] > 0u) {
-                                uint32_t key = (c_loc[k] << 10) | v;
-                                if (key > my_best) my_best = key;
-                            }
-                        }
-                        uint32_t g_best = simd_max(my_best);
-                        uint32_t c_val = g_best >> 10;
-                        if (r == 0u) top0_cv = c_val;
-                        if (c_val == 0u) { kth_cv = 0u; break; }
-                        #pragma unroll
-                        for (uint32_t k = 0; k < NW; k++) {
-                            uint32_t v = lane + (k << 5);
-                            if (((used_cv >> k) & 1u) == 0u && ((c_loc[k] << 10) | v) == g_best) {
-                                used_cv |= (1u << k);
-                            }
-                        }
-                        tot_cv += c_val;
-                        kth_cv = c_val;
-                    }
-                    if (tot_cv < need) {
-                        local_prunes += 1;
-                        sp -= 1;
-                        continue;
-                    }
-                    if (lane == 0u) {
-                        F.top_ub_m1 = (uint16_t)(tot_cv - kth_cv);
-                        F.have_cap = 1u;
-                        F.need = (uint16_t)need;
-                    }
-
-                    // Unweighted Hunter-Worsley star overlap tightening (use_hw >= 1)
-                    if (params.use_hw >= 1u && F.rem >= 2u && (tot_cv - need) <= top0_cv) {
+                        // Unweighted Hunter-Worsley star overlap tightening (use_hw >= 1)
+                        if (params.use_hw >= 1u
+                            && !((params.gpu_flags & 8192u) != 0u && params.use_wgain != 0u && F.rem >= params.wgain_min_rem)
+                            && F.rem >= 2u && (tot_cv - need) <= top0_cv) {
                         uint32_t slack = tot_cv - need;
                         uint32_t min_c = (kth_cv > slack) ? (kth_cv - slack) : 0u;
                         if (lane == 0u) sg.hw_m = 0u;
@@ -569,8 +936,8 @@ inline void cover_dfs_impl(
                             uint32_t m = (uint32_t)sg.hw_m;
                             if (m < F.rem) {
                                 local_prunes += 1;
-                                sp -= 1;
-                                continue;
+                                pruned_in_up = true;
+                                break;
                             }
                             sort_hw_desc(sg, m, lane);
                             bool feasible = false;
@@ -621,78 +988,260 @@ inline void cover_dfs_impl(
                             }
                             if (!feasible) {
                                 local_prunes += 1;
-                                sp -= 1;
-                                continue;
+                                pruned_in_up = true;
+                                break;
                             }
+                        }
                         }
                     }
 
-                    // Weighted-gain 1-round InvDeg (SCALE=4096) or Cap2 lb check for rem >= 3
+                    // Multi-round weighted-gain InvDeg/InvDegSq/Subgrad `(B)/(E)` + weighted HW + HW-(E)
                     bool pruned_dual = false;
-                    if (params.use_wgain != 0u && F.rem >= 3u) {
-                        uint32_t my_sum_w = 0u;
-                        #pragma unroll
-                        for (uint32_t k = 0; k < NW; k++) {
-                            uint32_t t = lane + (k << 5);
-                            if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
-                                uint16_t wt = inv4096[(uint32_t)sg.deg[t]];
-                                sg.w[t] = wt;
-                                my_sum_w += (uint32_t)wt;
-                            }
-                        }
-                        uint32_t sum_w = simd_sum(my_sum_w);
-                        simdgroup_barrier(mem_flags::mem_threadgroup);
-
+                    bool any_del_total = false;
+                    bool wg_ran_here = false;
+                    if (params.use_wgain != 0u && F.rem >= params.wgain_min_rem && F.rem >= 2u) {
+                        wg_ran_here = true;
+                        const uint32_t max_wr = max(1u, params.wgain_rounds);
+                        const uint32_t node_max_wr = ((params.gpu_flags & 32u) != 0u)
+                            ? (((uint32_t)F.rem <= 3u)
+                                ? min(max_wr, 2u)
+                                : (((uint32_t)F.rem == 4u) ? min(max_wr, 4u) : max_wr))
+                            : max_wr;
+                        const bool use_warm_stack = (params.use_wgain >= 3u) && ((params.gpu_flags & 1024u) != 0u);
+                        const bool use_w0_64 = (params.use_wgain >= 3u) && ((params.gpu_flags & 16384u) != 0u);
+                        const bool sq_init = (params.use_wgain == 2u || params.use_wgain == 4u);
+                        bool did_warm_r0 = false;
+                        bool reset_cold_next = false;
                         uint32_t g_loc[NW];
-                        #pragma unroll
-                        for (uint32_t k = 0; k < NW; k++) {
-                            uint32_t v = lane + (k << 5);
-                            uint32_t gv = 0u;
-                            if (v >= 1u && v <= half_p && c_loc[k] > 0u) {
-                                device const uint32_t *mv = masks + v * NW;
-                                #pragma unroll
-                                for (uint32_t w = 0; w < NW; w++) {
-                                    uint32_t bits = mv[w] & uc[w];
-                                    while (bits != 0u) {
-                                        uint32_t b = ctz(bits);
-                                        bits &= (bits - 1u);
-                                        gv += (uint32_t)sg.w[(w << 5) + b];
-                                    }
-                                }
-                            }
-                            g_loc[k] = gv;
-                        }
-                        uint32_t used_g = 0u;
+                        uint32_t sum_w = 0u;
                         uint32_t tot_g = 0u;
                         uint32_t kth_g = 0u;
                         uint32_t top0_g = 0u;
-                        for (uint32_t r = 0; r < F.rem; r++) {
-                            uint32_t my_best = 0u;
+                        uint32_t best_gap = 0xFFFFFFFFu;
+                        uint32_t stall_cnt = 0u;
+                        uint32_t start_wr = 0u;
+                        if (pre_r0_ok && !forced_in_up && casc == 0u) {
                             #pragma unroll
                             for (uint32_t k = 0; k < NW; k++) {
-                                uint32_t v = lane + (k << 5);
-                                if (v >= 1u && v <= half_p && ((used_g >> k) & 1u) == 0u && g_loc[k] > 0u) {
-                                    uint32_t key = (g_loc[k] << 10) | v;
-                                    if (key > my_best) my_best = key;
-                                }
+                                g_loc[k] = pre_g_loc[k];
                             }
-                            uint32_t g_best = simd_max(my_best);
-                            uint32_t g_val = g_best >> 10;
-                            if (r == 0u) top0_g = g_val;
-                            if (g_val == 0u) { kth_g = 0u; break; }
-                            #pragma unroll
-                            for (uint32_t k = 0; k < NW; k++) {
-                                uint32_t v = lane + (k << 5);
-                                if (((used_g >> k) & 1u) == 0u && ((g_loc[k] << 10) | v) == g_best) {
-                                    used_g |= (1u << k);
+                            sum_w = pre_sum_w;
+                            tot_g = pre_tot_g;
+                            kth_g = pre_kth_g;
+                            top0_g = pre_top0_g;
+                            if (pre_r0_del) {
+                                any_del_total = true;
+                                best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                                start_wr = 1u;
+                            } else if (tot_g > sum_w + (sum_w >> 1)) {
+                                uint32_t eff_max_wr0 = ((params.gpu_flags & 8u) != 0u && (uint32_t)F.rem <= 3u)
+                                    ? min(node_max_wr, 4u)
+                                    : node_max_wr;
+                                if (1u < eff_max_wr0) {
+                                    reset_cold_next = true;
+                                    start_wr = 1u;
+                                } else {
+                                    start_wr = node_max_wr;
                                 }
+                            } else {
+                                best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                                start_wr = 1u;
                             }
-                            tot_g += g_val;
-                            kth_g = g_val;
                         }
-                        if (tot_g < sum_w) {
-                            pruned_dual = true;
-                        } else {
+                        for (uint32_t wr = start_wr; wr < node_max_wr; wr++) {
+                            uint32_t my_sum_w = 0u;
+                            if (wr == 0u || params.use_wgain <= 2u || reset_cold_next) {
+                                if (reset_cold_next) {
+                                    #pragma unroll
+                                    for (uint32_t k = 0; k < NW; k++) {
+                                        if (uc[k] == 0u) continue;
+                                        uint32_t t = lane + (k << 5);
+                                        if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                            uint32_t wt;
+                                            if (use_w0_64) {
+                                                wt = 64u;
+                                            } else {
+                                                wt = (uint32_t)inv4096[(uint32_t)sg.deg[t]];
+                                                if (sq_init) wt = max(1u, (wt * wt) >> 12);
+                                            }
+                                            sg.w[t] = (uint16_t)wt;
+                                            my_sum_w += wt;
+                                        }
+                                    }
+                                    reset_cold_next = false;
+                                } else if (use_warm_stack && wr == 0u) {
+                                    if (!w_warm) {
+                                        const uint16_t cov_base = use_w0_64 ? 64u : (sq_init ? 16u : 128u);
+                                        #pragma unroll
+                                        for (uint32_t k = 0; k < NW; k++) {
+                                            uint32_t t = lane + (k << 5);
+                                            if (t < half_p) {
+                                                if (((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                                    uint32_t wt;
+                                                    if (use_w0_64) {
+                                                        wt = 64u;
+                                                    } else {
+                                                        wt = (uint32_t)inv4096[(uint32_t)sg.deg[t]];
+                                                        if (sq_init) wt = max(1u, (wt * wt) >> 12);
+                                                    }
+                                                    sg.w[t] = (uint16_t)wt;
+                                                    my_sum_w += wt;
+                                                } else {
+                                                    sg.w[t] = cov_base;
+                                                }
+                                            }
+                                        }
+                                        w_warm = true;
+                                    } else {
+                                        #pragma unroll
+                                        for (uint32_t k = 0; k < NW; k++) {
+                                            if (uc[k] == 0u) continue;
+                                            uint32_t t = lane + (k << 5);
+                                            if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                                my_sum_w += max(1u, (uint32_t)sg.w[t]);
+                                            }
+                                        }
+                                        did_warm_r0 = true;
+                                    }
+                                } else {
+                                    bool keep_casc = (wr == 0u) && (params.use_wgain >= 3u)
+                                        && ((params.gpu_flags & 64u) != 0u)
+                                        && (casc > 0u);
+                                    #pragma unroll
+                                    for (uint32_t k = 0; k < NW; k++) {
+                                        if (uc[k] == 0u) continue;
+                                        uint32_t t = lane + (k << 5);
+                                        if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                            uint32_t wt;
+                                            if (keep_casc) {
+                                                wt = max(1u, (uint32_t)sg.w[t]);
+                                            } else if (use_w0_64) {
+                                                wt = 64u;
+                                            } else {
+                                                wt = (uint32_t)inv4096[(uint32_t)sg.deg[t]];
+                                                if (sq_init) wt = max(1u, (wt * wt) >> 12);
+                                            }
+                                            sg.w[t] = (uint16_t)wt;
+                                            my_sum_w += wt;
+                                        }
+                                    }
+                                }
+                            } else {
+                                uint32_t sh = min(1u + (wr >> 1), 4u);
+                                uint32_t my_mw = 0u;
+                                #pragma unroll
+                                for (uint32_t k = 0; k < NW; k++) {
+                                    if (uc[k] == 0u) continue;
+                                    uint32_t t = lane + (k << 5);
+                                    if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                        uint32_t c_star = 0u;
+                                        for (uint32_t r = 0u; r < min((uint32_t)F.rem, 16u); r++) {
+                                            uint32_t tv = (uint32_t)sg.top_v[r];
+                                            if (tv > 0u) {
+                                                c_star += (masks[tv * NW + k] >> lane) & 1u;
+                                            }
+                                        }
+                                        uint32_t wt = (uint32_t)sg.w[t];
+                                        if (c_star == 0u) {
+                                            wt += max(1u, wt >> sh);
+                                        } else if (c_star >= 2u) {
+                                            uint32_t dec = min(wt - 1u, (wt >> (sh + 1u)) * (c_star - 1u));
+                                            wt -= dec;
+                                        }
+                                        sg.w[t] = (uint16_t)wt;
+                                        if (wt > my_mw) my_mw = wt;
+                                        my_sum_w += wt;
+                                    }
+                                }
+                                uint32_t g_mw = simd_max(my_mw);
+                                const uint32_t mw_lim = use_w0_64 ? 512u : 4096u;
+                                if (g_mw > mw_lim) {
+                                    my_sum_w = 0u;
+                                    if (use_warm_stack) {
+                                        #pragma unroll
+                                        for (uint32_t k = 0; k < NW; k++) {
+                                            uint32_t t = lane + (k << 5);
+                                            if (t < half_p) {
+                                                uint32_t wt = max(1u, ((uint32_t)sg.w[t]) >> 1);
+                                                sg.w[t] = (uint16_t)wt;
+                                                if (((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                                    my_sum_w += wt;
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        #pragma unroll
+                                        for (uint32_t k = 0; k < NW; k++) {
+                                            if (uc[k] == 0u) continue;
+                                            uint32_t t = lane + (k << 5);
+                                            if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
+                                                uint32_t wt = max(1u, ((uint32_t)sg.w[t]) >> 1);
+                                                sg.w[t] = (uint16_t)wt;
+                                                my_sum_w += wt;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            sum_w = simd_sum(my_sum_w);
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
+
+                            #pragma unroll
+                            for (uint32_t k = 0; k < NW; k++) {
+                                if (simd_or(c_loc[k]) == 0u) {
+                                    g_loc[k] = 0u;
+                                    continue;
+                                }
+                                uint32_t v = lane + (k << 5);
+                                uint32_t gv = 0u;
+                                if (c_loc[k] > 0u) {
+                                    device const uint32_t *mv = masks + v * NW;
+                                    #pragma unroll
+                                    for (uint32_t w = 0; w < NW; w++) {
+                                        if (uc[w] == 0u) continue;
+                                        uint32_t bits = mv[w] & uc[w];
+                                        uint32_t base_t = w << 5;
+                                        while (bits != 0u) {
+                                            uint32_t b = ctz(bits);
+                                            bits &= (bits - 1u);
+                                            gv += (uint32_t)sg.w[base_t + b];
+                                        }
+                                    }
+                                }
+                                g_loc[k] = gv;
+                            }
+                            uint32_t used_g = 0u;
+                            tot_g = 0u;
+                            kth_g = 0u;
+                            top0_g = 0u;
+                            for (uint32_t r = 0; r < F.rem; r++) {
+                                uint32_t my_best = 0u;
+                                #pragma unroll
+                                for (uint32_t k = 0; k < NW; k++) {
+                                    uint32_t v = lane + (k << 5);
+                                    if (v >= 1u && v <= half_p && ((used_g >> k) & 1u) == 0u && g_loc[k] > 0u) {
+                                        uint32_t key = (g_loc[k] << 10) | v;
+                                        if (key > my_best) my_best = key;
+                                    }
+                                }
+                                uint32_t g_best = simd_max(my_best);
+                                uint32_t g_val = g_best >> 10;
+                                if (r == 0u) top0_g = g_val;
+                                if (lane == 0u && r < 16u) sg.top_v[r] = (g_val > 0u) ? (uint16_t)(g_best & 1023u) : 0u;
+                                if (g_val == 0u) { kth_g = 0u; break; }
+                                uint32_t best_v = g_best & 1023u;
+                                if (lane == (best_v & 31u)) {
+                                    used_g |= (1u << (best_v >> 5));
+                                }
+                                tot_g += g_val;
+                                kth_g = g_val;
+                            }
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
+                            if (tot_g < sum_w) {
+                                pruned_dual = true;
+                                break;
+                            }
+
                             // (E) deletions directly into F.forb
                             uint32_t ub_m1 = tot_g - kth_g;
                             bool any_del = false;
@@ -703,6 +1252,7 @@ inline void cover_dfs_impl(
                                     && (((F.forb[k] >> lane) & 1u) == 0u)
                                     && g_loc[k] < kth_g
                                     && (g_loc[k] + ub_m1 < sum_w);
+                                if (del_here) c_loc[k] = 0u;
                                 uint32_t dw = simd_or(del_here ? (1u << lane) : 0u);
                                 if (dw != 0u) {
                                     any_del = true;
@@ -710,49 +1260,172 @@ inline void cover_dfs_impl(
                                 }
                             }
                             if (any_del) {
+                                any_del_total = true;
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
-                                uint32_t best_packed = 0xFFFFFFFFu;
-                                #pragma unroll
-                                for (uint32_t k = 0; k < NW; k++) {
-                                    uint32_t t = lane + (k << 5);
-                                    if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u) {
-                                        device const uint32_t *cb = coverer_bits + t * NW;
-                                        uint32_t d = 0u;
-                                        #pragma unroll
-                                        for (uint32_t w = 0; w < NW; w++) {
-                                            d += popcount(cb[w] & ~F.forb[w]);
-                                        }
-                                        sg.deg[t] = (CountT)d;
-                                        uint32_t pk = (d << 10) | t;
-                                        if (pk < best_packed) best_packed = pk;
-                                    }
-                                }
-                                uint32_t g_pk = simd_min(best_packed);
-                                min_deg = g_pk >> 10;
-                                simdgroup_barrier(mem_flags::mem_threadgroup);
+                                min_deg = refresh_deg_and_min<NW, CountT>(
+                                    sg.uncov, F.forb, coverer_bits, half_p, lane, sg.deg
+                                ) >> 10;
                                 if (min_deg == 0u) {
                                     pruned_dual = true;
+                                    break;
                                 }
                             }
-                            // Weighted HW tightening inside wgain (use_hw >= 2)
-                            if (!pruned_dual && params.use_hw >= 2u && (tot_g - sum_w) <= top0_g) {
-                                uint32_t min_g = (kth_g > (tot_g - sum_w)) ? (kth_g - (tot_g - sum_w)) : 0u;
+                            uint32_t eff_max_wr = ((params.gpu_flags & 8u) != 0u && (uint32_t)F.rem <= 3u)
+                                ? min(node_max_wr, 4u)
+                                : node_max_wr;
+                            if (wr == 0u && did_warm_r0 && !any_del && tot_g > sum_w + (sum_w >> 1) && (wr + 1u < eff_max_wr)) {
+                                reset_cold_next = true;
+                                best_gap = 0xFFFFFFFFu;
+                                stall_cnt = 0u;
+                                continue;
+                            }
+                            uint32_t gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                            if (any_del) {
+                                best_gap = gap;
+                                stall_cnt = 0u;
+                            } else if ((params.gpu_flags & (256u | 512u)) != 0u && params.use_wgain >= 3u) {
+                                if (gap + 4u < best_gap) {
+                                    best_gap = gap;
+                                    stall_cnt = 0u;
+                                } else {
+                                    stall_cnt += 1u;
+                                }
+                                uint32_t max_stall = ((params.gpu_flags & 512u) != 0u) ? 3u : 2u;
+                                if (stall_cnt >= max_stall) break;
+                            }
+                            uint32_t slack = ((params.gpu_flags & 8u) != 0u)
+                                ? ((wr == 0u) ? (sum_w >> 1) : ((wr == 1u) ? (sum_w >> 2) : (sum_w >> 3)))
+                                : (sum_w >> 1);
+                            bool cont_wr = (wr + 1u < eff_max_wr)
+                                && (any_del || (params.use_wgain >= 3u && tot_g <= sum_w + slack));
+                            if (!cont_wr) break;
+                        }
+
+                        // Weighted HW tightening + HW-(E) prefix deletion (use_hw >= 2)
+                        if (!pruned_dual && params.use_hw >= 2u && (tot_g - sum_w) <= top0_g) {
+                            uint32_t min_g = (kth_g > (tot_g - sum_w)) ? (kth_g - (tot_g - sum_w)) : 0u;
+                            if (lane == 0u) sg.hw_m = 0u;
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
+                            bool hw_ov_w = false;
+                            #pragma unroll
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                bool qual = (v >= 1u && v <= half_p)
+                                    && (((F.forb[k] >> lane) & 1u) == 0u)
+                                    && (g_loc[k] >= min_g);
+                                uint32_t off = simd_prefix_exclusive_sum(qual ? 1u : 0u);
+                                uint32_t cnt = simd_sum(qual ? 1u : 0u);
+                                uint32_t base_m = (uint32_t)sg.hw_m;
+                                if (base_m + cnt > 48u) {
+                                    hw_ov_w = true;
+                                    break;
+                                }
+                                if (qual) {
+                                    sg.hw_g[base_m + off] = g_loc[k];
+                                    sg.hw_v[base_m + off] = (uint16_t)v;
+                                }
+                                if (lane == 0u) sg.hw_m = (uint16_t)(base_m + cnt);
+                                simdgroup_barrier(mem_flags::mem_threadgroup);
+                            }
+                            if (!hw_ov_w) {
+                                uint32_t m = (uint32_t)sg.hw_m;
+                                if (m < F.rem) {
+                                    pruned_dual = true;
+                                } else {
+                                    sort_hw_desc(sg, m, lane);
+                                    bool feas_w = false;
+                                    uint32_t feas_i = 0u;
+                                    for (uint32_t i = 0; i <= m - F.rem; i++) {
+                                        uint32_t g0 = sg.hw_g[i];
+                                        if (g0 >= sum_w) { feas_w = true; feas_i = i; break; }
+                                        if (g0 + (F.rem - 1u) * sg.hw_g[i + 1u] < sum_w) break;
+                                        uint32_t rem_need_w = sum_w - g0;
+                                        uint32_t v0 = (uint32_t)sg.hw_v[i];
+                                        if (lane < NW) {
+                                            sg.hw_m0[lane] = masks[v0 * NW + lane] & sg.uncov[lane];
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                        uint32_t rg_loc[2] = {0u, 0u};
+                                        for (uint32_t chunk = 0; chunk < 2u; chunk++) {
+                                            uint32_t j = (i + 1u) + lane + (chunk << 5);
+                                            if (j < m) {
+                                                uint32_t vj = (uint32_t)sg.hw_v[j];
+                                                device const uint32_t *mvj = masks + vj * NW;
+                                                uint32_t ov_w = 0u;
+                                                #pragma unroll
+                                                for (uint32_t w = 0; w < NW; w++) {
+                                                    uint32_t bits = sg.hw_m0[w] & mvj[w];
+                                                    while (bits != 0u) {
+                                                        uint32_t bb = ctz(bits);
+                                                        bits &= (bits - 1u);
+                                                        ov_w += (uint32_t)sg.w[(w << 5) + bb];
+                                                    }
+                                                }
+                                                rg_loc[chunk] = sg.hw_g[j] - ov_w;
+                                            }
+                                        }
+                                        uint32_t used_rg = 0u;
+                                        uint32_t res_w = 0u;
+                                        for (uint32_t r = 0; r < F.rem - 1u; r++) {
+                                            uint32_t mb = 0u;
+                                            for (uint32_t c = 0; c < 2u; c++) {
+                                                uint32_t j = (i + 1u) + lane + (c << 5);
+                                                if (j < m && ((used_rg >> c) & 1u) == 0u) {
+                                                    uint32_t ky = (rg_loc[c] << 10) | j;
+                                                    if (ky > mb) mb = ky;
+                                                }
+                                            }
+                                            uint32_t gb = simd_max(mb);
+                                            uint32_t rv = gb >> 10;
+                                            if (rv == 0u) break;
+                                            uint32_t jbest = gb & 1023u;
+                                            uint32_t rpos = jbest - (i + 1u);
+                                            if (lane == (rpos & 31u)) used_rg |= (1u << (rpos >> 5));
+                                            res_w += rv;
+                                        }
+                                        if (res_w >= rem_need_w) { feas_w = true; feas_i = i; break; }
+                                    }
+                                    if (!feas_w) {
+                                        pruned_dual = true;
+                                    } else if (feas_i > 0u && (params.gpu_flags & 2u) != 0u) {
+                                        if (lane == 0u) {
+                                            for (uint32_t hk = 0u; hk < feas_i; hk++) {
+                                                bit_set(F.forb, (uint32_t)sg.hw_v[hk]);
+                                            }
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                        any_del_total = true;
+                                        min_deg = refresh_deg_and_min<NW, CountT>(
+                                            sg.uncov, F.forb, coverer_bits, half_p, lane, sg.deg
+                                        ) >> 10;
+                                        if (min_deg == 0u) pruned_dual = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Second-order weighted pairwise overlap (lb - 1)-core peeling (flags & 2048u, 0 extra TG bytes)
+                        if (!pruned_dual && (params.gpu_flags & 2048u) != 0u && F.rem >= 2u && (tot_g - sum_w) <= top0_g) {
+                            uint32_t my_ac = 0u;
+                            #pragma unroll
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                if (v >= 1u && v <= half_p && (((F.forb[k] >> lane) & 1u) == 0u)) {
+                                    my_ac += 1u;
+                                }
+                            }
+                            uint32_t m_all = simd_sum(my_ac);
+                            if (m_all >= 2u && m_all <= 32u) {
                                 if (lane == 0u) sg.hw_m = 0u;
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
-                                bool hw_ov_w = false;
                                 #pragma unroll
                                 for (uint32_t k = 0; k < NW; k++) {
                                     uint32_t v = lane + (k << 5);
                                     bool qual = (v >= 1u && v <= half_p)
-                                        && (((F.forb[k] >> lane) & 1u) == 0u)
-                                        && (g_loc[k] >= min_g);
+                                        && (((F.forb[k] >> lane) & 1u) == 0u);
                                     uint32_t off = simd_prefix_exclusive_sum(qual ? 1u : 0u);
                                     uint32_t cnt = simd_sum(qual ? 1u : 0u);
                                     uint32_t base_m = (uint32_t)sg.hw_m;
-                                    if (base_m + cnt > 48u) {
-                                        hw_ov_w = true;
-                                        break;
-                                    }
                                     if (qual) {
                                         sg.hw_g[base_m + off] = g_loc[k];
                                         sg.hw_v[base_m + off] = (uint16_t)v;
@@ -760,67 +1433,111 @@ inline void cover_dfs_impl(
                                     if (lane == 0u) sg.hw_m = (uint16_t)(base_m + cnt);
                                     simdgroup_barrier(mem_flags::mem_threadgroup);
                                 }
-                                if (!hw_ov_w) {
-                                    uint32_t m = (uint32_t)sg.hw_m;
-                                    if (m < F.rem) {
-                                        pruned_dual = true;
-                                    } else {
-                                        sort_hw_desc(sg, m, lane);
-                                        bool feas_w = false;
-                                        for (uint32_t i = 0; i <= m - F.rem; i++) {
-                                            uint32_t g0 = sg.hw_g[i];
-                                            if (g0 >= sum_w) { feas_w = true; break; }
-                                            if (g0 + (F.rem - 1u) * sg.hw_g[i + 1u] < sum_w) break;
-                                            uint32_t rem_need_w = sum_w - g0;
-                                            uint32_t v0 = (uint32_t)sg.hw_v[i];
-                                            if (lane < NW) {
-                                                sg.hw_m0[lane] = masks[v0 * NW + lane] & sg.uncov[lane];
+                                sort_hw_desc(sg, m_all, lane);
+                                uint32_t q_eff = min(m_all, (uint32_t)F.rem);
+                                uint32_t p_rem2 = q_eff - 2u;
+                                uint32_t my_g = (lane < m_all) ? sg.hw_g[lane] : 0u;
+                                uint32_t pfx = simd_prefix_inclusive_sum(my_g);
+                                uint32_t lb = simd_min((lane < m_all && pfx >= sum_w) ? (lane + 1u) : 64u);
+                                if (lb > (uint32_t)F.rem || lb > m_all) {
+                                    pruned_dual = true;
+                                } else if (lb >= 2u) {
+                                    uint32_t s0 = (p_rem2 == 0u) ? 0u : simd_broadcast(pfx, (ushort)(p_rem2 - 1u));
+                                    uint32_t g_p = (p_rem2 < m_all) ? sg.hw_g[p_rem2] : 0u;
+                                    uint32_t g_p1 = (p_rem2 + 1u < m_all) ? sg.hw_g[p_rem2 + 1u] : 0u;
+                                    uint32_t my_adj = 0u;
+                                    for (uint32_t i = 0u; i + 1u < m_all; i++) {
+                                        uint32_t vi = (uint32_t)sg.hw_v[i];
+                                        uint32_t gi = sg.hw_g[i];
+                                        if (lane < NW) {
+                                            sg.hw_m0[lane] = masks[vi * NW + lane] & sg.uncov[lane];
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                        bool compat_gt = false;
+                                        if (lane > i && lane < m_all) {
+                                            uint32_t gj = my_g;
+                                            uint32_t top_rem2;
+                                            if (i >= p_rem2) {
+                                                top_rem2 = s0;
+                                            } else if (lane > p_rem2) {
+                                                top_rem2 = s0 - gi + g_p;
+                                            } else if (lane == p_rem2) {
+                                                top_rem2 = s0 - gi + g_p1;
+                                            } else {
+                                                top_rem2 = s0 - gi - gj + g_p + g_p1;
+                                            }
+                                            if (gi + top_rem2 >= sum_w) {
+                                                compat_gt = true;
+                                            } else {
+                                                uint32_t vj = (uint32_t)sg.hw_v[lane];
+                                                device const uint32_t *mvj = masks + vj * NW;
+                                                uint32_t ov_w = 0u;
+                                                #pragma unroll
+                                                for (uint32_t w = 0; w < NW; w++) {
+                                                    uint32_t bits = sg.hw_m0[w] & mvj[w];
+                                                    while (bits != 0u) {
+                                                        uint32_t bb = ctz(bits);
+                                                        bits &= (bits - 1u);
+                                                        ov_w += (uint32_t)sg.w[(w << 5) + bb];
+                                                    }
+                                                }
+                                                compat_gt = (gi + gj + top_rem2 >= sum_w + ov_w);
+                                            }
+                                            if (compat_gt) my_adj |= (1u << i);
+                                        }
+                                        uint32_t hi_bits = simd_or(compat_gt ? (1u << lane) : 0u);
+                                        if (lane == i) my_adj |= hi_bits;
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                    }
+                                    uint32_t init_alive = (m_all == 32u) ? 0xFFFFFFFFu : ((1u << m_all) - 1u);
+                                    uint32_t alive = init_alive;
+                                    uint32_t need_deg = lb - 1u;
+                                    for (;;) {
+                                        bool drop = (lane < m_all) && (((alive >> lane) & 1u) != 0u)
+                                            && (popcount(my_adj & alive) < need_deg);
+                                        uint32_t drop_mask = simd_or(drop ? (1u << lane) : 0u);
+                                        if (drop_mask == 0u) break;
+                                        alive &= ~drop_mask;
+                                        if (popcount(alive) < lb) {
+                                            pruned_dual = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!pruned_dual) {
+                                        uint32_t peeled = init_alive & ~alive;
+                                        if (peeled != 0u) {
+                                            if (lane == 0u) {
+                                                uint32_t pm = peeled;
+                                                while (pm != 0u) {
+                                                    uint32_t bi = ctz(pm);
+                                                    pm &= (pm - 1u);
+                                                    bit_set(F.forb, (uint32_t)sg.hw_v[bi]);
+                                                }
                                             }
                                             simdgroup_barrier(mem_flags::mem_threadgroup);
-                                            uint32_t rg_loc[2] = {0u, 0u};
-                                            for (uint32_t chunk = 0; chunk < 2u; chunk++) {
-                                                uint32_t j = (i + 1u) + lane + (chunk << 5);
-                                                if (j < m) {
-                                                    uint32_t vj = (uint32_t)sg.hw_v[j];
-                                                    device const uint32_t *mvj = masks + vj * NW;
-                                                    uint32_t ov_w = 0u;
-                                                    #pragma unroll
-                                                    for (uint32_t w = 0; w < NW; w++) {
-                                                        uint32_t bits = sg.hw_m0[w] & mvj[w];
-                                                        while (bits != 0u) {
-                                                            uint32_t bb = ctz(bits);
-                                                            bits &= (bits - 1u);
-                                                            ov_w += (uint32_t)sg.w[(w << 5) + bb];
-                                                        }
-                                                    }
-                                                    rg_loc[chunk] = sg.hw_g[j] - ov_w;
-                                                }
-                                            }
-                                            uint32_t used_rg = 0u;
-                                            uint32_t res_w = 0u;
-                                            for (uint32_t r = 0; r < F.rem - 1u; r++) {
-                                                uint32_t mb = 0u;
-                                                for (uint32_t c = 0; c < 2u; c++) {
-                                                    uint32_t j = (i + 1u) + lane + (c << 5);
-                                                    if (j < m && ((used_rg >> c) & 1u) == 0u) {
-                                                        uint32_t ky = (rg_loc[c] << 10) | j;
-                                                        if (ky > mb) mb = ky;
-                                                    }
-                                                }
-                                                uint32_t gb = simd_max(mb);
-                                                uint32_t rv = gb >> 10;
-                                                if (rv == 0u) break;
-                                                uint32_t jbest = gb & 1023u;
-                                                uint32_t rpos = jbest - (i + 1u);
-                                                if (lane == (rpos & 31u)) used_rg |= (1u << (rpos >> 5));
-                                                res_w += rv;
-                                            }
-                                            if (res_w >= rem_need_w) { feas_w = true; break; }
+                                            any_del_total = true;
+                                            min_deg = refresh_deg_and_min<NW, CountT>(
+                                                sg.uncov, F.forb, coverer_bits, half_p, lane, sg.deg
+                                            ) >> 10;
+                                            if (min_deg == 0u) pruned_dual = true;
                                         }
-                                        if (!feas_w) pruned_dual = true;
                                     }
                                 }
                             }
+                        }
+                        if (!pruned_dual && skip_unw_cap && (params.gpu_flags & 1u) != 0u) {
+                            #pragma unroll
+                            for (uint32_t k = 0; k < NW; k++) {
+                                uint32_t v = lane + (k << 5);
+                                if (v >= 1u && v <= half_p) {
+                                    uint32_t gv = g_loc[k];
+                                    uint32_t sc = (sizeof(CountT) == 1u)
+                                        ? min(255u, (gv + 31u) >> 5)
+                                        : min(65535u, gv);
+                                    sg.cv[v] = (CountT)sc;
+                                }
+                            }
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
                         }
                     } else if (F.rem >= 3u) {
                         float my_lb = 0.0f;
@@ -848,17 +1565,27 @@ inline void cover_dfs_impl(
 
                     if (pruned_dual) {
                         local_prunes += 1;
-                        sp -= 1;
+                        pruned_in_up = true;
+                        break;
+                    }
+
+                    if (any_del_total && min_deg == 1u && params.unit_prop != 0u
+                        && (params.gpu_flags & 4u) != 0u && casc < 2u) {
+                        casc += 1u;
                         continue;
                     }
 
                     uint32_t best_branch = 0xFFFFFFFFu;
+                    bool use_wt_tb = wg_ran_here && (params.use_wgain >= 3u) && (params.use_branch4 != 0u);
                     #pragma unroll
                     for (uint32_t k = 0; k < NW; k++) {
+                        if (uc[k] == 0u) continue;
                         uint32_t t = lane + (k << 5);
                         if (t < half_p && ((sg.uncov[k] >> lane) & 1u) != 0u && (uint32_t)sg.deg[t] == min_deg) {
                             uint32_t sc = 0u;
-                            if (params.use_branch4 != 0u) {
+                            if (use_wt_tb) {
+                                sc = 4096u - min(4096u, (uint32_t)sg.w[t]);
+                            } else if (params.use_branch4 != 0u) {
                                 uint32_t off0 = coverers_off[t];
                                 uint32_t off1 = coverers_off[t + 1u];
                                 for (uint32_t i = off0; i < off1; i++) {
@@ -876,9 +1603,14 @@ inline void cover_dfs_impl(
                         F.cand_pos = 0u;
                     }
                     simdgroup_barrier(mem_flags::mem_threadgroup);
+                    break;
+                }
+                if (pruned_in_up) {
+                    sp -= 1;
+                    continue;
                 }
             } else {
-                if (F.branch_t != 0xFFFEu && F.have_cap != 0u) {
+                if (F.branch_t != 0xFFFEu && (F.have_cap != 0u || ((params.gpu_flags & 32768u) != 0u && (params.gpu_flags & 1u) != 0u))) {
                     if (lane < NW) {
                         sg.uncov[lane] = (lane < nw32) ? (full_word(half_p, lane) & ~F.covered[lane]) : 0u;
                     }
@@ -889,7 +1621,8 @@ inline void cover_dfs_impl(
             uint32_t bt = F.branch_t;
             uint32_t chosen_v = 0u;
             uint32_t next_cand_pos = 0u;
-            bool need_cv_on_demand = !fresh && (F.have_cap != 0u);
+            const bool need_cv_val = (F.have_cap != 0u) || ((params.gpu_flags & 32768u) != 0u && (params.gpu_flags & 1u) != 0u);
+            bool need_cv_on_demand = !fresh && need_cv_val;
             if (bt == 0xFFFEu) {
                 uint32_t start_v = (uint32_t)F.cand_pos;
                 uint32_t best_v = 0xFFFFFFFFu;
@@ -908,48 +1641,91 @@ inline void cover_dfs_impl(
                 uint32_t off0 = coverers_off[bt];
                 uint32_t off1 = coverers_off[bt + 1u];
                 uint32_t len = off1 - off0;
-                uint32_t pos = (uint32_t)F.cand_pos;
-
-                while (pos < len) {
-                    uint32_t idx = pos + lane;
-                    uint32_t v = (idx < len) ? (uint32_t)coverers_flat[off0 + idx] : 0u;
-                    bool allowed = (idx < len) && !bit_test(F.forb, v);
-                    uint32_t cv_v = 0u;
-                    if (allowed && F.have_cap != 0u) {
-                        if (need_cv_on_demand) {
-                            device const uint32_t *mv = masks + v * NW;
+                if ((params.gpu_flags & 1u) != 0u) {
+                    uint32_t my_best = 0u;
+                    for (uint32_t pos = 0u; pos < len; pos += 32u) {
+                        uint32_t idx = pos + lane;
+                        uint32_t v = (idx < len) ? (uint32_t)coverers_flat[off0 + idx] : 0u;
+                        bool allowed = (idx < len) && !bit_test(F.forb, v);
+                        uint32_t cv_v = 0u;
+                        if (allowed && need_cv_val) {
+                            if (need_cv_on_demand) {
+                                device const uint32_t *mv = masks + v * NW;
+                                #pragma unroll
+                                for (uint32_t w = 0; w < NW; w++) {
+                                    cv_v += popcount(mv[w] & sg.uncov[w]);
+                                }
+                            } else {
+                                cv_v = (uint32_t)sg.cv[v];
+                            }
+                        }
+                        bool la_prune = allowed && (F.have_cap != 0u)
+                            && (F.need > cv_v)
+                            && ((F.need - cv_v) > F.top_ub_m1);
+                        uint32_t any_del = simd_or(la_prune ? 1u : 0u);
+                        if (any_del != 0u) {
+                            uint32_t w_del = la_prune ? (v >> 5) : 0xFFFFu;
+                            uint32_t b_del = la_prune ? (1u << (v & 31u)) : 0u;
                             #pragma unroll
                             for (uint32_t w = 0; w < NW; w++) {
-                                cv_v += popcount(mv[w] & sg.uncov[w]);
+                                uint32_t dw = simd_or((w_del == w) ? b_del : 0u);
+                                if (lane == 0u && dw != 0u) F.forb[w] |= dw;
                             }
-                        } else {
-                            cv_v = (uint32_t)sg.cv[v];
+                            simdgroup_barrier(mem_flags::mem_threadgroup);
+                        }
+                        if (allowed && !la_prune) {
+                            uint32_t key = (cv_v << 10) | v;
+                            if (key > my_best) my_best = key;
                         }
                     }
-                    bool la_prune = allowed && (F.have_cap != 0u)
-                        && (F.need > cv_v)
-                        && ((F.need - cv_v) > F.top_ub_m1);
-                    uint32_t ok_idx = (allowed && !la_prune) ? idx : 0xFFFFFFFFu;
-                    uint32_t first_ok = simd_min(ok_idx);
-                    bool do_del = la_prune && (idx < first_ok);
-                    uint32_t any_del = simd_or(do_del ? 1u : 0u);
-                    if (any_del != 0u) {
-                        uint32_t w_del = do_del ? (v >> 5) : 0xFFFFu;
-                        uint32_t b_del = do_del ? (1u << (v & 31u)) : 0u;
-                        #pragma unroll
-                        for (uint32_t w = 0; w < NW; w++) {
-                            uint32_t dw = simd_or((w_del == w) ? b_del : 0u);
-                            if (lane == 0u && dw != 0u) F.forb[w] |= dw;
-                        }
+                    uint32_t g_best = simd_max(my_best);
+                    if (g_best != 0u) {
+                        chosen_v = g_best & 1023u;
                     }
-                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                } else {
+                    uint32_t pos = (uint32_t)F.cand_pos;
 
-                    if (first_ok < len) {
-                        chosen_v = (uint32_t)coverers_flat[off0 + first_ok];
-                        next_cand_pos = first_ok + 1u;
-                        break;
+                    while (pos < len) {
+                        uint32_t idx = pos + lane;
+                        uint32_t v = (idx < len) ? (uint32_t)coverers_flat[off0 + idx] : 0u;
+                        bool allowed = (idx < len) && !bit_test(F.forb, v);
+                        uint32_t cv_v = 0u;
+                        if (allowed && F.have_cap != 0u) {
+                            if (need_cv_on_demand) {
+                                device const uint32_t *mv = masks + v * NW;
+                                #pragma unroll
+                                for (uint32_t w = 0; w < NW; w++) {
+                                    cv_v += popcount(mv[w] & sg.uncov[w]);
+                                }
+                            } else {
+                                cv_v = (uint32_t)sg.cv[v];
+                            }
+                        }
+                        bool la_prune = allowed && (F.have_cap != 0u)
+                            && (F.need > cv_v)
+                            && ((F.need - cv_v) > F.top_ub_m1);
+                        uint32_t ok_idx = (allowed && !la_prune) ? idx : 0xFFFFFFFFu;
+                        uint32_t first_ok = simd_min(ok_idx);
+                        bool do_del = la_prune && (idx < first_ok);
+                        uint32_t any_del = simd_or(do_del ? 1u : 0u);
+                        if (any_del != 0u) {
+                            uint32_t w_del = do_del ? (v >> 5) : 0xFFFFu;
+                            uint32_t b_del = do_del ? (1u << (v & 31u)) : 0u;
+                            #pragma unroll
+                            for (uint32_t w = 0; w < NW; w++) {
+                                uint32_t dw = simd_or((w_del == w) ? b_del : 0u);
+                                if (lane == 0u && dw != 0u) F.forb[w] |= dw;
+                            }
+                        }
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+
+                        if (first_ok < len) {
+                            chosen_v = (uint32_t)coverers_flat[off0 + first_ok];
+                            next_cand_pos = first_ok + 1u;
+                            break;
+                        }
+                        pos += 32u;
                     }
-                    pos += 32u;
                 }
             }
 
@@ -980,6 +1756,21 @@ inline void cover_dfs_impl(
             }
             simdgroup_barrier(mem_flags::mem_threadgroup);
             apply_o3_forb<NW>(chosen_v, rho_lim, params.p, half_p, o3_rfwd, o3_rinv, lane, C.forb);
+            if (apply_o4_cut_and_forb<NW>(
+                    params,
+                    coverers_flat,
+                    coverers_off,
+                    inv_mod_p,
+                    rank1_flat,
+                    sg,
+                    (uint32_t)C.depth,
+                    chosen_v,
+                    lane,
+                    C.forb
+                )) {
+                local_prunes += 1;
+                continue;
+            }
             sp = csp;
         }
     }

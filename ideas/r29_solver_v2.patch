@@ -1,0 +1,544 @@
+--- a/src/solver.rs	2026-12-06 09:19:10.034573814 +0800
++++ b/src/solver.rs	2026-12-06 10:01:59.258541224 +0800
+@@ -2072,6 +2072,377 @@
+ /// Fast zero-allocation DFS (`wgain == 0 && !unit_prop && lpcut == 0 && branch == 0 && orderly_lvl <= 4`).
+ /// Keeps `covered`, `forb`, `uncov` completely in `SmallBitSet<NW>` registers without `DfsNodeState`.
+ #[allow(clippy::too_many_arguments)]
++
++// ---------------- r29 profiler (env LR_PROF=K: dump every K-th node per rem in 3..=13 to LR_PROF_DUMP) ----------------
++pub struct R29Prof {
++    pub on: bool, pub k: u64,
++    pub nodes: [u64; 24], pub pr_a: [u64; 24], pub pr_b: [u64; 24], pub pr_z: [u64; 24], pub br: [u64; 24],
++    pub ch: [u64; 24], pub pc: [u64; 24], pub ha: [[u64; 40]; 24], pub hb: [[u64; 40]; 24], pub cnt: [u64; 24],
++    pub out: Option<std::io::BufWriter<std::fs::File>>,
++}
++impl R29Prof {
++    fn new() -> Self {
++        let k: u64 = std::env::var("LR_PROF").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++        let out = if k > 0 { std::env::var("LR_PROF_DUMP").ok().map(|f| std::io::BufWriter::new(std::fs::OpenOptions::new().create(true).append(true).open(f).unwrap())) } else { None };
++        R29Prof { on: k > 0, k, nodes: [0; 24], pr_a: [0; 24], pr_b: [0; 24], pr_z: [0; 24], br: [0; 24], ch: [0; 24], pc: [0; 24], ha: [[0; 40]; 24], hb: [[0; 40]; 24], cnt: [0; 24], out }
++    }
++    fn dump(&mut self, rem: usize, depth: usize, code: u8, need: u32, tot: u32, lb: f64, acc: &[u32; MAX_N], forb: &[u64]) {
++        if rem < 3 || rem > 13 { return; }
++        self.cnt[rem] += 1;
++        if self.cnt[rem] % self.k != 0 { return; }
++        if let Some(o) = self.out.as_mut() {
++            use std::io::Write;
++            let a: Vec<String> = acc[..depth].iter().map(|x| x.to_string()).collect();
++            let f: Vec<String> = forb.iter().map(|x| format!("{x:x}")).collect();
++            let _ = writeln!(o, "{rem} {depth} {code} {need} {tot} {lb:.4} {} {}", a.join(","), f.join(","));
++        }
++    }
++}
++impl Drop for R29Prof {
++    fn drop(&mut self) {
++        if !self.on { return; }
++        let mut s = String::new();
++        for r in 0..24 { if self.nodes[r] > 0 {
++            s += &format!("PROF rem={r} nodes={} prA={} prB={} prZ={} br={} ch={} pc={}\n", self.nodes[r], self.pr_a[r], self.pr_b[r], self.pr_z[r], self.br[r], self.ch[r], self.pc[r]);
++            s += &format!("PROFHA rem={r} {}\n", self.ha[r].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
++            s += &format!("PROFHB rem={r} {}\n", self.hb[r].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
++        } }
++        if let Ok(f) = std::env::var("LR_PROF_SUMMARY") {
++            use std::io::Write;
++            if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(f) { let _ = fh.write_all(s.as_bytes()); }
++        }
++    }
++}
++thread_local! { pub static R29: std::cell::RefCell<R29Prof> = std::cell::RefCell::new(R29Prof::new()); }
++#[inline(always)] fn r29_on() -> bool { R29.with(|p| p.borrow().on) }
++
++// ---------------- r29 inherited-dual bound v2 (env LR_DUALINH=R: LP dual at rem==R, incremental inherit + lazy repair below) ----
++pub static DUALINH: AtomicUsize = AtomicUsize::new(usize::MAX);
++const DS: usize = 641;
++pub struct R29Dual { ngen: [u64; 32], sib_tag: [u64; 32], sib_u: [[u64; 10]; 32], sib_y: Vec<Vec<f64>>, y: Vec<f64>, load: Vec<f64>, tight: Vec<u16>, ub: Vec<[u64; 10]>, sum: [f64; 32], pub valid: [bool; 32], pub lp: crate::lp::LpScratch,
++    pub lps: u64, pub lp_prunes: u64, pub dual_prunes: u64, pub inh_prunes: u64, pub repairs: u64, pub recomputes: u64, pub fixed: u64, pub fix_prunes: u64 }
++impl R29Dual { fn new() -> Self { R29Dual { ngen: [0; 32], sib_tag: [u64::MAX; 32], sib_u: [[0; 10]; 32], sib_y: vec![Vec::new(); 32], y: vec![0.0; 32 * DS], load: vec![0.0; 32 * DS], tight: vec![u16::MAX; 32 * DS], ub: vec![[0u64; 10]; 32], sum: [0.0; 32], valid: [false; 32],
++    lp: crate::lp::LpScratch::new(), lps: 0, lp_prunes: 0, dual_prunes: 0, inh_prunes: 0, repairs: 0, recomputes: 0, fixed: 0, fix_prunes: 0 } } }
++impl Drop for R29Dual { fn drop(&mut self) { if self.lps > 0 { eprintln!("DUALINH lps={} lp_prunes={} inh_prunes={} dual_prunes={} repairs={} recomputes={} fixed={} fix_prunes={}", self.lps, self.lp_prunes, self.inh_prunes, self.dual_prunes, self.repairs, self.recomputes, self.fixed, self.fix_prunes); sg_report(); } } }
++thread_local! { pub static R29D: std::cell::RefCell<R29Dual> = std::cell::RefCell::new(R29Dual::new()); }
++#[inline(always)]
++fn r29_raise<const NW: usize>(ct: &CoverTables, d: &mut R29Dual, base: usize, t: usize, forb: &SmallBitSet<NW>) -> f64 {
++    let mut inc = f64::INFINITY; let mut arg = u16::MAX;
++    for &v16 in &ct.coverers[t] { let v = v16 as usize; if !forb.test(v) { let sl = 1.0 - d.load[base + v]; if sl < inc { inc = sl; arg = v16; } } }
++    d.recomputes += 1;
++    d.tight[base + t] = arg;
++    if arg == u16::MAX { return f64::INFINITY; } // time has no allowed coverer -> infeasible
++    if inc > 1e-12 {
++        d.y[base + t] += inc;
++        for &v16 in &ct.coverers[t] { d.load[base + v16 as usize] += inc; }
++        return inc;
++    }
++    0.0
++}
++
++/// dual-based fixing: forbid allowed v with load[v] < sum - (rem-1); re-repair; iterate. true => prune.
++fn r29_fix<const NW: usize>(ct: &CoverTables, allowed_full: &BitSet, d: &mut R29Dual, base: usize, rem: usize, uncov: &SmallBitSet<NW>, forb: &mut SmallBitSet<NW>, sum: &mut f64) -> bool {
++    if FIXMODE.load(Ordering::Relaxed) == 0 { return false; }
++    let lim = rem as f64 + 1e-6;
++    let mode = FIXMODE.load(Ordering::Relaxed);
++    for _round in 0..4 {
++        let mut nf = 0u32;
++        if mode >= 2 {
++            // weighted-gain test with dual weights: top-rem loads must reach sum; (E)-style fixing.
++            let mut top = [0f64; MAX_N];
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++                let l = d.load[base + v];
++                if l > top[rem - 1] { let mut j = rem - 1; while j > 0 && top[j - 1] < l { top[j] = top[j - 1]; j -= 1; } top[j] = l; } } }
++            let tr: f64 = top[..rem].iter().sum();
++            if tr < *sum - 1e-6 { d.fix_prunes += 1; return true; }
++            let t1 = tr - top[rem - 1];
++            let kth = top[rem - 1];
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++                let l = d.load[base + v];
++                let others = if l >= kth { t1 - l + kth } else { t1 };
++                if l + others < *sum - 1e-6 { forb.w[w] |= 1u64 << (v & 63); nf += 1; } } }
++        } else {
++            let thr = *sum - (rem as f64 - 1.0) - 1e-9;
++            if thr <= 0.0 { return false; }
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++                if d.load[base + v] < thr { forb.w[w] |= 1u64 << (v & 63); nf += 1; } } }
++        }
++        if nf == 0 { return false; }
++        d.fixed += nf as u64;
++        let mut changed = false;
++        for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1;
++            let w0 = d.tight[base + t];
++            if w0 != u16::MAX { let w0 = w0 as usize; if !forb.test(w0) && d.load[base + w0] >= 1.0 - 1e-9 { continue; } }
++            let inc = r29_raise::<NW>(ct, d, base, t, forb);
++            if inc > 0.0 { changed = true; *sum += inc; }
++            if *sum > lim { d.fix_prunes += 1; return true; }
++        } }
++        if !changed { return false; }
++    }
++    false
++}
++pub static FIXMODE: AtomicUsize = AtomicUsize::new(1);
++pub static DIDIAG: AtomicUsize = AtomicUsize::new(usize::MAX);
++pub static DIPRUNE: AtomicUsize = AtomicUsize::new(0);
++pub static DISG: AtomicUsize = AtomicUsize::new(0);
++pub static DISGREM: AtomicUsize = AtomicUsize::new(8);
++pub static SGPROF: AtomicUsize = AtomicUsize::new(0);
++pub static SGDELTA: AtomicUsize = AtomicUsize::new(20);
++pub static SGABORT: AtomicUsize = AtomicUsize::new(0);
++pub static SGWARM: AtomicUsize = AtomicUsize::new(0);
++pub static SGFIXON: AtomicUsize = AtomicUsize::new(0);
++pub static SGSTART: AtomicUsize = AtomicUsize::new(0);
++pub static SGSETUP: AtomicUsize = AtomicUsize::new(0);
++pub static SGIMPL: AtomicUsize = AtomicUsize::new(1);
++pub static SGSIB: AtomicUsize = AtomicUsize::new(0);
++pub static SGMINREM: AtomicUsize = AtomicUsize::new(0);
++pub static SGGATE: AtomicUsize = AtomicUsize::new(0);
++pub static SGBETA: AtomicUsize = AtomicUsize::new(0);
++thread_local! { static SGY: std::cell::RefCell<(Vec<f64>, [bool; 32])> = std::cell::RefCell::new((vec![0.0; 32 * DS], [false; 32])); }
++pub static SGSTAT: std::sync::Mutex<(u64, u64, u64, u64)> = std::sync::Mutex::new((0, 0, 0, 0));
++pub fn sg_report() { let s = SGSTAT.lock().unwrap(); if s.0 > 0 { eprintln!("SGSTAT nodes={} iters={} pruned={} avg_us={:.1} setup_us={:.1}", s.0, s.1, s.2, s.3 as f64 / s.0 as f64 / 1e3, SGSETUP.load(Ordering::Relaxed) as f64 / s.0 as f64 / 1e3); } }
++
++/// r29 fast Lagrangian subgradient bound (LR_DISG=K with LR_SGIMPL=2). Sound for any y >= 0:
++/// if <= rem allowed sets cover U then sum_U y <= top_rem_v load_v(y), load_v = sum_{t in A_v cap U} y_t.
++/// Loads are recomputed exactly by a gather every iteration (no drift); prune only on a strict margin.
++fn r29_sg_fast<const NW: usize>(ct: &CoverTables, allowed_full: &BitSet, rem: usize, uncov: &SmallBitSet<NW>, forb: &SmallBitSet<NW>,
++                                y0: &[f64], sgk: usize, beta: f64, delta: f64, warm: Option<(&[f64], &[u64; 10])>, yout: &mut [f64]) -> (bool, usize) {
++    let mut ul = [0u16; 640]; let mut nu = 0usize; let mut uidx = [0u16; 641];
++    for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1; uidx[t] = nu as u16; ul[nu] = t as u16; nu += 1; } }
++    // per-speed CSR of local time indices; skip speeds covering nothing in U
++    let mut vstart = [0u32; 642]; let mut vt = [0u16; 640 * 48]; let mut nv = 0usize; let mut nnz = 0usize;
++    for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++        let m = &ct.masks[v]; let st = nnz;
++        for ww in 0..NW { let mut b = m.w[ww] & uncov.w[ww]; while b != 0 { let t = (ww << 6) + b.trailing_zeros() as usize; b &= b - 1;
++            if nnz < vt.len() { vt[nnz] = uidx[t]; nnz += 1; } } }
++        if nnz > st { nv += 1; vstart[nv] = nnz as u32; } } }
++    if nnz >= vt.len() { return (false, 0); } // too dense for the scratch buffer: skip (sound: no prune)
++    let mut y = [0f64; 640]; let mut sy = 0.0;
++    match warm {
++        Some((wy, wu)) => { for i in 0..nu { let t = ul[i] as usize; y[i] = if (wu[t >> 6] >> (t & 63)) & 1 == 1 { wy[t] } else { y0[t] }; sy += y[i]; } }
++        None => { for i in 0..nu { y[i] = y0[ul[i] as usize]; sy += y[i]; } }
++    }
++    let mut dir = [0f64; 640]; let mut ld = [0f64; 641];
++    let mut it = 0usize;
++    while it < sgk {
++        it += 1;
++        // exact loads by gather + top-rem selection
++        let mut top = [(0f64, 0u16); MAX_N]; let mut nt = 0usize;
++        for j in 0..nv {
++            let (a0, a1) = (vstart[j] as usize, vstart[j + 1] as usize);
++            let seg = &vt[a0..a1]; let (mut s0, mut s1, mut s2, mut s3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
++            let mut ch = seg.chunks_exact(4);
++            for c in &mut ch { unsafe { s0 += *y.get_unchecked(c[0] as usize); s1 += *y.get_unchecked(c[1] as usize); s2 += *y.get_unchecked(c[2] as usize); s3 += *y.get_unchecked(c[3] as usize); } }
++            for &i in ch.remainder() { s0 += y[i as usize]; }
++            let l = (s0 + s1) + (s2 + s3); ld[j] = l;
++            if nt < rem { let mut k = nt; nt += 1; while k > 0 && top[k - 1].0 < l { top[k] = top[k - 1]; k -= 1; } top[k] = (l, j as u16); }
++            else if l > top[rem - 1].0 { let mut k = rem - 1; while k > 0 && top[k - 1].0 < l { top[k] = top[k - 1]; k -= 1; } top[k] = (l, j as u16); } }
++        let ts: f64 = top[..nt].iter().map(|x| x.0).sum();
++        let f = ts - sy;
++        if f < -1e-7 * (1.0 + sy) { for i in 0..nu { yout[ul[i] as usize] = y[i]; } return (true, it); }
++        let mut cnt = [0u8; 640];
++        for k in 0..nt { let j = top[k].1 as usize; for q in vstart[j]..vstart[j + 1] { cnt[vt[q as usize] as usize] += 1; } }
++        let mut g2 = 0.0;
++        for i in 0..nu { let g = cnt[i] as f64 - 1.0 + beta * dir[i]; dir[i] = if g > 0.0 && y[i] <= 0.0 { 0.0 } else { g }; g2 += dir[i] * dir[i]; }
++        if g2 == 0.0 { break; }
++        let a = (f + delta) / g2;
++        sy = 0.0;
++        for i in 0..nu { y[i] = (y[i] - a * dir[i]).max(0.0); sy += y[i]; }
++    }
++    let _ = ld; (false, it)
++}
++/// returns true if node is pruned.
++fn r29_dual_node<const NW: usize>(ct: &CoverTables, allowed_full: &BitSet, rem: usize, depth: usize, uncov: &SmallBitSet<NW>, forb: &mut SmallBitSet<NW>, cv: &[u16; 641], acc: &[u32; MAX_N], rr: usize) -> bool {
++    if depth >= 31 || rem > rr { return false; }
++    R29D.with(|d| {
++        let mut d = d.borrow_mut();
++        let d = &mut *d;
++        d.valid[depth] = false;
++        d.ngen[depth] = d.ngen[depth].wrapping_add(1);
++        let base = depth * DS;
++        if rem == rr {
++            let mut ul: [u16; 640] = [0; 640]; let mut nu = 0usize;
++            for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1; ul[nu] = t as u16; nu += 1; } }
++            let mut uidx = [u16::MAX; 640];
++            for i in 0..nu { uidx[ul[i] as usize] = i as u16; }
++            let nwu = (nu + 63) / 64;
++            let mut cols: Vec<Vec<u64>> = Vec::new();
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++                if cv[v] == 0 { continue; }
++                let mut c = vec![0u64; nwu];
++                for i in 0..nu { let t = ul[i] as usize; if ct.masks[v].test(t) { c[i >> 6] |= 1u64 << (i & 63); } }
++                cols.push(c); } }
++            d.lps += 1;
++            let r = crate::lp::lp_bound(&cols, nu, rem as f64, false, 100000, &mut d.lp);
++            if r.pruned { d.lp_prunes += 1; return true; }
++            for x in d.y[base..base + DS].iter_mut() { *x = 0.0; }
++            for x in d.load[base..base + DS].iter_mut() { *x = 0.0; }
++            let mut sum = 0.0;
++            for i in 0..nu { let t = ul[i] as usize; let yt = d.lp.y[i]; d.y[base + t] = yt; sum += yt;
++                for &v16 in &ct.coverers[t] { d.load[base + v16 as usize] += yt; } }
++            for i in 0..nu { sum += r29_raise::<NW>(ct, d, base, ul[i] as usize, forb); }
++            if sum > rem as f64 + 1e-6 { d.dual_prunes += 1; return true; }
++            if r29_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum) { return true; }
++            d.sum[depth] = sum; d.ub[depth] = [0u64; 10]; for w in 0..NW { d.ub[depth][w] = uncov.w[w]; }
++            d.valid[depth] = true;
++            return false;
++        }
++        if depth == 0 || !d.valid[depth - 1] { return false; }
++        d.repairs += 1;
++        let pb = (depth - 1) * DS;
++        // copy parent state
++        d.y.copy_within(pb..pb + DS, base); d.load.copy_within(pb..pb + DS, base); d.tight.copy_within(pb..pb + DS, base);
++        let mut sum = d.sum[depth - 1];
++        // remove times covered by the speed chosen at the parent: (parent U) \ (child U)
++        let _v = acc[depth - 1] as usize;
++        let pu = d.ub[depth - 1];
++        for w in 0..NW { let mut b = pu[w] & !uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1;
++            let yt = d.y[base + t]; if yt != 0.0 { d.y[base + t] = 0.0; sum -= yt; for &v16 in &ct.coverers[t] { d.load[base + v16 as usize] -= yt; } } } }
++        if sum > rem as f64 + 1e-6 { d.inh_prunes += 1; return true; }
++        // lazy greedy repair: only times whose recorded tight coverer is no longer tight (or now forbidden)
++        let lim = rem as f64 + 1e-6;
++        for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1;
++            let w0 = d.tight[base + t];
++            if w0 != u16::MAX { let w0 = w0 as usize; if !forb.test(w0) && d.load[base + w0] >= 1.0 - 1e-9 { continue; } }
++            sum += r29_raise::<NW>(ct, d, base, t, forb);
++            if sum > lim { d.dual_prunes += 1; return true; }
++        } }
++        if r29_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum) { return true; }
++        let sgk = DISG.load(Ordering::Relaxed);
++        let sgr = DISGREM.load(Ordering::Relaxed);
++        let sgmin = SGMINREM.load(Ordering::Relaxed);
++        let gate = SGGATE.load(Ordering::Relaxed);
++        let in_band = if sgmin > 0 { rem >= sgmin && rem <= sgr } else { rem == sgr };
++        let gate_ok = gate == 0 || {
++            // branching width the DFS would face: min over uncovered t of #allowed coverers (MRV)
++            let mut mn = usize::MAX;
++            for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1;
++                let mut c = 0usize; for &v16 in &ct.coverers[t] { if !forb.test(v16 as usize) { c += 1; } } if c < mn { mn = c; } } }
++            mn >= gate };
++        if sgk > 0 && in_band && gate_ok && SGIMPL.load(Ordering::Relaxed) == 2 {
++            let t0 = if SGPROF.load(Ordering::Relaxed) > 0 { Some(std::time::Instant::now()) } else { None };
++            let sib = SGSIB.load(Ordering::Relaxed) > 0;
++            let pg = if depth > 0 { d.ngen[depth - 1] } else { u64::MAX };
++            let use_w = sib && d.sib_tag[depth] == pg;
++            let mut yout = std::mem::take(&mut d.sib_y[depth]);
++            if yout.len() != DS { yout = vec![0.0; DS]; }
++            let wy = if use_w { Some(yout.clone()) } else { None };
++            let wu = d.sib_u[depth];
++            let (pr, it) = r29_sg_fast::<NW>(ct, allowed_full, rem, uncov, forb, &d.y[base..base + DS], sgk,
++                SGBETA.load(Ordering::Relaxed) as f64 * 1e-3, SGDELTA.load(Ordering::Relaxed) as f64 * 1e-3 * rem as f64,
++                wy.as_ref().map(|v| (&v[..], &wu)), &mut yout);
++            if sib && pr { d.sib_tag[depth] = pg; d.sib_u[depth] = [0u64; 10]; for w in 0..NW { d.sib_u[depth][w] = uncov.w[w]; } }
++            d.sib_y[depth] = yout;
++            if let Some(t0) = t0 { let mut s = SGSTAT.lock().unwrap(); s.0 += 1; s.1 += it as u64; s.2 += pr as u64; s.3 += t0.elapsed().as_nanos() as u64; }
++            if pr { d.dual_prunes += 1; return true; }
++        }
++        let sgk = if SGIMPL.load(Ordering::Relaxed) == 2 { 0 } else { sgk };
++        let warm = SGWARM.load(Ordering::Relaxed);
++        if sgk > 0 && (rem == sgr || (warm > 0 && rem == sgr + 1)) {
++            let sgk = if rem == sgr { sgk } else { warm };
++            // r29 Lagrangian subgradient bound: for ANY y>=0, a cover by <=rem allowed sets implies sum_t y_t <= top_rem(load(y)).
++            let t0 = if SGPROF.load(Ordering::Relaxed) > 0 { Some(std::time::Instant::now()) } else { None };
++            let mut ul: [u16; 640] = [0; 640]; let mut nu = 0usize;
++            for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1; ul[nu] = t as u16; nu += 1; } }
++            let mut vs: [u16; 641] = [0; 641]; let mut nv = 0usize;
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1; vs[nv] = v as u16; nv += 1; } }
++            // local CSR: per local v j -> local times; per local time i -> local v's
++            let mut uidx = [u16::MAX; 641]; for i in 0..nu { uidx[ul[i] as usize] = i as u16; }
++            let mut vstart = vec![0u32; nv + 1]; let mut vt: Vec<u16> = Vec::with_capacity(nv * 40);
++            let mut tdeg = [0u32; 641];
++            for j in 0..nv { let m = &ct.masks[vs[j] as usize];
++                for w in 0..NW { let mut b = m.w[w] & uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1; let i = uidx[t]; vt.push(i); tdeg[i as usize] += 1; } }
++                vstart[j + 1] = vt.len() as u32; }
++            let mut tstart = vec![0u32; nu + 1]; for i in 0..nu { tstart[i + 1] = tstart[i] + tdeg[i]; }
++            let mut tv = vec![0u16; vt.len()]; let mut fill = tstart.clone();
++            for j in 0..nv { for k in vstart[j]..vstart[j + 1] { let i = vt[k as usize] as usize; tv[fill[i] as usize] = j as u16; fill[i] += 1; } }
++            let mut y = [0f64; 640]; let mut ld = [0f64; 641]; let mut sy = 0.0;
++            let use_parent = false;
++            if use_parent { SGY.with(|g| { let g = g.borrow(); let pb = (depth - 1) * DS; for i in 0..nu { y[i] = g.0[pb + ul[i] as usize]; sy += y[i]; } });
++                for i in 0..nu { if y[i] != 0.0 { for q in tstart[i]..tstart[i + 1] { ld[tv[q as usize] as usize] += y[i]; } } } }
++            else { for i in 0..nu { y[i] = d.y[base + ul[i] as usize]; sy += y[i]; }
++                for j in 0..nv { ld[j] = d.load[base + vs[j] as usize]; } }
++            let mut pruned = false;
++            let sgstart = SGSTART.load(Ordering::Relaxed);
++            if sgstart > 0 {
++                // B-dual start: y_t = 1/max_{v ni t} |A_v cap U| (feasible), then greedy raise, most-constrained (fewest coverers) first.
++                let mut y2 = [0f64; 640]; let mut ld2 = [0f64; 641]; let mut sy2 = 0.0;
++                for i in 0..nu { let mut mx = 0u32; for q in tstart[i]..tstart[i + 1] { let j = tv[q as usize] as usize; let c = vstart[j + 1] - vstart[j]; if c > mx { mx = c; } }
++                    if mx == 0 { pruned = true; break; } y2[i] = 1.0 / mx as f64; sy2 += y2[i]; for q in tstart[i]..tstart[i + 1] { ld2[tv[q as usize] as usize] += y2[i]; } }
++                if !pruned {
++                    let mut ord: Vec<u16> = (0..nu as u16).collect(); ord.sort_unstable_by_key(|&i| tdeg[i as usize]);
++                    for &i in &ord { let i = i as usize; let mut sl = f64::INFINITY; for q in tstart[i]..tstart[i + 1] { let l = 1.0 - ld2[tv[q as usize] as usize]; if l < sl { sl = l; } }
++                        if sl > 1e-12 { y2[i] += sl; sy2 += sl; for q in tstart[i]..tstart[i + 1] { ld2[tv[q as usize] as usize] += sl; } } }
++                    if sgstart == 1 || sy2 > sy { y[..nu].copy_from_slice(&y2[..nu]); ld[..nv].copy_from_slice(&ld2[..nv]); sy = sy2; }
++                    if sy > rem as f64 + 1e-7 { pruned = true; }
++                }
++            }
++            let beta = SGBETA.load(Ordering::Relaxed) as f64 * 1e-3; let mut dir = [0f64; 640];
++            let mut it = 0usize;
++            let delta = SGDELTA.load(Ordering::Relaxed) as f64 * 1e-3 * rem as f64;
++            let abort_it = SGABORT.load(Ordering::Relaxed);
++            let tsetup = t0.map(|t| t.elapsed().as_nanos() as u64).unwrap_or(0); SGSETUP.fetch_add(tsetup as usize, Ordering::Relaxed);
++            let mut bestf = f64::INFINITY; let mut by = [0f64; 640]; let mut bld = [0f64; 641]; let mut bsy = 0.0;
++            while !pruned && it < sgk {
++                it += 1;
++                let mut top = [(0f64, 0u16); MAX_N];
++                let mut nt = 0usize;
++                for j in 0..nv { let l = ld[j];
++                    if nt < rem { let mut k = nt; nt += 1; while k > 0 && top[k - 1].0 < l { top[k] = top[k - 1]; k -= 1; } top[k] = (l, j as u16); }
++                    else if l > top[rem - 1].0 { let mut k = rem - 1; while k > 0 && top[k - 1].0 < l { top[k] = top[k - 1]; k -= 1; } top[k] = (l, j as u16); } }
++                let ts: f64 = top[..nt].iter().map(|x| x.0).sum();
++                let f = ts - sy;
++                if f < -1e-7 { pruned = true; break; }
++                if f < bestf { bestf = f; by[..nu].copy_from_slice(&y[..nu]); bld[..nv].copy_from_slice(&ld[..nv]); bsy = sy; }
++                if abort_it > 0 && it == abort_it && f > 0.25 { break; }
++                let mut cnt = [0u8; 640];
++                for k in 0..nt { let j = top[k].1 as usize; for q in vstart[j]..vstart[j + 1] { cnt[vt[q as usize] as usize] += 1; } }
++                let mut g2 = 0.0; for i in 0..nu { let g = cnt[i] as f64 - 1.0 + beta * dir[i]; dir[i] = if g > 0.0 && y[i] <= 0.0 { 0.0 } else { g }; g2 += dir[i] * dir[i]; }
++                if g2 == 0.0 { break; }
++                let a = (f + delta) / g2;
++                for i in 0..nu { let g = dir[i]; if g == 0.0 { continue; }
++                    let ny = (y[i] - a * g).max(0.0); let dy = ny - y[i]; if dy == 0.0 { continue; }
++                    y[i] = ny; sy += dy; for q in tstart[i]..tstart[i + 1] { ld[tv[q as usize] as usize] += dy; } }
++            }
++            if false { SGY.with(|g| { let mut g = g.borrow_mut(); let b0 = depth * DS; for x in g.0[b0..b0 + DS].iter_mut() { *x = 0.0; } for i in 0..nu { g.0[b0 + ul[i] as usize] = y[i]; } g.1[depth] = true; }); }
++            let mut nfix = 0u32;
++            if !pruned && SGFIXON.load(Ordering::Relaxed) > 0 && bestf.is_finite() {
++                // Lagrangian reduced-cost fixing with best y: child via v has sum_y(U\A_v) = bsy - bld[v] and child loads <= parent loads,
++                // so if bsy - bld[v] > top_{rem-1}(bld) the child is infeasible.
++                let r1 = rem - 1;
++                let mut top = [0f64; MAX_N]; let mut nt = 0usize;
++                for j in 0..nv { let l = bld[j]; if nt < r1 { let mut k = nt; nt += 1; while k > 0 && top[k - 1] < l { top[k] = top[k - 1]; k -= 1; } top[k] = l; }
++                    else if r1 > 0 && l > top[r1 - 1] { let mut k = r1 - 1; while k > 0 && top[k - 1] < l { top[k] = top[k - 1]; k -= 1; } top[k] = l; } }
++                let t1: f64 = top[..nt].iter().sum();
++                for j in 0..nv { if bsy - bld[j] > t1 + 1e-7 { let v = vs[j] as usize; forb.w[v >> 6] |= 1u64 << (v & 63); nfix += 1; } }
++                if nfix as usize == nv { pruned = true; }
++            }
++            if SGPROF.load(Ordering::Relaxed) == 2 { eprintln!("SGN rem={rem} nu={nu} nv={nv} nfix={nfix} nnz={} it={it} pr={pruned} us={:.1}", vt.len(), t0.map(|t| t.elapsed().as_nanos() as f64 / 1e3).unwrap_or(0.0)); }
++            if let Some(t0) = t0 { let mut s = SGSTAT.lock().unwrap(); s.0 += 1; s.1 += it as u64; s.2 += pruned as u64; s.3 += t0.elapsed().as_nanos() as u64; }
++            if pruned { d.dual_prunes += 1; return true; }
++        }
++        let dg = DIDIAG.load(Ordering::Relaxed);
++        if dg == rem {
++            let mut ul: [u16; 640] = [0; 640]; let mut nu = 0usize;
++            for w in 0..NW { let mut b = uncov.w[w]; while b != 0 { let t = (w << 6) + b.trailing_zeros() as usize; b &= b - 1; ul[nu] = t as u16; nu += 1; } }
++            let nwu = (nu + 63) / 64; let mut cols: Vec<Vec<u64>> = Vec::new();
++            for w in 0..NW { let mut bits = allowed_full.w[w] & !forb.w[w]; while bits != 0 { let v = (w << 6) + bits.trailing_zeros() as usize; bits &= bits - 1;
++                let mut c = vec![0u64; nwu]; let mut any = false;
++                for i in 0..nu { let t = ul[i] as usize; if ct.masks[v].test(t) { c[i >> 6] |= 1u64 << (i & 63); any = true; } }
++                if any { cols.push(c); } } }
++            let r = crate::lp::lp_bound(&cols, nu, rem as f64, false, 100000, &mut d.lp);
++            if DIPRUNE.load(Ordering::Relaxed) > 0 { d.lps += 1; if r.pruned { d.lp_prunes += 1; return true; } }
++            else { eprintln!("DIDIAG rem={rem} nu={nu} ncols={} S={sum:.4} z={:.4}", cols.len(), r.bound);
++                if std::env::var("LR_DIDUMP").is_ok() && (r.bound - rem as f64).abs() < 0.25 {
++                    let mut out = format!("DIDUMP rem={rem} nu={nu} z={:.6} cols=", r.bound);
++                    for c in &cols { let mut first = true; for i in 0..nu { if (c[i >> 6] >> (i & 63)) & 1 == 1 { if !first { out.push(','); } first = false; out.push_str(&i.to_string()); } } out.push(';'); }
++                    eprintln!("{out}"); } }
++        }
++        d.sum[depth] = sum; d.ub[depth] = [0u64; 10]; for w in 0..NW { d.ub[depth][w] = uncov.w[w]; }
++        d.valid[depth] = true;
++        false
++    })
++}
+ fn cover_dfs_fast<const NW: usize>(
+     ctx: &ChainContext,
+     rem: usize,
+@@ -2139,6 +2510,8 @@
+         return true;
+     }
+     let ct = &ctx.ct;
++    let prof = r29_on();
++    if prof { R29.with(|p| p.borrow_mut().nodes[rem.min(23)] += 1); }
+     if rem == 0 {
+         if covered.is_eq_bitset(&ct.full) {
+             return check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline);
+@@ -2150,6 +2523,15 @@
+     }
+ 
+     let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
++    let mut forb = forb;
++    let rr29 = DUALINH.load(Ordering::Relaxed);
++    if rr29 != usize::MAX && rem < rr29 {
++        let cv0 = [0u16; 641];
++        if r29_dual_node::<NW>(ct, &ctx.allowed_full, rem, depth, &uncov, &mut forb, &cv0, acc, rr29) {
++            stats.cap_prunes += 1;
++            return true;
++        }
++    }
+     let cap = CAP_PRUNE.load(Ordering::Relaxed);
+     let mut need = 0u32;
+     let mut cv = [0u16; 641];
+@@ -2177,8 +2559,10 @@
+             }
+         }
+         let tot: u32 = top[..rem].iter().sum();
++        if prof { R29.with(|p| { let mut p = p.borrow_mut(); let b = ((need as f64 / tot.max(1) as f64) / 0.05) as usize; p.ha[rem][b.min(39)] += 1; }); }
+         if tot < need {
+             stats.cap_prunes += 1;
++            if prof { R29.with(|p| { let mut p = p.borrow_mut(); p.pr_a[rem] += 1; p.dump(rem, depth, 1, need, tot, 0.0, acc, &forb.w); }); }
+             return true;
+         }
+         if cap >= 2 && rem >= 3 {
+@@ -2198,23 +2582,33 @@
+                     }
+                     if mx == 0 {
+                         stats.cap_prunes += 1;
++                        if prof { R29.with(|p| p.borrow_mut().pr_z[rem] += 1); }
+                         return true;
+                     }
+                     lb += INV_F64[mx as usize];
+                 }
+             }
++            if prof { R29.with(|p| { let mut p = p.borrow_mut(); let b = ((lb / rem as f64) / 0.05) as usize; p.hb[rem][b.min(39)] += 1; }); }
+             if lb > rem as f64 + 1e-9 {
+                 stats.cap_prunes += 1;
++                if prof { R29.with(|p| { let mut p = p.borrow_mut(); p.pr_b[rem] += 1; p.dump(rem, depth, 2, need, tot, lb, acc, &forb.w); }); }
+                 return true;
+             }
++            if prof { R29.with(|p| { let mut p = p.borrow_mut(); p.dump(rem, depth, 3, need, tot, lb, acc, &forb.w); }); }
+         }
+     }
++    if rr29 != usize::MAX && rem == rr29 && have_cap && r29_dual_node::<NW>(ct, &ctx.allowed_full, rem, depth, &uncov, &mut forb, &cv, acc, rr29) {
++        stats.cap_prunes += 1;
++        return true;
++    }
+ 
+     match pick_mrv_time_small(ct, &uncov, &forb) {
+         Some((t, deg)) => {
+             if deg == 0 {
++                if prof { R29.with(|p| p.borrow_mut().pr_z[rem] += 1); }
+                 return true;
+             }
++            if prof { R29.with(|p| p.borrow_mut().br[rem] += 1); }
+             let mut cur_forb = forb;
+             for &v16 in &ct.coverers[t] {
+                 let v = v16 as usize;
+@@ -2226,10 +2620,12 @@
+                     let ub: u32 = top[..rem - 1].iter().sum();
+                     if need2 > ub {
+                         stats.cap_prunes += 1;
++                        if prof { R29.with(|p| p.borrow_mut().pc[rem] += 1); }
+                         cur_forb.set(v);
+                         continue;
+                     }
+                 }
++                if prof { R29.with(|p| p.borrow_mut().ch[rem] += 1); }
+                 let next_cov = covered.or_bitset(&ct.masks[v]);
+                 acc[depth] = v as u32;
+                 let mut child_forb = cur_forb;
+@@ -4916,6 +5312,56 @@
+         }
+     }
+ 
++    // r29-bench: LR_SAMPLE=seed:depth -> Knuth-style random descent (no cuts, same MRV branching as the split
++    // region) from a uniformly random split item down to `depth`; run only that node as the single work item.
++    let mut sample_mode = false;
++    if let Ok(sv) = std::env::var("LR_SAMPLE") {
++        sample_mode = true;
++        let mut it = sv.split(':');
++        let seed: u64 = it.next().and_then(|x| x.parse().ok()).expect("LR_SAMPLE=seed:depth");
++        let tdepth: usize = it.next().and_then(|x| x.parse().ok()).expect("LR_SAMPLE=seed:depth");
++        let mut rs: u64 = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x1234_5678_9ABC_DEF1) | 1;
++        let mut rnd = |k: usize| -> usize { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; ((rs >> 11) % (k as u64)) as usize };
++        let mut w: f64 = work.len() as f64;
++        let mut o3cut = false;
++        let mut picked: Option<WorkItem> = None;
++        if !work.is_empty() {
++            let mut cur = work[rnd(work.len())].clone();
++            loop {
++                if cur.depth >= tdepth || cur.rem <= 1 { break; }
++                let mut ch = Vec::new();
++                let mut acc = cur.acc;
++                collect_work_items(&ctx.ct, cur.rem, cur.covered, cur.forb, &mut acc, cur.depth, cur.depth + 1, &mut ch);
++                if ch.is_empty() { w = 0.0; break; }
++                w *= ch.len() as f64;
++                cur = ch[rnd(ch.len())].clone();
++            }
++            if w > 0.0 {
++                // O3 consistency of the sampled prefix (orderly configs only): no prefix element may lie in F_s.
++                if orderly_lvl >= 3 && cur.depth >= 2 && ctx.root_t0 != usize::MAX {
++                    let p = ctx.ct.p as u64;
++                    let rho = ctx.root_rank[cur.acc[1] as usize] as usize;
++                    let rset = &ctx.ct.coverers[ctx.root_t0][..rho.min(ctx.ct.coverers[ctx.root_t0].len())];
++                    'o: for i in 0..cur.depth {
++                        let sv = cur.acc[i] as u64;
++                        for &r16 in rset {
++                            let a = fold_mod(sv * r16 as u64, p);
++                            let b = fold_mod(sv * ctx.inv[r16 as usize] as u64, p);
++                            for j in 0..cur.depth { if j != i { let x = cur.acc[j] as usize; if x == a || x == b { o3cut = true; break 'o; } } }
++                        }
++                    }
++                }
++                picked = Some(cur);
++            }
++        }
++        let d = picked.as_ref().map(|c| c.depth).unwrap_or(0);
++        let r = picked.as_ref().map(|c| c.rem).unwrap_or(0);
++        println!("SAMPLE seed={seed} weight={w:.6e} depth={d} rem={r} o3cut={}", o3cut as u8);
++        work = match picked { Some(c) if !o3cut => vec![c], _ => Vec::new() };
++    }
++    let start = if sample_mode { Instant::now() } else { start };
++    let deadline = if sample_mode { cfg.timeout.map(|d| start + d) } else { deadline };
++
+     let threads = cfg.threads.max(1).min(work.len().max(1));
+     if let Some(hub) = ctx.gpu_hub.as_ref() {
+         hub.reset(threads);
+--- a/src/main.rs	2026-12-06 05:08:38.173819096 +0800
++++ b/src/main.rs	2026-12-06 09:59:30.961292104 +0800
+@@ -903,6 +903,21 @@
+             std::sync::atomic::Ordering::Relaxed,
+         );
+     }
++    for (k, a) in [("LR_DISG", &solver::DISG), ("LR_DISGREM", &solver::DISGREM), ("LR_SGPROF", &solver::SGPROF), ("LR_SGDELTA", &solver::SGDELTA), ("LR_SGABORT", &solver::SGABORT), ("LR_SGWARM", &solver::SGWARM), ("LR_SGBETA", &solver::SGBETA), ("LR_SGFIX", &solver::SGFIXON), ("LR_SGSTART", &solver::SGSTART), ("LR_SGIMPL", &solver::SGIMPL), ("LR_SGSIB", &solver::SGSIB), ("LR_SGMINREM", &solver::SGMINREM), ("LR_SGGATE", &solver::SGGATE)] {
++        if let Ok(x) = env::var(k) { a.store(x.parse().expect("invalid"), std::sync::atomic::Ordering::Relaxed); }
++    }
++    if let Ok(x) = env::var("LR_DIPRUNE") {
++        solver::DIPRUNE.store(x.parse().expect("invalid LR_DIPRUNE"), std::sync::atomic::Ordering::Relaxed);
++    }
++    if let Ok(x) = env::var("LR_DIDIAG") {
++        solver::DIDIAG.store(x.parse().expect("invalid LR_DIDIAG"), std::sync::atomic::Ordering::Relaxed);
++    }
++    if let Ok(x) = env::var("LR_DIFIX") {
++        solver::FIXMODE.store(x.parse().expect("invalid LR_DIFIX"), std::sync::atomic::Ordering::Relaxed);
++    }
++    if let Ok(x) = env::var("LR_DUALINH") {
++        solver::DUALINH.store(x.parse().expect("invalid LR_DUALINH"), std::sync::atomic::Ordering::Relaxed);
++    }
+     if let Ok(x) = env::var("LR_ORDERLY_AUTO") {
+         solver::ORDERLY_AUTO.store(
+             x != "0" && !x.is_empty(),

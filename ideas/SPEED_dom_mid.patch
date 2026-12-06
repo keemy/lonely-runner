@@ -1,0 +1,46 @@
+--- a/tools/solver/src/solver.rs
++++ b/tools/solver/src/solver.rs
+@@ -718,7 +718,7 @@
+     let lvl = &ctx.levels[step_idx + 1];
+     let is_last_step = step_idx + 1 == ctx.steps.len();
+ 
+-    if ctx.dom_lift && is_last_step && (5..=8).contains(&c) && crate::math::is_prime(c) && !q_old.is_multiple_of(c) && !fix0 {
++    if ctx.dom_lift && (is_last_step || dom_mid()) && (5..=8).contains(&c) && crate::math::is_prime(c) && !q_old.is_multiple_of(c) && !fix0 {
+         if n == 13 && c == 7 && ctx.use_ext {
+             if is_tight_lift_mod_q(&v_parent[..13], q_old as u64) {
+                 match ctx.t13_lift7_closed.get() {
+@@ -776,7 +776,10 @@
+                 }
+             }
+         }
+-        return match dom_dfs_prime_lift(ctx, lvl, c, q_old, &v_parent[..n], stats, stop, max_surv, deadline) {
++        let _old_nx = DOM_NEXT.with(|x| x.replace(if is_last_step { usize::MAX } else { step_idx + 1 }));
++        let _r = dom_dfs_prime_lift(ctx, lvl, c, q_old, &v_parent[..n], stats, stop, max_surv, deadline);
++        DOM_NEXT.with(|x| x.set(_old_nx));
++        return match _r {
+             Ok(true) => true,
+             Ok(false) => !(max_surv == 1 || stats.survivors.len() >= max_surv || stop.load(Ordering::Relaxed)),
+             Err(()) => false,
+@@ -7132,6 +7135,15 @@
+                 stats.full_witness_hits += 1;
+                 return Ok(true);
+             }
++            let nx = DOM_NEXT.with(|x| x.get());
++            if nx != usize::MAX {
++                let mut parent = [0u32; MAX_N];
++                parent[..n].copy_from_slice(&u[..n]);
++                let mut child = [0u32; MAX_N];
++                let ok = lift_step_search(ctx, nx, &parent, &mut child, stats, stop, max_surv, deadline);
++                DOM_NEXT.with(|x| x.set(nx));
++                if ok { return Ok(true); } else { return Err(()); }
++            }
+             stats.survivors.push(u[..n].to_vec());
+             if max_surv == 1 || stats.survivors.len() >= max_surv {
+                 stop.store(true, Ordering::Relaxed);
+@@ -8125,3 +8137,6 @@
+     }
+ }
+ 
++// r29-silver prototype: MRV (dom) lift at intermediate prime steps (env LR_DOM_MID=1).
++thread_local! { static DOM_NEXT: std::cell::Cell<usize> = std::cell::Cell::new(usize::MAX); }
++fn dom_mid() -> bool { static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *M.get_or_init(|| std::env::var("LR_DOM_MID").map(|v| v == "1").unwrap_or(false)) }
