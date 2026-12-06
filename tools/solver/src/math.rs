@@ -167,6 +167,15 @@ pub struct CoverTables {
     pub disjoint_times: Vec<BitSet>,
     /// True iff `disjoint_times[t]` is non-empty for some `t`.
     pub has_disjoint_pairs: bool,
+    /// Number of 4-bit time nibbles `ceil(half / 4)` for NEON `pattab` weighted-gain evaluation.
+    pub n_nibs: usize,
+    /// Speed count `half + 1` rounded up to a multiple of 16 for SIMD-aligned `mask_nibs`.
+    pub n_v_pad: usize,
+    /// Transposed 4-bit nibble masks: `mask_nibs[nib * n_v_pad + v]` holds the 4-bit pattern of
+    /// times `(4*nib)..(4*nib+4)` covered by speed `v` (`0` for `v == 0` or `v > half`).
+    pub mask_nibs: Vec<u8>,
+    /// Maximum number of bad times covered by any single speed `v in 1..=half` (for `u16` overflow guard).
+    pub max_mask_pop: usize,
 }
 
 impl CoverTables {
@@ -182,14 +191,29 @@ impl CoverTables {
         let mut masks = vec![BitSet::ZERO; half + 1];
         let mut coverers = vec![Vec::new(); half];
         let mut coverer_bits = vec![BitSet::ZERO; half];
+        let mut max_mask_pop = 0usize;
         for v in 1..=half {
+            let mut pop = 0usize;
             for t in 0..half {
                 // `isBadTime n p (t + 1) v` == `!gap_holds(n, t + 1, p, v)`
                 if !gap_holds(n as u32, (t + 1) as u32, p, v as u32) {
                     masks[v].set(t);
                     coverers[t].push(v as u16);
                     coverer_bits[t].set(v);
+                    pop += 1;
                 }
+            }
+            if pop > max_mask_pop {
+                max_mask_pop = pop;
+            }
+        }
+        let n_nibs = (half + 3) / 4;
+        let n_v_pad = ((half + 1) + 15) & !15;
+        let mut mask_nibs = vec![0u8; n_nibs * n_v_pad];
+        for v in 1..=half {
+            for nb in 0..n_nibs {
+                mask_nibs[nb * n_v_pad + v] =
+                    ((masks[v].w[nb >> 4] >> ((nb & 15) << 2)) & 0xF) as u8;
             }
         }
         let mut disjoint_times = vec![BitSet::ZERO; half];
@@ -219,6 +243,10 @@ impl CoverTables {
             cov_nw,
             disjoint_times,
             has_disjoint_pairs,
+            n_nibs,
+            n_v_pad,
+            mask_nibs,
+            max_mask_pop,
         }
     }
 }

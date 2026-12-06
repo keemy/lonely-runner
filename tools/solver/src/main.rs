@@ -9,6 +9,8 @@ pub mod lp_active;
 pub mod lp_cuts;
 pub mod lpw;
 pub mod metal_gpu;
+pub mod nogood;
+pub mod sat_lift;
 pub mod wgain;
 mod math;
 mod solver;
@@ -93,13 +95,24 @@ USAGE:
 ENV:
   LR_CAP=0|1|2 (default 2)     LR_CAP_MIN_REM=2     LR_LIFT_PRUNE=1|0 (default 1)
   LR_LPCUT=0|R (default 0)  LR_LPCUT_MAX=20          LR_LPWARM=0|1 (default 0)
-  LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..5 (default 0) LR_CLIQUE=0|1|2 (default 0)
-  LR_HW=0|1|2 (default 0)    LR_WGAIN=0|1|2|3 (default 0) LR_WGAIN_MIN_REM=3
-  LR_UNIT_PROP=0|1 (default auto)
-  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)    LR_GPU_BATCH=65536
-  LR_GPU_STEPS=8192          LR_GPU_CPU_STEAL=0|1 (default 1)
+  LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..6 (default 0) LR_CLIQUE=0|1|2 (default 0)
+  LR_HW=0..3 (default 0)    LR_WGAIN=0..5 (default 0)     LR_WGAIN_ROUNDS=0|1..32 (0=auto)
+  LR_WGAIN_WARM=0|1|2 (def 1) LR_WGAIN_MIN_REM=3          LR_UNIT_PROP=0|1 (default auto)
+  LR_WGAIN_PATTAB=0..4 (def 4) LR_WGAIN_PREPRUNE=0|1 (def 1) LR_WGAIN_FAST_EXIT=0|1|2 LR_OVLCORE=0|1
+  LR_IRRED=0|1 (default 0; minimal-cover irredundance w/ s < n completion)
+  LR_NOGOOD=0|1 (default 0; TranslateNogood orbit cache)   LR_NOGOOD_MAX_DEPTH=4
+  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)       LR_GPU_BATCH=65536
+  LR_GPU_STEPS=8192          LR_GPU_CPU_STEAL=0|1 (def 1)  LR_GPU_PREPRUNE=0|1 (def 0)
+  LR_GPU_WGAIN=0..4          LR_GPU_WGAIN_ROUNDS=0|1..32   LR_GPU_WGAIN_MIN_REM=0|R
+  LR_GPU_HW=0..2             LR_GPU_BRANCH4=0|1            LR_GPU_UNIT_PROP=0|1
+  LR_GPU_FLAGS=0..65535 (def 5735: 615|warm-stack|warm-first; +128 O4, +256 stall2, +2048 ovlcore, +8192 skip-hw1, +16384 w0-64, +32768 skip-cap)
   LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
   LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for final prime lifts c in 5..=7)
+  LR_DOM_MID=0|1 (default 1; also use dom_dfs on intermediate prime lifts c in 5..=7; never c=3)
+  LR_SAT_LIFT=0|1|2 (default 1; 1=dom(2e5)->SAT(1e6)->dom fallback on final prime step, 2=direct SAT)
+  LR_DUALINH=R (default off; inherited LP dual + dual fixing from rem==R down, e.g. 10 for k=20/21)
+  LR_DIBRANCH=0|1 (def 0)    LR_DIFIX=0|1|2 (def 1)        LR_DISG=K (opt subgrad, def 0)
+  LR_DISGREM=8   LR_SGBETA=700   LR_SGDELTA=3   LR_SAMPLE=seed:D
   LR_ORDERLY=0|1|3|4|5|auto (search only; forces fix0 off; ignored by cert)
   LR_ORDERLY_AUTO=0|1          LR_ORDERLY_LEAF=1            LR_SPLIT_DEPTH=D     LR_SHARD=i/N     LR_SHARD_INFO=1
 
@@ -199,6 +212,24 @@ fn cmd_solve(args: &[String]) {
         println!(
             "ALGSTATS clique_prunes={} clique_fixed={} hw_prunes={}",
             st.clique_prunes, st.clique_fixed, st.hw_prunes
+        );
+    }
+    if st.irred_prunes > 0
+        || st.irred_forb_kills > 0
+        || solver::IRRED.load(std::sync::atomic::Ordering::Relaxed) > 0
+    {
+        println!(
+            "IRREDSTATS prunes={} forb_kills={}",
+            st.irred_prunes, st.irred_forb_kills
+        );
+    }
+    if st.nogood_hits > 0
+        || st.nogood_learns > 0
+        || solver::NOGOOD.load(std::sync::atomic::Ordering::Relaxed) > 0
+    {
+        println!(
+            "NOGOODSTATS hits={} learns={}",
+            st.nogood_hits, st.nogood_learns
         );
     }
     if st.gpu_items > 0 || st.gpu_batches > 0 || solver::GPU_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0 {
@@ -837,6 +868,96 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    if let Ok(x) = env::var("LR_WGAIN_ROUNDS") {
+        solver::WGAIN_ROUNDS.store(
+            x.parse().expect("invalid LR_WGAIN_ROUNDS"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_WARM") {
+        solver::WGAIN_WARM.store(
+            x.parse().expect("invalid LR_WGAIN_WARM"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_PATTAB") {
+        solver::WGAIN_PATTAB.store(
+            x.parse().expect("invalid LR_WGAIN_PATTAB"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_PREPRUNE") {
+        solver::WGAIN_PREPRUNE.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_FAST_EXIT") {
+        solver::WGAIN_FAST_EXIT.store(
+            x.parse().expect("invalid LR_WGAIN_FAST_EXIT"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_OVLCORE") {
+        solver::OVLCORE.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_PREPRUNE") {
+        solver::GPU_PREPRUNE.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_WGAIN") {
+        solver::GPU_WGAIN.store(
+            x.parse().expect("invalid LR_GPU_WGAIN"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_WGAIN_ROUNDS") {
+        solver::GPU_WGAIN_ROUNDS.store(
+            x.parse().expect("invalid LR_GPU_WGAIN_ROUNDS"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_WGAIN_MIN_REM") {
+        solver::GPU_WGAIN_MIN_REM.store(
+            x.parse().expect("invalid LR_GPU_WGAIN_MIN_REM"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_FLAGS") {
+        solver::GPU_FLAGS.store(
+            x.parse().expect("invalid LR_GPU_FLAGS"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_HW") {
+        solver::GPU_HW.store(
+            x.parse().expect("invalid LR_GPU_HW"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_BRANCH4") {
+        solver::GPU_BRANCH4.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_GPU_UNIT_PROP") {
+        solver::GPU_UNIT_PROP.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_DIBRANCH") {
+        solver::DIBRANCH.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
     if let Ok(x) = env::var("LR_WGAIN_MIN_REM") {
         solver::WGAIN_MIN_REM.store(
             x.parse::<usize>().expect("invalid LR_WGAIN_MIN_REM").max(1),
@@ -903,6 +1024,55 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    if let Ok(x) = env::var("LR_DOM_MID") {
+        solver::DOM_MID.store(
+            x.parse().expect("invalid LR_DOM_MID"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_SAT_LIFT") {
+        solver::SAT_LIFT.store(
+            x.parse().expect("invalid LR_SAT_LIFT"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_DUALINH") {
+        let v: usize = if x == "0" || x.eq_ignore_ascii_case("off") || x.is_empty() {
+            usize::MAX
+        } else {
+            x.parse().expect("invalid LR_DUALINH")
+        };
+        solver::DUALINH.store(v, std::sync::atomic::Ordering::Relaxed);
+    }
+    for (k, a) in [
+        ("LR_DIFIX", &solver::DIFIX),
+        ("LR_DISG", &solver::DISG),
+        ("LR_DISGREM", &solver::DISGREM),
+        ("LR_SGBETA", &solver::SGBETA),
+        ("LR_SGDELTA", &solver::SGDELTA),
+    ] {
+        if let Ok(x) = env::var(k) {
+            a.store(x.parse().expect("invalid env int"), std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    if let Ok(x) = env::var("LR_IRRED") {
+        solver::IRRED.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_NOGOOD") {
+        solver::NOGOOD.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_NOGOOD_MAX_DEPTH") {
+        solver::NOGOOD_MAX_DEPTH.store(
+            x.parse().expect("invalid LR_NOGOOD_MAX_DEPTH"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
     if let Ok(x) = env::var("LR_ORDERLY_AUTO") {
         solver::ORDERLY_AUTO.store(
             x != "0" && !x.is_empty(),
@@ -954,6 +1124,21 @@ fn main() {
                 }
             }
             knuth::run_lift(n, p, &steps, use_ext, probes, threads, seed);
+        }
+        "satlift" => {
+            let a = &args[1..];
+            if a.len() < 5 {
+                eprintln!("USAGE: lr-solver satlift <n> <p> <ell_parent> <c> <v0,v1,...> [timeout_ms]");
+                process::exit(1);
+            }
+            let n: usize = a[0].parse().expect("invalid n");
+            let p: u32 = a[1].parse().expect("invalid p");
+            let ell_parent: u32 = a[2].parse().expect("invalid ell_parent");
+            let c: u32 = a[3].parse().expect("invalid c");
+            let v_parent: Vec<u32> = a[4].split(',').map(|s| s.parse().expect("invalid v")).collect();
+            let timeout_ms: u64 = a.get(5).map(|s| s.parse().expect("invalid timeout_ms")).unwrap_or(15000);
+            let use_wshift = env::var("LR_WSHIFT").map(|v| v != "0" && !v.is_empty()).unwrap_or(false);
+            solver::bench_single_parent_lift(n, p, ell_parent, c, &v_parent, true, use_wshift, timeout_ms);
         }
         "-h" | "--help" | "help" => print_usage(),
         other => {
@@ -2028,10 +2213,13 @@ mod tests {
         }
         let cfg = crate::metal_gpu::GpuLaunchConfig {
             unit_prop: true,
-            use_wgain: false,
+            use_wgain: 0,
             use_branch4: true,
             use_hw: 1,
             step_budget: 256,
+            wgain_rounds: 1,
+            wgain_min_rem: 3,
+            gpu_flags: 7,
         };
         let drain_all = |max_l: u32, max_o: u32| -> Vec<[u16; 24]> {
             let mut pending = items.clone();
@@ -2066,6 +2254,263 @@ mod tests {
     }
 
     #[test]
+    fn test_metal_gpu_wgain_subgrad_equivalence() {
+        use std::collections::HashSet;
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        let cases: &[(usize, u32, &[u32], usize, u32)] = &[
+            (6, 47, &[2, 2], 4, 4),
+            (7, 43, &[2, 2], 4, 4),
+            (8, 89, &[2], 4, 4),
+            (11, 199, &[2, 2], 5, 4),
+            (12, 251, &[2, 2, 2], 6, 4),
+            (13, 139, &[2, 2, 2, 2, 7], 6, 4),
+        ];
+        for &(n, p, steps, grem, ord_lvl) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 8,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &(wg_gpu, rounds, wg_min_rem, steal) in &[
+                (1usize, 1usize, 3usize, 0usize),
+                (2usize, 2usize, 3usize, 0usize),
+                (3usize, 4usize, 3usize, 0usize),
+                (4usize, 4usize, 3usize, 0usize),
+                (4usize, 6usize, 2usize, 1usize),
+            ] {
+                let gst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(true),
+                        wshift: Some(false),
+                        wgain_mode: Some(4),
+                        wgain_rounds: Some(4),
+                        hw_mode: Some(2),
+                        branch_mode: Some(6),
+                        unit_prop: Some(true),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(grem),
+                        gpu_cpu_steal: Some(steal),
+                        gpu_wgain: Some(wg_gpu),
+                        gpu_wgain_rounds: Some(rounds),
+                        gpu_wgain_min_rem: Some(wg_min_rem),
+                        gpu_flags: Some(7),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert!(
+                    gst.gpu_batches > 0 && gst.gpu_nodes > 0,
+                    "expected GPU activity n={n} p={p}"
+                );
+                assert_eq!(
+                    gst.empty, base.empty,
+                    "gpu subgrad empty mismatch n={n} p={p} wg={wg_gpu} rounds={rounds} min_rem={wg_min_rem} steal={steal}"
+                );
+                let g_orbits: HashSet<Vec<u32>> = gst
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(
+                    g_orbits, base_orbits,
+                    "gpu subgrad orbits mismatch n={n} p={p} wg={wg_gpu} rounds={rounds}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_irredundance_orbit_equivalence() {
+        use std::collections::HashSet;
+        let cases: &[(usize, u32, &[u32])] = &[
+            (6, 13, &[2]),
+            (6, 19, &[2, 2]),
+            (6, 23, &[2, 2]),
+            (7, 19, &[2]),
+            (7, 29, &[2, 2]),
+            (8, 23, &[2]),
+            (8, 31, &[2, 2]),
+            (10, 43, &[2]),
+            (12, 167, &[2, 2]),
+            (12, 199, &[2, 2]),
+            (13, 139, &[2, 2, 2, 2, 7]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 8,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    irred: Some(false),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &(ord_lvl, ord_leaf, wg, hw, br) in &[
+                (0u32, false, 0usize, 0usize, 0usize),
+                (4u32, true, 4usize, 2usize, 6usize),
+            ] {
+                let ist = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        wshift: Some(false),
+                        wgain_mode: Some(wg),
+                        wgain_rounds: Some(4),
+                        hw_mode: Some(hw),
+                        branch_mode: Some(br),
+                        unit_prop: Some(true),
+                        irred: Some(true),
+                        gpu_mode: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert_eq!(
+                    ist.empty, base.empty,
+                    "irred empty mismatch n={n} p={p} ord={ord_lvl} wg={wg}"
+                );
+                let i_orbits: HashSet<Vec<u32>> = ist
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(
+                    i_orbits, base_orbits,
+                    "irred orbits mismatch n={n} p={p} ord={ord_lvl} wg={wg}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_translate_nogood_orbit_equivalence() {
+        use std::collections::HashSet;
+        let cases: &[(usize, u32, &[u32])] = &[
+            (6, 23, &[2, 2]),
+            (7, 29, &[2, 2]),
+            (8, 31, &[2, 2]),
+            (10, 43, &[2]),
+            (12, 167, &[2, 2]),
+            (12, 199, &[2, 2]),
+            (13, 139, &[2, 2, 2, 2, 7]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 8,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    nogood: Some(false),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &(ord_lvl, ord_leaf, wg, hw, br) in &[
+                (0u32, false, 0usize, 0usize, 0usize),
+                (3u32, true, 4usize, 2usize, 6usize),
+                (4u32, true, 4usize, 2usize, 6usize),
+            ] {
+                let nst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(ord_lvl),
+                        orderly_leaf: Some(ord_leaf),
+                        wshift: Some(false),
+                        wgain_mode: Some(wg),
+                        wgain_rounds: Some(4),
+                        hw_mode: Some(hw),
+                        branch_mode: Some(br),
+                        unit_prop: Some(true),
+                        nogood: Some(true),
+                        nogood_max_depth: Some(4),
+                        gpu_mode: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert_eq!(
+                    nst.empty, base.empty,
+                    "nogood empty mismatch n={n} p={p} ord={ord_lvl} wg={wg}"
+                );
+                let n_orbits: HashSet<Vec<u32>> = nst
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(
+                    n_orbits, base_orbits,
+                    "nogood orbits mismatch n={n} p={p} ord={ord_lvl} wg={wg}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_p_gt_1025_bitset_and_metal() {
         let ct = CoverTables::new(10, 1031);
         assert_eq!(ct.half, 515);
@@ -2078,6 +2523,366 @@ mod tests {
         if let Ok(gctx) = crate::metal_gpu::MetalDfsContext::new(&ct) {
             assert_eq!(gctx.nw32, 17);
             assert_eq!(gctx.cov_nw32, 17);
+        }
+    }
+
+    #[test]
+    fn test_dualinh_dibranch_and_hybrid_gpu_equivalence() {
+        use std::collections::HashSet;
+        let probe_ct = CoverTables::new(7, 43);
+        let has_metal = crate::metal_gpu::MetalDfsContext::new(&probe_ct).is_ok();
+        let cases: &[(usize, u32, &[u32], usize, usize)] = &[
+            (6, 47, &[2, 2], 5, 4),
+            (7, 43, &[2, 2], 5, 4),
+            (8, 89, &[2], 6, 4),
+            (11, 199, &[2, 2], 8, 5),
+            (12, 251, &[2, 2, 2], 8, 6),
+            (13, 139, &[2, 2, 2, 2, 7], 8, 6),
+        ];
+        for &(n, p, steps, di_rem, grem) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            // 1. CPU O4 + DUALINH + DIBRANCH=1
+            let di_st = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wshift: Some(false),
+                    dualinh: Some(di_rem),
+                    dibranch: Some(true),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            assert_eq!(di_st.empty, base.empty, "dibranch empty mismatch n={n} p={p}");
+            let di_orbits: HashSet<Vec<u32>> = di_st
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+            assert_eq!(di_orbits, base_orbits, "dibranch orbits mismatch n={n} p={p}");
+
+            // 2. Hybrid CPU O4 + DUALINH + PREPRUNE + STEAL + Metal GPU12 (decoupled HW/B4/UP)
+            if has_metal {
+                for &dibr in &[false, true] {
+                    let hst = solver::solve_prime_with_full_opts(
+                        &cfg,
+                        solver::SolverOpts {
+                            orderly_lvl: Some(4),
+                            orderly_leaf: Some(true),
+                            wshift: Some(false),
+                            dualinh: Some(di_rem),
+                            dibranch: Some(dibr),
+                            gpu_mode: Some(1),
+                            gpu_rem: Some(grem),
+                            gpu_preprune: Some(true),
+                            gpu_cpu_steal: Some(1),
+                            gpu_wgain: Some(4),
+                            gpu_wgain_rounds: Some(8),
+                            gpu_wgain_min_rem: Some(3),
+                            gpu_flags: Some(7 | 32 | 64 | 128 | 256),
+                            ..solver::SolverOpts::default()
+                        },
+                    );
+                    assert_eq!(
+                        hst.empty, base.empty,
+                        "hybrid DI+GPU empty mismatch n={n} p={p} dibr={dibr}"
+                    );
+                    let h_orbits: HashSet<Vec<u32>> = hst
+                        .survivors
+                        .iter()
+                        .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                        .collect();
+                    assert_eq!(
+                        h_orbits, base_orbits,
+                        "hybrid DI+GPU orbits mismatch n={n} p={p} dibr={dibr}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_o4_and_stagnation_equivalence() {
+        use std::collections::HashSet;
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        let cases: &[(usize, u32, &[u32], usize)] = &[
+            (6, 47, &[2, 2], 4),
+            (7, 43, &[2, 2], 4),
+            (8, 89, &[2], 4),
+            (11, 199, &[2, 2], 5),
+            (12, 251, &[2, 2, 2], 6),
+            (13, 139, &[2, 2, 2, 2, 7], 6),
+        ];
+        for &(n, p, steps, grem) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &flags in &[7u32 | 32 | 64 | 128 | 256, 7u32 | 32 | 64 | 128 | 512] {
+                let gst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wshift: Some(false),
+                        wgain_mode: Some(4),
+                        wgain_rounds: Some(4),
+                        hw_mode: Some(2),
+                        branch_mode: Some(6),
+                        unit_prop: Some(true),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(grem),
+                        gpu_cpu_steal: Some(0),
+                        gpu_wgain: Some(4),
+                        gpu_wgain_rounds: Some(12),
+                        gpu_wgain_min_rem: Some(3),
+                        gpu_flags: Some(flags),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert!(gst.gpu_nodes > 0, "expected GPU nodes n={n} p={p} flags={flags}");
+                assert_eq!(gst.empty, base.empty, "o4/stag empty mismatch n={n} p={p} flags={flags}");
+                let g_orbits: HashSet<Vec<u32>> = gst
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(g_orbits, base_orbits, "o4/stag orbits mismatch n={n} p={p} flags={flags}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_cpu_pattab_warm_ovlcore_equivalence() {
+        use std::collections::HashSet;
+        let cases: &[(usize, u32, &[u32])] = &[
+            (6, 47, &[2, 2]),
+            (7, 43, &[2, 2]),
+            (8, 89, &[2]),
+            (11, 199, &[2, 2]),
+            (12, 251, &[2, 2, 2]),
+            (13, 139, &[2, 2, 2, 2, 7]),
+        ];
+        for &(n, p, steps) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &(rounds, warm, warm_persist, pattab, preprune, hw, min_rem, fast_exit, ovl, label) in &[
+                (12usize, true, false, 1usize, false, 2usize, 3usize, 0usize, false, "pattab1+warm"),
+                (12usize, true, false, 1usize, true, 3usize, 3usize, 0usize, false, "pattab1+warm+preprune+hw3"),
+                (12usize, true, false, 2usize, true, 3usize, 2usize, 0usize, false, "pattab2+warm+preprune+r2"),
+                (16usize, true, true, 2usize, true, 3usize, 2usize, 0usize, false, "pattab2+persist+preprune+r2+16"),
+                (16usize, true, false, 3usize, true, 3usize, 2usize, 0usize, false, "pattab3+warm+preprune+r2+16"),
+                (16usize, true, true, 4usize, true, 3usize, 2usize, 0usize, false, "pattab4+persist+preprune+r2+16"),
+                (16usize, true, true, 3usize, true, 3usize, 2usize, 0usize, false, "pattab3+persist+preprune+r2+16"),
+                (12usize, true, true, 2usize, true, 3usize, 2usize, 0usize, true, "pattab2+persist+ovlcore"),
+                (12usize, true, false, 2usize, true, 3usize, 2usize, 2usize, false, "pattab2+warm+preprune+r2+fe2"),
+                (12usize, true, false, 1usize, false, 2usize, 3usize, 0usize, true, "pattab1+warm+ovlcore"),
+                (4usize, false, false, 0usize, false, 2usize, 3usize, 0usize, true, "u64+ovlcore"),
+            ] {
+                let st = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wshift: Some(false),
+                        wgain_mode: Some(4),
+                        wgain_rounds: Some(rounds),
+                        wgain_warm: Some(warm),
+                        wgain_warm_persist: Some(warm_persist),
+                        wgain_pattab: Some(pattab),
+                        wgain_preprune: Some(preprune),
+                        wgain_fast_exit: Some(fast_exit),
+                        wgain_min_rem: Some(min_rem),
+                        ovlcore: Some(ovl),
+                        hw_mode: Some(hw),
+                        branch_mode: Some(6),
+                        unit_prop: Some(true),
+                        gpu_mode: Some(0),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert_eq!(st.empty, base.empty, "{label} empty mismatch n={n} p={p}");
+                let orbits: HashSet<Vec<u32>> = st
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(orbits, base_orbits, "{label} orbits mismatch n={n} p={p}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_warm_and_ovlcore_equivalence() {
+        use std::collections::HashSet;
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        let cases: &[(usize, u32, &[u32], usize)] = &[
+            (6, 47, &[2, 2], 4),
+            (7, 43, &[2, 2], 4),
+            (8, 89, &[2], 4),
+            (11, 199, &[2, 2], 5),
+            (12, 251, &[2, 2, 2], 6),
+            (13, 139, &[2, 2, 2, 2, 7], 6),
+        ];
+        for &(n, p, steps, grem) in cases {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin = steps.iter().product::<u32>() * p;
+            let base = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(0),
+                    orderly_leaf: Some(false),
+                    wgain_mode: Some(0),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            let base_orbits: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                .collect();
+
+            for &(flags, min_rem) in &[
+                (615u32 | 1024, 3u32),
+                (615u32 | 2048, 3u32),
+                (615u32 | 1024 | 2048, 3u32),
+                (1639u32 | 4096, 3u32),
+                (1639u32 | 4096 | 8192, 2u32),
+                (5735u32 | 16384, 2u32),
+                (5735u32 | 32768, 2u32),
+            ] {
+                let gst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wshift: Some(false),
+                        wgain_mode: Some(4),
+                        wgain_rounds: Some(12),
+                        wgain_warm: Some(true),
+                        wgain_pattab: Some(1),
+                        wgain_preprune: Some(true),
+                        wgain_min_rem: Some(min_rem as usize),
+                        ovlcore: Some(true),
+                        hw_mode: Some(2),
+                        branch_mode: Some(6),
+                        unit_prop: Some(true),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(grem),
+                        gpu_cpu_steal: Some(0),
+                        gpu_wgain: Some(4),
+                        gpu_wgain_rounds: Some(12),
+                        gpu_wgain_min_rem: Some(min_rem as usize),
+                        gpu_flags: Some(flags),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert!(gst.gpu_nodes > 0, "expected GPU nodes n={n} p={p} flags={flags}");
+                assert_eq!(gst.empty, base.empty, "warm/ovl empty mismatch n={n} p={p} flags={flags} r={min_rem}");
+                let g_orbits: HashSet<Vec<u32>> = gst
+                    .survivors
+                    .iter()
+                    .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
+                    .collect();
+                assert_eq!(g_orbits, base_orbits, "warm/ovl orbits mismatch n={n} p={p} flags={flags} r={min_rem}");
+            }
         }
     }
 }

@@ -24,6 +24,10 @@ typedef struct {
     uint32_t o3_len;
     uint32_t rank1_stride;
     uint32_t num_rho;
+    uint32_t wgain_rounds;
+    uint32_t wgain_min_rem;
+    uint32_t gpu_flags;
+    uint32_t _pad_params;
 } GpuParams;
 
 typedef struct {

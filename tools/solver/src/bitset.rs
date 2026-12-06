@@ -167,6 +167,17 @@ impl<const NW: usize> SmallBitSet<NW> {
     }
 
     #[inline(always)]
+    pub fn and_bitset(&self, other: &BitSet) -> Self {
+        let mut w = [0u64; NW];
+        let mut i = 0;
+        while i < NW {
+            w[i] = self.w[i] & other.w[i];
+            i += 1;
+        }
+        Self { w }
+    }
+
+    #[inline(always)]
     pub fn and_not_from_bitset(full: &BitSet, covered: &Self) -> Self {
         let mut w = [0u64; NW];
         let mut i = 0;
