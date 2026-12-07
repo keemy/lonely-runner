@@ -473,23 +473,14 @@ fn schur_kills(seq: &[usize], t_cap: u128, s1: usize, w0: usize, k: usize, t: us
         None => return false,
     };
     let rhs = t_cap.saturating_mul((s1 as u128).pow((t - 1) as u32));
-    for r_sub in lo_r..=r {
-        let mut lhs = lhs_pow;
-        let mut overflowed = false;
-        for &w in &seq[(t + 1).min(r_sub)..r_sub] {
-            match lhs.checked_mul(w as u128) {
-                Some(v) => lhs = v,
-                None => {
-                    overflowed = true;
-                    break;
-                }
-            }
-        }
-        if !overflowed && lhs <= rhs {
-            return true;
+    let mut lhs = lhs_pow;
+    for &w in &seq[(t + 1).min(r)..r] {
+        match lhs.checked_mul(w as u128) {
+            Some(v) => lhs = v,
+            None => return false,
         }
     }
-    false
+    lhs <= rhs
 }
 
 fn schur_cap_k(seq: &[usize], t_cap: Option<u128>, s1: usize, w0: usize, k: usize, kw0: usize) -> i128 {
@@ -599,7 +590,7 @@ pub fn check_seq_rr(n: usize, a: usize, s: &[usize], t_cap: Option<u128>) -> boo
     let (dn, dd) = (dn as i128, dd as i128);
     if s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 3 {
         check_seq_333(a, s, dn, dd)
-    } else if s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 5 {
+    } else if a >= 7 && s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 5 {
         check_seq_335(a, s, dn, dd) || check_seq_gen(a, s, dn, dd, t_cap)
     } else {
         check_seq_gen(a, s, dn, dd, t_cap)

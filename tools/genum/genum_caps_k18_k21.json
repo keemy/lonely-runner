@@ -1,6 +1,5 @@
 {
-  "algo_version": "lr-genum-v1.0.0",
-  "mit_attribution": "David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)",
+  "algo_version": "lr-genum-v1.0.0-s6",
   "threads": 12,
   "n17": {
     "n": 17,
@@ -273,7 +272,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1503,
         "thmk_refuted_all": false,
         "timing_s": 10.3231,
         "sha256": "5653f5aa6b5465f27ee59173c37ff93a0135f730ef72838492475c924b90b2f1",
@@ -289,7 +288,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 2599,
+        "maxg": 2199,
         "thmk_refuted_all": false,
         "timing_s": 13.8217,
         "sha256": "cf4eb3a90ed4b0452f02225a1cf10406258d88e0c83777ec9a606b2de05f5355",
@@ -305,7 +304,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 2835,
+        "maxg": 2599,
         "thmk_refuted_all": false,
         "timing_s": 0.0,
         "sha256": "67be560e28d1f6a416ec03e04ee2ef7b15bb7c414b3d31c431d004dc24b87809",
@@ -374,6 +373,21 @@
         "timing_s": 76.9806,
         "sha256": "1d722265c57f95f6b97f034d58e270f732a1cc3ecc5ba7daff5f96a59a31989d",
         "surviving_orbits": []
+      },
+      {
+        "r": 5,
+        "a": 13,
+        "maxg": 3022
+      },
+      {
+        "r": 5,
+        "a": 14,
+        "maxg": 3498
+      },
+      {
+        "r": 6,
+        "a": 10,
+        "maxg": 60025
       }
     ]
   },
@@ -680,7 +694,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 2835,
+        "maxg": 2625,
         "thmk_refuted_all": false,
         "timing_s": 0.0,
         "sha256": "b8296492095e8c0ed55be108f5138c613323c2ef7326448621afce7dfcbe86ef",
@@ -696,7 +710,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 2835,
+        "maxg": 2673,
         "thmk_refuted_all": false,
         "timing_s": 0.0,
         "sha256": "7bd4f3920b49ceeeedc6426b1fd45d4d971185ac7a08a08d33b8326c2f635202",
@@ -1039,7 +1053,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 879,
+        "maxg": 499,
         "thmk_refuted_all": false,
         "timing_s": 6.8576,
         "sha256": "9126ad50452460a4b1b9a82e2d514e2d6ce94e705d79c89b3b1b9d06709d81c8",
@@ -1055,7 +1069,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1379,
+        "maxg": 1259,
         "thmk_refuted_all": false,
         "timing_s": 32.4087,
         "sha256": "5a9aa690e75b18b96da1e8a91d714ac6247087269d95abd80b701632a8b57444",
@@ -1252,6 +1266,21 @@
         "timing_s": 110.6262,
         "sha256": "0b4f5889afbacd5485aa4d01a9cd91b68c64d43da95df1fe80f9a0a781dd6c18",
         "surviving_orbits": []
+      },
+      {
+        "r": 6,
+        "a": 10,
+        "maxg": 42875
+      },
+      {
+        "r": 6,
+        "a": 11,
+        "maxg": 42875
+      },
+      {
+        "r": 7,
+        "a": 9,
+        "maxg": 540225
       }
     ]
   },
@@ -1542,7 +1571,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 499,
+        "maxg": 449,
         "thmk_refuted_all": false,
         "timing_s": 6.7807,
         "sha256": "0fd98b1b4621b40d96fa7aeef622b727e16b6087b5f8ab8a51d464096cee0055",
@@ -1558,7 +1587,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 999,
+        "maxg": 549,
         "thmk_refuted_all": false,
         "timing_s": 21.6274,
         "sha256": "182e4fb6c3e000f96fd28c600c925e48e649f18b70c7311f347c4874bf7195c8",
@@ -1574,7 +1603,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1499,
+        "maxg": 1349,
         "thmk_refuted_all": false,
         "timing_s": 25.8252,
         "sha256": "cd91132fe3499b60153fb2206f371af44db2992911a47d2997f162334bd3f800",
@@ -1590,7 +1619,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1593,
         "thmk_refuted_all": false,
         "timing_s": 6.5337,
         "sha256": "2cec0019cb81ed127e04e628740fc94929e543dea09e000e233791c2bce14cf9",
@@ -1606,7 +1635,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1749,
         "thmk_refuted_all": false,
         "timing_s": 12.2641,
         "sha256": "98c9c0c17dceabac8c0c77479d9418c2f510a37ffb66a7868e010cb5ef877fc7",
@@ -1638,7 +1667,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1728,
         "thmk_refuted_all": false,
         "timing_s": 17.6968,
         "sha256": "6a25ab0b651bde85922ee2d8eb0ed2f478343a4d9e84c376aa2021c14bfb3ac9",
@@ -1654,7 +1683,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1599,
         "thmk_refuted_all": false,
         "timing_s": 18.6659,
         "sha256": "35d403151029d7b38b045f82f8d0197bfbea0899890d9d698fd374696f7eaff3",
@@ -1670,7 +1699,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1599,
         "thmk_refuted_all": false,
         "timing_s": 23.0561,
         "sha256": "87f889eaa7e106a471e5705ddf6569a2d1d042c56ac1f7b7d97c10b28720b953",
@@ -1686,7 +1715,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1999,
+        "maxg": 1599,
         "thmk_refuted_all": false,
         "timing_s": 32.2574,
         "sha256": "8a55453029265054aa4509600eb6f02004d6b0f28a9b6aa03246bf04350d0c26",
@@ -1771,6 +1800,21 @@
         "timing_s": 12.9684,
         "sha256": "1ab2844806e2ffb9d923a3424643045b3cc71bef44c276f2d6cecc7e0ab9e580",
         "surviving_orbits": []
+      },
+      {
+        "r": 6,
+        "a": 10,
+        "maxg": 39375
+      },
+      {
+        "r": 6,
+        "a": 11,
+        "maxg": 37125
+      },
+      {
+        "r": 7,
+        "a": 9,
+        "maxg": 420175
       }
     ]
   },
@@ -2093,7 +2137,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 899,
+        "maxg": 449,
         "thmk_refuted_all": false,
         "timing_s": 25.905,
         "sha256": "78e5eb587f21ec1db6fba2a8cad9e0507fd12a9a5edfcd3c45b822a81c91306c",
@@ -2109,7 +2153,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1299,
+        "maxg": 1199,
         "thmk_refuted_all": false,
         "timing_s": 31.39,
         "sha256": "e3b341b9053a2e420e4cf684c577fb2a8e8b20d6e1fae7f804ce7d2a724e87ae",
@@ -2125,7 +2169,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1415,
         "thmk_refuted_all": false,
         "timing_s": 12.1828,
         "sha256": "de154f82bef43a6817deb83bcf9ac939f0d93d553eff00bb8139cc31996d9201",
@@ -2141,7 +2185,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1460,
         "thmk_refuted_all": false,
         "timing_s": 14.0611,
         "sha256": "973feac50c90f445904c212980c64cde427aaaf6e5db52fd482cff5cbb174b14",
@@ -2157,7 +2201,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1483,
         "thmk_refuted_all": false,
         "timing_s": 10.975,
         "sha256": "38621a0fa5267c1c5d6a9586993286b7dca026bfe0ded1d1f628e496fd6d7636",
@@ -2173,7 +2217,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1149,
         "thmk_refuted_all": false,
         "timing_s": 10.0179,
         "sha256": "8f1231f9b9c7fe7aa43ccb5d6d206371e29038827e254dd8452a732056fca975",
@@ -2189,7 +2233,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1299,
         "thmk_refuted_all": false,
         "timing_s": 12.0902,
         "sha256": "4caaeba58a629856d8110db1c43c9e93424479b9c924cc757c926ffe236d3efa",
@@ -2205,7 +2249,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1299,
         "thmk_refuted_all": false,
         "timing_s": 17.4422,
         "sha256": "fd530efa810494914afb0b1864eae41c66f966a4e2b867166a91e263a7a22b41",
@@ -2221,7 +2265,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1299,
         "thmk_refuted_all": false,
         "timing_s": 24.4346,
         "sha256": "d30aad66f4ad42af7c5167e32b25de4185389f226731e115f1480d89419c5ba8",
@@ -2237,7 +2281,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1299,
         "thmk_refuted_all": false,
         "timing_s": 32.5709,
         "sha256": "6040849d75972e0408f8a3e313a2e92066c28a7387cf68adc9c325f15d76c49b",
@@ -2253,7 +2297,7 @@
         "distinct_lattices": 0,
         "num_orbits": 0,
         "maxg_pre_thmk": 0,
-        "maxg": 1799,
+        "maxg": 1573,
         "thmk_refuted_all": false,
         "timing_s": 39.5102,
         "sha256": "85c5193b748e228bb22c08fd17214f86544d9a9d352d8768f4fca4cd26c4dc22",
@@ -2322,6 +2366,21 @@
         "timing_s": 39.8179,
         "sha256": "eeb2e830d12e56b8eba883a21855079d56502b1b94b0bdb51025f4dbdc5d86d6",
         "surviving_orbits": []
+      },
+      {
+        "r": 6,
+        "a": 10,
+        "maxg": 36499
+      },
+      {
+        "r": 6,
+        "a": 11,
+        "maxg": 37125
+      },
+      {
+        "r": 7,
+        "a": 9,
+        "maxg": 293119
       }
     ]
   }

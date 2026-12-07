@@ -2814,12 +2814,36 @@ theorem shape_12_ok : ∀ idx ∈ allWIdx12,
   intro idx _ v hv k₀ hmax hW
   cases idx with
   | i0 => exact h0_shape_twelve_659 v hv k₀ hmax
-  | i1 => exact shape_of_directW_r0 (by omega) directW_12_r0_w7_8 v hv.1 k₀ hmax hW
-  | i2 => exact shape_of_directW_r0 (by omega) directW_12_r0_w1_1 v hv.1 k₀ hmax hW
-  | i3 => exact shape_of_directW_r0 (by omega) directW_12_r0_w5_4 v hv.1 k₀ hmax hW
-  | i4 => exact shape_of_directW_r0 (by omega) directW_12_r0_w7_4 v hv.1 k₀ hmax hW
-  | i5 => exact shape_of_directW_r0 (by omega) directW_12_r0_w3_1 v hv.1 k₀ hmax hW
-  | i6 => exact shape_of_directW_r0 (by omega) directW_12_r0_w4_1 v hv.1 k₀ hmax hW
+  | i1 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w7_8 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i2 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w1_1 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i3 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w5_4 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i4 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w7_4 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i5 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w3_1 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i6 =>
+    have h := shape_of_directW_r0 (by omega) directW_12_r0_w4_1 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of12]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
 
 theorem caps_12_p1_rpp : ∀ j : ℕ, 1 ≤ j → j ≤ 12 - 2 →
     ∀ R : ℚ, 0 ≤ R → R ≤ caps_12_p1a.getD (j - 1) 0 → caps_12_p1a.getD (j - 1) 0 ≠ 0 →
