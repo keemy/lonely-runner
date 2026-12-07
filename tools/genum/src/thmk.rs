@@ -786,6 +786,32 @@ fn find_thmk_cert_with_deg(
                 }
             }
         }
+    } else if d_ker == 3 {
+        let n_grid = 28;
+        for i in 0..n_grid {
+            let u0 = (i as f64) / (n_grid as f64);
+            for j in 0..n_grid {
+                let u1 = (j as f64) / (n_grid as f64);
+                for l in 0..n_grid {
+                    let u2 = (l as f64) / (n_grid as f64);
+                    let mut sum_b = 0.0;
+                    for c in 0..a {
+                        let th = u0 * (ker_basis[0][c] as f64)
+                            + u1 * (ker_basis[1][c] as f64)
+                            + u2 * (ker_basis[2][c] as f64);
+                        sum_b += eval_b(th);
+                    }
+                    if 1.0 - sum_b > best_val {
+                        best_val = 1.0 - sum_b;
+                        best_u[0] = u0;
+                        best_u[1] = u1;
+                        best_u[2] = u2;
+                    }
+                }
+            }
+        }
+    } else {
+        return Err(format!("ThmK d_ker={} unsupported", d_ker));
     }
 
     // 2. Build surjective dual frequency map K * R = I_{d_ker} -> z in Z^a for every m in Z^{d_ker}
@@ -796,7 +822,7 @@ fn find_thmk_cert_with_deg(
             let z: Vec<i64> = (0..a).map(|c| r_inv[c][0] * m).collect();
             cand_freqs.push((vec![m], z));
         }
-    } else {
+    } else if d_ker == 2 {
         for m0 in 0..=18i64 {
             let m1_lo = if m0 == 0 { 0 } else { -18 };
             for m1 in m1_lo..=18i64 {
@@ -805,6 +831,24 @@ fn find_thmk_cert_with_deg(
             }
         }
         cand_freqs.sort_by_key(|(kz, _)| (kz[0] * kz[0] + kz[1] * kz[1], kz[0], kz[1]));
+    } else if d_ker == 3 {
+        for m0 in 0..=4i64 {
+            let m1_lo = if m0 == 0 { 0 } else { -4 };
+            for m1 in m1_lo..=4i64 {
+                let m2_lo = if m0 == 0 && m1 == 0 { 0 } else { -4 };
+                for m2 in m2_lo..=4i64 {
+                    let z: Vec<i64> = (0..a)
+                        .map(|c| r_inv[c][0] * m0 + r_inv[c][1] * m1 + r_inv[c][2] * m2)
+                        .collect();
+                    cand_freqs.push((vec![m0, m1, m2], z));
+                }
+            }
+        }
+        cand_freqs.sort_by_key(|(kz, _)| {
+            (kz[0] * kz[0] + kz[1] * kz[1] + kz[2] * kz[2], kz[0], kz[1], kz[2])
+        });
+    } else {
+        return Err(format!("ThmK d_ker={} unsupported", d_ker));
     }
 
     // Precompute dual coordinate frequency table F_c[m_coord] = (m * K[:, c]) -> b_cos[m]
@@ -828,8 +872,10 @@ fn find_thmk_cert_with_deg(
 
     let mut term_sizes: Vec<usize> = if d_ker == 1 {
         vec![8, 16, 24, 36, 48, 64, 96, 129]
-    } else {
+    } else if d_ker == 2 {
         vec![16, 32, 48, 72, 100, 140, 200, 280, 420, 620]
+    } else {
+        vec![24, 48, 80, 130, 200, 300]
     };
     term_sizes.retain(|&s| s <= cand_freqs.len());
     if term_sizes.is_empty() {

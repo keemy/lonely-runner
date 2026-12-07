@@ -225,6 +225,90 @@ pub fn parse_sc_caps_lean(path: &Path, ns: &[usize]) -> BTreeMap<usize, BTreeMap
     out
 }
 
+pub fn parse_budget_tables_w_json(
+    path: &Path,
+    s0_only_le14: bool,
+) -> (usize, BTreeMap<usize, BTreeMap<Q128, Vec<usize>>>) {
+    let txt = fs::read_to_string(path).unwrap_or_else(|e| panic!("failed reading {}: {}", path.display(), e));
+    let root = parse_json(&txt).unwrap();
+    let shift_den = root.get_req("shift_den").as_usize().unwrap();
+    let JsonValue::Object(slices_obj) = root.get_req("slices") else {
+        panic!("bad slices in {}", path.display());
+    };
+    let mut out: BTreeMap<usize, BTreeMap<Q128, Vec<usize>>> = BTreeMap::new();
+    for (n_str, arr_v) in slices_obj {
+        let n: usize = n_str.parse().unwrap();
+        let max_j = if n <= 14 { n - 2 } else { n - 4 };
+        let mut by_w: BTreeMap<Q128, Vec<usize>> = BTreeMap::new();
+        for sl in arr_v.as_array().unwrap() {
+            let wh_arr = sl.get_req("w_hi").as_array().unwrap();
+            let w_hi = Q128::new(wh_arr[0].as_i128().unwrap(), wh_arr[1].as_i128().unwrap());
+            let mut by_j: BTreeMap<usize, usize> = BTreeMap::new();
+            for row in sl.get_req("rows").as_array().unwrap() {
+                let r_arr = row.as_array().unwrap();
+                let j = r_arr[1].as_usize().unwrap();
+                let s = r_arr[2].as_usize().unwrap();
+                let a = r_arr[3].as_usize().unwrap();
+                if s0_only_le14 && n <= 14 {
+                    if s == 0 {
+                        by_j.insert(j, a);
+                    }
+                } else {
+                    by_j.entry(j).and_modify(|cur| *cur = (*cur).min(a)).or_insert(a);
+                }
+            }
+            let vec_j: Vec<usize> = (1..=max_j)
+                .map(|j| by_j.get(&j).copied().unwrap_or(0))
+                .collect();
+            by_w.insert(w_hi, vec_j);
+        }
+        out.insert(n, by_w);
+    }
+    (shift_den, out)
+}
+
+pub fn parse_schur_w_table_json(path: &Path) -> BTreeMap<(usize, usize, Q128), BigRat> {
+    let txt = fs::read_to_string(path).unwrap_or_else(|e| panic!("failed reading {}: {}", path.display(), e));
+    let root = parse_json(&txt).unwrap();
+    let mut out: BTreeMap<(usize, usize, Q128), BigRat> = BTreeMap::new();
+    for ent in root.get_req("entries").as_array().unwrap() {
+        let n = ent.get_req("n").as_usize().unwrap();
+        let r = ent.get_req("r").as_usize().unwrap();
+        let w_arr = ent.get_req("w_lo").as_array().unwrap();
+        let w_lo = Q128::new(w_arr[0].as_i128().unwrap(), w_arr[1].as_i128().unwrap());
+        let h_val = parse_bigrat_pair(ent.get_req("h_val"));
+        out.entry((n, r, w_lo))
+            .and_modify(|cur| {
+                if h_val > *cur {
+                    *cur = h_val.clone();
+                }
+            })
+            .or_insert(h_val);
+    }
+    out
+}
+
+pub fn parse_sc_caps_json(path: &Path, ns: &[usize]) -> BTreeMap<usize, BTreeMap<(usize, usize), usize>> {
+    let txt = fs::read_to_string(path).unwrap_or_else(|e| panic!("failed reading {}: {}", path.display(), e));
+    let root = parse_json(&txt).unwrap();
+    let caps_obj = root.get_req("caps");
+    let mut out = BTreeMap::new();
+    for &n in ns {
+        let Some(arr_v) = caps_obj.get(&n.to_string()) else {
+            continue;
+        };
+        let mut caps = BTreeMap::new();
+        for ent in arr_v.as_array().unwrap() {
+            let r = ent.get_req("r").as_usize().unwrap();
+            let a = ent.get_req("a").as_usize().unwrap();
+            let sc = ent.get_req("sc").as_usize().unwrap();
+            caps.insert((r, a), sc);
+        }
+        out.insert(n, caps);
+    }
+    out
+}
+
 // ==============================================================================
 // 2. Exact Rational Combinators, PAV, Log Certs, Dmax, & PddWaste
 // ==============================================================================
@@ -328,19 +412,19 @@ pub fn flag_c_q(n: usize, j: usize) -> Q128 {
 }
 
 #[inline]
-pub fn flag_fdelta_q(n: usize, j: usize, a: usize) -> Q128 {
-    let r = crate::rpp_w::rq(n, j, a);
+pub fn flag_fdelta_q_with(n: usize, j: usize, a: usize, shift_den: usize) -> Q128 {
+    let r = crate::rpp_w::rq_with(n, j, a, shift_den);
     Q128::from_int(4).mul(r).mul(r)
 }
 
 #[inline]
-pub fn t3w_ok_q(n: usize, j: usize, k: usize, a: usize) -> bool {
-    let d = crate::rpp_w::den_q(n, j, a);
+pub fn t3w_ok_q_with(n: usize, j: usize, k: usize, a: usize, shift_den: usize) -> bool {
+    let d = crate::rpp_w::den_q_with(n, j, a, shift_den);
     if !d.gt(Q128::from_int(2)) {
         return false;
     }
     let g = Q128::new(1, (n + 1) as i128);
-    let r = crate::rpp_w::rq(n, j, a);
+    let r = crate::rpp_w::rq_with(n, j, a, shift_den);
     let rhs = Q128::new(1, (k + 1) as i128).sub(g);
     rhs.num > 0 && !Q128::from_int(2).mul(r).mul(r).gt(rhs.mul(rhs))
 }
@@ -986,12 +1070,13 @@ pub fn try_build_dmax_witness_cell(
     j: usize,
     k: usize,
     a: usize,
+    shift_den: usize,
     dmax: u64,
     mn: &BigRat,
     lam_list: &[(usize, BigRat)],
     b_tgt: &BigRat,
 ) -> Option<DmaxWitness> {
-    let f_q = q_to_big(flag_fdelta_q(n, j, a));
+    let f_q = q_to_big(flag_fdelta_q_with(n, j, a, shift_den));
     let eta_sq = BigRat::one();
     let th2 = BigRat::from_big(false, BigUint::one().shl(j), BigUint::one())
         .mul(&f_q.div(&BigRat::from_int(j as i128)).pow(j as u32));
@@ -1034,6 +1119,7 @@ pub fn verify_pd_witness_cell_sharp_pdd(
     j: usize,
     k: usize,
     a: usize,
+    shift_den: usize,
     b0: &BigRat,
     mn: &BigRat,
     lam_list: &[(usize, BigRat)],
@@ -1046,7 +1132,7 @@ pub fn verify_pd_witness_cell_sharp_pdd(
     if !(g_p.is_pos() && mn.is_pos() && mn.mul(&BigRat::from_int(2)) <= BigRat::one() && j >= 1 && k >= 2 && k < n) {
         return false;
     }
-    let fj = q_to_big(flag_fdelta_q(n, j, a));
+    let fj = q_to_big(flag_fdelta_q_with(n, j, a, shift_den));
     if !fj.is_pos() {
         return false;
     }
@@ -1205,7 +1291,7 @@ pub fn effective_j_for_cell(n: usize, r: usize, a_supp: usize, j: usize) -> usiz
     }
 }
 
-pub fn evaluate_cell_exact(n: usize, spec: &CellSpec, avec: &[usize]) -> CellRecord {
+pub fn evaluate_cell_exact(n: usize, spec: &CellSpec, avec: &[usize], shift_den: usize) -> CellRecord {
     let m = n - 1 - spec.r;
     let x = BigRat::from_int((4 * n * n * spec.d_cell) as i128).div(&spec.h_r);
     let mut fs = Vec::with_capacity(m);
@@ -1213,7 +1299,7 @@ pub fn evaluate_cell_exact(n: usize, spec: &CellSpec, avec: &[usize]) -> CellRec
     for j in 1..=m {
         let je = effective_j_for_cell(n, spec.r, spec.a_supp, j);
         let a_j = avec.get(je - 1).copied().unwrap_or(0);
-        fs.push(q_to_big(flag_fdelta_q(n, je, a_j)));
+        fs.push(q_to_big(flag_fdelta_q_with(n, je, a_j, shift_den)));
         shifts_used.push(a_j);
     }
     if spec.last_f_floor.is_pos() && !fs.is_empty() && fs[m - 1] < spec.last_f_floor {
@@ -1261,6 +1347,7 @@ fn eval_cells_float(
     n: usize,
     cells: &[CellFloat],
     avec: &[usize],
+    shift_den: usize,
     k_f: f64,
     cs_f: &[f64],
     taus_f: &HashMap<usize, f64>,
@@ -1279,7 +1366,7 @@ fn eval_cells_float(
         for j in 1..=m {
             let je = effective_j_for_cell(n, cell.r, cell.a_supp, j);
             let a_j = avec.get(je - 1).copied().unwrap_or(0);
-            let qv = flag_fdelta_q(n, je, a_j);
+            let qv = flag_fdelta_q_with(n, je, a_j, shift_den);
             fs_f.push((qv.num as f64) / (qv.den as f64));
         }
         if cell.floor_f > 0.0 && !fs_f.is_empty() && fs_f[m - 1] < cell.floor_f {
@@ -1338,12 +1425,13 @@ fn u_bound_dmax_cell_float(
     n: usize,
     j: usize,
     a: usize,
+    shift_den: usize,
     k: usize,
     dmax: u64,
     m_val_f: f64,
     log_lam_map: &BTreeMap<usize, f64>,
 ) -> f64 {
-    let fq = flag_fdelta_q(n, j, a);
+    let fq = flag_fdelta_q_with(n, j, a, shift_den);
     let f = fq.num as f64 / fq.den as f64;
     let th2 = 2.0f64.powi(j as i32) * (f / j as f64).powi(j as i32);
     let dm_f = dmax as f64;
@@ -1361,13 +1449,14 @@ fn class_pd_req_cell(
     n: usize,
     j: usize,
     a: usize,
+    shift_den: usize,
     k: usize,
     b0: f64,
     diff_d: f64,
     m_val_f: f64,
     log_lam_map: &BTreeMap<usize, f64>,
 ) -> f64 {
-    let fq = flag_fdelta_q(n, j, a);
+    let fq = flag_fdelta_q_with(n, j, a, shift_den);
     let f = fq.num as f64 / fq.den as f64;
     let th2 = 2.0f64.powi(j as i32) * (f / j as f64).powi(j as i32);
 
@@ -1399,6 +1488,7 @@ fn step_shifts_pdd(
     max_j: usize,
     a_prev_full: &[usize],
     a_cap_full: &[usize],
+    shift_den: usize,
     b0_f: f64,
     b_tgt_f: f64,
     pdd_logs: &[f64],
@@ -1408,27 +1498,45 @@ fn step_shifts_pdd(
 ) -> Vec<usize> {
     let mut a_next = a_prev_full.to_vec();
     for j in 1..=max_j {
-        let mut best_a = a_prev_full[j - 1];
-        for a in (a_prev_full[j - 1] + 1)..=a_cap_full[j - 1] {
-            let mut ok = true;
-            for k in 2..=(n - j) {
-                if t3w_ok_q(n, j, k, a) {
-                    continue;
+        let a_start = a_prev_full[j - 1];
+        let a_hi = a_cap_full[j - 1];
+        let mut best_a = a_start;
+        if a_start < a_hi {
+            let check_a = |a: usize| -> bool {
+                for k in 2..=(n - j) {
+                    if t3w_ok_q_with(n, j, k, a, shift_den) {
+                        continue;
+                    }
+                    let e = n - k;
+                    if e < dmax_tab.len()
+                        && u_bound_dmax_cell_float(n, j, a, shift_den, k, dmax_tab[e], m_f, log_lam_map)
+                            < b_tgt_f - 0.001
+                    {
+                        continue;
+                    }
+                    if class_pd_req_cell(n, j, a, shift_den, k, b0_f, pdd_logs[k], m_f, log_lam_map) > b_tgt_f {
+                        return false;
+                    }
                 }
-                let e = n - k;
-                if e < dmax_tab.len()
-                    && u_bound_dmax_cell_float(n, j, a, k, dmax_tab[e], m_f, log_lam_map)
-                        < b_tgt_f - 0.001
-                {
-                    continue;
+                true
+            };
+            if check_a(a_hi) {
+                best_a = a_hi;
+            } else {
+                let mut lo = a_start + 1;
+                let mut hi = a_hi - 1;
+                while lo <= hi {
+                    let mid = lo + (hi - lo) / 2;
+                    if check_a(mid) {
+                        best_a = mid;
+                        lo = mid + 1;
+                    } else {
+                        if mid == 0 {
+                            break;
+                        }
+                        hi = mid - 1;
+                    }
                 }
-                if class_pd_req_cell(n, j, a, k, b0_f, pdd_logs[k], m_f, log_lam_map) > b_tgt_f {
-                    ok = false;
-                    break;
-                }
-            }
-            if ok {
-                best_a = a;
             }
         }
         a_next[j - 1] = best_a;
@@ -1474,7 +1582,9 @@ fn max_surviving_prod_dp(n: usize, r: usize, a_supp: usize) -> usize {
             if p <= *max_p {
                 return;
             }
-            if !crate::sc_caps::check_seq_scp(n, a_supp, seq, 0, false) {
+            if !crate::sc_caps::check_seq_scp(n, a_supp, seq, 0, false)
+                && !crate::sc_caps::check_seq_rr(n, a_supp, seq, None)
+            {
                 *max_p = p;
             }
             return;
@@ -1852,6 +1962,7 @@ fn solve_interval_stage2_sound(
     cells_f: &[CellFloat],
     a_init_sub: &[usize],
     a_cap_w_sub: &[usize],
+    shift_den: usize,
     b0_init_f: f64,
     b_tgt_f: f64,
     pdd_logs: &[f64],
@@ -1868,20 +1979,20 @@ fn solve_interval_stage2_sound(
     let mut b_prior = b0_init_f;
 
     for st_idx in 0..max_stages {
-        let (bsc_now, _, log_lam) = eval_cells_float(n, cells_f, &a_cur, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
+        let (bsc_now, _, log_lam) = eval_cells_float(n, cells_f, &a_cur, shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
         if stop_at_target && bsc_now <= b_tgt_f - 0.002 {
             return bsc_now;
         }
         if st_idx >= 1 && bsc_now + 0.02 < b_prior {
             b_prior = bsc_now + 0.02;
         }
-        let a_nxt = step_shifts_pdd(n, max_j, &a_cur, &a_cap_full, b_prior, b_tgt_f, pdd_logs, m_f, &log_lam, dmax_tab);
+        let a_nxt = step_shifts_pdd(n, max_j, &a_cur, &a_cap_full, shift_den, b_prior, b_tgt_f, pdd_logs, m_f, &log_lam, dmax_tab);
         if a_nxt == a_cur {
             break;
         }
         a_cur = a_nxt;
     }
-    eval_cells_float(n, cells_f, &a_cur, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows).0
+    eval_cells_float(n, cells_f, &a_cur, shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows).0
 }
 
 fn to_cells_float(specs: &[CellSpec]) -> Vec<CellFloat> {
@@ -1926,6 +2037,7 @@ fn pmin_lists_for_n(n: usize, is_low_mode: bool) -> Vec<(String, u64)> {
 fn build_pd_witnesses_for_stage_pdd(
     n: usize,
     max_j: usize,
+    shift_den: usize,
     a_prev_full: &[usize],
     a_next_full: &[usize],
     b0_rat: &BigRat,
@@ -1951,12 +2063,12 @@ fn build_pd_witnesses_for_stage_pdd(
         if a <= a_prev_full[j - 1] {
             continue;
         }
-        let fq = q_to_big(flag_fdelta_q(n, j, a));
+        let fq = q_to_big(flag_fdelta_q_with(n, j, a, shift_den));
         let th2 = BigRat::from_big(false, BigUint::one().shl(j), BigUint::one())
             .mul(&fq.div(&BigRat::from_int(j as i128)).pow(j as u32));
         let th2_f = th2.to_f64();
         for k in 2..=(n - j) {
-            if t3w_ok_q(n, j, k, a) || skip_jk.contains(&(j, k)) {
+            if t3w_ok_q_with(n, j, k, a, shift_den) || skip_jk.contains(&(j, k)) {
                 continue;
             }
             let n_eff = n_q.mul(&pdd_bonus_list(facs, k as u32));
@@ -1987,67 +2099,83 @@ fn build_pd_witnesses_for_stage_pdd(
                 "PDD window empty at (n={}, j={}, k={}, a={}): G_min={}, sh={}, am={}",
                 n, j, k, a, g_min, g_max_sh, g_max_am
             );
-            let g_lo_f = g_win_lo + 0.1 * (g_win_hi - g_win_lo);
-            let g_hi_f = g_win_lo + 0.9 * (g_win_hi - g_win_lo);
-            let scale: i128 = if g_hi_f - g_lo_f > 5e-4 {
-                10000
-            } else if g_hi_f - g_lo_f > 1e-6 {
-                1_000_000
-            } else {
-                1_000_000_000
-            };
-            let lo_q = BigRat::from_i128((g_lo_f * scale as f64).ceil() as i128, scale);
-            let hi_q = BigRat::from_i128((g_hi_f * scale as f64).floor() as i128, scale);
-            let g_p = BigRat::simplest_in_interval(&lo_q, &hi_q);
+            let (g_p, u_cert, pd_cert) = {
+                let mut solved = None;
+                for &(f_lo, f_hi) in &[(0.1f64, 0.9f64), (0.55f64, 0.95f64), (0.8f64, 0.98f64)] {
+                    let g_lo_f = g_win_lo + f_lo * (g_win_hi - g_win_lo);
+                    let g_hi_f = g_win_lo + f_hi * (g_win_hi - g_win_lo);
+                    let scale: i128 = if g_hi_f - g_lo_f > 5e-4 {
+                        10000
+                    } else if g_hi_f - g_lo_f > 1e-6 {
+                        1_000_000
+                    } else {
+                        1_000_000_000
+                    };
+                    let lo_q = BigRat::from_i128((g_lo_f * scale as f64).ceil() as i128, scale);
+                    let hi_q = BigRat::from_i128((g_hi_f * scale as f64).floor() as i128, scale);
+                    let cand_gp = BigRat::simplest_in_interval(&lo_q, &hi_q);
 
-            let gp2_th2 = g_p.mul(&g_p).mul(&th2);
-            let is_sharp = gp2_th2 < one_over_n;
-            let inner = BigRat::from_int((n - k) as i128)
-                .mul(&gp2_th2)
-                .div(&BigRat::from_int(k as i128).mul(&BigRat::one().sub(&gp2_th2)));
-            let x_u = max_cell_pref_pow_n_rat(n, k, mn_rat, is_sharp, lam_list).mul(&inner.pow(k as u32));
-            let (_, u_cert) = build_rat_log_cert_big(1, &x_u, 22, 2048);
-
-            let mut m_pd_bu = b0_rat.floor_nonneg();
-            if BigRat::from_big(false, m_pd_bu.clone(), BigUint::one()) < *b0_rat {
-                m_pd_bu.add_u64_assign(1);
-            }
-            let m_pd = m_pd_bu.to_u64().unwrap() as u32;
-            let m_pd_rat = BigRat::from_int(m_pd as i128);
-            let gp_pow_num = g_p.num.pow((k - 1) as u32);
-            let gp_pow_den = g_p.den.pow((k - 1) as u32);
-            let eh_num_m = BigUint::from_u64(EH_NUM_RED).pow(m_pd);
-            let eh_den_m = BigUint::from_u64(EH_DEN_RED).pow(m_pd);
-            let lhs_base = eh_num_m.mul(&gp_pow_den);
-            let rhs_base = n_eff.mul(&gp_pow_num).mul(&eh_den_m);
-
-            let pd_cert = if m_pd_rat == *b0_rat {
-                (m_pd, 0, 0, 1)
-            } else {
-                let m_minus_b0 = m_pd_rat.sub(b0_rat);
-                let mut found: Option<(u32, u32, u64, u64)> = None;
-                'k_loop: for &k_pd in &[1u32, 4, 16, 64, 256, 1024] {
-                    let tgt = m_minus_b0.div(&BigRat::from_int(k_pd as i128));
-                    let t_den = tgt.den.to_u64().unwrap_or(1);
-                    let mut dens = vec![100u64, 1000, 10000];
-                    if !dens.contains(&t_den) && t_den <= 10_000_000 {
-                        dens.push(t_den);
+                    let gp2_th2 = cand_gp.mul(&cand_gp).mul(&th2);
+                    if gp2_th2 >= BigRat::one() {
+                        continue;
                     }
-                    for d_pd in dens {
-                        let c_pd_bu = tgt.num.mul_u64(d_pd).div_rem(&tgt.den).0;
-                        let Some(c_pd) = c_pd_bu.to_u64() else { continue; };
-                        let lhs = lhs_base.mul(&BigUint::from_u64(d_pd).pow(k_pd));
-                        let rhs = rhs_base.mul(&BigUint::from_u64(c_pd + d_pd).pow(k_pd));
-                        if lhs < rhs {
-                            found = Some((m_pd, k_pd, c_pd, d_pd));
-                            break 'k_loop;
+                    let is_sharp = gp2_th2 < one_over_n;
+                    let inner = BigRat::from_int((n - k) as i128)
+                        .mul(&gp2_th2)
+                        .div(&BigRat::from_int(k as i128).mul(&BigRat::one().sub(&gp2_th2)));
+                    let x_u = max_cell_pref_pow_n_rat(n, k, mn_rat, is_sharp, lam_list).mul(&inner.pow(k as u32));
+                    let (bu_prime, cand_u_cert) = build_rat_log_cert_big(1, &x_u, 22, 2048);
+                    if bu_prime > *b0_rat {
+                        continue;
+                    }
+
+                    let mut m_pd_bu = b0_rat.floor_nonneg();
+                    if BigRat::from_big(false, m_pd_bu.clone(), BigUint::one()) < *b0_rat {
+                        m_pd_bu.add_u64_assign(1);
+                    }
+                    let m_pd = m_pd_bu.to_u64().unwrap() as u32;
+                    let m_pd_rat = BigRat::from_int(m_pd as i128);
+                    let gp_pow_num = cand_gp.num.pow((k - 1) as u32);
+                    let gp_pow_den = cand_gp.den.pow((k - 1) as u32);
+                    let eh_num_m = BigUint::from_u64(EH_NUM_RED).pow(m_pd);
+                    let eh_den_m = BigUint::from_u64(EH_DEN_RED).pow(m_pd);
+                    let lhs_base = eh_num_m.mul(&gp_pow_den);
+                    let rhs_base = n_eff.mul(&gp_pow_num).mul(&eh_den_m);
+
+                    let cand_pd_cert = if m_pd_rat == *b0_rat {
+                        Some((m_pd, 0, 0, 1))
+                    } else {
+                        let m_minus_b0 = m_pd_rat.sub(b0_rat);
+                        let mut found: Option<(u32, u32, u64, u64)> = None;
+                        'k_loop: for &k_pd in &[1u32, 4, 16, 64, 256, 1024, 4096, 16384] {
+                            let tgt = m_minus_b0.div(&BigRat::from_int(k_pd as i128));
+                            let t_den = tgt.den.to_u64().unwrap_or(1);
+                            let mut dens = vec![100u64, 1000, 10000, 100_000, 1_000_000];
+                            if !dens.contains(&t_den) && t_den <= 10_000_000 {
+                                dens.push(t_den);
+                            }
+                            for d_pd in dens {
+                                let c_pd_bu = tgt.num.mul_u64(d_pd).div_rem(&tgt.den).0;
+                                let Some(c_pd) = c_pd_bu.to_u64() else { continue; };
+                                let lhs = lhs_base.mul(&BigUint::from_u64(d_pd).pow(k_pd));
+                                let rhs = rhs_base.mul(&BigUint::from_u64(c_pd + d_pd).pow(k_pd));
+                                if lhs < rhs {
+                                    found = Some((m_pd, k_pd, c_pd, d_pd));
+                                    break 'k_loop;
+                                }
+                            }
                         }
+                        found
+                    };
+                    if let Some(pc) = cand_pd_cert {
+                        solved = Some((cand_gp, cand_u_cert, pc));
+                        break;
                     }
                 }
-                found.unwrap_or_else(|| panic!("PD E_HI cert failed at (n={}, j={}, k={})", n, j, k))
+                solved.unwrap_or_else(|| panic!("PD E_HI cert failed at (n={}, j={}, k={})", n, j, k))
             };
             assert!(verify_pd_witness_cell_sharp_pdd(
-                n, j, k, a, b0_rat, mn_rat, lam_list, &n_q, facs, &g_p, &u_cert, &pd_cert
+                n, j, k, a, shift_den, b0_rat, mn_rat, lam_list, &n_q, facs, &g_p, &u_cert, &pd_cert
             ));
             let _ = &n_rat;
             witnesses.push(PdWitness {
@@ -2067,6 +2195,7 @@ fn solve_track_div(
     n: usize,
     use_r0_only: bool,
     max_j: usize,
+    shift_den: usize,
     is_low_mode: bool,
     track_name: &str,
     gmap: Option<&BTreeMap<(usize, usize), usize>>,
@@ -2107,7 +2236,7 @@ fn solve_track_div(
 
     let mut b_rppw_only_f = -1e9f64;
     for (_wl, wh, cf) in &base_items {
-        let b = eval_cells_float(n, cf, &rpp_w_n[wh], eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows).0;
+        let b = eval_cells_float(n, cf, &rpp_w_n[wh], shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows).0;
         if b > b_rppw_only_f {
             b_rppw_only_f = b;
         }
@@ -2117,7 +2246,7 @@ fn solve_track_div(
     let all_close = |btgt: f64| -> bool {
         base_items.iter().all(|(_wl, wh, cf)| {
             solve_interval_stage2_sound(
-                n, max_j, cf, a_init_sub, &rpp_w_n[wh], b0_f, btgt, &pdd_logs, m_f, dmax_tab, 24, false, &eh,
+                n, max_j, cf, a_init_sub, &rpp_w_n[wh], shift_den, b0_f, btgt, &pdd_logs, m_f, dmax_tab, 24, false, &eh,
             ) <= btgt
         })
     };
@@ -2156,7 +2285,7 @@ fn solve_track_div(
             let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
             let cf = to_cells_float(&sp);
             let b_cand = solve_interval_stage2_sound(
-                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 24, true, &eh,
+                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], shift_den, b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 24, true, &eh,
             );
             if b_cand <= b_tgt_f - cm {
                 merged.last_mut().unwrap().1 = wh;
@@ -2210,7 +2339,7 @@ fn solve_track_div(
             let rpp_wh = &rpp_w_n[&wh];
             a_cap_full[..rpp_wh.len()].copy_from_slice(rpp_wh);
 
-            let cells_init_w: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur)).collect();
+            let cells_init_w: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur, shift_den)).collect();
             let b_init_rat = cells_init_w.iter().map(|c| c.b_prime.clone()).max().unwrap();
 
             let mut stages = Vec::new();
@@ -2225,7 +2354,7 @@ fn solve_track_div(
 
             for st_idx in 0..24 {
                 if st_idx >= 1 {
-                    let cand_cells: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur)).collect();
+                    let cand_cells: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur, shift_den)).collect();
                     let b_cand_rat = cand_cells.iter().map(|c| c.b_prime.clone()).max().unwrap();
                     let cand_lam = compute_lam_map_from_cells(&cand_cells);
                     if b_cand_rat < b_prior_rat || cand_lam != lam_cur {
@@ -2241,7 +2370,7 @@ fn solve_track_div(
                 }
                 let log_lam_map: BTreeMap<usize, f64> = lam_cur.iter().map(|(r, q)| (*r, q.log_abs_f64())).collect();
                 let a_next = step_shifts_pdd(
-                    n, max_j, &a_cur, &a_cap_full, b_prior_rat.to_f64(), b_tgt_f - 0.001, &pdd_logs, m_f, &log_lam_map, dmax_tab,
+                    n, max_j, &a_cur, &a_cap_full, shift_den, b_prior_rat.to_f64(), b_tgt_f - 0.001, &pdd_logs, m_f, &log_lam_map, dmax_tab,
                 );
                 if a_next == a_cur {
                     failed = true;
@@ -2255,13 +2384,13 @@ fn solve_track_div(
                         continue;
                     }
                     for k in 2..=(n - j) {
-                        if t3w_ok_q(n, j, k, aj) {
+                        if t3w_ok_q_with(n, j, k, aj, shift_den) {
                             continue;
                         }
                         let e = n - k;
                         if e < dmax_tab.len() {
                             if let Some(dw) = try_build_dmax_witness_cell(
-                                n, j, k, aj, dmax_tab[e], mn_rat, &lam_cur, &b_tgt_rat,
+                                n, j, k, aj, shift_den, dmax_tab[e], mn_rat, &lam_cur, &b_tgt_rat,
                             ) {
                                 skip_jk.push((j, k));
                                 dwits.push(dw);
@@ -2270,7 +2399,7 @@ fn solve_track_div(
                     }
                 }
                 let pd_wits = build_pd_witnesses_for_stage_pdd(
-                    n, max_j, &a_cur, &a_next, &b_prior_rat, &lam_cur, &first_primes, &facs, mn_rat, &skip_jk,
+                    n, max_j, shift_den, &a_cur, &a_next, &b_prior_rat, &lam_cur, &first_primes, &facs, mn_rat, &skip_jk,
                 );
                 stages.push(StageRecord {
                     stage: st_idx,
@@ -2289,7 +2418,7 @@ fn solve_track_div(
             if failed {
                 break;
             }
-            let final_certs: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur)).collect();
+            let final_certs: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur, shift_den)).collect();
             let b_fin_rat = final_certs.iter().map(|c| c.b_prime.clone()).max().unwrap();
             if b_fin_rat > b_tgt_rat {
                 failed = true;
@@ -2319,7 +2448,7 @@ fn solve_track_div(
                         let mut an = vec![0usize; n - 1];
                         an[..st.a_next.len()].copy_from_slice(&st.a_next);
                         let wits = build_pd_witnesses_for_stage_pdd(
-                            n, max_j, &ap, &an, &st.b_prior, &st.lam_list, &primes_pi, &facs, mn_rat, &skip_jk,
+                            n, max_j, shift_den, &ap, &an, &st.b_prior, &st.lam_list, &primes_pi, &facs, mn_rat, &skip_jk,
                         );
                         iv_wits.push(wits);
                     }
@@ -2351,6 +2480,7 @@ fn solve_track_div(
 
 pub fn verify_track_div_exact(
     n: usize,
+    shift_den: usize,
     b0_rat: &BigRat,
     mn_rat: &BigRat,
     s1_cells: &[CellRecord],
@@ -2396,14 +2526,14 @@ pub fn verify_track_div_exact(
             }
             for pw in &st.pd_witnesses {
                 assert!(verify_pd_witness_cell_sharp_pdd(
-                    n, pw.j, pw.k, pw.a, &st.b_prior, mn_rat, &st.lam_list, &n_q_first, &td.facs, &pw.g_p, &pw.u_cert, &pw.pd_cert
+                    n, pw.j, pw.k, pw.a, shift_den, &st.b_prior, mn_rat, &st.lam_list, &n_q_first, &td.facs, &pw.g_p, &pw.u_cert, &pw.pd_cert
                 ));
             }
             for (pi, pl) in td.prime_variants.iter().enumerate() {
                 if let Some(ref ipw) = pl.interval_pd_witnesses {
                     for pw in &ipw[iv_idx][st_idx] {
                         assert!(verify_pd_witness_cell_sharp_pdd(
-                            n, pw.j, pw.k, pw.a, &st.b_prior, mn_rat, &st.lam_list, &n_qs[pi], &td.facs, &pw.g_p, &pw.u_cert, &pw.pd_cert
+                            n, pw.j, pw.k, pw.a, shift_den, &st.b_prior, mn_rat, &st.lam_list, &n_qs[pi], &td.facs, &pw.g_p, &pw.u_cert, &pw.pd_cert
                         ));
                     }
                 }
@@ -2750,6 +2880,11 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
         "LonelyRunner/Sieve/RelationCaps.lean".to_string()
     };
 
+    let mut budget_json_path: Option<String> = None;
+    let mut schur_json_path: Option<String> = None;
+    let mut relcaps_json_path: Option<String> = None;
+    let mut shift_den_override: Option<usize> = None;
+
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -2766,6 +2901,10 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             "--budget-lean" => { budget_path = args[i + 1].clone(); i += 2; }
             "--schur-lean" => { schur_path = args[i + 1].clone(); i += 2; }
             "--relcaps-lean" => { relcaps_path = args[i + 1].clone(); i += 2; }
+            "--budget-json" => { budget_json_path = Some(args[i + 1].clone()); i += 2; }
+            "--schur-json" => { schur_json_path = Some(args[i + 1].clone()); i += 2; }
+            "--relcaps-json" => { relcaps_json_path = Some(args[i + 1].clone()); i += 2; }
+            "--shift-den" => { shift_den_override = Some(args[i + 1].parse().unwrap()); i += 2; }
             other => panic!("Unknown arg: {}", other),
         }
     }
@@ -2776,9 +2915,27 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
     ns.dedup();
 
     let t0 = Instant::now();
-    let rpp_w = parse_budget_tables_w_lean(Path::new(&budget_path), low_mode);
-    let schur_w = parse_schur_w_table_lean(Path::new(&schur_path));
-    let sc_caps_all = if Path::new(&relcaps_path).exists() {
+    let (sd_from_budget, rpp_w) = if let Some(ref p) = budget_json_path {
+        parse_budget_tables_w_json(Path::new(p), low_mode)
+    } else {
+        (8usize, parse_budget_tables_w_lean(Path::new(&budget_path), low_mode))
+    };
+    let shift_den = shift_den_override.unwrap_or(sd_from_budget);
+    assert!(
+        shift_den >= 8 && shift_den % 8 == 0,
+        "shift_den must be a positive multiple of 8 (got {})",
+        shift_den
+    );
+    let shift_scale = shift_den / 8;
+
+    let schur_w = if let Some(ref p) = schur_json_path {
+        parse_schur_w_table_json(Path::new(p))
+    } else {
+        parse_schur_w_table_lean(Path::new(&schur_path))
+    };
+    let sc_caps_all = if let Some(ref p) = relcaps_json_path {
+        parse_sc_caps_json(Path::new(p), &ns)
+    } else if Path::new(&relcaps_path).exists() {
         parse_sc_caps_lean(Path::new(&relcaps_path), &ns)
     } else {
         BTreeMap::new()
@@ -2884,19 +3041,19 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             let oc = staged_low_json.as_ref().unwrap().get_req("cases").get_req(&n.to_string());
             let sd = oc.get_req("strict_PB_Dmax");
             let s1c: Vec<CellRecord> = sd.get_req("cells").as_array().unwrap().iter().map(json_to_cell_record).collect();
-            let a_i: Vec<usize> = sd.get_req("a_stage2").as_array().unwrap().iter().map(|x| x.as_usize().unwrap()).collect();
+            let a_i: Vec<usize> = sd.get_req("a_stage2").as_array().unwrap().iter().map(|x| x.as_usize().unwrap() * shift_scale).collect();
             let b0 = parse_bigrat_pair(sd.get_req("B_target"));
 
             let s1a = oc.get_req("stage1_PB");
             let sac: Vec<CellRecord> = s1a.get_req("cells").as_array().unwrap().iter().map(json_to_cell_record).collect();
-            let a_ak: Vec<usize> = oc.get_req("shifts").get_req("a_allok_s0").as_array().unwrap().iter().map(|x| x.as_usize().unwrap()).collect();
+            let a_ak: Vec<usize> = oc.get_req("shifts").get_req("a_allok_s0").as_array().unwrap().iter().map(|x| x.as_usize().unwrap() * shift_scale).collect();
             let b0_ak = parse_bigrat_pair(s1a.get_req("B_PB"));
             (s1c, a_i, b0, Some(sac), Some(a_ak), Some(b0_ak))
         } else {
             let oc = staged_ext_json.as_ref().unwrap().get_req("cases").get_req(&n.to_string());
             let s1 = oc.get_req("stage1_PB");
             let s1c: Vec<CellRecord> = s1.get_req("strict_dmax_cells").as_array().unwrap().iter().map(json_to_cell_record).collect();
-            let a_i: Vec<usize> = oc.get_req("shifts").get_req("a_strict_dmax").as_array().unwrap().iter().map(|x| x.as_usize().unwrap()).collect();
+            let a_i: Vec<usize> = oc.get_req("shifts").get_req("a_strict_dmax").as_array().unwrap().iter().map(|x| x.as_usize().unwrap() * shift_scale).collect();
             let b0 = parse_bigrat_pair(s1.get_req("B_PB_strict"));
             (s1c, a_i, b0, None, None, None)
         };
@@ -2916,10 +3073,22 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             let mut av = vec![0usize; n - 1];
             let rvec = &rpp_w_n[&w_hi_max];
             av[..rvec.len()].copy_from_slice(rvec);
-            let (bm, am, _) = eval_cells_float(n, &cells_r9, &av, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
+            let (bm, am, _) = eval_cells_float(n, &cells_r9, &av, shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
             (bm, am)
         } else {
             (0.0, (0, 0))
+        };
+
+        let parse_gmap = |gj: &JsonValue, key: &str| -> Option<BTreeMap<(usize, usize), usize>> {
+            let node = gj.get(key)?;
+            let mut m = BTreeMap::new();
+            for c in node.get_req("cells").as_array().unwrap() {
+                let r = c.get_req("r").as_usize().unwrap();
+                let a = c.get_req("a").as_usize().unwrap();
+                let mg = c.get_req("maxg").as_usize().unwrap();
+                m.insert((r, a), mg);
+            }
+            Some(m)
         };
 
         let mut track_order = Vec::new();
@@ -2947,28 +3116,34 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 div_label: "baseLcm".into(),
                 d_val: base_lcm(n),
             });
+            if n >= 11 {
+                if let Some(ref gj) = genum_json {
+                    if let Some(gm) = parse_gmap(gj, &format!("n{}", n)) {
+                        track_order.push("BG".to_string());
+                        tasks.push(TaskSpec {
+                            n,
+                            use_r0_only: false,
+                            max_j: n - 2,
+                            is_low_mode: true,
+                            track_name: "BG".into(),
+                            gmap: Some(gm),
+                            div_label: "baseLcm".into(),
+                            d_val: base_lcm(n),
+                        });
+                    }
+                }
+            }
         } else {
             let mut track_defs: Vec<(String, Option<BTreeMap<(usize, usize), usize>>)> = vec![("P".into(), None)];
             if let Some(ref gj) = genum_json {
-                let parse_gmap = |key: &str| -> Option<BTreeMap<(usize, usize), usize>> {
-                    let node = gj.get(key)?;
-                    let mut m = BTreeMap::new();
-                    for c in node.get_req("cells").as_array().unwrap() {
-                        let r = c.get_req("r").as_usize().unwrap();
-                        let a = c.get_req("a").as_usize().unwrap();
-                        let mg = c.get_req("maxg").as_usize().unwrap();
-                        m.insert((r, a), mg);
-                    }
-                    Some(m)
-                };
                 if n == 18 {
-                    if let Some(gm) = parse_gmap("n18_SetI") {
+                    if let Some(gm) = parse_gmap(gj, "n18_SetI") {
                         track_defs.push(("G_SetI".into(), Some(gm)));
                     }
-                    if let Some(gm) = parse_gmap("n18_SetII") {
+                    if let Some(gm) = parse_gmap(gj, "n18_SetII") {
                         track_defs.push(("G_SetII".into(), Some(gm)));
                     }
-                } else if let Some(gm) = parse_gmap(&format!("n{}", n)) {
+                } else if let Some(gm) = parse_gmap(gj, &format!("n{}", n)) {
                     track_defs.push(("G".into(), Some(gm)));
                 }
             }
@@ -3032,7 +3207,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 let t = &tasks[idx];
                 let ctx = &contexts[&t.n];
                 let t1 = Instant::now();
-                let (s1c, a_init, b0) = if t.track_name == "B" && t.n <= 14 {
+                let (s1c, a_init, b0) = if (t.track_name == "B" || t.track_name == "BG") && t.n <= 14 {
                     (
                         ctx.s1_allok_cells.as_ref().unwrap().as_slice(),
                         ctx.a_allok_sub.as_ref().unwrap().as_slice(),
@@ -3045,6 +3220,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                     t.n,
                     t.use_r0_only,
                     t.max_j,
+                    shift_den,
                     t.is_low_mode,
                     &t.track_name,
                     t.gmap.as_ref(),
@@ -3063,7 +3239,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                     &ctx.dmax_tab,
                     &silver_q18,
                 );
-                verify_track_div_exact(t.n, b0, &ctx.mn_rat, s1c, &td);
+                verify_track_div_exact(t.n, shift_den, b0, &ctx.mn_rat, s1c, &td);
                 let dt = t1.elapsed().as_secs_f64();
                 let tot_pd: usize = td.intervals.iter().flat_map(|iv| iv.stages.iter()).map(|st| st.pd_witnesses.len()).sum();
                 eprintln!(
@@ -3124,7 +3300,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
         (
             "metadata".into(),
             JsonValue::Object(vec![
-                ("algo".into(), JsonValue::Str("Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW M=128, PddWaste + Dmax, Rust lr-wbounds)".into())),
+                ("algo".into(), JsonValue::Str(format!("Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW shift_den={}, PddWaste + Dmax, Rust lr-wbounds)", shift_den))),
+                ("shift_den".into(), JsonValue::Int(shift_den as i128)),
                 ("mit_attribution".into(), JsonValue::Str("David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)".into())),
                 ("total_elapsed_s".into(), JsonValue::Float(elapsed)),
             ]),
@@ -3152,6 +3329,11 @@ pub fn run_cli_verify(args: &[String]) {
 
     let t0 = Instant::now();
     let data = parse_json(&fs::read_to_string(&in_path).unwrap()).unwrap();
+    let shift_den = data
+        .get("metadata")
+        .and_then(|m| m.get("shift_den"))
+        .and_then(|v| v.as_usize())
+        .unwrap_or(8);
     let cases = match data.get_req("cases") {
         JsonValue::Object(entries) => entries,
         _ => panic!("cases not object"),
@@ -3184,12 +3366,12 @@ pub fn run_cli_verify(args: &[String]) {
         for (tname, tval) in tracks {
             let JsonValue::Object(divs) = tval else { panic!("bad track") };
             for (dlab, res) in divs {
-                let b0_case = if tname == "B" && n <= 14 {
+                let b0_case = if (tname == "B" || tname == "BG") && n <= 14 {
                     parse_bigrat_pair(res.get_req("B0_PB"))
                 } else {
                     b0_strict.clone()
                 };
-                let s1_cells = if tname == "B" && n <= 14 {
+                let s1_cells = if (tname == "B" || tname == "BG") && n <= 14 {
                     s1_allok.as_ref().unwrap().clone()
                 } else {
                     s1_strict.clone()
@@ -3210,7 +3392,7 @@ pub fn run_cli_verify(args: &[String]) {
                     break;
                 }
                 let (n, ref tname, ref dlab, ref b0, ref mn, ref s1c, ref td) = verify_tasks[idx];
-                verify_track_div_exact(n, b0, mn, s1c, td);
+                verify_track_div_exact(n, shift_den, b0, mn, s1c, td);
                 eprintln!("[verify-w OK] n={} {}/{} (ints={})", n, tname, dlab, td.intervals.len());
             });
         }

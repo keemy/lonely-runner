@@ -5,10 +5,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::BufWriter;
+use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
 use crate::bigint::{BigRat, BigUint};
+use crate::json::{write_json_compact, JsonValue};
 
 #[derive(Clone, Debug)]
 pub struct GridPt {
@@ -514,35 +517,6 @@ pub fn c_bases_for_n(n: usize) -> Vec<(String, BigRat)> {
 pub fn w_lo_schedule(n: usize, include_sub_5_4: bool) -> Vec<BigRat> {
     let mut pts = Vec::new();
     let lim = BigRat::from_i128(n as i128, 2);
-    if n >= 17 {
-        let start_num = if include_sub_5_4 { 5 } else { 10 };
-        for num in start_num..24 {
-            let q = BigRat::from_i128(num, 8);
-            if q < lim {
-                pts.push(q);
-            }
-        }
-        for num in 12..17 {
-            let q = BigRat::from_i128(num, 4);
-            if q < lim {
-                pts.push(q);
-            }
-        }
-        let mut cur = BigRat::from_i128(9, 2);
-        while cur < lim {
-            pts.push(cur.clone());
-            cur = cur.add(&BigRat::from_i128(1, 2));
-        }
-        for num in 43..=66i128 {
-            let q = BigRat::from_i128(num, 16);
-            if q < lim {
-                pts.push(q);
-            }
-        }
-        pts.sort();
-        pts.dedup();
-        return pts;
-    }
     let start_num = if include_sub_5_4 { 5 } else { 10 };
     for num in start_num..24 {
         let q = BigRat::from_i128(num, 8);
@@ -560,6 +534,33 @@ pub fn w_lo_schedule(n: usize, include_sub_5_4: bool) -> Vec<BigRat> {
     while cur < lim {
         pts.push(cur.clone());
         cur = cur.add(&BigRat::from_i128(1, 2));
+    }
+    if n >= 17 {
+        for num in 43..=66i128 {
+            let q = BigRat::from_i128(num, 16);
+            if q < lim {
+                pts.push(q);
+            }
+        }
+        pts.sort();
+        pts.dedup();
+    }
+    pts
+}
+
+pub fn w_lo_schedule_with(n: usize, include_sub_5_4: bool, fine_w: bool) -> Vec<BigRat> {
+    let mut pts = w_lo_schedule(n, include_sub_5_4);
+    if fine_w {
+        let lim = BigRat::from_i128(n as i128, 2);
+        let (lo16, hi16) = if n >= 15 { (24i128, 88i128) } else { (16i128, 72i128) };
+        for num in lo16..=hi16 {
+            let q = BigRat::from_i128(num, 16);
+            if q < lim {
+                pts.push(q);
+            }
+        }
+        pts.sort();
+        pts.dedup();
     }
     pts
 }
@@ -653,17 +654,14 @@ pub fn active_ranks_for_n(n: usize) -> Vec<usize> {
     }
 }
 
-pub fn solve_for_nr(n: usize, r: usize, grids_for_n: &[GridData], include_sub_5_4: bool) -> Vec<SchurWEntry> {
-    solve_for_nr_with_cap(n, r, grids_for_n, include_sub_5_4, BigRat::from_i128(11, 4), false)
-}
-
-pub fn solve_for_nr_with_cap(
+pub fn solve_for_nr_with_cap_fine(
     n: usize,
     r: usize,
     grids_for_n: &[GridData],
     include_sub_5_4: bool,
     jensen_w_cap: BigRat,
     emit_both_at_crossover: bool,
+    fine_w: bool,
 ) -> Vec<SchurWEntry> {
     let h_base = h_base_for_nr(n, r);
     let half = BigRat::from_i128(1, 2);
@@ -672,7 +670,7 @@ pub fn solve_for_nr_with_cap(
     let five_q = BigRat::from_i128(5, 4);
     let elev_q = jensen_w_cap;
 
-    for w_lo in w_lo_schedule(n, include_sub_5_4) {
+    for w_lo in w_lo_schedule_with(n, include_sub_5_4, fine_w) {
         let mut best_dir: Option<SchurWEntry> = None;
         for gd in grids_for_n {
             let (r_lo_num, r_lo_den) = solve_r_lo(gd.c_num, gd.c_den, &w_lo);
@@ -1088,9 +1086,12 @@ pub fn run_cli(args: &[String]) {
     let mut ns = Vec::new();
     let mut workers = 6usize;
     let mut emit_lean_path: Option<String> = None;
+    let mut out_json_path: Option<String> = None;
     let mut module_name = "LonelyRunner.SchurShapeWCertsLow".to_string();
     let mut include_sub_5_4 = true;
     let mut emit_r0 = true;
+    let mut fine_w = false;
+    let mut target_g_override: Option<usize> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -1110,8 +1111,20 @@ pub fn run_cli(args: &[String]) {
                 emit_lean_path = Some(args[i + 1].clone());
                 i += 2;
             }
+            "--out-json" => {
+                out_json_path = Some(args[i + 1].clone());
+                i += 2;
+            }
             "--module" => {
                 module_name = args[i + 1].clone();
+                i += 2;
+            }
+            "--fine-w" => {
+                fine_w = true;
+                i += 1;
+            }
+            "--target-g" => {
+                target_g_override = Some(args[i + 1].parse().unwrap());
                 i += 2;
             }
             "--no-sub-5-4" => {
@@ -1152,7 +1165,7 @@ pub fn run_cli(args: &[String]) {
                     break;
                 }
                 let (n, ref tag, ref cr) = grid_tasks[idx];
-                let target_g = if n >= 17 { 48 } else { 24 };
+                let target_g = target_g_override.unwrap_or_else(|| if n >= 17 { 48 } else { 24 });
                 let (gd, _) = build_grid_for_base(n, tag, cr, target_g);
                 assert!(check_bot_grid_ok(
                     gd.n, gd.c_num, gd.c_den, gd.cb_num, gd.cb_den, &gd.grid
@@ -1186,16 +1199,25 @@ pub fn run_cli(args: &[String]) {
                 }
                 let (n, r) = nr_tasks[idx];
                 let ents = if n >= 17 {
-                    solve_for_nr_with_cap(
+                    solve_for_nr_with_cap_fine(
                         n,
                         r,
                         &grids_by_n[&n],
                         include_sub_5_4,
                         BigRat::from_i128(6, 1),
                         true,
+                        fine_w,
                     )
                 } else {
-                    solve_for_nr(n, r, &grids_by_n[&n], include_sub_5_4)
+                    solve_for_nr_with_cap_fine(
+                        n,
+                        r,
+                        &grids_by_n[&n],
+                        include_sub_5_4,
+                        BigRat::from_i128(11, 4),
+                        false,
+                        fine_w,
+                    )
                 };
                 nmux.lock().unwrap()[idx] = Some(ents);
             });
@@ -1220,5 +1242,44 @@ pub fn run_cli(args: &[String]) {
         let lines = src.lines().count();
         fs::write(out_path, src).unwrap();
         eprintln!("[schur-w] Wrote {} ({} lines)", out_path, lines);
+    }
+
+    if let Some(ref json_path) = out_json_path {
+        let mut ents_j = Vec::with_capacity(all_entries.len());
+        for e in &all_entries {
+            let (out_r, out_h) = if emit_r0 && e.r == 1 && matches!(e.kind, CertKind::DirectW) {
+                (0usize, e.h_val.mul(&BigRat::from_int(2)))
+            } else {
+                (e.r, e.h_val.clone())
+            };
+            ents_j.push(JsonValue::Object(vec![
+                ("n".into(), JsonValue::Int(e.n as i128)),
+                ("r".into(), JsonValue::Int(out_r as i128)),
+                (
+                    "w_lo".into(),
+                    JsonValue::Array(vec![
+                        JsonValue::RawNum(e.w_lo.signed_num_string()),
+                        JsonValue::RawNum(e.w_lo.den.to_string()),
+                    ]),
+                ),
+                (
+                    "h_val".into(),
+                    JsonValue::Array(vec![
+                        JsonValue::RawNum(out_h.signed_num_string()),
+                        JsonValue::RawNum(out_h.den.to_string()),
+                    ]),
+                ),
+            ]));
+        }
+        let root = JsonValue::Object(vec![("entries".into(), JsonValue::Array(ents_j))]);
+        if let Some(parent) = Path::new(json_path).parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).unwrap();
+            }
+        }
+        let f = fs::File::create(json_path).unwrap();
+        let mut bw = BufWriter::new(f);
+        write_json_compact(&mut bw, &root).unwrap();
+        eprintln!("[schur-w] Wrote {}", json_path);
     }
 }

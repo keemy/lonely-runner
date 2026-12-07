@@ -110,6 +110,7 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
 
     let maxg_pre_thmk = res.max_g_found as u64;
     let mut thmk_all_ok = true;
+    let mut max_unrefuted: u64 = 0;
     let mut orbit_jsons = Vec::new();
     for (_sig, lats) in &by_orbit {
         let rep = lats[0];
@@ -128,6 +129,7 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
                 }
                 Err(e) => {
                     thmk_all_ok = false;
+                    max_unrefuted = max_unrefuted.max(rep.sat.g_sat as u64);
                     orbit_jsons.push(format!(
                         "{{\"g_sat\": {}, \"profile\": {:?}, \"count_in_orbit\": {}, \"sample_basis\": {}, \"ker_basis\": {}, \"thmk_error\": \"{}\"}}",
                         rep.sat.g_sat,
@@ -148,8 +150,16 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
             Some(sc) => raw_cap.min(sc),
             None => raw_cap,
         }
-    } else if job.run_thmk && thmk_all_ok {
-        job.g_min - 1
+    } else if job.run_thmk {
+        if thmk_all_ok {
+            let raw_cap = job.g_min - 1;
+            match job.sc_cap_fallback {
+                Some(sc) => raw_cap.min(sc),
+                None => raw_cap,
+            }
+        } else {
+            max_unrefuted.max(job.g_min - 1)
+        }
     } else {
         maxg_pre_thmk
     };
@@ -376,6 +386,8 @@ fn main() {
             let mut g_min = 420u64;
             let mut threads = 12usize;
             let mut no_sym = false;
+            let mut run_thmk = false;
+            let mut sc_fallback: Option<u64> = None;
             let mut i = 2;
             while i < args.len() {
                 match args[i].as_str() {
@@ -385,6 +397,8 @@ fn main() {
                     "--gmin" => { g_min = args[i + 1].parse().unwrap(); i += 2; }
                     "--threads" => { threads = args[i + 1].parse().unwrap(); i += 2; }
                     "--no-sym" => { no_sym = true; i += 1; }
+                    "--thmk" => { run_thmk = true; i += 1; }
+                    "--sc-fallback" => { sc_fallback = Some(args[i + 1].parse().unwrap()); i += 2; }
                     other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
                 }
             }
@@ -409,13 +423,56 @@ fn main() {
             for lat in &res.distinct_lattices {
                 by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
             }
+            let mut thmk_ok_cnt = 0usize;
+            let mut thmk_fail_cnt = 0usize;
+            let mut max_unrefuted = 0u64;
             for (idx, (_sig, lats)) in by_orbit.iter().enumerate() {
                 let rep = lats[0];
-                println!(
-                    "  orbit #{}: count={}, g={}, profile={:?}, ker={:?}, sample_H={:?}",
-                    idx + 1, lats.len(), rep.sat.g_sat, rep.profile, rep.sat.ker_basis, rep.sample_basis
-                );
+                let thmk_status = if run_thmk {
+                    match find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, a) {
+                        Ok((cert, avg)) => {
+                            thmk_ok_cnt += 1;
+                            format!(", thmk=OK(terms={}, avg={:.5})", cert.w_terms.len(), avg.to_f64())
+                        }
+                        Err(e) => {
+                            thmk_fail_cnt += 1;
+                            max_unrefuted = max_unrefuted.max(rep.sat.g_sat as u64);
+                            format!(", thmk=FAIL({})", e)
+                        }
+                    }
+                } else {
+                    String::new()
+                };
+                if by_orbit.len() <= 32 || run_thmk && thmk_status.contains("FAIL") {
+                    println!(
+                        "  orbit #{}: count={}, g={}, profile={:?}{}",
+                        idx + 1, lats.len(), rep.sat.g_sat, rep.profile, thmk_status
+                    );
+                }
             }
+            let maxg_final = if res.admitted_bases == 0 {
+                let raw = g_min - 1;
+                match sc_fallback {
+                    Some(sc) => raw.min(sc),
+                    None => raw,
+                }
+            } else if run_thmk {
+                if thmk_fail_cnt == 0 {
+                    let raw = g_min - 1;
+                    match sc_fallback {
+                        Some(sc) => raw.min(sc),
+                        None => raw,
+                    }
+                } else {
+                    max_unrefuted.max(g_min - 1)
+                }
+            } else {
+                res.max_g_found as u64
+            };
+            println!(
+                "MAXG_PRE={} MAXG_FINAL={} THMK_OK={} THMK_FAIL={}",
+                res.max_g_found, maxg_final, thmk_ok_cnt, thmk_fail_cnt
+            );
         }
         "crosscheck18" => {
             let mut threads = 12usize;

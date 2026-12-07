@@ -3,6 +3,10 @@
 
 pub fn riesz_delta_thresh(n: usize) -> Option<(i128, i128)> {
     match n {
+        11 => Some((1464, 1000)),
+        12 => Some((2230, 1000)),
+        13 => Some((3097, 1000)),
+        14 => Some((4066, 1000)),
         15 => Some((5137, 1000)),
         16 => Some((6308, 1000)),
         17 => Some((7581, 1000)),
@@ -475,9 +479,78 @@ pub fn is_profile_killed(n: usize, a: usize, seq: &[usize], g_min: u64) -> bool 
     let (d_num, d_den) = riesz_delta_thresh(n).expect("unsupported n");
     if r >= 3 && seq[0] == 3 && seq[1] == 3 && seq[2] == 3 {
         check_seq_333(a, seq, d_num, d_den)
+    } else if r >= 3 && seq[0] == 3 && seq[1] == 3 && seq[2] == 5 && a >= 7 {
+        check_seq_335(a, seq, d_num, d_den) || check_seq_gen(a, seq, d_num, d_den)
     } else {
         check_seq_gen(a, seq, d_num, d_den)
     }
+}
+
+pub fn check_seq_335(a_lim: usize, seq: &[usize], d_num: i128, d_den: i128) -> bool {
+    let base_a = 37 * w_scaled_a(7);
+    let base_b = 125 * w_scaled_a(7);
+    if seq.len() == 3 {
+        return lf_passes(base_a, base_b, d_num, d_den);
+    }
+    if seq[3] <= 11 {
+        return false;
+    }
+    let n_odd = build_n_odd(seq, a_lim);
+    let mut g_set = Vec::new();
+    if a_lim >= 7 {
+        for j in (4..=a_lim - 3).step_by(2) {
+            let (aa, ab) = a_coeff_333(seq, a_lim, j);
+            if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), d_num, d_den) {
+                g_set.push(j);
+            }
+        }
+    }
+    if !g_set.contains(&4) {
+        return false;
+    }
+    let (a4, b4) = a_coeff_333(seq, a_lim, 4);
+    if !lf_le_dlo(a4, b4, 5 * w_scaled_a(7), 13 * w_scaled_a(7), d_num, d_den) {
+        return false;
+    }
+    let mut tbl: Vec<(usize, i128, i128)> = Vec::new();
+    for s in (3..=a_lim).step_by(2) {
+        let kw = count_le(seq, s);
+        if kw == 0 {
+            tbl.push((s, 0, 0));
+        } else {
+            let non_g: usize = if s >= 7 {
+                (4..=s - 3)
+                    .step_by(2)
+                    .filter(|j| !g_set.contains(j))
+                    .map(|j| get_n_odd(&n_odd, s - j))
+                    .sum()
+            } else {
+                0
+            };
+            let mk = (1 + non_g).min(1usize << (kw - 1)) as i128;
+            tbl.push((s, mk * w_scaled_a(s), mk * w_scaled_b(s)));
+        }
+    }
+    let mut tot_a = base_a;
+    let mut tot_b = base_b;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let num_new = 1i128 << (idx - 1);
+        let ba = tbl
+            .iter()
+            .filter(|&&(s, _, _)| s >= sk)
+            .map(|&(_, a, _)| a)
+            .max()
+            .unwrap_or(0);
+        let bb = tbl
+            .iter()
+            .filter(|&&(s, _, _)| s >= sk)
+            .map(|&(_, _, b)| b)
+            .max()
+            .unwrap_or(0);
+        tot_a += num_new * ba;
+        tot_b += num_new * bb;
+    }
+    lf_passes(tot_a, tot_b, d_num, d_den)
 }
 
 /// Generate all nondecreasing odd weight profiles `(w_0 <= ... <= w_{r-1})`

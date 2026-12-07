@@ -5,11 +5,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::io::BufWriter;
 use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
 use crate::bigint::gcd_u128;
+use crate::json::{write_json_compact, JsonValue};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
 pub struct Q128 {
@@ -140,15 +142,42 @@ pub const BASE_W_GRID: &[(i128, i128)] = &[
 pub fn w_grid_for_n(n: usize) -> Vec<Q128> {
     let cap = Q128::new(n as i128, 2);
     if n >= 17 {
-        let mut grid: Vec<Q128> = BASE_W_GRID.iter().map(|&(a, b)| Q128::new(a, b)).collect();
+        let mut g: Vec<Q128> = BASE_W_GRID.iter().map(|&(a, b)| Q128::new(a, b)).collect();
         if n == 19 {
-            grid.push(Q128::new(19, 2));
+            g.push(Q128::new(19, 2));
         } else if n == 20 {
-            grid.push(Q128::new(19, 2));
-            grid.push(Q128::new(10, 1));
+            g.push(Q128::new(19, 2));
+            g.push(Q128::new(10, 1));
         }
         // Refine [2.625, 4.125] to 1/16 step around the Stage-2 bottleneck slices.
         for num in 43..=66i128 {
+            let q = Q128::new(num, 16);
+            if q <= cap {
+                g.push(q);
+            }
+        }
+        g.sort();
+        g.dedup();
+        g
+    } else {
+        let mut g: Vec<Q128> = BASE_W_GRID
+            .iter()
+            .map(|&(a, b)| Q128::new(a, b))
+            .filter(|q| *q <= cap)
+            .collect();
+        if g.last().copied() != Some(cap) {
+            g.push(cap);
+        }
+        g
+    }
+}
+
+pub fn w_grid_for_n_with(n: usize, fine_w: bool) -> Vec<Q128> {
+    let mut grid = w_grid_for_n(n);
+    if fine_w {
+        let cap = Q128::new(n as i128, 2);
+        let (lo16, hi16) = if n >= 15 { (24i128, 88i128) } else { (16i128, 72i128) };
+        for num in lo16..=hi16 {
             let q = Q128::new(num, 16);
             if q <= cap {
                 grid.push(q);
@@ -156,28 +185,18 @@ pub fn w_grid_for_n(n: usize) -> Vec<Q128> {
         }
         grid.sort();
         grid.dedup();
-        grid
-    } else {
-        let mut grid: Vec<Q128> = BASE_W_GRID
-            .iter()
-            .map(|&(a, b)| Q128::new(a, b))
-            .filter(|q| *q <= cap)
-            .collect();
-        if grid.last().copied() != Some(cap) {
-            grid.push(cap);
-        }
-        grid
     }
+    grid
 }
 
 #[inline]
-pub fn den_q(n: usize, j: usize, a: usize) -> Q128 {
-    Q128::new(((n + 1 - j) * 8) as i128 - a as i128, 8)
+pub fn den_q_with(n: usize, j: usize, a: usize, shift_den: usize) -> Q128 {
+    Q128::new(((n + 1 - j) * shift_den) as i128 - a as i128, shift_den as i128)
 }
 
 #[inline]
-pub fn rq(n: usize, j: usize, a: usize) -> Q128 {
-    let d = den_q(n, j, a);
+pub fn rq_with(n: usize, j: usize, a: usize, shift_den: usize) -> Q128 {
+    let d = den_q_with(n, j, a, shift_den);
     Q128::new(d.den, d.num).sub(Q128::new(1, (n + 1) as i128))
 }
 
@@ -248,7 +267,7 @@ pub fn precompute_rpp_rad_w(n: usize, m_grid: usize, w_hi: Q128) -> HashMap<(usi
     cache
 }
 
-pub fn rpp_all_ok_w(
+pub fn rpp_all_ok_w_with(
     rho_min: usize,
     n: usize,
     j: usize,
@@ -256,13 +275,14 @@ pub fn rpp_all_ok_w(
     a: usize,
     m_grid: usize,
     w_hi: Q128,
+    shift_den: usize,
     rad_cache: Option<&HashMap<(usize, usize, usize), Q128>>,
 ) -> bool {
-    if m_grid == 0 || !den_q(n, j, a).gt(Q128::from_int(2)) {
+    if m_grid == 0 || !den_q_with(n, j, a, shift_den).gt(Q128::from_int(2)) {
         return false;
     }
     let g = Q128::new(1, (n + 1) as i128);
-    let r = rq(n, j, a);
+    let r = rq_with(n, j, a, shift_den);
     let r2_4 = Q128::from_int(4).mul(r).mul(r);
 
     let get_rad = |k: usize, rho: usize| -> Q128 {
@@ -308,18 +328,36 @@ pub fn rpp_all_ok_w(
 
 pub type RppRow = (usize, usize, usize, usize);
 
-pub fn compute_slice(n: usize, rho_min: usize, m_grid: usize, w_hi: Q128) -> Vec<RppRow> {
+pub fn compute_slice_with(
+    n: usize,
+    rho_min: usize,
+    m_grid: usize,
+    w_hi: Q128,
+    shift_den: usize,
+) -> Vec<RppRow> {
     let rad_cache = precompute_rpp_rad_w(n, m_grid, w_hi);
     let mut passing = Vec::new();
     for j in 1..(n - 1) {
-        let a_max = 8 * (n - j) - 9;
+        let a_max = shift_den * (n - j) - (shift_den + 1);
         let mut prev_best = a_max;
         for s in 0..j {
             let hi = a_max.min(prev_best);
             let mut best: Option<usize> = None;
-            if rpp_all_ok_w(rho_min, n, j, s, hi, m_grid, w_hi, Some(&rad_cache)) {
+            if rpp_all_ok_w_with(rho_min, n, j, s, hi, m_grid, w_hi, shift_den, Some(&rad_cache)) {
                 let mut b = hi;
-                while b < a_max && rpp_all_ok_w(rho_min, n, j, s, b + 1, m_grid, w_hi, Some(&rad_cache)) {
+                while b < a_max
+                    && rpp_all_ok_w_with(
+                        rho_min,
+                        n,
+                        j,
+                        s,
+                        b + 1,
+                        m_grid,
+                        w_hi,
+                        shift_den,
+                        Some(&rad_cache),
+                    )
+                {
                     b += 1;
                 }
                 best = Some(b);
@@ -328,7 +366,17 @@ pub fn compute_slice(n: usize, rho_min: usize, m_grid: usize, w_hi: Q128) -> Vec
                 let mut r: usize = hi - 1;
                 while lo <= r {
                     let mid = (lo + r) / 2;
-                    if rpp_all_ok_w(rho_min, n, j, s, mid, m_grid, w_hi, Some(&rad_cache)) {
+                    if rpp_all_ok_w_with(
+                        rho_min,
+                        n,
+                        j,
+                        s,
+                        mid,
+                        m_grid,
+                        w_hi,
+                        shift_den,
+                        Some(&rad_cache),
+                    ) {
                         best = Some(mid);
                         lo = mid + 1;
                     } else if mid == 0 {
@@ -349,15 +397,17 @@ pub fn compute_slice(n: usize, rho_min: usize, m_grid: usize, w_hi: Q128) -> Vec
     passing
 }
 
-pub fn compute_slices_parallel(
+pub fn compute_slices_parallel_with(
     ns: &[usize],
     rho_min: usize,
     m_grid: usize,
+    shift_den: usize,
+    fine_w: bool,
     workers: usize,
 ) -> Vec<(usize, Q128, Vec<RppRow>)> {
     let mut tasks = Vec::new();
     for &n in ns {
-        for w_hi in w_grid_for_n(n) {
+        for w_hi in w_grid_for_n_with(n, fine_w) {
             tasks.push((n, w_hi));
         }
     }
@@ -373,7 +423,7 @@ pub fn compute_slices_parallel(
                     break;
                 }
                 let (n, w_hi) = tasks[idx];
-                let rows = compute_slice(n, rho_min, m_grid, w_hi);
+                let rows = compute_slice_with(n, rho_min, m_grid, w_hi, shift_den);
                 let mut guard = results_mutex.lock().unwrap();
                 guard[idx] = Some((n, w_hi, rows));
             });
@@ -724,9 +774,12 @@ pub fn run_cli(args: &[String]) {
     let mut ns = Vec::new();
     let mut m_grid = 64usize;
     let mut rho_min = 2usize;
+    let mut shift_den = 8usize;
+    let mut fine_w = false;
     let mut workers = 6usize;
     let mut verify_against: Option<String> = None;
     let mut emit_lean_path: Option<String> = None;
+    let mut out_json_path: Option<String> = None;
     let mut module_name = "LonelyRunner.BudgetTablesWLow".to_string();
 
     let mut i = 0;
@@ -747,6 +800,14 @@ pub fn run_cli(args: &[String]) {
                 rho_min = args[i + 1].parse().unwrap();
                 i += 2;
             }
+            "--shift-den" => {
+                shift_den = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--fine-w" => {
+                fine_w = true;
+                i += 1;
+            }
             "--workers" => {
                 workers = args[i + 1].parse().unwrap();
                 i += 2;
@@ -757,6 +818,10 @@ pub fn run_cli(args: &[String]) {
             }
             "--emit-lean" => {
                 emit_lean_path = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--out-json" => {
+                out_json_path = Some(args[i + 1].clone());
                 i += 2;
             }
             "--module" => {
@@ -771,7 +836,7 @@ pub fn run_cli(args: &[String]) {
     }
 
     let t0 = Instant::now();
-    let slices = compute_slices_parallel(&ns, rho_min, m_grid, workers);
+    let slices = compute_slices_parallel_with(&ns, rho_min, m_grid, shift_den, fine_w, workers);
     let total_rows: usize = slices.iter().map(|s| s.2.len()).sum();
     eprintln!(
         "[rpp-w] {} slices, {} total rows across n={:?} computed in {:.4}s (workers={})",
@@ -809,5 +874,49 @@ pub fn run_cli(args: &[String]) {
         let lines = lean_src.lines().count();
         fs::write(out_path, lean_src).unwrap();
         eprintln!("[rpp-w] Wrote {} ({} lines)", out_path, lines);
+    }
+
+    if let Some(ref json_path) = out_json_path {
+        let mut by_n: BTreeMap<usize, Vec<JsonValue>> = BTreeMap::new();
+        for (n, w_hi, rows) in &slices {
+            let rows_j = rows
+                .iter()
+                .map(|&(rn, j, s, a)| {
+                    JsonValue::Array(vec![
+                        JsonValue::Int(rn as i128),
+                        JsonValue::Int(j as i128),
+                        JsonValue::Int(s as i128),
+                        JsonValue::Int(a as i128),
+                    ])
+                })
+                .collect();
+            by_n.entry(*n).or_default().push(JsonValue::Object(vec![
+                (
+                    "w_hi".into(),
+                    JsonValue::Array(vec![JsonValue::Int(w_hi.num), JsonValue::Int(w_hi.den)]),
+                ),
+                ("rows".into(), JsonValue::Array(rows_j)),
+            ]));
+        }
+        let slices_obj = JsonValue::Object(
+            by_n.into_iter()
+                .map(|(n, arr)| (n.to_string(), JsonValue::Array(arr)))
+                .collect(),
+        );
+        let root = JsonValue::Object(vec![
+            ("shift_den".into(), JsonValue::Int(shift_den as i128)),
+            ("m_grid".into(), JsonValue::Int(m_grid as i128)),
+            ("rho_min".into(), JsonValue::Int(rho_min as i128)),
+            ("slices".into(), slices_obj),
+        ]);
+        if let Some(parent) = Path::new(json_path).parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).unwrap();
+            }
+        }
+        let f = fs::File::create(json_path).unwrap();
+        let mut bw = BufWriter::new(f);
+        write_json_compact(&mut bw, &root).unwrap();
+        eprintln!("[rpp-w] Wrote {}", json_path);
     }
 }
