@@ -306,7 +306,7 @@ def sharp_M_bracket(n: int) -> Tuple[Optional[Fraction], Optional[Fraction], Fra
         return None, None, Fraction(1, 1 << n)
     disc = n * n - 8 * n + 8
     um = ((n - 2) - math.sqrt(disc)) / (2 * (n - 1))
-    scale = 512
+    scale = 1 << 20
     k_lo = math.floor(um * scale)
     u_lo = Fraction(k_lo, scale)
     u_hi = Fraction(k_lo + 1, scale)
@@ -320,7 +320,7 @@ def sharp_M_bracket(n: int) -> Tuple[Optional[Fraction], Optional[Fraction], Fra
     if n <= 8:
         M_n = m_raw
     else:
-        M_n = simplest_in_interval(m_raw, m_raw * Fraction(1002, 1000))
+        M_n = simplest_in_interval(m_raw, m_raw * Fraction(1000001, 1000000))
     assert M_n >= m_raw and M_n >= Fraction(1, 1 << n)
     return u_lo, u_hi, M_n
 
