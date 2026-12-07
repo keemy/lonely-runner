@@ -2,6 +2,8 @@
 """
 Emit Lean 4 kernel-verified W-sliced staged cell certificates for lower dimensions:
   - LonelyRunner/Sieve/StagedCellsWLow.lean  (k = 7..15, n = 6..14; Track P & Track B on baseLcm)
+  - LonelyRunner/Sieve/StagedCellsWLowG.lean (k = 12..15, n = 11..14; sound ∀s<j Track G on baseLcm)
+  - LonelyRunner/Sieve/StagedCellsWLowBG.lean (k = 12..15, n = 11..14; legacy s=0 Track BG on baseLcm)
   - LonelyRunner/Sieve/StagedCellsW16.lean   (k = 16, n = 15; Track P & Track G on baseLcm)
   - LonelyRunner/Sieve/StagedCellsW17.lean   (k = 17, n = 16; Track P & Track G on baseLcm & D_forced)
 from `scripts/staged_cells_w_low_data.json` and `tools/genum/genum_caps_k16_k17.json`.
@@ -27,6 +29,10 @@ DEFAULT_JSON = SCRIPTS_DIR / "staged_cells_w_low_data.json"
 GENUM_JSON = ROOT_DIR / "tools" / "genum" / "genum_caps_k16_k17.json"
 
 GENUM_CAP_NAME = {
+    (11, "G"): "GenumCapsLow.genumCaps11",
+    (12, "G"): "GenumCapsLow.genumCaps12",
+    (13, "G"): "GenumCapsLow.genumCaps13",
+    (14, "G"): "GenumCapsLow.genumCaps14",
     (11, "BG"): "GenumCapsLow.genumCaps11",
     (12, "BG"): "GenumCapsLow.genumCaps12",
     (13, "BG"): "GenumCapsLow.genumCaps13",
@@ -753,7 +759,7 @@ def emit_grouped_low(ns: Sequence[int], cases: Dict[str, Any], ns_name: str, tit
     return "\n".join(parts)
 
 
-def emit_grouped_low_bg(ns: Sequence[int], cases: Dict[str, Any], genum_data: Dict[str, Any], ns_name: str, title: str, max_witness_intervals: int = 1, shift_den: int = 8) -> str:
+def emit_grouped_low_genum(ns: Sequence[int], cases: Dict[str, Any], genum_data: Dict[str, Any], ns_name: str, title: str, tname: str, max_witness_intervals: int = 1, shift_den: int = 8) -> str:
     extra = ["LonelyRunner.Sieve.StagedCellsLow", "LonelyRunner.Sieve.GenumCaps", "LonelyRunner.Sieve.GenumCapsLow"]
     parts = [emit_module_header(ns_name, title, extra, low_stage1=True)]
     parts.append("/-! ## §2  Divisor Prime-Power Factorizations (`PddWaste.checkDvdFacs`) -/\n")
@@ -761,13 +767,13 @@ def emit_grouped_low_bg(ns: Sequence[int], cases: Dict[str, Any], genum_data: Di
         c = cases[str(n)]
         p_base = c["stage2_W"]["P"]["baseLcm"]
         parts.append(emit_facs_section(n, p_base["divisor_D"], p_base["facs"], None, None))
-    parts.append("/-! ## §3  W-Sliced Track `BG` (`GenumCapsLow`) Stage-2 Tables, Witnesses & `LonelyRunnerPosInt` Endpoints -/\n")
+    parts.append(f"/-! ## §3  W-Sliced Track `{tname}` (`GenumCapsLow`) Stage-2 Tables, Witnesses & `LonelyRunnerPosInt` Endpoints -/\n")
     for n in ns:
         c = cases[str(n)]
         base_lcm = c["stage2_W"]["P"]["baseLcm"]["divisor_D"]
-        res = c["stage2_W"]["BG"]["baseLcm"]
-        gkey = GENUM_CAP_NAME.get((n, "BG"))
-        parts.append(emit_track_div(n, "BG", "baseLcm", res, base_lcm, gkey, max_witness_intervals=max_witness_intervals, shift_den=shift_den))
+        res = c["stage2_W"][tname]["baseLcm"]
+        gkey = GENUM_CAP_NAME.get((n, tname))
+        parts.append(emit_track_div(n, tname, "baseLcm", res, base_lcm, gkey, max_witness_intervals=max_witness_intervals, shift_den=shift_den))
     for n in ns:
         parts.append(emit_thmk_audits(n, genum_data))
     parts.append(f"end {ns_name}\n")
@@ -824,20 +830,26 @@ def main() -> None:
     p_a.write_text(low_txt, encoding="utf-8")
     print(f"Wrote {p_a} ({low_lines} lines)")
 
-    bg_ns = [n for n in range(11, 15) if str(n) in cases and "BG" in cases[str(n)]["stage2_W"]]
-    if bg_ns:
-        bg_txt = emit_grouped_low_bg(
-            bg_ns,
-            cases,
-            genum_data,
-            "LonelyRunner.StagedCellsWLowBG",
-            "W-Sliced Track BG Staged Cell Certificates & PDD-Sharp PD Verification (`k = 12..15`, `n = 11..14`)",
-            max_witness_intervals=args.max_witness_intervals,
-            shift_den=shift_den,
-        )
-        p_bg = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsWLowBG.lean"
-        p_bg.write_text(bg_txt, encoding="utf-8")
-        print(f"Wrote {p_bg} ({len(bg_txt.splitlines())} lines)")
+    for tname, fname, title in [
+        ("G", "StagedCellsWLowG.lean", "W-Sliced Track G (Sound ∀ s < j) Staged Cell Certificates & PDD-Sharp PD Verification (`k = 12..15`, `n = 11..14`)"),
+        ("BG", "StagedCellsWLowBG.lean", "W-Sliced Track BG Staged Cell Certificates & PDD-Sharp PD Verification (`k = 12..15`, `n = 11..14`)"),
+    ]:
+        t_ns = [n for n in range(11, 15) if str(n) in cases and tname in cases[str(n)]["stage2_W"]]
+        if t_ns:
+            mod_name = f"LonelyRunner.{fname[:-5]}"
+            t_txt = emit_grouped_low_genum(
+                t_ns,
+                cases,
+                genum_data,
+                mod_name,
+                title,
+                tname,
+                max_witness_intervals=args.max_witness_intervals,
+                shift_den=shift_den,
+            )
+            p_t = ROOT_DIR / "LonelyRunner" / "Sieve" / fname
+            p_t.write_text(t_txt, encoding="utf-8")
+            print(f"Wrote {p_t} ({len(t_txt.splitlines())} lines)")
 
     for n in [15, 16]:
         if str(n) in cases:

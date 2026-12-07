@@ -2844,7 +2844,8 @@ struct TaskSpec {
 
 struct NContext {
     base_ints: Vec<(Q128, Q128)>,
-    rpp_w_n: BTreeMap<Q128, Vec<usize>>,
+    rpp_w_all_n: BTreeMap<Q128, Vec<usize>>,
+    rpp_w_s0_n: Option<BTreeMap<Q128, Vec<usize>>>,
     dp_cells: Vec<(usize, usize, usize)>,
     h_uncond: BTreeMap<usize, BigRat>,
     schur_w_n: BTreeMap<(usize, usize, Q128), BigRat>,
@@ -2927,10 +2928,19 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
     ns.dedup();
 
     let t0 = Instant::now();
-    let (sd_from_budget, rpp_w) = if let Some(ref p) = budget_json_path {
-        parse_budget_tables_w_json(Path::new(p), low_mode)
+    let (sd_from_budget, rpp_w_all) = if let Some(ref p) = budget_json_path {
+        parse_budget_tables_w_json(Path::new(p), false)
     } else {
-        (8usize, parse_budget_tables_w_lean(Path::new(&budget_path), low_mode))
+        (8usize, parse_budget_tables_w_lean(Path::new(&budget_path), false))
+    };
+    let rpp_w_s0 = if low_mode {
+        Some(if let Some(ref p) = budget_json_path {
+            parse_budget_tables_w_json(Path::new(p), true).1
+        } else {
+            parse_budget_tables_w_lean(Path::new(&budget_path), true)
+        })
+    } else {
+        None
     };
     let shift_den = shift_den_override.unwrap_or(sd_from_budget);
     assert!(
@@ -2985,8 +2995,13 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
     for &n in &ns {
         let mn_rat = sharp_m_bracket(n);
         let dmax_tab = exact_d_max_table(n);
-        let rpp_w_n = rpp_w[&n].clone();
-        let w_his: Vec<Q128> = rpp_w_n.keys().copied().collect();
+        let rpp_w_all_n = rpp_w_all[&n].clone();
+        let rpp_w_s0_n = if low_mode && n <= 14 {
+            rpp_w_s0.as_ref().and_then(|m| m.get(&n).cloned())
+        } else {
+            None
+        };
+        let w_his: Vec<Q128> = rpp_w_all_n.keys().copied().collect();
         let base_ints: Vec<(Q128, Q128)> = (0..w_his.len())
             .map(|idx| (if idx == 0 { Q128::new(1, 2) } else { w_his[idx - 1] }, w_his[idx]))
             .collect();
@@ -3071,7 +3086,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
         };
 
         let (b_r9_max, arg_r9) = if n >= 15 {
-            let w_hi_max = *rpp_w_n.keys().max().unwrap();
+            let w_hi_max = *rpp_w_all_n.keys().max().unwrap();
             let cells_r9: Vec<CellFloat> = (10..=n)
                 .map(|a_s| CellFloat {
                     r: 9,
@@ -3083,7 +3098,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 .collect();
             let eh = EvalHelpers::new(n);
             let mut av = vec![0usize; n - 1];
-            let rvec = &rpp_w_n[&w_hi_max];
+            let rvec = &rpp_w_all_n[&w_hi_max];
             av[..rvec.len()].copy_from_slice(rvec);
             let (bm, am, _) = eval_cells_float(n, &cells_r9, &av, shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
             (bm, am)
@@ -3131,6 +3146,17 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             if n >= 11 {
                 if let Some(ref gj) = genum_json {
                     if let Some(gm) = parse_gmap(gj, &format!("n{}", n)) {
+                        track_order.push("G".to_string());
+                        tasks.push(TaskSpec {
+                            n,
+                            use_r0_only: false,
+                            max_j: n - 2,
+                            is_low_mode: true,
+                            track_name: "G".into(),
+                            gmap: Some(gm.clone()),
+                            div_label: "baseLcm".into(),
+                            d_val: base_lcm(n),
+                        });
                         track_order.push("BG".to_string());
                         tasks.push(TaskSpec {
                             n,
@@ -3184,7 +3210,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             n,
             NContext {
                 base_ints,
-                rpp_w_n,
+                rpp_w_all_n,
+                rpp_w_s0_n,
                 dp_cells,
                 h_uncond,
                 schur_w_n,
@@ -3219,7 +3246,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 let t = &tasks[idx];
                 let ctx = &contexts[&t.n];
                 let t1 = Instant::now();
-                let (s1c, a_init, b0) = if (t.track_name == "B" || t.track_name == "BG") && t.n <= 14 {
+                let is_legacy_s0 = (t.track_name == "B" || t.track_name == "BG") && t.n <= 14;
+                let (s1c, a_init, b0) = if is_legacy_s0 {
                     (
                         ctx.s1_allok_cells.as_ref().unwrap().as_slice(),
                         ctx.a_allok_sub.as_ref().unwrap().as_slice(),
@@ -3227,6 +3255,11 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                     )
                 } else {
                     (ctx.s1_cells.as_slice(), ctx.a_init_sub.as_slice(), &ctx.b0_rat)
+                };
+                let rpp_w_for_track = if is_legacy_s0 {
+                    ctx.rpp_w_s0_n.as_ref().expect("missing s0 table for legacy B/BG track")
+                } else {
+                    &ctx.rpp_w_all_n
                 };
                 let td = solve_track_div(
                     t.n,
@@ -3239,7 +3272,7 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                     &t.div_label,
                     t.d_val,
                     &ctx.base_ints,
-                    &ctx.rpp_w_n,
+                    rpp_w_for_track,
                     &ctx.dp_cells,
                     &ctx.h_uncond,
                     &ctx.schur_w_n,
@@ -3252,6 +3285,25 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                     &silver_q18,
                 );
                 verify_track_div_exact(t.n, shift_den, b0, &ctx.mn_rat, s1c, &td);
+                if !is_legacy_s0 {
+                    for iv in &td.intervals {
+                        let rpp_wh = ctx
+                            .rpp_w_all_n
+                            .iter()
+                            .find(|(wh, _)| q_to_big(**wh) == iv.w_hi)
+                            .map(|(_, v)| v)
+                            .unwrap_or_else(|| {
+                                panic!("missing W_hi entry in rpp_w_all_n for n={} {}", t.n, t.track_name)
+                            });
+                        for (idx, &a_val) in iv.a_final.iter().enumerate() {
+                            assert!(
+                                a_val <= rpp_wh[idx],
+                                "Soundness violation: n={} {}/{} j={} a_final={} > rpp_w_all={}",
+                                t.n, t.track_name, t.div_label, idx + 1, a_val, rpp_wh[idx]
+                            );
+                        }
+                    }
+                }
                 let dt = t1.elapsed().as_secs_f64();
                 let tot_pd: usize = td.intervals.iter().flat_map(|iv| iv.stages.iter()).map(|st| st.pd_witnesses.len()).sum();
                 eprintln!(

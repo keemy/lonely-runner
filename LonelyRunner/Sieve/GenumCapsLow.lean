@@ -35,7 +35,18 @@ def genumCaps11 : List CellCapEntry :=
   { r := 4, a := 6, maxg := 0 },
   { r := 4, a := 7, maxg := 600 },
   { r := 2, a := 5, maxg := 0 },
-  { r := 2, a := 7, maxg := 0 }
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 6, maxg := 15 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 3, a := 7, maxg := 97 },
+  { r := 3, a := 8, maxg := 105 },
+  { r := 3, a := 9, maxg := 127 },
+  { r := 3, a := 10, maxg := 135 },
+  { r := 3, a := 11, maxg := 157 },
+  { r := 4, a := 8, maxg := 1029 }
 ]
 
 /-- Audited relation-cell caps for `n = 12` (`k = 13`). -/
@@ -51,7 +62,21 @@ def genumCaps12 : List CellCapEntry :=
   { r := 2, a := 5, maxg := 0 },
   { r := 2, a := 6, maxg := 0 },
   { r := 5, a := 7, maxg := 2399 },
-  { r := 4, a := 8, maxg := 525 }
+  { r := 4, a := 8, maxg := 525 },
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 2, a := 12, maxg := 0 },
+  { r := 3, a := 7, maxg := 60 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 75 },
+  { r := 3, a := 10, maxg := 81 },
+  { r := 3, a := 11, maxg := 93 },
+  { r := 3, a := 12, maxg := 99 },
+  { r := 4, a := 9, maxg := 620 },
+  { r := 5, a := 6, maxg := 1785 }
 ]
 
 /-- Audited relation-cell caps for `n = 13` (`k = 14`). -/
@@ -65,7 +90,16 @@ def genumCaps13 : List CellCapEntry :=
   { r := 4, a := 7, maxg := 308 },
   { r := 4, a := 8, maxg := 441 },
   { r := 3, a := 7, maxg := 57 },
-  { r := 5, a := 7, maxg := 2208 }
+  { r := 5, a := 7, maxg := 2208 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 60 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 63 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 4, a := 9, maxg := 516 },
+  { r := 4, a := 10, maxg := 729 },
+  { r := 5, a := 6, maxg := 1345 }
 ]
 
 /-- Audited relation-cell caps for `n = 14` (`k = 15`). -/
@@ -80,7 +114,21 @@ def genumCaps14 : List CellCapEntry :=
   { r := 4, a := 8, maxg := 315 },
   { r := 3, a := 7, maxg := 0 },
   { r := 5, a := 7, maxg := 1491 },
-  { r := 4, a := 9, maxg := 366 }
+  { r := 4, a := 9, maxg := 366 },
+  { r := 3, a := 8, maxg := 0 },
+  { r := 3, a := 9, maxg := 0 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 0 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 3, a := 14, maxg := 0 },
+  { r := 4, a := 10, maxg := 405 },
+  { r := 4, a := 11, maxg := 456 },
+  { r := 4, a := 12, maxg := 495 },
+  { r := 4, a := 13, maxg := 546 },
+  { r := 4, a := 14, maxg := 585 },
+  { r := 5, a := 6, maxg := 945 },
+  { r := 5, a := 8, maxg := 2142 }
 ]
 
 /-- Audited relation-cell caps for `n = 15` (`k = 16`). -/
