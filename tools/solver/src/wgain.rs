@@ -10,11 +10,51 @@
 //!   `gain[v] + sum(top[0..rem - 1]) < sum_{t in U} w[t]`, `v` cannot belong to any
 //!   valid completion -> forbid `v` in `forb`.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use crate::bitset::{BitSet, SmallBitSet};
 use crate::math::{CoverTables, MAX_N};
 
+pub static WGAIN_ADAPTIVE: AtomicU8 = AtomicU8::new(0);
+pub static WGAIN_STEP_MODE: AtomicU8 = AtomicU8::new(1);
+pub static WGAIN_DEAD_CHK: AtomicU8 = AtomicU8::new(0);
+pub static WGAIN_B2: AtomicU8 = AtomicU8::new(0);
+
 pub const SCALE: u64 = 1 << 20;
 const MAX_W: u64 = 1 << 26;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+enum DeltaKind {
+    S31 = 0,
+    S63 = 1,
+    D8 = 2,
+    Mixed = 3,
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[repr(align(64))]
+struct CompressU16x8Table([[u8; 16]; 256]);
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const COMPRESS_U16X8_TBL: CompressU16x8Table = {
+    let mut tbl = [[0xFFu8; 16]; 256];
+    let mut m = 0usize;
+    while m < 256 {
+        let mut out = 0usize;
+        let mut k = 0usize;
+        while k < 8 {
+            if ((m >> k) & 1) != 0 {
+                tbl[m][out] = (k * 2) as u8;
+                tbl[m][out + 1] = (k * 2 + 1) as u8;
+                out += 2;
+            }
+            k += 1;
+        }
+        m += 1;
+    }
+    CompressU16x8Table(tbl)
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WGainMode {
@@ -52,9 +92,19 @@ pub struct WGainScratch {
     u8_lut_idx: [u8; 160],
     u16_row_offs: [usize; 160],
     u16_lut_idx: [u8; 160],
+    d_row_addrs: [usize; 162],
+    d_luts: [[u8; 16]; 162],
+    d16_row_addrs: [usize; 162],
+    d16_luts_lo: [[u8; 16]; 162],
+    d16_luts_hi: [[u8; 16]; 162],
     pre_n_act: usize,
     active_blks: [u16; 41],
     active_blk_masks: [u16; 41],
+    blk_max: [u16; 48],
+    last_n_blks: usize,
+    last_g_next: u16,
+    last_kth: u16,
+    last_max_w: u16,
 }
 
 impl WGainScratch {
@@ -86,9 +136,19 @@ impl WGainScratch {
             u8_lut_idx: [0; 160],
             u16_row_offs: [0; 160],
             u16_lut_idx: [0; 160],
+            d_row_addrs: [0; 162],
+            d_luts: [[0; 16]; 162],
+            d16_row_addrs: [0; 162],
+            d16_luts_lo: [[0; 16]; 162],
+            d16_luts_hi: [[0; 16]; 162],
             pre_n_act: 0,
             active_blks: [0; 41],
             active_blk_masks: [0; 41],
+            blk_max: [0; 48],
+            last_n_blks: 0,
+            last_g_next: 0,
+            last_kth: 0,
+            last_max_w: 0,
         }
     }
 
@@ -111,6 +171,92 @@ impl WGainScratch {
     pub fn gains_u16(&self) -> &[u16; 656] {
         &self.gains_u16
     }
+
+    #[inline(always)]
+    pub fn top_v(&self) -> &[u16; MAX_N] {
+        &self.top_v
+    }
+
+    #[inline(always)]
+    pub fn last_g_next(&self) -> u16 {
+        self.last_g_next
+    }
+
+    #[inline(always)]
+    pub fn last_kth(&self) -> u16 {
+        self.last_kth
+    }
+
+    #[inline(always)]
+    pub fn last_n_blks(&self) -> usize {
+        self.last_n_blks
+    }
+
+    #[inline(always)]
+    pub fn last_max_w(&self) -> u16 {
+        self.last_max_w
+    }
+
+    #[inline(always)]
+    pub fn extract_sib_top_bmax(
+        &self,
+        k_cap: usize,
+        parent_kth: u16,
+        out: &mut [(u16, u16); 64],
+    ) -> usize {
+        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+        unsafe {
+            extract_sib_top_bmax_neon(
+                &self.gains_u16,
+                self.active_blks.get_unchecked(..self.last_n_blks),
+                self.active_blk_masks.get_unchecked(..self.last_n_blks),
+                &self.blk_max,
+                k_cap,
+                parent_kth,
+                out,
+            )
+        }
+        #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+        {
+            let _ = parent_kth;
+            let mut sib_k = 0usize;
+            let mut kth_cap = 0u16;
+            for bi in 0..self.last_n_blks {
+                if sib_k == k_cap && self.blk_max[bi] <= kth_cap {
+                    continue;
+                }
+                let base = (self.active_blks[bi] as usize) << 4;
+                let mut m = self.active_blk_masks[bi];
+                while m != 0 {
+                    let lane = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    let v = base + lane;
+                    let gv = self.gains_u16[v];
+                    if sib_k < k_cap {
+                        let mut j = sib_k;
+                        while j > 0 && out[j - 1].0 < gv {
+                            out[j] = out[j - 1];
+                            j -= 1;
+                        }
+                        out[j] = (gv, v as u16);
+                        sib_k += 1;
+                        if sib_k == k_cap {
+                            kth_cap = out[k_cap - 1].0;
+                        }
+                    } else if gv > kth_cap {
+                        let mut j = k_cap - 1;
+                        while j > 0 && out[j - 1].0 < gv {
+                            out[j] = out[j - 1];
+                            j -= 1;
+                        }
+                        out[j] = (gv, v as u16);
+                        kth_cap = out[k_cap - 1].0;
+                    }
+                }
+            }
+            sib_k
+        }
+    }
 }
 
 impl Default for WGainScratch {
@@ -125,6 +271,8 @@ pub struct WGainStats {
     pub hw_pruned: bool,
     pub deletions: u32,
     pub rounds: u32,
+    pub sum_w: u64,
+    pub top_sum: u64,
 }
 
 #[inline(always)]
@@ -315,6 +463,8 @@ fn wgain_prune_core(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -328,6 +478,8 @@ fn wgain_prune_core(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -356,6 +508,8 @@ fn wgain_prune_core(
                         hw_pruned: false,
                         deletions: total_deletions,
                         rounds,
+                        sum_w: 0,
+                        top_sum: 0,
                     };
                 }
                 scratch.deg[t] = d;
@@ -370,6 +524,8 @@ fn wgain_prune_core(
                         hw_pruned: false,
                         deletions: total_deletions,
                         rounds,
+                        sum_w: 0,
+                        top_sum: 0,
                     };
                 }
                 scratch.deg[t] = d;
@@ -610,6 +766,8 @@ fn wgain_prune_core(
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w,
+                top_sum: top_rem_sum,
             };
         }
         last_sum_w = sum_w;
@@ -642,6 +800,8 @@ fn wgain_prune_core(
                     hw_pruned: false,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: 0,
+                    top_sum: 0,
                 };
             }
         }
@@ -681,6 +841,8 @@ fn wgain_prune_core(
                 hw_pruned: true,
                 deletions: total_deletions,
                 rounds,
+                sum_w: 0,
+                top_sum: 0,
             };
         }
         let slack = last_top_sum - last_sum_w;
@@ -747,6 +909,8 @@ fn wgain_prune_core(
                     hw_pruned: true,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: last_sum_w,
+                    top_sum: last_top_sum,
                 };
             }
             // Sound HW-(E) prefix deletion: every sorted[k] with k < feas_i failed residual HW
@@ -771,6 +935,8 @@ fn wgain_prune_core(
         hw_pruned: false,
         deletions: total_deletions,
         rounds,
+        sum_w: last_sum_w,
+        top_sum: last_top_sum,
     }
 }
 
@@ -1257,7 +1423,7 @@ fn has_clique_lb(cand: u32, need: u32, adj: &[u32; 32], budget: &mut u32) -> Opt
     has_clique_lb(cand & !(1u32 << v), need, adj, budget)
 }
 
-#[inline]
+#[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn ovlcore_prune_small<const NW: usize>(
     ct: &CoverTables,
@@ -1504,6 +1670,92 @@ fn build_nib_lut_u8(w0: u8, w1: u8, w2: u8, w3: u8, dst: &mut [u8; 16]) {
     }
 }
 
+const fn make_byte_to_u16_mask() -> [[u16; 8]; 256] {
+    let mut tbl = [[0u16; 8]; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        let mut i = 0usize;
+        while i < 8 {
+            tbl[b][i] = if ((b >> i) & 1) != 0 { 0xFFFF } else { 0 };
+            i += 1;
+        }
+        b += 1;
+    }
+    tbl
+}
+
+static BYTE_TO_U16_MASK: [[u16; 8]; 256] = make_byte_to_u16_mask();
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn build_nib_lut_from_v4_neon(
+    v4: std::arch::aarch64::uint16x4_t,
+    lo: &mut [u8; 16],
+    hi: &mut [u8; 16],
+) -> bool {
+    use std::arch::aarch64::*;
+    const MASK0: [u16; 4] = [0, 0xFFFF, 0, 0xFFFF];
+    const MASK1: [u16; 4] = [0, 0, 0xFFFF, 0xFFFF];
+    unsafe {
+        let m0 = vld1_u16(MASK0.as_ptr());
+        let m1 = vld1_u16(MASK1.as_ptr());
+        let v0 = vdup_lane_u16::<0>(v4);
+        let v1 = vdup_lane_u16::<1>(v4);
+        let s01 = vadd_u16(vand_u16(v0, m0), vand_u16(v1, m1));
+        let v2 = vdup_lane_u16::<2>(v4);
+        let s012 = vcombine_u16(s01, vadd_u16(s01, v2));
+        let v3 = vdupq_lane_u16::<3>(v4);
+        let s_hi = vaddq_u16(s012, v3);
+        let b_lo = vreinterpretq_u8_u16(s012);
+        let b_hi = vreinterpretq_u8_u16(s_hi);
+        vst1q_u8(lo.as_mut_ptr(), vuzp1q_u8(b_lo, b_hi));
+        let sum4 = vaddv_u16(v4);
+        if sum4 > 255 {
+            vst1q_u8(hi.as_mut_ptr(), vuzp2q_u8(b_lo, b_hi));
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[allow(dead_code)]
+#[inline(always)]
+unsafe fn build_nib_lut_from_v4_3way_neon(
+    v4: std::arch::aarch64::uint16x4_t,
+    lo: &mut [u8; 16],
+    hi: &mut [u8; 16],
+) -> u8 {
+    use std::arch::aarch64::*;
+    const MASK0: [u16; 4] = [0, 0xFFFF, 0, 0xFFFF];
+    const MASK1: [u16; 4] = [0, 0, 0xFFFF, 0xFFFF];
+    unsafe {
+        let m0 = vld1_u16(MASK0.as_ptr());
+        let m1 = vld1_u16(MASK1.as_ptr());
+        let v0 = vdup_lane_u16::<0>(v4);
+        let v1 = vdup_lane_u16::<1>(v4);
+        let s01 = vadd_u16(vand_u16(v0, m0), vand_u16(v1, m1));
+        let v2 = vdup_lane_u16::<2>(v4);
+        let s012 = vcombine_u16(s01, vadd_u16(s01, v2));
+        let v3 = vdupq_lane_u16::<3>(v4);
+        let s_hi = vaddq_u16(s012, v3);
+        let b_lo = vreinterpretq_u8_u16(s012);
+        let b_hi = vreinterpretq_u8_u16(s_hi);
+        vst1q_u8(lo.as_mut_ptr(), vuzp1q_u8(b_lo, b_hi));
+        let sum4 = vaddv_u16(v4);
+        if sum4 <= 127 {
+            0
+        } else if sum4 <= 255 {
+            1
+        } else {
+            vst1q_u8(hi.as_mut_ptr(), vuzp2q_u8(b_lo, b_hi));
+            2
+        }
+    }
+}
+
+#[allow(dead_code)]
 #[inline(always)]
 fn build_nib_lut_auto(
     w0: u16,
@@ -1522,85 +1774,343 @@ fn build_nib_lut_auto(
     }
 }
 
-#[inline]
-#[allow(dead_code, clippy::too_many_arguments)]
-fn eval_gains_pattab_split_scalar(
-    mask_nibs: &[u8],
-    u8_row_offs: &[usize],
-    u8_lut_idx: &[u8],
-    u16_row_offs: &[usize],
-    u16_lut_idx: &[u8],
-    lut_lo: &[[u8; 16]],
-    lut_hi: &[[u8; 16]],
-    active_blks: &[u16],
-    active_blk_masks: &[u16],
-    gains_u16: &mut [u16; 656],
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const NIB_TBL_0: [u8; 16] = [0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0];
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const NIB_TBL_1: [u8; 16] = [0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1];
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const NIB_TBL_2: [u8; 16] = [0xFF, 0xFF, 0xFF, 0xFF, 2, 2, 2, 2, 0xFF, 0xFF, 0xFF, 0xFF, 2, 2, 2, 2];
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const NIB_TBL_3: [u8; 16] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, 3, 3, 3, 3, 3, 3, 3];
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn build_luts_pair_8bit_neon(
+    v8: std::arch::aarch64::uint16x8_t,
+    t0: std::arch::aarch64::uint8x16_t,
+    t1: std::arch::aarch64::uint8x16_t,
+    t2: std::arch::aarch64::uint8x16_t,
+    t3: std::arch::aarch64::uint8x16_t,
+) -> (std::arch::aarch64::uint8x16_t, std::arch::aarch64::uint8x16_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let b8 = vmovn_u16(v8);
+        let b_lo = vcombine_u8(b8, b8);
+        let b_hi = vextq_u8::<4>(b_lo, b_lo);
+        let lut0 = vaddq_u8(
+            vaddq_u8(vqtbl1q_u8(b_lo, t0), vqtbl1q_u8(b_lo, t1)),
+            vaddq_u8(vqtbl1q_u8(b_lo, t2), vqtbl1q_u8(b_lo, t3)),
+        );
+        let lut1 = vaddq_u8(
+            vaddq_u8(vqtbl1q_u8(b_hi, t0), vqtbl1q_u8(b_hi, t1)),
+            vaddq_u8(vqtbl1q_u8(b_hi, t2), vqtbl1q_u8(b_hi, t3)),
+        );
+        (lut0, lut1)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[allow(dead_code)]
+#[inline(always)]
+unsafe fn build_nib_lut_u8_only_neon(
+    v4: std::arch::aarch64::uint16x4_t,
+    dst: *mut u8,
 ) {
-    let n_u8 = u8_row_offs.len();
-    let n_u16 = u16_row_offs.len();
-    for (bi, &blk) in active_blks.iter().enumerate() {
-        let base = (blk as usize) << 4;
-        let avail16 = active_blk_masks[bi];
-        let mut acc = [0u16; 16];
-        for i in 0..n_u8 {
-            let roff = u8_row_offs[i] + base;
-            let row = &mask_nibs[roff..roff + 16];
-            let lut = &lut_lo[u8_lut_idx[i] as usize];
-            for r in 0..16 {
-                acc[r] = acc[r].wrapping_add(lut[row[r] as usize] as u16);
-            }
-        }
-        for i in 0..n_u16 {
-            let roff = u16_row_offs[i] + base;
-            let row = &mask_nibs[roff..roff + 16];
-            let a = u16_lut_idx[i] as usize;
-            let lo = &lut_lo[a];
-            let hi = &lut_hi[a];
-            for r in 0..16 {
-                let idx = row[r] as usize;
-                acc[r] = acc[r].wrapping_add(((hi[idx] as u16) << 8) | (lo[idx] as u16));
-            }
-        }
-        for r in 0..16 {
-            gains_u16[base + r] = if ((avail16 >> r) & 1) != 0 { acc[r] } else { 0 };
+    use std::arch::aarch64::*;
+    const MASK0: [u16; 4] = [0, 0xFFFF, 0, 0xFFFF];
+    const MASK1: [u16; 4] = [0, 0, 0xFFFF, 0xFFFF];
+    unsafe {
+        let m0 = vld1_u16(MASK0.as_ptr());
+        let m1 = vld1_u16(MASK1.as_ptr());
+        let v0 = vdup_lane_u16::<0>(v4);
+        let v1 = vdup_lane_u16::<1>(v4);
+        let s01 = vadd_u16(vand_u16(v0, m0), vand_u16(v1, m1));
+        let v2 = vdup_lane_u16::<2>(v4);
+        let s012 = vcombine_u16(s01, vadd_u16(s01, v2));
+        let v3 = vdupq_lane_u16::<3>(v4);
+        let s_hi = vaddq_u16(s012, v3);
+        let b_lo = vreinterpretq_u8_u16(s012);
+        let b_hi = vreinterpretq_u8_u16(s_hi);
+        vst1q_u8(dst, vuzp1q_u8(b_lo, b_hi));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn build_nib_lut_2way_neon(
+    v4: std::arch::aarch64::uint16x4_t,
+    lo_u8: *mut u8,
+    lo_u16: *mut u8,
+    hi_u16: *mut u8,
+) -> bool {
+    use std::arch::aarch64::*;
+    const MASK0: [u16; 4] = [0, 0xFFFF, 0, 0xFFFF];
+    const MASK1: [u16; 4] = [0, 0, 0xFFFF, 0xFFFF];
+    unsafe {
+        let m0 = vld1_u16(MASK0.as_ptr());
+        let m1 = vld1_u16(MASK1.as_ptr());
+        let v0 = vdup_lane_u16::<0>(v4);
+        let v1 = vdup_lane_u16::<1>(v4);
+        let s01 = vadd_u16(vand_u16(v0, m0), vand_u16(v1, m1));
+        let v2 = vdup_lane_u16::<2>(v4);
+        let s012 = vcombine_u16(s01, vadd_u16(s01, v2));
+        let v3 = vdupq_lane_u16::<3>(v4);
+        let s_hi = vaddq_u16(s012, v3);
+        let b_lo = vreinterpretq_u8_u16(s012);
+        let b_hi = vreinterpretq_u8_u16(s_hi);
+        let lo_vec = vuzp1q_u8(b_lo, b_hi);
+        if vaddv_u16(v4) <= 255 {
+            vst1q_u8(lo_u8, lo_vec);
+            false
+        } else {
+            vst1q_u8(lo_u16, lo_vec);
+            vst1q_u8(hi_u16, vuzp2q_u8(b_lo, b_hi));
+            true
         }
     }
 }
 
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[allow(dead_code)]
+#[inline(always)]
+unsafe fn build_delta_lut_i8_only_neon(
+    d4: std::arch::aarch64::int16x4_t,
+    dst: *mut u8,
+) {
+    use std::arch::aarch64::*;
+    const MASK0: [i16; 4] = [0, -1, 0, -1];
+    const MASK1: [i16; 4] = [0, 0, -1, -1];
+    unsafe {
+        let m0 = vld1_s16(MASK0.as_ptr());
+        let m1 = vld1_s16(MASK1.as_ptr());
+        let v0 = vdup_lane_s16::<0>(d4);
+        let v1 = vdup_lane_s16::<1>(d4);
+        let s01 = vadd_s16(vand_s16(v0, m0), vand_s16(v1, m1));
+        let v2 = vdup_lane_s16::<2>(d4);
+        let s012 = vcombine_s16(s01, vadd_s16(s01, v2));
+        let v3 = vdupq_lane_s16::<3>(d4);
+        let s_hi = vaddq_s16(s012, v3);
+        let b_lo = vreinterpretq_u8_s16(s012);
+        let b_hi = vreinterpretq_u8_s16(s_hi);
+        vst1q_u8(dst, vuzp1q_u8(b_lo, b_hi));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn build_delta_lut_2way_neon(
+    d4: std::arch::aarch64::int16x4_t,
+    lo_d8: *mut u8,
+    lo_d16: *mut u8,
+    hi_d16: *mut u8,
+) -> bool {
+    use std::arch::aarch64::*;
+    const MASK0: [i16; 4] = [0, -1, 0, -1];
+    const MASK1: [i16; 4] = [0, 0, -1, -1];
+    unsafe {
+        let m0 = vld1_s16(MASK0.as_ptr());
+        let m1 = vld1_s16(MASK1.as_ptr());
+        let v0 = vdup_lane_s16::<0>(d4);
+        let v1 = vdup_lane_s16::<1>(d4);
+        let s01 = vadd_s16(vand_s16(v0, m0), vand_s16(v1, m1));
+        let v2 = vdup_lane_s16::<2>(d4);
+        let s012 = vcombine_s16(s01, vadd_s16(s01, v2));
+        let v3 = vdupq_lane_s16::<3>(d4);
+        let s_hi = vaddq_s16(s012, v3);
+        let b_lo = vreinterpretq_u8_s16(s012);
+        let b_hi = vreinterpretq_u8_s16(s_hi);
+        let lo_vec = vuzp1q_u8(b_lo, b_hi);
+        let abs_sum = vaddv_u16(vreinterpret_u16_s16(vabs_s16(d4)));
+        if abs_sum <= 127 {
+            vst1q_u8(lo_d8, lo_vec);
+            false
+        } else {
+            vst1q_u8(lo_d16, lo_vec);
+            vst1q_u8(hi_d16, vuzp2q_u8(b_lo, b_hi));
+            true
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[allow(dead_code)]
+#[inline(always)]
+unsafe fn build_delta_lut_neon(
+    d4: std::arch::aarch64::int16x4_t,
+    lo: &mut [u8; 16],
+    hi: &mut [u8; 16],
+) -> u8 {
+    use std::arch::aarch64::*;
+    const MASK0: [i16; 4] = [0, -1, 0, -1];
+    const MASK1: [i16; 4] = [0, 0, -1, -1];
+    unsafe {
+        let m0 = vld1_s16(MASK0.as_ptr());
+        let m1 = vld1_s16(MASK1.as_ptr());
+        let v0 = vdup_lane_s16::<0>(d4);
+        let v1 = vdup_lane_s16::<1>(d4);
+        let s01 = vadd_s16(vand_s16(v0, m0), vand_s16(v1, m1));
+        let v2 = vdup_lane_s16::<2>(d4);
+        let s012 = vcombine_s16(s01, vadd_s16(s01, v2));
+        let v3 = vdupq_lane_s16::<3>(d4);
+        let s_hi = vaddq_s16(s012, v3);
+        let b_lo = vreinterpretq_u8_s16(s012);
+        let b_hi = vreinterpretq_u8_s16(s_hi);
+        vst1q_u8(lo.as_mut_ptr(), vuzp1q_u8(b_lo, b_hi));
+        let abs_sum = vaddv_u16(vreinterpret_u16_s16(vabs_s16(d4)));
+        if abs_sum <= 31 {
+            0
+        } else if abs_sum <= 63 {
+            1
+        } else if abs_sum <= 127 {
+            2
+        } else {
+            vst1q_u8(hi.as_mut_ptr(), vuzp2q_u8(b_lo, b_hi));
+            3
+        }
+    }
+}
+
+#[allow(dead_code)]
+#[inline(always)]
+fn build_delta_lut_scalar(d0: i16, d1: i16, d2: i16, d3: i16, lo: &mut [u8; 16], hi: &mut [u8; 16]) -> u8 {
+    let abs_sum = (d0.unsigned_abs() as u32)
+        + (d1.unsigned_abs() as u32)
+        + (d2.unsigned_abs() as u32)
+        + (d3.unsigned_abs() as u32);
+    let s0 = 0i16;
+    let s1 = d0;
+    let s2 = d1;
+    let s3 = d0 + d1;
+    let s4 = d2;
+    let s5 = s1 + d2;
+    let s6 = s2 + d2;
+    let s7 = s3 + d2;
+    let vals: [i16; 16] = [
+        s0, s1, s2, s3, s4, s5, s6, s7,
+        s0 + d3, s1 + d3, s2 + d3, s3 + d3, s4 + d3, s5 + d3, s6 + d3, s7 + d3,
+    ];
+    for i in 0..16 {
+        let u = vals[i] as u16;
+        lo[i] = (u & 0xFF) as u8;
+    }
+    if abs_sum <= 31 {
+        0
+    } else if abs_sum <= 63 {
+        1
+    } else if abs_sum <= 127 {
+        2
+    } else {
+        for i in 0..16 {
+            let u = vals[i] as u16;
+            hi[i] = (u >> 8) as u8;
+        }
+        3
+    }
+}
+
+#[inline(always)]
+fn compute_probe0_t0(rem: usize, prune_sum_w: u64, hint_kth: u16) -> u16 {
+    if hint_kth > 0 {
+        hint_kth
+    } else if prune_sum_w > 0 {
+        ((prune_sum_w + rem as u64 - 1) / rem as u64).clamp(1, 65535) as u16
+    } else {
+        1
+    }
+}
+
 #[inline]
+#[allow(dead_code, clippy::too_many_arguments)]
+fn eval_gains_pattab_split_scalar(
+    mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    n_u8: usize,
+    n_u16: usize,
+    n_blks: usize,
+) {
+    for bi in 0..n_blks {
+        let base = (scratch.active_blks[bi] as usize) << 4;
+        let avail16 = scratch.active_blk_masks[bi];
+        let mut acc = [0u16; 16];
+        for i in 0..n_u8 {
+            let roff = scratch.u8_row_offs[i] + base;
+            let row = &mask_nibs[roff..roff + 16];
+            let lut = &scratch.lut_lo[scratch.u8_lut_idx[i] as usize];
+            for r in 0..16 {
+                acc[r] = acc[r].wrapping_add(lut[row[r] as usize] as u16);
+            }
+        }
+        for i in 0..n_u16 {
+            let roff = scratch.u16_row_offs[i] + base;
+            let row = &mask_nibs[roff..roff + 16];
+            let a = scratch.u16_lut_idx[i] as usize;
+            let lo = &scratch.lut_lo[a];
+            let hi = &scratch.lut_hi[a];
+            for r in 0..16 {
+                let idx = row[r] as usize;
+                acc[r] = acc[r].wrapping_add(((hi[idx] as u16) << 8) | (lo[idx] as u16));
+            }
+        }
+        let mut bmax = 0u16;
+        for r in 0..16 {
+            let g = if ((avail16 >> r) & 1) != 0 { acc[r] } else { 0 };
+            scratch.gains_u16[base + r] = g;
+            if g > bmax {
+                bmax = g;
+            }
+        }
+        scratch.blk_max[bi] = bmax;
+    }
+    let pad_end = (n_blks + 7) & !7;
+    for bi in n_blks..pad_end {
+        scratch.blk_max[bi] = 0;
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
 #[allow(clippy::too_many_arguments)]
 unsafe fn eval_gains_pattab_split_neon(
     mask_nibs: &[u8],
-    u8_row_offs: &[usize],
-    u8_lut_idx: &[u8],
-    u16_row_offs: &[usize],
-    u16_lut_idx: &[u8],
-    lut_lo: &[[u8; 16]],
-    lut_hi: &[[u8; 16]],
-    active_blks: &[u16],
-    active_blk_masks: &[u16],
-    gains_u16: &mut [u16; 656],
+    scratch: &mut WGainScratch,
+    n_u8: usize,
+    n_u16: usize,
+    n_blks: usize,
 ) {
     use std::arch::aarch64::*;
     const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
     const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
     unsafe {
-        let n_u8 = u8_row_offs.len();
-        let n_u16 = u16_row_offs.len();
-        let nb = active_blks.len();
         let mask_ptr = mask_nibs.as_ptr();
-        let out_ptr = gains_u16.as_mut_ptr();
-        let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
-        let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let u8_row_offs = scratch.u8_row_offs.as_ptr();
+        let u8_lut_idx = scratch.u8_lut_idx.as_ptr();
+        let u16_row_offs = scratch.u16_row_offs.as_ptr();
+        let u16_lut_idx = scratch.u16_lut_idx.as_ptr();
+        let lut_lo = scratch.lut_lo.as_ptr();
+        let lut_hi = scratch.lut_hi.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+
+        macro_rules! store_and_bmax {
+            ($bi_idx:expr, $base:expr, $acc_lo:expr, $acc_hi:expr, $amask:expr, $vpl:expr, $vph:expr) => {{
+                let g_lo = vandq_u16($acc_lo, vtstq_u16($amask, $vpl));
+                let g_hi = vandq_u16($acc_hi, vtstq_u16($amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+
         let mut bi = 0usize;
-        while bi + 5 < nb {
-            let base0 = (*active_blks.get_unchecked(bi) as usize) << 4;
-            let base1 = (*active_blks.get_unchecked(bi + 1) as usize) << 4;
-            let base2 = (*active_blks.get_unchecked(bi + 2) as usize) << 4;
-            let base3 = (*active_blks.get_unchecked(bi + 3) as usize) << 4;
-            let base4 = (*active_blks.get_unchecked(bi + 4) as usize) << 4;
-            let base5 = (*active_blks.get_unchecked(bi + 5) as usize) << 4;
+        while bi + 5 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = (*active_blks.add(bi + 5) as usize) << 4;
             let mut acc0_lo = vdupq_n_u16(0);
             let mut acc0_hi = vdupq_n_u16(0);
             let mut acc1_lo = vdupq_n_u16(0);
@@ -1614,20 +2124,14 @@ unsafe fn eval_gains_pattab_split_neon(
             let mut acc5_lo = vdupq_n_u16(0);
             let mut acc5_hi = vdupq_n_u16(0);
             for i in 0..n_u8 {
-                let tlut = vld1q_u8(lut_lo.get_unchecked(*u8_lut_idx.get_unchecked(i) as usize).as_ptr());
-                let row = mask_ptr.add(*u8_row_offs.get_unchecked(i));
-                let idx0 = vld1q_u8(row.add(base0));
-                let idx1 = vld1q_u8(row.add(base1));
-                let idx2 = vld1q_u8(row.add(base2));
-                let idx3 = vld1q_u8(row.add(base3));
-                let idx4 = vld1q_u8(row.add(base4));
-                let idx5 = vld1q_u8(row.add(base5));
-                let g0 = vqtbl1q_u8(tlut, idx0);
-                let g1 = vqtbl1q_u8(tlut, idx1);
-                let g2 = vqtbl1q_u8(tlut, idx2);
-                let g3 = vqtbl1q_u8(tlut, idx3);
-                let g4 = vqtbl1q_u8(tlut, idx4);
-                let g5 = vqtbl1q_u8(tlut, idx5);
+                let tlut = vld1q_u8((*lut_lo.add(*u8_lut_idx.add(i) as usize)).as_ptr());
+                let row = mask_ptr.add(*u8_row_offs.add(i));
+                let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base0)));
+                let g1 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base1)));
+                let g2 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base2)));
+                let g3 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base3)));
+                let g4 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base4)));
+                let g5 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base5)));
                 acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(g0));
                 acc0_hi = vaddw_high_u8(acc0_hi, g0);
                 acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(g1));
@@ -1642,68 +2146,76 @@ unsafe fn eval_gains_pattab_split_neon(
                 acc5_hi = vaddw_high_u8(acc5_hi, g5);
             }
             if n_u16 > 0 {
+                let mut hi0_b = vdupq_n_u8(0);
+                let mut hi1_b = vdupq_n_u8(0);
+                let mut hi2_b = vdupq_n_u8(0);
+                let mut hi3_b = vdupq_n_u8(0);
+                let mut hi4_b = vdupq_n_u8(0);
+                let mut hi5_b = vdupq_n_u8(0);
                 for i in 0..n_u16 {
-                    let a = *u16_lut_idx.get_unchecked(i) as usize;
-                    let tlo = vld1q_u8(lut_lo.get_unchecked(a).as_ptr());
-                    let thi = vld1q_u8(lut_hi.get_unchecked(a).as_ptr());
-                    let row = mask_ptr.add(*u16_row_offs.get_unchecked(i));
+                    let a = *u16_lut_idx.add(i) as usize;
+                    let tlo = vld1q_u8((*lut_lo.add(a)).as_ptr());
+                    let thi = vld1q_u8((*lut_hi.add(a)).as_ptr());
+                    let row = mask_ptr.add(*u16_row_offs.add(i));
                     let idx0 = vld1q_u8(row.add(base0));
                     let idx1 = vld1q_u8(row.add(base1));
                     let idx2 = vld1q_u8(row.add(base2));
                     let lo0 = vqtbl1q_u8(tlo, idx0);
-                    let hi0 = vqtbl1q_u8(thi, idx0);
                     let lo1 = vqtbl1q_u8(tlo, idx1);
-                    let hi1 = vqtbl1q_u8(thi, idx1);
                     let lo2 = vqtbl1q_u8(tlo, idx2);
-                    let hi2 = vqtbl1q_u8(thi, idx2);
-                    acc0_lo = vaddq_u16(acc0_lo, vreinterpretq_u16_u8(vzip1q_u8(lo0, hi0)));
-                    acc0_hi = vaddq_u16(acc0_hi, vreinterpretq_u16_u8(vzip2q_u8(lo0, hi0)));
-                    acc1_lo = vaddq_u16(acc1_lo, vreinterpretq_u16_u8(vzip1q_u8(lo1, hi1)));
-                    acc1_hi = vaddq_u16(acc1_hi, vreinterpretq_u16_u8(vzip2q_u8(lo1, hi1)));
-                    acc2_lo = vaddq_u16(acc2_lo, vreinterpretq_u16_u8(vzip1q_u8(lo2, hi2)));
-                    acc2_hi = vaddq_u16(acc2_hi, vreinterpretq_u16_u8(vzip2q_u8(lo2, hi2)));
+                    acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(lo0));
+                    acc0_hi = vaddw_high_u8(acc0_hi, lo0);
+                    acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(lo1));
+                    acc1_hi = vaddw_high_u8(acc1_hi, lo1);
+                    acc2_lo = vaddw_u8(acc2_lo, vget_low_u8(lo2));
+                    acc2_hi = vaddw_high_u8(acc2_hi, lo2);
+                    hi0_b = vaddq_u8(hi0_b, vqtbl1q_u8(thi, idx0));
+                    hi1_b = vaddq_u8(hi1_b, vqtbl1q_u8(thi, idx1));
+                    hi2_b = vaddq_u8(hi2_b, vqtbl1q_u8(thi, idx2));
                     let idx3 = vld1q_u8(row.add(base3));
                     let idx4 = vld1q_u8(row.add(base4));
                     let idx5 = vld1q_u8(row.add(base5));
                     let lo3 = vqtbl1q_u8(tlo, idx3);
-                    let hi3 = vqtbl1q_u8(thi, idx3);
                     let lo4 = vqtbl1q_u8(tlo, idx4);
-                    let hi4 = vqtbl1q_u8(thi, idx4);
                     let lo5 = vqtbl1q_u8(tlo, idx5);
-                    let hi5 = vqtbl1q_u8(thi, idx5);
-                    acc3_lo = vaddq_u16(acc3_lo, vreinterpretq_u16_u8(vzip1q_u8(lo3, hi3)));
-                    acc3_hi = vaddq_u16(acc3_hi, vreinterpretq_u16_u8(vzip2q_u8(lo3, hi3)));
-                    acc4_lo = vaddq_u16(acc4_lo, vreinterpretq_u16_u8(vzip1q_u8(lo4, hi4)));
-                    acc4_hi = vaddq_u16(acc4_hi, vreinterpretq_u16_u8(vzip2q_u8(lo4, hi4)));
-                    acc5_lo = vaddq_u16(acc5_lo, vreinterpretq_u16_u8(vzip1q_u8(lo5, hi5)));
-                    acc5_hi = vaddq_u16(acc5_hi, vreinterpretq_u16_u8(vzip2q_u8(lo5, hi5)));
+                    acc3_lo = vaddw_u8(acc3_lo, vget_low_u8(lo3));
+                    acc3_hi = vaddw_high_u8(acc3_hi, lo3);
+                    acc4_lo = vaddw_u8(acc4_lo, vget_low_u8(lo4));
+                    acc4_hi = vaddw_high_u8(acc4_hi, lo4);
+                    acc5_lo = vaddw_u8(acc5_lo, vget_low_u8(lo5));
+                    acc5_hi = vaddw_high_u8(acc5_hi, lo5);
+                    hi3_b = vaddq_u8(hi3_b, vqtbl1q_u8(thi, idx3));
+                    hi4_b = vaddq_u8(hi4_b, vqtbl1q_u8(thi, idx4));
+                    hi5_b = vaddq_u8(hi5_b, vqtbl1q_u8(thi, idx5));
                 }
+                acc0_lo = vaddq_u16(acc0_lo, vshll_n_u8::<8>(vget_low_u8(hi0_b)));
+                acc0_hi = vaddq_u16(acc0_hi, vshll_high_n_u8::<8>(hi0_b));
+                acc1_lo = vaddq_u16(acc1_lo, vshll_n_u8::<8>(vget_low_u8(hi1_b)));
+                acc1_hi = vaddq_u16(acc1_hi, vshll_high_n_u8::<8>(hi1_b));
+                acc2_lo = vaddq_u16(acc2_lo, vshll_n_u8::<8>(vget_low_u8(hi2_b)));
+                acc2_hi = vaddq_u16(acc2_hi, vshll_high_n_u8::<8>(hi2_b));
+                acc3_lo = vaddq_u16(acc3_lo, vshll_n_u8::<8>(vget_low_u8(hi3_b)));
+                acc3_hi = vaddq_u16(acc3_hi, vshll_high_n_u8::<8>(hi3_b));
+                acc4_lo = vaddq_u16(acc4_lo, vshll_n_u8::<8>(vget_low_u8(hi4_b)));
+                acc4_hi = vaddq_u16(acc4_hi, vshll_high_n_u8::<8>(hi4_b));
+                acc5_lo = vaddq_u16(acc5_lo, vshll_n_u8::<8>(vget_low_u8(hi5_b)));
+                acc5_hi = vaddq_u16(acc5_hi, vshll_high_n_u8::<8>(hi5_b));
             }
-            let a0 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi));
-            let a1 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 1));
-            let a2 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 2));
-            let a3 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 3));
-            let a4 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 4));
-            let a5 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 5));
-            vst1q_u16(out_ptr.add(base0), vandq_u16(acc0_lo, vtstq_u16(a0, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base0 + 8), vandq_u16(acc0_hi, vtstq_u16(a0, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base1), vandq_u16(acc1_lo, vtstq_u16(a1, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base1 + 8), vandq_u16(acc1_hi, vtstq_u16(a1, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base2), vandq_u16(acc2_lo, vtstq_u16(a2, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base2 + 8), vandq_u16(acc2_hi, vtstq_u16(a2, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base3), vandq_u16(acc3_lo, vtstq_u16(a3, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base3 + 8), vandq_u16(acc3_hi, vtstq_u16(a3, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base4), vandq_u16(acc4_lo, vtstq_u16(a4, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base4 + 8), vandq_u16(acc4_hi, vtstq_u16(a4, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base5), vandq_u16(acc5_lo, vtstq_u16(a5, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base5 + 8), vandq_u16(acc5_hi, vtstq_u16(a5, v_pow_hi)));
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, vdupq_n_u16(*active_blk_masks.add(bi)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, vdupq_n_u16(*active_blk_masks.add(bi + 1)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, vdupq_n_u16(*active_blk_masks.add(bi + 2)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, vdupq_n_u16(*active_blk_masks.add(bi + 3)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 4, base4, acc4_lo, acc4_hi, vdupq_n_u16(*active_blk_masks.add(bi + 4)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 5, base5, acc5_lo, acc5_hi, vdupq_n_u16(*active_blk_masks.add(bi + 5)), v_pow_lo, v_pow_hi);
             bi += 6;
         }
-        while bi + 3 < nb {
-            let base0 = (*active_blks.get_unchecked(bi) as usize) << 4;
-            let base1 = (*active_blks.get_unchecked(bi + 1) as usize) << 4;
-            let base2 = (*active_blks.get_unchecked(bi + 2) as usize) << 4;
-            let base3 = (*active_blks.get_unchecked(bi + 3) as usize) << 4;
+        while bi + 3 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
             let mut acc0_lo = vdupq_n_u16(0);
             let mut acc0_hi = vdupq_n_u16(0);
             let mut acc1_lo = vdupq_n_u16(0);
@@ -1713,16 +2225,12 @@ unsafe fn eval_gains_pattab_split_neon(
             let mut acc3_lo = vdupq_n_u16(0);
             let mut acc3_hi = vdupq_n_u16(0);
             for i in 0..n_u8 {
-                let tlut = vld1q_u8(lut_lo.get_unchecked(*u8_lut_idx.get_unchecked(i) as usize).as_ptr());
-                let row = mask_ptr.add(*u8_row_offs.get_unchecked(i));
-                let idx0 = vld1q_u8(row.add(base0));
-                let idx1 = vld1q_u8(row.add(base1));
-                let idx2 = vld1q_u8(row.add(base2));
-                let idx3 = vld1q_u8(row.add(base3));
-                let g0 = vqtbl1q_u8(tlut, idx0);
-                let g1 = vqtbl1q_u8(tlut, idx1);
-                let g2 = vqtbl1q_u8(tlut, idx2);
-                let g3 = vqtbl1q_u8(tlut, idx3);
+                let tlut = vld1q_u8((*lut_lo.add(*u8_lut_idx.add(i) as usize)).as_ptr());
+                let row = mask_ptr.add(*u8_row_offs.add(i));
+                let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base0)));
+                let g1 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base1)));
+                let g2 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base2)));
+                let g3 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base3)));
                 acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(g0));
                 acc0_hi = vaddw_high_u8(acc0_hi, g0);
                 acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(g1));
@@ -1732,70 +2240,76 @@ unsafe fn eval_gains_pattab_split_neon(
                 acc3_lo = vaddw_u8(acc3_lo, vget_low_u8(g3));
                 acc3_hi = vaddw_high_u8(acc3_hi, g3);
             }
-            for i in 0..n_u16 {
-                let a = *u16_lut_idx.get_unchecked(i) as usize;
-                let tlo = vld1q_u8(lut_lo.get_unchecked(a).as_ptr());
-                let thi = vld1q_u8(lut_hi.get_unchecked(a).as_ptr());
-                let row = mask_ptr.add(*u16_row_offs.get_unchecked(i));
-                let idx0 = vld1q_u8(row.add(base0));
-                let idx1 = vld1q_u8(row.add(base1));
-                let idx2 = vld1q_u8(row.add(base2));
-                let idx3 = vld1q_u8(row.add(base3));
-                let lo0 = vqtbl1q_u8(tlo, idx0);
-                let hi0 = vqtbl1q_u8(thi, idx0);
-                let lo1 = vqtbl1q_u8(tlo, idx1);
-                let hi1 = vqtbl1q_u8(thi, idx1);
-                let lo2 = vqtbl1q_u8(tlo, idx2);
-                let hi2 = vqtbl1q_u8(thi, idx2);
-                let lo3 = vqtbl1q_u8(tlo, idx3);
-                let hi3 = vqtbl1q_u8(thi, idx3);
-                acc0_lo = vaddq_u16(acc0_lo, vreinterpretq_u16_u8(vzip1q_u8(lo0, hi0)));
-                acc0_hi = vaddq_u16(acc0_hi, vreinterpretq_u16_u8(vzip2q_u8(lo0, hi0)));
-                acc1_lo = vaddq_u16(acc1_lo, vreinterpretq_u16_u8(vzip1q_u8(lo1, hi1)));
-                acc1_hi = vaddq_u16(acc1_hi, vreinterpretq_u16_u8(vzip2q_u8(lo1, hi1)));
-                acc2_lo = vaddq_u16(acc2_lo, vreinterpretq_u16_u8(vzip1q_u8(lo2, hi2)));
-                acc2_hi = vaddq_u16(acc2_hi, vreinterpretq_u16_u8(vzip2q_u8(lo2, hi2)));
-                acc3_lo = vaddq_u16(acc3_lo, vreinterpretq_u16_u8(vzip1q_u8(lo3, hi3)));
-                acc3_hi = vaddq_u16(acc3_hi, vreinterpretq_u16_u8(vzip2q_u8(lo3, hi3)));
+            if n_u16 > 0 {
+                let mut hi0_b = vdupq_n_u8(0);
+                let mut hi1_b = vdupq_n_u8(0);
+                let mut hi2_b = vdupq_n_u8(0);
+                let mut hi3_b = vdupq_n_u8(0);
+                for i in 0..n_u16 {
+                    let a = *u16_lut_idx.add(i) as usize;
+                    let tlo = vld1q_u8((*lut_lo.add(a)).as_ptr());
+                    let thi = vld1q_u8((*lut_hi.add(a)).as_ptr());
+                    let row = mask_ptr.add(*u16_row_offs.add(i));
+                    let idx0 = vld1q_u8(row.add(base0));
+                    let idx1 = vld1q_u8(row.add(base1));
+                    let idx2 = vld1q_u8(row.add(base2));
+                    let idx3 = vld1q_u8(row.add(base3));
+                    let lo0 = vqtbl1q_u8(tlo, idx0);
+                    let lo1 = vqtbl1q_u8(tlo, idx1);
+                    let lo2 = vqtbl1q_u8(tlo, idx2);
+                    let lo3 = vqtbl1q_u8(tlo, idx3);
+                    acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(lo0));
+                    acc0_hi = vaddw_high_u8(acc0_hi, lo0);
+                    acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(lo1));
+                    acc1_hi = vaddw_high_u8(acc1_hi, lo1);
+                    acc2_lo = vaddw_u8(acc2_lo, vget_low_u8(lo2));
+                    acc2_hi = vaddw_high_u8(acc2_hi, lo2);
+                    acc3_lo = vaddw_u8(acc3_lo, vget_low_u8(lo3));
+                    acc3_hi = vaddw_high_u8(acc3_hi, lo3);
+                    hi0_b = vaddq_u8(hi0_b, vqtbl1q_u8(thi, idx0));
+                    hi1_b = vaddq_u8(hi1_b, vqtbl1q_u8(thi, idx1));
+                    hi2_b = vaddq_u8(hi2_b, vqtbl1q_u8(thi, idx2));
+                    hi3_b = vaddq_u8(hi3_b, vqtbl1q_u8(thi, idx3));
+                }
+                acc0_lo = vaddq_u16(acc0_lo, vshll_n_u8::<8>(vget_low_u8(hi0_b)));
+                acc0_hi = vaddq_u16(acc0_hi, vshll_high_n_u8::<8>(hi0_b));
+                acc1_lo = vaddq_u16(acc1_lo, vshll_n_u8::<8>(vget_low_u8(hi1_b)));
+                acc1_hi = vaddq_u16(acc1_hi, vshll_high_n_u8::<8>(hi1_b));
+                acc2_lo = vaddq_u16(acc2_lo, vshll_n_u8::<8>(vget_low_u8(hi2_b)));
+                acc2_hi = vaddq_u16(acc2_hi, vshll_high_n_u8::<8>(hi2_b));
+                acc3_lo = vaddq_u16(acc3_lo, vshll_n_u8::<8>(vget_low_u8(hi3_b)));
+                acc3_hi = vaddq_u16(acc3_hi, vshll_high_n_u8::<8>(hi3_b));
             }
-            let a0 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi));
-            let a1 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 1));
-            let a2 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 2));
-            let a3 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 3));
-            vst1q_u16(out_ptr.add(base0), vandq_u16(acc0_lo, vtstq_u16(a0, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base0 + 8), vandq_u16(acc0_hi, vtstq_u16(a0, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base1), vandq_u16(acc1_lo, vtstq_u16(a1, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base1 + 8), vandq_u16(acc1_hi, vtstq_u16(a1, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base2), vandq_u16(acc2_lo, vtstq_u16(a2, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base2 + 8), vandq_u16(acc2_hi, vtstq_u16(a2, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base3), vandq_u16(acc3_lo, vtstq_u16(a3, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base3 + 8), vandq_u16(acc3_hi, vtstq_u16(a3, v_pow_hi)));
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, vdupq_n_u16(*active_blk_masks.add(bi)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, vdupq_n_u16(*active_blk_masks.add(bi + 1)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, vdupq_n_u16(*active_blk_masks.add(bi + 2)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, vdupq_n_u16(*active_blk_masks.add(bi + 3)), v_pow_lo, v_pow_hi);
             bi += 4;
         }
-        while bi + 1 < nb {
-            let base0 = (*active_blks.get_unchecked(bi) as usize) << 4;
-            let base1 = (*active_blks.get_unchecked(bi + 1) as usize) << 4;
+        while bi + 1 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
             let mut acc0_lo = vdupq_n_u16(0);
             let mut acc0_hi = vdupq_n_u16(0);
             let mut acc1_lo = vdupq_n_u16(0);
             let mut acc1_hi = vdupq_n_u16(0);
             for i in 0..n_u8 {
-                let tlut = vld1q_u8(lut_lo.get_unchecked(*u8_lut_idx.get_unchecked(i) as usize).as_ptr());
-                let row = mask_ptr.add(*u8_row_offs.get_unchecked(i));
-                let idx0 = vld1q_u8(row.add(base0));
-                let idx1 = vld1q_u8(row.add(base1));
-                let g0 = vqtbl1q_u8(tlut, idx0);
-                let g1 = vqtbl1q_u8(tlut, idx1);
+                let tlut = vld1q_u8((*lut_lo.add(*u8_lut_idx.add(i) as usize)).as_ptr());
+                let row = mask_ptr.add(*u8_row_offs.add(i));
+                let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base0)));
+                let g1 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base1)));
                 acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(g0));
                 acc0_hi = vaddw_high_u8(acc0_hi, g0);
                 acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(g1));
                 acc1_hi = vaddw_high_u8(acc1_hi, g1);
             }
             for i in 0..n_u16 {
-                let a = *u16_lut_idx.get_unchecked(i) as usize;
-                let tlo = vld1q_u8(lut_lo.get_unchecked(a).as_ptr());
-                let thi = vld1q_u8(lut_hi.get_unchecked(a).as_ptr());
-                let row = mask_ptr.add(*u16_row_offs.get_unchecked(i));
+                let a = *u16_lut_idx.add(i) as usize;
+                let tlo = vld1q_u8((*lut_lo.add(a)).as_ptr());
+                let thi = vld1q_u8((*lut_hi.add(a)).as_ptr());
+                let row = mask_ptr.add(*u16_row_offs.add(i));
                 let idx0 = vld1q_u8(row.add(base0));
                 let idx1 = vld1q_u8(row.add(base1));
                 let lo0 = vqtbl1q_u8(tlo, idx0);
@@ -1807,41 +2321,39 @@ unsafe fn eval_gains_pattab_split_neon(
                 acc1_lo = vaddq_u16(acc1_lo, vreinterpretq_u16_u8(vzip1q_u8(lo1, hi1)));
                 acc1_hi = vaddq_u16(acc1_hi, vreinterpretq_u16_u8(vzip2q_u8(lo1, hi1)));
             }
-            let a0 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi));
-            let a1 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi + 1));
-            vst1q_u16(out_ptr.add(base0), vandq_u16(acc0_lo, vtstq_u16(a0, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base0 + 8), vandq_u16(acc0_hi, vtstq_u16(a0, v_pow_hi)));
-            vst1q_u16(out_ptr.add(base1), vandq_u16(acc1_lo, vtstq_u16(a1, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base1 + 8), vandq_u16(acc1_hi, vtstq_u16(a1, v_pow_hi)));
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, vdupq_n_u16(*active_blk_masks.add(bi)), v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, vdupq_n_u16(*active_blk_masks.add(bi + 1)), v_pow_lo, v_pow_hi);
             bi += 2;
         }
-        if bi < nb {
-            let base0 = (*active_blks.get_unchecked(bi) as usize) << 4;
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
             let mut acc0_lo = vdupq_n_u16(0);
             let mut acc0_hi = vdupq_n_u16(0);
             for i in 0..n_u8 {
-                let tlut = vld1q_u8(lut_lo.get_unchecked(*u8_lut_idx.get_unchecked(i) as usize).as_ptr());
-                let row = mask_ptr.add(*u8_row_offs.get_unchecked(i));
-                let idx0 = vld1q_u8(row.add(base0));
-                let g0 = vqtbl1q_u8(tlut, idx0);
+                let tlut = vld1q_u8((*lut_lo.add(*u8_lut_idx.add(i) as usize)).as_ptr());
+                let row = mask_ptr.add(*u8_row_offs.add(i));
+                let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(base0)));
                 acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(g0));
                 acc0_hi = vaddw_high_u8(acc0_hi, g0);
             }
             for i in 0..n_u16 {
-                let a = *u16_lut_idx.get_unchecked(i) as usize;
-                let tlo = vld1q_u8(lut_lo.get_unchecked(a).as_ptr());
-                let thi = vld1q_u8(lut_hi.get_unchecked(a).as_ptr());
-                let row = mask_ptr.add(*u16_row_offs.get_unchecked(i));
+                let a = *u16_lut_idx.add(i) as usize;
+                let tlo = vld1q_u8((*lut_lo.add(a)).as_ptr());
+                let thi = vld1q_u8((*lut_hi.add(a)).as_ptr());
+                let row = mask_ptr.add(*u16_row_offs.add(i));
                 let idx0 = vld1q_u8(row.add(base0));
                 let lo0 = vqtbl1q_u8(tlo, idx0);
                 let hi0 = vqtbl1q_u8(thi, idx0);
                 acc0_lo = vaddq_u16(acc0_lo, vreinterpretq_u16_u8(vzip1q_u8(lo0, hi0)));
                 acc0_hi = vaddq_u16(acc0_hi, vreinterpretq_u16_u8(vzip2q_u8(lo0, hi0)));
             }
-            let a0 = vdupq_n_u16(*active_blk_masks.get_unchecked(bi));
-            vst1q_u16(out_ptr.add(base0), vandq_u16(acc0_lo, vtstq_u16(a0, v_pow_lo)));
-            vst1q_u16(out_ptr.add(base0 + 8), vandq_u16(acc0_hi, vtstq_u16(a0, v_pow_hi)));
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, vdupq_n_u16(*active_blk_masks.add(bi)), v_pow_lo, v_pow_hi);
         }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
     }
 }
 
@@ -1849,45 +2361,928 @@ unsafe fn eval_gains_pattab_split_neon(
 #[allow(clippy::too_many_arguments)]
 fn eval_gains_pattab_split(
     mask_nibs: &[u8],
-    u8_row_offs: &[usize],
-    u8_lut_idx: &[u8],
-    u16_row_offs: &[usize],
-    u16_lut_idx: &[u8],
-    lut_lo: &[[u8; 16]],
-    lut_hi: &[[u8; 16]],
-    active_blks: &[u16],
-    active_blk_masks: &[u16],
-    gains_u16: &mut [u16; 656],
+    scratch: &mut WGainScratch,
+    n_u8: usize,
+    n_u16: usize,
+    n_blks: usize,
 ) {
     #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
     unsafe {
-        eval_gains_pattab_split_neon(
-            mask_nibs,
-            u8_row_offs,
-            u8_lut_idx,
-            u16_row_offs,
-            u16_lut_idx,
-            lut_lo,
-            lut_hi,
-            active_blks,
-            active_blk_masks,
-            gains_u16,
-        );
+        eval_gains_pattab_split_neon(mask_nibs, scratch, n_u8, n_u16, n_blks)
     }
     #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
     {
-        eval_gains_pattab_split_scalar(
-            mask_nibs,
-            u8_row_offs,
-            u8_lut_idx,
-            u16_row_offs,
-            u16_lut_idx,
-            lut_lo,
-            lut_hi,
-            active_blks,
-            active_blk_masks,
-            gains_u16,
-        );
+        eval_gains_pattab_split_scalar(mask_nibs, scratch, n_u8, n_u16, n_blks)
+    }
+}
+
+#[inline]
+#[allow(dead_code, clippy::too_many_arguments)]
+fn eval_gains_pattab_delta_scalar(
+    _mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    _kind: DeltaKind,
+    n_d8: usize,
+    n_d16: usize,
+    n_blks: usize,
+) {
+    for bi in 0..n_blks {
+        let base = (scratch.active_blks[bi] as usize) << 4;
+        let avail16 = scratch.active_blk_masks[bi];
+        let mut acc = [0u16; 16];
+        for r in 0..16 {
+            acc[r] = scratch.gains_u16[base + r];
+        }
+        for i in 0..n_d8 {
+            let row_ptr = scratch.d_row_addrs[i] as *const u8;
+            let lut = &scratch.d_luts[i];
+            for r in 0..16 {
+                let idx = unsafe { *row_ptr.add(base + r) as usize };
+                let d = lut[idx] as i8 as i16 as u16;
+                acc[r] = acc[r].wrapping_add(d);
+            }
+        }
+        for i in 0..n_d16 {
+            let row_ptr = scratch.d16_row_addrs[i] as *const u8;
+            let lo = &scratch.d16_luts_lo[i];
+            let hi = &scratch.d16_luts_hi[i];
+            for r in 0..16 {
+                let idx = unsafe { *row_ptr.add(base + r) as usize };
+                let d = ((hi[idx] as u16) << 8) | (lo[idx] as u16);
+                acc[r] = acc[r].wrapping_add(d);
+            }
+        }
+        let mut bmax = 0u16;
+        for r in 0..16 {
+            let g = if ((avail16 >> r) & 1) != 0 { acc[r] } else { 0 };
+            scratch.gains_u16[base + r] = g;
+            if g > bmax {
+                bmax = g;
+            }
+        }
+        scratch.blk_max[bi] = bmax;
+    }
+    let pad_end = (n_blks + 7) & !7;
+    for bi in n_blks..pad_end {
+        scratch.blk_max[bi] = 0;
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_delta_s31_neon(scratch: &mut WGainScratch, n_d8: usize, n_blks: usize) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d_addrs = scratch.d_row_addrs.as_ptr();
+        let d_luts = scratch.d_luts.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        macro_rules! store_and_bmax {
+            ($bi_idx:expr, $base:expr, $acc_lo:expr, $acc_hi:expr, $vpl:expr, $vph:expr) => {{
+                let amask = vdupq_n_u16(*active_blk_masks.add($bi_idx));
+                let g_lo = vandq_u16($acc_lo, vtstq_u16(amask, $vpl));
+                let g_hi = vandq_u16($acc_hi, vtstq_u16(amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+        macro_rules! s31_body {
+            ($(($base:ident, $alo:ident, $ahi:ident)),+) => {{
+                let mut i = 0usize;
+                while i + 3 < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let t1 = vld1q_s8((*d_luts.add(i + 1)).as_ptr() as *const i8);
+                    let t2 = vld1q_s8((*d_luts.add(i + 2)).as_ptr() as *const i8);
+                    let t3 = vld1q_s8((*d_luts.add(i + 3)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    let r2 = *d_addrs.add(i + 2) as *const u8;
+                    let r3 = *d_addrs.add(i + 3) as *const u8;
+                    $(
+                        let s01 = vaddq_s8(
+                            vqtbl1q_s8(t0, vld1q_u8(r0.add($base))),
+                            vqtbl1q_s8(t1, vld1q_u8(r1.add($base))),
+                        );
+                        let s23 = vaddq_s8(
+                            vqtbl1q_s8(t2, vld1q_u8(r2.add($base))),
+                            vqtbl1q_s8(t3, vld1q_u8(r3.add($base))),
+                        );
+                        let s = vaddq_s8(s01, s23);
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                    i += 4;
+                }
+                if i + 1 < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let t1 = vld1q_s8((*d_luts.add(i + 1)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    $(
+                        let s = vaddq_s8(
+                            vqtbl1q_s8(t0, vld1q_u8(r0.add($base))),
+                            vqtbl1q_s8(t1, vld1q_u8(r1.add($base))),
+                        );
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                    i += 2;
+                }
+                if i < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    $(
+                        let s = vqtbl1q_s8(t0, vld1q_u8(r0.add($base)));
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                }
+            }};
+        }
+        let mut bi = 0usize;
+        while bi + 4 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = if bi + 5 < n_blks { (*active_blks.add(bi + 5) as usize) << 4 } else { base0 };
+            let base6 = if bi + 6 < n_blks { (*active_blks.add(bi + 6) as usize) << 4 } else { base0 };
+            let base7 = if bi + 7 < n_blks { (*active_blks.add(bi + 7) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            let mut acc4_lo = vld1q_u16(out_ptr.add(base4));
+            let mut acc4_hi = vld1q_u16(out_ptr.add(base4 + 8));
+            let mut acc5_lo = vld1q_u16(out_ptr.add(base5));
+            let mut acc5_hi = vld1q_u16(out_ptr.add(base5 + 8));
+            let mut acc6_lo = vld1q_u16(out_ptr.add(base6));
+            let mut acc6_hi = vld1q_u16(out_ptr.add(base6 + 8));
+            let mut acc7_lo = vld1q_u16(out_ptr.add(base7));
+            let mut acc7_hi = vld1q_u16(out_ptr.add(base7 + 8));
+            s31_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi),
+                (base4, acc4_lo, acc4_hi),
+                (base5, acc5_lo, acc5_hi),
+                (base6, acc6_lo, acc6_hi),
+                (base7, acc7_lo, acc7_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 4, base4, acc4_lo, acc4_hi, v_pow_lo, v_pow_hi);
+            if bi + 5 < n_blks { store_and_bmax!(bi + 5, base5, acc5_lo, acc5_hi, v_pow_lo, v_pow_hi); }
+            if bi + 6 < n_blks { store_and_bmax!(bi + 6, base6, acc6_lo, acc6_hi, v_pow_lo, v_pow_hi); }
+            if bi + 7 < n_blks { store_and_bmax!(bi + 7, base7, acc7_lo, acc7_hi, v_pow_lo, v_pow_hi); }
+            bi += 8;
+        }
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            s31_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            if bi + 1 < n_blks { store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi); }
+            if bi + 2 < n_blks { store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi); }
+            if bi + 3 < n_blks { store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi); }
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_delta_s63_neon(scratch: &mut WGainScratch, n_d8: usize, n_blks: usize) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d_addrs = scratch.d_row_addrs.as_ptr();
+        let d_luts = scratch.d_luts.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        macro_rules! store_and_bmax {
+            ($bi_idx:expr, $base:expr, $acc_lo:expr, $acc_hi:expr, $vpl:expr, $vph:expr) => {{
+                let amask = vdupq_n_u16(*active_blk_masks.add($bi_idx));
+                let g_lo = vandq_u16($acc_lo, vtstq_u16(amask, $vpl));
+                let g_hi = vandq_u16($acc_hi, vtstq_u16(amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+        macro_rules! s63_body {
+            ($(($base:ident, $alo:ident, $ahi:ident)),+) => {{
+                let mut i = 0usize;
+                while i + 1 < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let t1 = vld1q_s8((*d_luts.add(i + 1)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    $(
+                        let s = vaddq_s8(
+                            vqtbl1q_s8(t0, vld1q_u8(r0.add($base))),
+                            vqtbl1q_s8(t1, vld1q_u8(r1.add($base))),
+                        );
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                    i += 2;
+                }
+                if i < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    $(
+                        let s = vqtbl1q_s8(t0, vld1q_u8(r0.add($base)));
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                }
+            }};
+        }
+        let mut bi = 0usize;
+        while bi + 4 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = if bi + 5 < n_blks { (*active_blks.add(bi + 5) as usize) << 4 } else { base0 };
+            let base6 = if bi + 6 < n_blks { (*active_blks.add(bi + 6) as usize) << 4 } else { base0 };
+            let base7 = if bi + 7 < n_blks { (*active_blks.add(bi + 7) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            let mut acc4_lo = vld1q_u16(out_ptr.add(base4));
+            let mut acc4_hi = vld1q_u16(out_ptr.add(base4 + 8));
+            let mut acc5_lo = vld1q_u16(out_ptr.add(base5));
+            let mut acc5_hi = vld1q_u16(out_ptr.add(base5 + 8));
+            let mut acc6_lo = vld1q_u16(out_ptr.add(base6));
+            let mut acc6_hi = vld1q_u16(out_ptr.add(base6 + 8));
+            let mut acc7_lo = vld1q_u16(out_ptr.add(base7));
+            let mut acc7_hi = vld1q_u16(out_ptr.add(base7 + 8));
+            s63_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi),
+                (base4, acc4_lo, acc4_hi),
+                (base5, acc5_lo, acc5_hi),
+                (base6, acc6_lo, acc6_hi),
+                (base7, acc7_lo, acc7_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 4, base4, acc4_lo, acc4_hi, v_pow_lo, v_pow_hi);
+            if bi + 5 < n_blks { store_and_bmax!(bi + 5, base5, acc5_lo, acc5_hi, v_pow_lo, v_pow_hi); }
+            if bi + 6 < n_blks { store_and_bmax!(bi + 6, base6, acc6_lo, acc6_hi, v_pow_lo, v_pow_hi); }
+            if bi + 7 < n_blks { store_and_bmax!(bi + 7, base7, acc7_lo, acc7_hi, v_pow_lo, v_pow_hi); }
+            bi += 8;
+        }
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            s63_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            if bi + 1 < n_blks { store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi); }
+            if bi + 2 < n_blks { store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi); }
+            if bi + 3 < n_blks { store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi); }
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_delta_d8_neon(scratch: &mut WGainScratch, n_d8: usize, n_blks: usize) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d_addrs = scratch.d_row_addrs.as_ptr();
+        let d_luts = scratch.d_luts.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        macro_rules! store_and_bmax {
+            ($bi_idx:expr, $base:expr, $acc_lo:expr, $acc_hi:expr, $vpl:expr, $vph:expr) => {{
+                let amask = vdupq_n_u16(*active_blk_masks.add($bi_idx));
+                let g_lo = vandq_u16($acc_lo, vtstq_u16(amask, $vpl));
+                let g_hi = vandq_u16($acc_hi, vtstq_u16(amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+        macro_rules! d8_body {
+            ($(($base:ident, $alo:ident, $ahi:ident)),+) => {{
+                let mut i = 0usize;
+                while i + 1 < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let t1 = vld1q_s8((*d_luts.add(i + 1)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    $(
+                        let s0 = vqtbl1q_s8(t0, vld1q_u8(r0.add($base)));
+                        let s1 = vqtbl1q_s8(t1, vld1q_u8(r1.add($base)));
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s0)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s0));
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s1)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s1));
+                    )+
+                    i += 2;
+                }
+                if i < n_d8 {
+                    let t0 = vld1q_s8((*d_luts.add(i)).as_ptr() as *const i8);
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    $(
+                        let s = vqtbl1q_s8(t0, vld1q_u8(r0.add($base)));
+                        $alo = vreinterpretq_u16_s16(vaddw_s8(vreinterpretq_s16_u16($alo), vget_low_s8(s)));
+                        $ahi = vreinterpretq_u16_s16(vaddw_high_s8(vreinterpretq_s16_u16($ahi), s));
+                    )+
+                }
+            }};
+        }
+        let mut bi = 0usize;
+        while bi + 4 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = if bi + 5 < n_blks { (*active_blks.add(bi + 5) as usize) << 4 } else { base0 };
+            let base6 = if bi + 6 < n_blks { (*active_blks.add(bi + 6) as usize) << 4 } else { base0 };
+            let base7 = if bi + 7 < n_blks { (*active_blks.add(bi + 7) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            let mut acc4_lo = vld1q_u16(out_ptr.add(base4));
+            let mut acc4_hi = vld1q_u16(out_ptr.add(base4 + 8));
+            let mut acc5_lo = vld1q_u16(out_ptr.add(base5));
+            let mut acc5_hi = vld1q_u16(out_ptr.add(base5 + 8));
+            let mut acc6_lo = vld1q_u16(out_ptr.add(base6));
+            let mut acc6_hi = vld1q_u16(out_ptr.add(base6 + 8));
+            let mut acc7_lo = vld1q_u16(out_ptr.add(base7));
+            let mut acc7_hi = vld1q_u16(out_ptr.add(base7 + 8));
+            d8_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi),
+                (base4, acc4_lo, acc4_hi),
+                (base5, acc5_lo, acc5_hi),
+                (base6, acc6_lo, acc6_hi),
+                (base7, acc7_lo, acc7_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi);
+            store_and_bmax!(bi + 4, base4, acc4_lo, acc4_hi, v_pow_lo, v_pow_hi);
+            if bi + 5 < n_blks { store_and_bmax!(bi + 5, base5, acc5_lo, acc5_hi, v_pow_lo, v_pow_hi); }
+            if bi + 6 < n_blks { store_and_bmax!(bi + 6, base6, acc6_lo, acc6_hi, v_pow_lo, v_pow_hi); }
+            if bi + 7 < n_blks { store_and_bmax!(bi + 7, base7, acc7_lo, acc7_hi, v_pow_lo, v_pow_hi); }
+            bi += 8;
+        }
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            d8_body!(
+                (base0, acc0_lo, acc0_hi),
+                (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi),
+                (base3, acc3_lo, acc3_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            store_and_bmax!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            if bi + 1 < n_blks { store_and_bmax!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi); }
+            if bi + 2 < n_blks { store_and_bmax!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi); }
+            if bi + 3 < n_blks { store_and_bmax!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi); }
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_delta_d16_tail_neon(scratch: &mut WGainScratch, n_d16: usize, n_blks: usize) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d16_addrs = scratch.d16_row_addrs.as_ptr();
+        let d16_lo = scratch.d16_luts_lo.as_ptr();
+        let d16_hi = scratch.d16_luts_hi.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+        let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let mut bi = 0usize;
+        while bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vld1q_u16(out_ptr.add(base0));
+            let mut acc0_hi = vld1q_u16(out_ptr.add(base0 + 8));
+            let mut acc1_lo = vld1q_u16(out_ptr.add(base1));
+            let mut acc1_hi = vld1q_u16(out_ptr.add(base1 + 8));
+            let mut acc2_lo = vld1q_u16(out_ptr.add(base2));
+            let mut acc2_hi = vld1q_u16(out_ptr.add(base2 + 8));
+            let mut acc3_lo = vld1q_u16(out_ptr.add(base3));
+            let mut acc3_hi = vld1q_u16(out_ptr.add(base3 + 8));
+            let mut hi0_b = vdupq_n_u8(0);
+            let mut hi1_b = vdupq_n_u8(0);
+            let mut hi2_b = vdupq_n_u8(0);
+            let mut hi3_b = vdupq_n_u8(0);
+            for j in 0..n_d16 {
+                let tlo = vld1q_u8((*d16_lo.add(j)).as_ptr());
+                let thi = vld1q_u8((*d16_hi.add(j)).as_ptr());
+                let row = *d16_addrs.add(j) as *const u8;
+                let idx0 = vld1q_u8(row.add(base0));
+                let idx1 = vld1q_u8(row.add(base1));
+                let idx2 = vld1q_u8(row.add(base2));
+                let idx3 = vld1q_u8(row.add(base3));
+                let lo0 = vqtbl1q_u8(tlo, idx0);
+                let lo1 = vqtbl1q_u8(tlo, idx1);
+                let lo2 = vqtbl1q_u8(tlo, idx2);
+                let lo3 = vqtbl1q_u8(tlo, idx3);
+                acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(lo0));
+                acc0_hi = vaddw_high_u8(acc0_hi, lo0);
+                acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(lo1));
+                acc1_hi = vaddw_high_u8(acc1_hi, lo1);
+                acc2_lo = vaddw_u8(acc2_lo, vget_low_u8(lo2));
+                acc2_hi = vaddw_high_u8(acc2_hi, lo2);
+                acc3_lo = vaddw_u8(acc3_lo, vget_low_u8(lo3));
+                acc3_hi = vaddw_high_u8(acc3_hi, lo3);
+                hi0_b = vaddq_u8(hi0_b, vqtbl1q_u8(thi, idx0));
+                hi1_b = vaddq_u8(hi1_b, vqtbl1q_u8(thi, idx1));
+                hi2_b = vaddq_u8(hi2_b, vqtbl1q_u8(thi, idx2));
+                hi3_b = vaddq_u8(hi3_b, vqtbl1q_u8(thi, idx3));
+            }
+            acc0_lo = vaddq_u16(acc0_lo, vshll_n_u8::<8>(vget_low_u8(hi0_b)));
+            acc0_hi = vaddq_u16(acc0_hi, vshll_high_n_u8::<8>(hi0_b));
+            acc1_lo = vaddq_u16(acc1_lo, vshll_n_u8::<8>(vget_low_u8(hi1_b)));
+            acc1_hi = vaddq_u16(acc1_hi, vshll_high_n_u8::<8>(hi1_b));
+            acc2_lo = vaddq_u16(acc2_lo, vshll_n_u8::<8>(vget_low_u8(hi2_b)));
+            acc2_hi = vaddq_u16(acc2_hi, vshll_high_n_u8::<8>(hi2_b));
+            acc3_lo = vaddq_u16(acc3_lo, vshll_n_u8::<8>(vget_low_u8(hi3_b)));
+            acc3_hi = vaddq_u16(acc3_hi, vshll_high_n_u8::<8>(hi3_b));
+            macro_rules! sm {
+                ($idx:expr, $b:expr, $al:expr, $ah:expr) => {{
+                    let amask = vdupq_n_u16(*active_blk_masks.add($idx));
+                    let gl = vandq_u16($al, vtstq_u16(amask, v_pow_lo));
+                    let gh = vandq_u16($ah, vtstq_u16(amask, v_pow_hi));
+                    vst1q_u16(out_ptr.add($b), gl);
+                    vst1q_u16(out_ptr.add($b + 8), gh);
+                    *bmax_ptr.add($idx) = vmaxvq_u16(vmaxq_u16(gl, gh));
+                }};
+            }
+            sm!(bi, base0, acc0_lo, acc0_hi);
+            if bi + 1 < n_blks { sm!(bi + 1, base1, acc1_lo, acc1_hi); }
+            if bi + 2 < n_blks { sm!(bi + 2, base2, acc2_lo, acc2_hi); }
+            if bi + 3 < n_blks { sm!(bi + 3, base3, acc3_lo, acc3_hi); }
+            bi += 4;
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn eval_gains_pattab_delta_neon(
+    _mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    kind: DeltaKind,
+    n_d8: usize,
+    n_d16: usize,
+    n_blks: usize,
+) {
+    unsafe {
+        if n_d8 > 0 || n_d16 == 0 {
+            match kind {
+                DeltaKind::S31 => eval_gains_delta_s31_neon(scratch, n_d8, n_blks),
+                DeltaKind::S63 => eval_gains_delta_s63_neon(scratch, n_d8, n_blks),
+                DeltaKind::D8 | DeltaKind::Mixed => eval_gains_delta_d8_neon(scratch, n_d8, n_blks),
+            }
+        }
+        if n_d16 > 0 {
+            eval_gains_delta_d16_tail_neon(scratch, n_d16, n_blks);
+        }
+    }
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_gains_pattab_delta(
+    mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    kind: DeltaKind,
+    n_d8: usize,
+    n_d16: usize,
+    n_blks: usize,
+) {
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    unsafe {
+        eval_gains_pattab_delta_neon(mask_nibs, scratch, kind, n_d8, n_d16, n_blks)
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        eval_gains_pattab_delta_scalar(mask_nibs, scratch, kind, n_d8, n_d16, n_blks)
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn cmpswap_intra1_u32(
+    v: std::arch::aarch64::uint32x4_t,
+    mask: std::arch::aarch64::uint32x4_t,
+) -> std::arch::aarch64::uint32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let p = vrev64q_u32(v);
+        vbslq_u32(mask, vminq_u32(v, p), vmaxq_u32(v, p))
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn cmpswap_intra2_u32(
+    v: std::arch::aarch64::uint32x4_t,
+    mask: std::arch::aarch64::uint32x4_t,
+) -> std::arch::aarch64::uint32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let p = vextq_u32::<2>(v, v);
+        vbslq_u32(mask, vminq_u32(v, p), vmaxq_u32(v, p))
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_sort8_asc_u32(
+    mut x0: std::arch::aarch64::uint32x4_t,
+    mut x1: std::arch::aarch64::uint32x4_t,
+    m_1a: std::arch::aarch64::uint32x4_t,
+    m_1d: std::arch::aarch64::uint32x4_t,
+    m_1ad: std::arch::aarch64::uint32x4_t,
+    m_1da: std::arch::aarch64::uint32x4_t,
+    m_2a: std::arch::aarch64::uint32x4_t,
+    m_2d: std::arch::aarch64::uint32x4_t,
+) -> (std::arch::aarch64::uint32x4_t, std::arch::aarch64::uint32x4_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        x0 = cmpswap_intra1_u32(x0, m_1ad);
+        x1 = cmpswap_intra1_u32(x1, m_1da);
+        x0 = cmpswap_intra2_u32(x0, m_2a);
+        x1 = cmpswap_intra2_u32(x1, m_2d);
+        x0 = cmpswap_intra1_u32(x0, m_1a);
+        x1 = cmpswap_intra1_u32(x1, m_1d);
+        let lo = vminq_u32(x0, x1);
+        let hi = vmaxq_u32(x0, x1);
+        let lo = cmpswap_intra1_u32(cmpswap_intra2_u32(lo, m_2a), m_1a);
+        let hi = cmpswap_intra1_u32(cmpswap_intra2_u32(hi, m_2a), m_1a);
+        (lo, hi)
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_merge8_desc_u32(
+    b0: std::arch::aarch64::uint32x4_t,
+    b1: std::arch::aarch64::uint32x4_t,
+    m_1d: std::arch::aarch64::uint32x4_t,
+    m_2d: std::arch::aarch64::uint32x4_t,
+) -> (std::arch::aarch64::uint32x4_t, std::arch::aarch64::uint32x4_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let hi = vmaxq_u32(b0, b1);
+        let lo = vminq_u32(b0, b1);
+        let hi = cmpswap_intra1_u32(cmpswap_intra2_u32(hi, m_2d), m_1d);
+        let lo = cmpswap_intra1_u32(cmpswap_intra2_u32(lo, m_2d), m_1d);
+        (hi, lo)
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_merge8_asc_u32(
+    b0: std::arch::aarch64::uint32x4_t,
+    b1: std::arch::aarch64::uint32x4_t,
+    m_1a: std::arch::aarch64::uint32x4_t,
+    m_2a: std::arch::aarch64::uint32x4_t,
+) -> (std::arch::aarch64::uint32x4_t, std::arch::aarch64::uint32x4_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let lo = vminq_u32(b0, b1);
+        let hi = vmaxq_u32(b0, b1);
+        let lo = cmpswap_intra1_u32(cmpswap_intra2_u32(lo, m_2a), m_1a);
+        let hi = cmpswap_intra1_u32(cmpswap_intra2_u32(hi, m_2a), m_1a);
+        (lo, hi)
+    }
+}
+
+/// Candidate A1/A2: Pure-NEON Bitonic Top-8 (`rem <= 7`) / Top-16 (`rem <= 15`).
+/// Returns `(top_sum, kth, max_all, g_next)` where `g_next` is the `(rem + 1)`-th largest gain.
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn extract_top_rem_bitonic_neon<const COARSE_SKIP: bool>(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    rem: usize,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    use std::arch::aarch64::*;
+    const M_1A: [u32; 4] = [u32::MAX, 0, u32::MAX, 0];
+    const M_1D: [u32; 4] = [0, u32::MAX, 0, u32::MAX];
+    const M_1AD: [u32; 4] = [u32::MAX, 0, 0, u32::MAX];
+    const M_1DA: [u32; 4] = [0, u32::MAX, u32::MAX, 0];
+    const M_2A: [u32; 4] = [u32::MAX, u32::MAX, 0, 0];
+    const M_2D: [u32; 4] = [0, 0, u32::MAX, u32::MAX];
+    const IDX0: [u32; 4] = [0, 1, 2, 3];
+    const IDX4: [u32; 4] = [4, 5, 6, 7];
+    const IDX8: [u32; 4] = [8, 9, 10, 11];
+    const IDX12: [u32; 4] = [12, 13, 14, 15];
+    debug_assert!((1..=15).contains(&rem));
+    unsafe {
+        let m_1a = vld1q_u32(M_1A.as_ptr());
+        let m_1d = vld1q_u32(M_1D.as_ptr());
+        let m_1ad = vld1q_u32(M_1AD.as_ptr());
+        let m_1da = vld1q_u32(M_1DA.as_ptr());
+        let m_2a = vld1q_u32(M_2A.as_ptr());
+        let m_2d = vld1q_u32(M_2D.as_ptr());
+        let i0 = vld1q_u32(IDX0.as_ptr());
+        let i4 = vld1q_u32(IDX4.as_ptr());
+        let i8 = vld1q_u32(IDX8.as_ptr());
+        let i12 = vld1q_u32(IDX12.as_ptr());
+        let g_ptr = gains_u16.as_ptr();
+        if rem <= 7 {
+            let mut t0 = vdupq_n_u32(0);
+            let mut t1 = vdupq_n_u32(0);
+            let mut kth_g = 0u16;
+            for &blk in active_blks {
+                let base = (blk as usize) << 4;
+                let g0 = vld1q_u16(g_ptr.add(base));
+                let g1 = vld1q_u16(g_ptr.add(base + 8));
+                if COARSE_SKIP && vmaxvq_u16(vmaxq_u16(g0, g1)) <= kth_g {
+                    continue;
+                }
+                let vb = vdupq_n_u32(base as u32);
+                if !COARSE_SKIP || vmaxvq_u16(g0) > kth_g {
+                    let x0 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g0)), vaddq_u32(vb, i0));
+                    let x1 = vorrq_u32(vshll_high_n_u16::<10>(g0), vaddq_u32(vb, i4));
+                    let (a0, a1) = bitonic_sort8_asc_u32(x0, x1, m_1a, m_1d, m_1ad, m_1da, m_2a, m_2d);
+                    let (n0, n1) = bitonic_merge8_desc_u32(vmaxq_u32(t0, a0), vmaxq_u32(t1, a1), m_1d, m_2d);
+                    t0 = n0;
+                    t1 = n1;
+                    if COARSE_SKIP {
+                        kth_g = (vgetq_lane_u32::<3>(t1) >> 10) as u16;
+                    }
+                }
+                if !COARSE_SKIP || vmaxvq_u16(g1) > kth_g {
+                    let x0 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g1)), vaddq_u32(vb, i8));
+                    let x1 = vorrq_u32(vshll_high_n_u16::<10>(g1), vaddq_u32(vb, i12));
+                    let (a0, a1) = bitonic_sort8_asc_u32(x0, x1, m_1a, m_1d, m_1ad, m_1da, m_2a, m_2d);
+                    let (n0, n1) = bitonic_merge8_desc_u32(vmaxq_u32(t0, a0), vmaxq_u32(t1, a1), m_1d, m_2d);
+                    t0 = n0;
+                    t1 = n1;
+                    if COARSE_SKIP {
+                        kth_g = (vgetq_lane_u32::<3>(t1) >> 10) as u16;
+                    }
+                }
+            }
+            let mut arr = [0u32; 8];
+            vst1q_u32(arr.as_mut_ptr(), t0);
+            vst1q_u32(arr.as_mut_ptr().add(4), t1);
+            let mut top_sum = 0u64;
+            for r in 0..rem {
+                let pk = *arr.get_unchecked(r);
+                let g = (pk >> 10) as u16;
+                top_sum += g as u64;
+                *top_v.get_unchecked_mut(r) = if g > 0 { (pk & 0x3FF) as u16 } else { 0 };
+            }
+            let kth = (*arr.get_unchecked(rem - 1) >> 10) as u16;
+            let top0 = (*arr.get_unchecked(0) >> 10) as u16;
+            let g_next = (*arr.get_unchecked(rem) >> 10) as u16;
+            (top_sum, kth, top0, g_next)
+        } else {
+            let mut t0 = vdupq_n_u32(0);
+            let mut t1 = vdupq_n_u32(0);
+            let mut t2 = vdupq_n_u32(0);
+            let mut t3 = vdupq_n_u32(0);
+            let mut kth_g = 0u16;
+            for &blk in active_blks {
+                let base = (blk as usize) << 4;
+                let g0 = vld1q_u16(g_ptr.add(base));
+                let g1 = vld1q_u16(g_ptr.add(base + 8));
+                if COARSE_SKIP && vmaxvq_u16(vmaxq_u16(g0, g1)) <= kth_g {
+                    continue;
+                }
+                let vb = vdupq_n_u32(base as u32);
+                if !COARSE_SKIP || vmaxvq_u16(g0) > kth_g {
+                    let x0 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g0)), vaddq_u32(vb, i0));
+                    let x1 = vorrq_u32(vshll_high_n_u16::<10>(g0), vaddq_u32(vb, i4));
+                    let (a0, a1) = bitonic_sort8_asc_u32(x0, x1, m_1a, m_1d, m_1ad, m_1da, m_2a, m_2d);
+                    let (a2, a3) = bitonic_merge8_asc_u32(vmaxq_u32(t2, a0), vmaxq_u32(t3, a1), m_1a, m_2a);
+                    let u0 = vmaxq_u32(t0, a2);
+                    let u2 = vminq_u32(t0, a2);
+                    let u1 = vmaxq_u32(t1, a3);
+                    let u3 = vminq_u32(t1, a3);
+                    let (n0, n1) = bitonic_merge8_desc_u32(u0, u1, m_1d, m_2d);
+                    let (n2, n3) = bitonic_merge8_desc_u32(u2, u3, m_1d, m_2d);
+                    t0 = n0;
+                    t1 = n1;
+                    t2 = n2;
+                    t3 = n3;
+                    if COARSE_SKIP {
+                        kth_g = (vgetq_lane_u32::<3>(t3) >> 10) as u16;
+                    }
+                }
+                if !COARSE_SKIP || vmaxvq_u16(g1) > kth_g {
+                    let x0 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g1)), vaddq_u32(vb, i8));
+                    let x1 = vorrq_u32(vshll_high_n_u16::<10>(g1), vaddq_u32(vb, i12));
+                    let (a0, a1) = bitonic_sort8_asc_u32(x0, x1, m_1a, m_1d, m_1ad, m_1da, m_2a, m_2d);
+                    let (a2, a3) = bitonic_merge8_asc_u32(vmaxq_u32(t2, a0), vmaxq_u32(t3, a1), m_1a, m_2a);
+                    let u0 = vmaxq_u32(t0, a2);
+                    let u2 = vminq_u32(t0, a2);
+                    let u1 = vmaxq_u32(t1, a3);
+                    let u3 = vminq_u32(t1, a3);
+                    let (n0, n1) = bitonic_merge8_desc_u32(u0, u1, m_1d, m_2d);
+                    let (n2, n3) = bitonic_merge8_desc_u32(u2, u3, m_1d, m_2d);
+                    t0 = n0;
+                    t1 = n1;
+                    t2 = n2;
+                    t3 = n3;
+                    if COARSE_SKIP {
+                        kth_g = (vgetq_lane_u32::<3>(t3) >> 10) as u16;
+                    }
+                }
+            }
+            let mut arr = [0u32; 16];
+            vst1q_u32(arr.as_mut_ptr(), t0);
+            vst1q_u32(arr.as_mut_ptr().add(4), t1);
+            vst1q_u32(arr.as_mut_ptr().add(8), t2);
+            vst1q_u32(arr.as_mut_ptr().add(12), t3);
+            let mut top_sum = 0u64;
+            for r in 0..rem {
+                let pk = *arr.get_unchecked(r);
+                let g = (pk >> 10) as u16;
+                top_sum += g as u64;
+                *top_v.get_unchecked_mut(r) = if g > 0 { (pk & 0x3FF) as u16 } else { 0 };
+            }
+            let kth = (*arr.get_unchecked(rem - 1) >> 10) as u16;
+            let top0 = (*arr.get_unchecked(0) >> 10) as u16;
+            let g_next = (*arr.get_unchecked(rem) >> 10) as u16;
+            (top_sum, kth, top0, g_next)
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn probe_ge_inner_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    t_val: u16,
+) -> (usize, u64, u16, u16) {
+    use std::arch::aarch64::*;
+    debug_assert!(t_val >= 1);
+    unsafe {
+        let vt = vdupq_n_u16(t_val);
+        let v_ffff = vdupq_n_u16(u16::MAX);
+        let mut cnt0 = vdupq_n_u16(0);
+        let mut cnt1 = vdupq_n_u16(0);
+        let mut sum0 = vdupq_n_u32(0);
+        let mut sum1 = vdupq_n_u32(0);
+        let mut min_ge0 = v_ffff;
+        let mut min_ge1 = v_ffff;
+        let mut max_lt0 = vdupq_n_u16(0);
+        let mut max_lt1 = vdupq_n_u16(0);
+        let g_ptr = gains_u16.as_ptr();
+        let nb = active_blks.len();
+        let mut bi = 0usize;
+        while bi + 1 < nb {
+            let b0 = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let b1 = (*active_blks.get_unchecked(bi + 1) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(b0));
+            let g1 = vld1q_u16(g_ptr.add(b0 + 8));
+            let g2 = vld1q_u16(g_ptr.add(b1));
+            let g3 = vld1q_u16(g_ptr.add(b1 + 8));
+            let m0 = vcgeq_u16(g0, vt);
+            let m1 = vcgeq_u16(g1, vt);
+            let m2 = vcgeq_u16(g2, vt);
+            let m3 = vcgeq_u16(g3, vt);
+            cnt0 = vsubq_u16(vsubq_u16(cnt0, m0), m2);
+            cnt1 = vsubq_u16(vsubq_u16(cnt1, m1), m3);
+            sum0 = vpadalq_u16(vpadalq_u16(sum0, vandq_u16(g0, m0)), vandq_u16(g2, m2));
+            sum1 = vpadalq_u16(vpadalq_u16(sum1, vandq_u16(g1, m1)), vandq_u16(g3, m3));
+            min_ge0 = vminq_u16(min_ge0, vminq_u16(vbslq_u16(m0, g0, v_ffff), vbslq_u16(m1, g1, v_ffff)));
+            min_ge1 = vminq_u16(min_ge1, vminq_u16(vbslq_u16(m2, g2, v_ffff), vbslq_u16(m3, g3, v_ffff)));
+            max_lt0 = vmaxq_u16(max_lt0, vmaxq_u16(vbicq_u16(g0, m0), vbicq_u16(g1, m1)));
+            max_lt1 = vmaxq_u16(max_lt1, vmaxq_u16(vbicq_u16(g2, m2), vbicq_u16(g3, m3)));
+            bi += 2;
+        }
+        if bi < nb {
+            let b0 = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(b0));
+            let g1 = vld1q_u16(g_ptr.add(b0 + 8));
+            let m0 = vcgeq_u16(g0, vt);
+            let m1 = vcgeq_u16(g1, vt);
+            cnt0 = vsubq_u16(cnt0, m0);
+            cnt1 = vsubq_u16(cnt1, m1);
+            sum0 = vpadalq_u16(sum0, vandq_u16(g0, m0));
+            sum1 = vpadalq_u16(sum1, vandq_u16(g1, m1));
+            min_ge0 = vminq_u16(min_ge0, vminq_u16(vbslq_u16(m0, g0, v_ffff), vbslq_u16(m1, g1, v_ffff)));
+            max_lt0 = vmaxq_u16(max_lt0, vmaxq_u16(vbicq_u16(g0, m0), vbicq_u16(g1, m1)));
+        }
+        (
+            vaddvq_u16(vaddq_u16(cnt0, cnt1)) as usize,
+            vaddvq_u32(vaddq_u32(sum0, sum1)) as u64,
+            vminvq_u16(vminq_u16(min_ge0, min_ge1)),
+            vmaxvq_u16(vmaxq_u16(max_lt0, max_lt1)),
+        )
     }
 }
 
@@ -1936,21 +3331,87 @@ unsafe fn probe_ge_neon(
 }
 
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const COMPRESS_4X32: [[u8; 16]; 16] = {
+    let mut tbl = [[0u8; 16]; 16];
+    let mut m = 0usize;
+    while m < 16 {
+        let mut out = 0usize;
+        let mut lane = 0usize;
+        while lane < 4 {
+            if ((m >> lane) & 1) != 0 {
+                let b = (lane * 4) as u8;
+                tbl[m][out * 4] = b;
+                tbl[m][out * 4 + 1] = b + 1;
+                tbl[m][out * 4 + 2] = b + 2;
+                tbl[m][out * 4 + 3] = b + 3;
+                out += 1;
+            }
+            lane += 1;
+        }
+        m += 1;
+    }
+    tbl
+};
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const POPCNT4: [u8; 16] = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const COMPRESS_8X16: [[u8; 16]; 256] = {
+    let mut tbl = [[0u8; 16]; 256];
+    let mut m = 0usize;
+    while m < 256 {
+        let mut out = 0usize;
+        let mut lane = 0usize;
+        while lane < 8 {
+            if ((m >> lane) & 1) != 0 {
+                let b = (lane * 2) as u8;
+                tbl[m][out * 2] = b;
+                tbl[m][out * 2 + 1] = b + 1;
+                out += 1;
+            }
+            lane += 1;
+        }
+        m += 1;
+    }
+    tbl
+};
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const POPCNT8: [u8; 256] = {
+    let mut tbl = [0u8; 256];
+    let mut m = 0usize;
+    while m < 256 {
+        tbl[m] = (m as u8).count_ones() as u8;
+        m += 1;
+    }
+    tbl
+};
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 #[inline(always)]
 unsafe fn collect_ge_packed_neon(
     gains_u16: &[u16; 656],
     active_blks: &[u16],
     t_val: u16,
-    out: &mut [u32; 48],
+    out_ptr: *mut u32,
 ) -> usize {
     use std::arch::aarch64::*;
     const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
     const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    const IDX0: [u32; 4] = [0, 1, 2, 3];
+    const IDX4: [u32; 4] = [4, 5, 6, 7];
+    const IDX8: [u32; 4] = [8, 9, 10, 11];
+    const IDX12: [u32; 4] = [12, 13, 14, 15];
     debug_assert!(t_val >= 1);
     unsafe {
         let vt = vdupq_n_u16(t_val);
         let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
         let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let i0 = vld1q_u32(IDX0.as_ptr());
+        let i4 = vld1q_u32(IDX4.as_ptr());
+        let i8 = vld1q_u32(IDX8.as_ptr());
+        let i12 = vld1q_u32(IDX12.as_ptr());
         let g_ptr = gains_u16.as_ptr();
         let mut n = 0usize;
         for &blk in active_blks {
@@ -1959,16 +3420,45 @@ unsafe fn collect_ge_packed_neon(
             let g1 = vld1q_u16(g_ptr.add(base + 8));
             let m0 = vcgeq_u16(g0, vt);
             let m1 = vcgeq_u16(g1, vt);
-            let mut hit = (vaddvq_u16(vandq_u16(m0, v_pow_lo))
-                | vaddvq_u16(vandq_u16(m1, v_pow_hi))) as u32;
-            while hit != 0 {
-                let lane = hit.trailing_zeros() as usize;
-                hit &= hit - 1;
-                let v = base + lane;
-                let g = *g_ptr.add(v);
-                debug_assert!(n < 48);
-                *out.get_unchecked_mut(n) = ((g as u32) << 10) | (v as u32);
-                n += 1;
+            let hit = vaddvq_u16(vorrq_u16(
+                vandq_u16(m0, v_pow_lo),
+                vandq_u16(m1, v_pow_hi),
+            )) as usize;
+            if hit == 0 {
+                continue;
+            }
+            let vb = vdupq_n_u32(base as u32);
+            if (hit & 0xFF) != 0 {
+                let m_0 = hit & 0xF;
+                if m_0 != 0 {
+                    let c0 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g0)), vaddq_u32(vb, i0));
+                    let p0 = vqtbl1q_u8(vreinterpretq_u8_u32(c0), vld1q_u8(COMPRESS_4X32.get_unchecked(m_0).as_ptr()));
+                    vst1q_u32(out_ptr.add(n), vreinterpretq_u32_u8(p0));
+                    n += *POPCNT4.get_unchecked(m_0) as usize;
+                }
+                let m_1 = (hit >> 4) & 0xF;
+                if m_1 != 0 {
+                    let c1 = vorrq_u32(vshll_high_n_u16::<10>(g0), vaddq_u32(vb, i4));
+                    let p1 = vqtbl1q_u8(vreinterpretq_u8_u32(c1), vld1q_u8(COMPRESS_4X32.get_unchecked(m_1).as_ptr()));
+                    vst1q_u32(out_ptr.add(n), vreinterpretq_u32_u8(p1));
+                    n += *POPCNT4.get_unchecked(m_1) as usize;
+                }
+            }
+            if (hit >> 8) != 0 {
+                let m_2 = (hit >> 8) & 0xF;
+                if m_2 != 0 {
+                    let c2 = vorrq_u32(vshll_n_u16::<10>(vget_low_u16(g1)), vaddq_u32(vb, i8));
+                    let p2 = vqtbl1q_u8(vreinterpretq_u8_u32(c2), vld1q_u8(COMPRESS_4X32.get_unchecked(m_2).as_ptr()));
+                    vst1q_u32(out_ptr.add(n), vreinterpretq_u32_u8(p2));
+                    n += *POPCNT4.get_unchecked(m_2) as usize;
+                }
+                let m_3 = (hit >> 12) & 0xF;
+                if m_3 != 0 {
+                    let c3 = vorrq_u32(vshll_high_n_u16::<10>(g1), vaddq_u32(vb, i12));
+                    let p3 = vqtbl1q_u8(vreinterpretq_u8_u32(c3), vld1q_u8(COMPRESS_4X32.get_unchecked(m_3).as_ptr()));
+                    vst1q_u32(out_ptr.add(n), vreinterpretq_u32_u8(p3));
+                    n += *POPCNT4.get_unchecked(m_3) as usize;
+                }
             }
         }
         n
@@ -1987,12 +3477,19 @@ unsafe fn collect_ge_indices_neon(
     use std::arch::aarch64::*;
     const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
     const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    const IDX_LO: [u16; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    const IDX_HI: [u16; 8] = [8, 9, 10, 11, 12, 13, 14, 15];
     debug_assert!(t_val >= 1);
+    debug_assert!(limit <= MAX_N);
     unsafe {
         let vt = vdupq_n_u16(t_val);
         let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
         let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let v_ilo = vld1q_u16(IDX_LO.as_ptr());
+        let v_ihi = vld1q_u16(IDX_HI.as_ptr());
         let g_ptr = gains_u16.as_ptr();
+        let mut buf = [std::mem::MaybeUninit::<u16>::uninit(); MAX_N + 16];
+        let buf_ptr = buf.as_mut_ptr() as *mut u16;
         let mut n = 0usize;
         for &blk in active_blks {
             let base = (blk as usize) << 4;
@@ -2000,18 +3497,38 @@ unsafe fn collect_ge_indices_neon(
             let g1 = vld1q_u16(g_ptr.add(base + 8));
             let m0 = vcgeq_u16(g0, vt);
             let m1 = vcgeq_u16(g1, vt);
-            let mut hit = (vaddvq_u16(vandq_u16(m0, v_pow_lo))
-                | vaddvq_u16(vandq_u16(m1, v_pow_hi))) as u32;
-            while hit != 0 {
-                let lane = hit.trailing_zeros() as usize;
-                hit &= hit - 1;
-                *top_v.get_unchecked_mut(n) = (base + lane) as u16;
-                n += 1;
-                if n >= limit {
-                    return n;
-                }
+            let hit = vaddvq_u16(vorrq_u16(
+                vandq_u16(m0, v_pow_lo),
+                vandq_u16(m1, v_pow_hi),
+            )) as usize;
+            if hit == 0 {
+                continue;
+            }
+            let vb = vdupq_n_u16(base as u16);
+            let h_lo = hit & 0xFF;
+            if h_lo != 0 {
+                let p0 = vqtbl1q_u8(
+                    vreinterpretq_u8_u16(vaddq_u16(vb, v_ilo)),
+                    vld1q_u8(COMPRESS_8X16.get_unchecked(h_lo).as_ptr()),
+                );
+                vst1q_u16(buf_ptr.add(n), vreinterpretq_u16_u8(p0));
+                n += *POPCNT8.get_unchecked(h_lo) as usize;
+            }
+            let h_hi = hit >> 8;
+            if h_hi != 0 {
+                let p1 = vqtbl1q_u8(
+                    vreinterpretq_u8_u16(vaddq_u16(vb, v_ihi)),
+                    vld1q_u8(COMPRESS_8X16.get_unchecked(h_hi).as_ptr()),
+                );
+                vst1q_u16(buf_ptr.add(n), vreinterpretq_u16_u8(p1));
+                n += *POPCNT8.get_unchecked(h_hi) as usize;
+            }
+            if n >= limit {
+                n = limit;
+                break;
             }
         }
+        std::ptr::copy_nonoverlapping(buf_ptr, top_v.as_mut_ptr(), n);
         n
     }
 }
@@ -2029,34 +3546,247 @@ unsafe fn collect_eq_indices_neon(
     use std::arch::aarch64::*;
     const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
     const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    const IDX_LO: [u16; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    const IDX_HI: [u16; 8] = [8, 9, 10, 11, 12, 13, 14, 15];
     debug_assert!(eq_val >= 1);
     if start >= end {
         return;
     }
+    let need = end - start;
+    debug_assert!(need <= MAX_N);
     unsafe {
         let ve = vdupq_n_u16(eq_val);
         let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
         let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let v_ilo = vld1q_u16(IDX_LO.as_ptr());
+        let v_ihi = vld1q_u16(IDX_HI.as_ptr());
         let g_ptr = gains_u16.as_ptr();
-        let mut n = start;
+        let mut buf = [std::mem::MaybeUninit::<u16>::uninit(); MAX_N + 16];
+        let buf_ptr = buf.as_mut_ptr() as *mut u16;
+        let mut n = 0usize;
         for &blk in active_blks {
             let base = (blk as usize) << 4;
             let g0 = vld1q_u16(g_ptr.add(base));
             let g1 = vld1q_u16(g_ptr.add(base + 8));
             let m0 = vceqq_u16(g0, ve);
             let m1 = vceqq_u16(g1, ve);
-            let mut hit = (vaddvq_u16(vandq_u16(m0, v_pow_lo))
-                | vaddvq_u16(vandq_u16(m1, v_pow_hi))) as u32;
-            while hit != 0 {
-                let lane = hit.trailing_zeros() as usize;
-                hit &= hit - 1;
-                *top_v.get_unchecked_mut(n) = (base + lane) as u16;
-                n += 1;
-                if n >= end {
-                    return;
-                }
+            let hit = vaddvq_u16(vorrq_u16(
+                vandq_u16(m0, v_pow_lo),
+                vandq_u16(m1, v_pow_hi),
+            )) as usize;
+            if hit == 0 {
+                continue;
+            }
+            let vb = vdupq_n_u16(base as u16);
+            let h_lo = hit & 0xFF;
+            if h_lo != 0 {
+                let p0 = vqtbl1q_u8(
+                    vreinterpretq_u8_u16(vaddq_u16(vb, v_ilo)),
+                    vld1q_u8(COMPRESS_8X16.get_unchecked(h_lo).as_ptr()),
+                );
+                vst1q_u16(buf_ptr.add(n), vreinterpretq_u16_u8(p0));
+                n += *POPCNT8.get_unchecked(h_lo) as usize;
+            }
+            let h_hi = hit >> 8;
+            if h_hi != 0 {
+                let p1 = vqtbl1q_u8(
+                    vreinterpretq_u8_u16(vaddq_u16(vb, v_ihi)),
+                    vld1q_u8(COMPRESS_8X16.get_unchecked(h_hi).as_ptr()),
+                );
+                vst1q_u16(buf_ptr.add(n), vreinterpretq_u16_u8(p1));
+                n += *POPCNT8.get_unchecked(h_hi) as usize;
+            }
+            if n >= need {
+                n = need;
+                break;
             }
         }
+        std::ptr::copy_nonoverlapping(buf_ptr, top_v.as_mut_ptr().add(start), n);
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn finish_top_from_cand_u32(
+    n_cand: usize,
+    cand_ptr: *const u32,
+    rem: usize,
+    top_v: &mut [u16; MAX_N],
+    max_all: u16,
+) -> (u64, u16, u16, u16) {
+    unsafe {
+        let mut top_pk = [0u32; MAX_N + 1];
+        let need_k = rem + 1;
+        let mut k_lim = 0u32;
+        for i in 0..n_cand {
+            let pk = *cand_ptr.add(i);
+            if pk > k_lim {
+                let mut j = need_k - 1;
+                while j > 0 && *top_pk.get_unchecked(j - 1) < pk {
+                    *top_pk.get_unchecked_mut(j) = *top_pk.get_unchecked(j - 1);
+                    j -= 1;
+                }
+                *top_pk.get_unchecked_mut(j) = pk;
+                k_lim = *top_pk.get_unchecked(need_k - 1);
+            }
+        }
+        let mut top_sum = 0u64;
+        for r in 0..rem {
+            let pk = *top_pk.get_unchecked(r);
+            *top_v.get_unchecked_mut(r) = (pk & 0x3FF) as u16;
+            top_sum += (pk >> 10) as u64;
+        }
+        let kth = (*top_pk.get_unchecked(rem - 1) >> 10) as u16;
+        let g_next = (*top_pk.get_unchecked(rem) >> 10) as u16;
+        (top_sum, kth, max_all, g_next)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn extract_top_rem_from_probe0_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    rem: usize,
+    prune_sum_w: u64,
+    t0: u16,
+    probe0: (usize, u64, u16, u16, u16),
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    debug_assert!((1..=MAX_N).contains(&rem));
+    unsafe {
+        let mut cand = [std::mem::MaybeUninit::<u32>::uninit(); 56];
+        let cand_ptr = cand.as_mut_ptr() as *mut u32;
+        let cand_cap = (rem + 24).min(48);
+        let (cnt_ge, sum_ge, min_ge, max_lt, max_all) = probe0;
+        if max_all == 0 {
+            top_v.get_unchecked_mut(..rem).fill(0);
+            return (0, 0, 0, 0);
+        }
+        let max_ub = (max_all as u64) * (rem as u64);
+        if max_ub < prune_sum_w {
+            return (max_ub, max_all, max_all, max_all);
+        }
+        if rem == 1 {
+            collect_eq_indices_neon(gains_u16, active_blks, max_all, top_v, 0, 1);
+            let gn = if cnt_ge == 1 { max_lt } else { max_all };
+            return (max_all as u64, max_all, max_all, gn);
+        }
+
+        let mut lo: u16;
+        let mut hi: u16;
+        let mut from_below = false;
+        let mut mean_hint = 0u16;
+        if cnt_ge == rem {
+            if sum_ge < prune_sum_w {
+                return (sum_ge, min_ge, max_all, max_lt);
+            }
+            let written = collect_ge_indices_neon(gains_u16, active_blks, t0, top_v, rem);
+            debug_assert_eq!(written, rem);
+            return (sum_ge, min_ge, max_all, max_lt);
+        } else if cnt_ge > rem && cnt_ge <= cand_cap {
+            let n_cand = collect_ge_packed_neon(gains_u16, active_blks, t0, cand_ptr);
+            return finish_top_from_cand_u32(n_cand, cand_ptr, rem, top_v, max_all);
+        } else if cnt_ge < rem {
+            let ub = sum_ge + ((rem - cnt_ge) as u64) * (max_lt as u64);
+            if ub < prune_sum_w {
+                return (ub, max_lt, max_all, max_lt);
+            }
+            if max_lt == 0 {
+                let written = if cnt_ge > 0 {
+                    collect_ge_indices_neon(gains_u16, active_blks, t0, top_v, cnt_ge)
+                } else {
+                    0
+                };
+                top_v.get_unchecked_mut(written..rem).fill(0);
+                return (sum_ge, 0, max_all, 0);
+            }
+            lo = 1;
+            hi = max_lt.min(t0.saturating_sub(1));
+            from_below = true;
+        } else {
+            lo = min_ge.max(t0);
+            hi = max_all;
+            mean_hint = (sum_ge / (cnt_ge as u64)) as u16;
+        }
+
+        let mut iter = 0u32;
+        while lo < hi {
+            let mid = if iter == 0 {
+                if mean_hint > lo && mean_hint <= hi {
+                    mean_hint
+                } else if from_below && hi - lo >= 2 {
+                    hi.saturating_sub(((hi - lo) >> 4).max(1)).max(lo + 1)
+                } else {
+                    lo + ((hi - lo + 1) >> 1)
+                }
+            } else {
+                lo + ((hi - lo + 1) >> 1)
+            };
+            iter += 1;
+            let (c, s, mge, mlt) = probe_ge_inner_neon(gains_u16, active_blks, mid);
+            if c == rem {
+                if s < prune_sum_w {
+                    return (s, mge, max_all, mlt);
+                }
+                let written = collect_ge_indices_neon(gains_u16, active_blks, mid, top_v, rem);
+                debug_assert_eq!(written, rem);
+                return (s, mge, max_all, mlt);
+            } else if c > rem && c <= cand_cap {
+                let n_cand = collect_ge_packed_neon(gains_u16, active_blks, mid, cand_ptr);
+                return finish_top_from_cand_u32(n_cand, cand_ptr, rem, top_v, max_all);
+            } else if c < rem {
+                let ub = s + ((rem - c) as u64) * (mlt as u64);
+                if ub < prune_sum_w {
+                    return (ub, mlt, max_all, mlt);
+                }
+                if mlt == 0 {
+                    let written = if c > 0 {
+                        collect_ge_indices_neon(gains_u16, active_blks, mid, top_v, c)
+                    } else {
+                        0
+                    };
+                    top_v.get_unchecked_mut(written..rem).fill(0);
+                    return (s, 0, max_all, 0);
+                }
+                hi = mlt.min(mid.saturating_sub(1));
+            } else {
+                lo = mge.max(mid);
+            }
+        }
+
+        if lo == 1 {
+            let (c1, s1, _, _) = probe_ge_inner_neon(gains_u16, active_blks, 1);
+            if c1 < rem {
+                let written = if c1 > 0 {
+                    collect_ge_indices_neon(gains_u16, active_blks, 1, top_v, c1)
+                } else {
+                    0
+                };
+                top_v.get_unchecked_mut(written..rem).fill(0);
+                return (s1, 0, max_all, 0);
+            }
+        }
+
+        let kth = lo;
+        let (cnt_gt, sum_gt) = if kth == u16::MAX {
+            (0usize, 0u64)
+        } else {
+            let (cg, sg, _, _) = probe_ge_inner_neon(gains_u16, active_blks, kth + 1);
+            (cg, sg)
+        };
+        debug_assert!(cnt_gt < rem);
+        let top_sum = sum_gt + ((rem - cnt_gt) as u64) * (kth as u64);
+        if top_sum < prune_sum_w {
+            return (top_sum, kth, max_all, kth);
+        }
+        let written = if cnt_gt > 0 {
+            collect_ge_indices_neon(gains_u16, active_blks, kth + 1, top_v, cnt_gt)
+        } else {
+            0
+        };
+        collect_eq_indices_neon(gains_u16, active_blks, kth, top_v, written, rem);
+        (top_sum, kth, max_all, kth)
     }
 }
 
@@ -2069,84 +3799,797 @@ unsafe fn extract_top_rem_fast_neon(
     prune_sum_w: u64,
     hint_kth: u16,
     top_v: &mut [u16; MAX_N],
-) -> (u64, u16, u16) {
-    debug_assert!((1..=MAX_N).contains(&rem));
+) -> (u64, u16, u16, u16) {
+    let t0 = compute_probe0_t0(rem, prune_sum_w, hint_kth);
     unsafe {
-        let finish_from_cand = |n_cand: usize, cand: &mut [u32; 48], top_v: &mut [u16; MAX_N], max_all: u16| -> (u64, u16, u16) {
-            cand.get_unchecked_mut(..n_cand).select_nth_unstable_by(rem - 1, |a, b| b.cmp(a));
+        let probe0 = probe_ge_neon(gains_u16, active_blks, t0);
+        extract_top_rem_from_probe0_neon(gains_u16, active_blks, rem, prune_sum_w, t0, probe0, top_v)
+    }
+}
+
+#[allow(dead_code, clippy::too_many_arguments)]
+#[inline(always)]
+fn extract_top_rem_from_probe0(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    active_blk_masks: &[u16],
+    rem: usize,
+    prune_sum_w: u64,
+    t0: u16,
+    probe0: (usize, u64, u16, u16, u16),
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        let _ = active_blk_masks;
+        unsafe { extract_top_rem_from_probe0_neon(gains_u16, active_blks, rem, prune_sum_w, t0, probe0, top_v) }
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        let _ = (prune_sum_w, t0, probe0);
+        let (s, k, m) = extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v);
+        (s, k, m, k)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn blk_hit_mask_and_skipped_max_neon(
+    bmax_ptr: *const u16,
+    n_blks: usize,
+    t_val: u16,
+) -> (u64, u16) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    debug_assert!(t_val >= 1);
+    unsafe {
+        if n_blks == 0 {
+            return (0, 0);
+        }
+        let vt = vdupq_n_u16(t_val);
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        if n_blks <= 8 {
+            let bm0 = vld1q_u16(bmax_ptr);
+            let m0 = vcgeq_u16(bm0, vt);
+            let hb = vaddvq_u16(vandq_u16(m0, p_lo)) as u64;
+            let sk = vmaxvq_u16(vbicq_u16(bm0, m0));
+            return (hb, sk);
+        }
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+        if n_blks <= 16 {
+            let bm0 = vld1q_u16(bmax_ptr);
+            let bm1 = vld1q_u16(bmax_ptr.add(8));
+            let m0 = vcgeq_u16(bm0, vt);
+            let m1 = vcgeq_u16(bm1, vt);
+            let hb = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi))) as u64;
+            let sk = vmaxvq_u16(vmaxq_u16(vbicq_u16(bm0, m0), vbicq_u16(bm1, m1)));
+            return (hb, sk);
+        }
+        if n_blks <= 24 {
+            let bm0 = vld1q_u16(bmax_ptr);
+            let bm1 = vld1q_u16(bmax_ptr.add(8));
+            let bm2 = vld1q_u16(bmax_ptr.add(16));
+            let m0 = vcgeq_u16(bm0, vt);
+            let m1 = vcgeq_u16(bm1, vt);
+            let m2 = vcgeq_u16(bm2, vt);
+            let hb01 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi))) as u64;
+            let hb2 = vaddvq_u16(vandq_u16(m2, p_lo)) as u64;
+            let sk = vmaxvq_u16(vmaxq_u16(
+                vbicq_u16(bm0, m0),
+                vmaxq_u16(vbicq_u16(bm1, m1), vbicq_u16(bm2, m2)),
+            ));
+            return (hb01 | (hb2 << 16), sk);
+        }
+        let mut hb = 0u64;
+        let mut sk_v = vdupq_n_u16(0);
+        let mut chunk = 0usize;
+        while chunk < n_blks {
+            let bmc = vld1q_u16(bmax_ptr.add(chunk));
+            let mc = vcgeq_u16(bmc, vt);
+            hb |= (vaddvq_u16(vandq_u16(mc, p_lo)) as u64) << chunk;
+            sk_v = vmaxq_u16(sk_v, vbicq_u16(bmc, mc));
+            chunk += 8;
+        }
+        (hb, vmaxvq_u16(sk_v))
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn rev4_u32(v: std::arch::aarch64::uint32x4_t) -> std::arch::aarch64::uint32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let r = vrev64q_u32(v);
+        vextq_u32::<2>(r, r)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_merge4_u32_desc(v: std::arch::aarch64::uint32x4_t) -> std::arch::aarch64::uint32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let h = vextq_u32::<2>(v, v);
+        let mx = vmaxq_u32(v, h);
+        let mn = vminq_u32(v, h);
+        let v2 = vcombine_u32(vget_low_u32(mx), vget_low_u32(mn));
+        let p = vrev64q_u32(v2);
+        let mx2 = vmaxq_u32(v2, p);
+        let mn2 = vminq_u32(v2, p);
+        vtrn1q_u32(mx2, mn2)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn sort4_u32_desc(v: std::arch::aarch64::uint32x4_t) -> std::arch::aarch64::uint32x4_t {
+    use std::arch::aarch64::*;
+    const MASK_1001: [u32; 4] = [u32::MAX, 0, 0, u32::MAX];
+    unsafe {
+        let p = vrev64q_u32(v);
+        let mx = vmaxq_u32(v, p);
+        let mn = vminq_u32(v, p);
+        let m = vld1q_u32(MASK_1001.as_ptr());
+        let b = vbslq_u32(m, mx, mn);
+        bitonic_merge4_u32_desc(b)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_merge8_u32_desc(
+    a: std::arch::aarch64::uint32x4_t,
+    b: std::arch::aarch64::uint32x4_t,
+) -> (std::arch::aarch64::uint32x4_t, std::arch::aarch64::uint32x4_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let hi = vmaxq_u32(a, b);
+        let lo = vminq_u32(a, b);
+        (bitonic_merge4_u32_desc(hi), bitonic_merge4_u32_desc(lo))
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn sort8_u32_desc(
+    a: std::arch::aarch64::uint32x4_t,
+    b: std::arch::aarch64::uint32x4_t,
+) -> (std::arch::aarch64::uint32x4_t, std::arch::aarch64::uint32x4_t) {
+    unsafe {
+        let sa = sort4_u32_desc(a);
+        let sb = sort4_u32_desc(b);
+        bitonic_merge8_u32_desc(sa, rev4_u32(sb))
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn sort16_u32_desc(
+    mut v0: std::arch::aarch64::uint32x4_t,
+    mut v1: std::arch::aarch64::uint32x4_t,
+    mut v2: std::arch::aarch64::uint32x4_t,
+    mut v3: std::arch::aarch64::uint32x4_t,
+    top8_only: bool,
+) -> (
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let (a, b) = (vmaxq_u32(v0, v1), vminq_u32(v0, v1));
+        v0 = a;
+        v1 = b;
+        let (a, b) = (vmaxq_u32(v2, v3), vminq_u32(v2, v3));
+        v2 = a;
+        v3 = b;
+        let (a, b) = (vmaxq_u32(v0, v2), vminq_u32(v0, v2));
+        v0 = a;
+        v2 = b;
+        let (a, b) = (vmaxq_u32(v1, v3), vminq_u32(v1, v3));
+        v1 = a;
+        v3 = b;
+        let (a, b) = (vmaxq_u32(v1, v2), vminq_u32(v1, v2));
+        v1 = a;
+        v2 = b;
+
+        let t0 = vreinterpretq_u64_u32(vtrn1q_u32(v0, v1));
+        let t1 = vreinterpretq_u64_u32(vtrn2q_u32(v0, v1));
+        let t2 = vreinterpretq_u64_u32(vtrn1q_u32(v2, v3));
+        let t3 = vreinterpretq_u64_u32(vtrn2q_u32(v2, v3));
+        let a0 = vreinterpretq_u32_u64(vtrn1q_u64(t0, t2));
+        let a1 = vreinterpretq_u32_u64(vtrn1q_u64(t1, t3));
+        let a2 = vreinterpretq_u32_u64(vtrn2q_u64(t0, t2));
+        let a3 = vreinterpretq_u32_u64(vtrn2q_u64(t1, t3));
+
+        let (b0, b1) = bitonic_merge8_u32_desc(a0, rev4_u32(a1));
+        let (b2, b3) = bitonic_merge8_u32_desc(a2, rev4_u32(a3));
+
+        let rb0 = rev4_u32(b3);
+        let rb1 = rev4_u32(b2);
+        let h0 = vmaxq_u32(b0, rb0);
+        let h1 = vmaxq_u32(b1, rb1);
+        let (r0, r1) = bitonic_merge8_u32_desc(h0, h1);
+        if top8_only {
+            let z = vdupq_n_u32(0);
+            (r0, r1, z, z)
+        } else {
+            let l0 = vminq_u32(b0, rb0);
+            let l1 = vminq_u32(b1, rb1);
+            let (r2, r3) = bitonic_merge8_u32_desc(l0, l1);
+            (r0, r1, r2, r3)
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn top16_of_32_u32_desc(
+    cand_ptr: *const u32,
+    top8_only: bool,
+) -> (
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+    std::arch::aarch64::uint32x4_t,
+) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let (a0, a1, a2, a3) = sort16_u32_desc(
+            vld1q_u32(cand_ptr),
+            vld1q_u32(cand_ptr.add(4)),
+            vld1q_u32(cand_ptr.add(8)),
+            vld1q_u32(cand_ptr.add(12)),
+            false,
+        );
+        let (b0, b1, b2, b3) = sort16_u32_desc(
+            vld1q_u32(cand_ptr.add(16)),
+            vld1q_u32(cand_ptr.add(20)),
+            vld1q_u32(cand_ptr.add(24)),
+            vld1q_u32(cand_ptr.add(28)),
+            false,
+        );
+        let m0 = vmaxq_u32(a0, rev4_u32(b3));
+        let m1 = vmaxq_u32(a1, rev4_u32(b2));
+        let m2 = vmaxq_u32(a2, rev4_u32(b1));
+        let m3 = vmaxq_u32(a3, rev4_u32(b0));
+        let h0 = vmaxq_u32(m0, m2);
+        let h1 = vmaxq_u32(m1, m3);
+        let (r0, r1) = bitonic_merge8_u32_desc(h0, h1);
+        if top8_only {
+            let z = vdupq_n_u32(0);
+            (r0, r1, z, z)
+        } else {
+            let l0 = vminq_u32(m0, m2);
+            let l1 = vminq_u32(m1, m3);
+            let (r2, r3) = bitonic_merge8_u32_desc(l0, l1);
+            (r0, r1, r2, r3)
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn probe_ge_bmax_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    blk_max: &[u16; 48],
+    t_val: u16,
+) -> (usize, u64, u16, u16, u64) {
+    use std::arch::aarch64::*;
+    debug_assert!(t_val >= 1);
+    unsafe {
+        let n_blks = active_blks.len();
+        let (hit_blks, sk_max) = blk_hit_mask_and_skipped_max_neon(blk_max.as_ptr(), n_blks, t_val);
+        if hit_blks == 0 {
+            return (0, 0, u16::MAX, sk_max, 0);
+        }
+        let vt = vdupq_n_u16(t_val);
+        let mut cnt = vdupq_n_u16(0);
+        let mut sum = vdupq_n_u32(0);
+        let mut min_ge = vdupq_n_u16(u16::MAX);
+        let mut max_lt = vdupq_n_u16(sk_max);
+        let g_ptr = gains_u16.as_ptr();
+        let mut hb = hit_blks;
+        while (hb & hb.wrapping_sub(1)) != 0 {
+            let bi0 = hb.trailing_zeros() as usize;
+            hb &= hb - 1;
+            let bi1 = hb.trailing_zeros() as usize;
+            hb &= hb - 1;
+            let base0 = (*active_blks.get_unchecked(bi0) as usize) << 4;
+            let base1 = (*active_blks.get_unchecked(bi1) as usize) << 4;
+            let g00 = vld1q_u16(g_ptr.add(base0));
+            let g01 = vld1q_u16(g_ptr.add(base0 + 8));
+            let g10 = vld1q_u16(g_ptr.add(base1));
+            let g11 = vld1q_u16(g_ptr.add(base1 + 8));
+            let m00 = vcgeq_u16(g00, vt);
+            let m01 = vcgeq_u16(g01, vt);
+            let m10 = vcgeq_u16(g10, vt);
+            let m11 = vcgeq_u16(g11, vt);
+            cnt = vsubq_u16(vsubq_u16(cnt, m00), m01);
+            cnt = vsubq_u16(vsubq_u16(cnt, m10), m11);
+            sum = vpadalq_u16(vpadalq_u16(sum, vandq_u16(g00, m00)), vandq_u16(g01, m01));
+            sum = vpadalq_u16(vpadalq_u16(sum, vandq_u16(g10, m10)), vandq_u16(g11, m11));
+            let mn0 = vminq_u16(vornq_u16(g00, m00), vornq_u16(g01, m01));
+            let mn1 = vminq_u16(vornq_u16(g10, m10), vornq_u16(g11, m11));
+            min_ge = vminq_u16(min_ge, vminq_u16(mn0, mn1));
+            let mx0 = vmaxq_u16(vbicq_u16(g00, m00), vbicq_u16(g01, m01));
+            let mx1 = vmaxq_u16(vbicq_u16(g10, m10), vbicq_u16(g11, m11));
+            max_lt = vmaxq_u16(max_lt, vmaxq_u16(mx0, mx1));
+        }
+        if hb != 0 {
+            let bi = hb.trailing_zeros() as usize;
+            let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(base));
+            let g1 = vld1q_u16(g_ptr.add(base + 8));
+            let m0 = vcgeq_u16(g0, vt);
+            let m1 = vcgeq_u16(g1, vt);
+            cnt = vsubq_u16(vsubq_u16(cnt, m0), m1);
+            sum = vpadalq_u16(vpadalq_u16(sum, vandq_u16(g0, m0)), vandq_u16(g1, m1));
+            min_ge = vminq_u16(min_ge, vminq_u16(vornq_u16(g0, m0), vornq_u16(g1, m1)));
+            max_lt = vmaxq_u16(max_lt, vmaxq_u16(vbicq_u16(g0, m0), vbicq_u16(g1, m1)));
+        }
+        (
+            vaddvq_u16(cnt) as usize,
+            vaddvq_u32(sum) as u64,
+            vminvq_u16(min_ge),
+            vmaxvq_u16(max_lt),
+            hit_blks,
+        )
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn collect_ge_bmax_indices_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    mut hit_blks: u64,
+    t_val: u16,
+    top_v: &mut [u16; MAX_N],
+    limit: usize,
+) -> usize {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let vt = vdupq_n_u16(t_val);
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+        let g_ptr = gains_u16.as_ptr();
+        let mut written = 0usize;
+        while hit_blks != 0 {
+            let bi = hit_blks.trailing_zeros() as usize;
+            hit_blks &= hit_blks - 1;
+            let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(base));
+            let g1 = vld1q_u16(g_ptr.add(base + 8));
+            let m0 = vcgeq_u16(g0, vt);
+            let m1 = vcgeq_u16(g1, vt);
+            let mut m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+            while m16 != 0 {
+                let lane = m16.trailing_zeros() as usize;
+                m16 &= m16 - 1;
+                *top_v.get_unchecked_mut(written) = (base + lane) as u16;
+                written += 1;
+                if written == limit {
+                    return written;
+                }
+            }
+        }
+        written
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn collect_eq_bmax_indices_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    mut hit_blks: u64,
+    eq_val: u16,
+    top_v: &mut [u16; MAX_N],
+    start: usize,
+    end: usize,
+) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    if start >= end {
+        return;
+    }
+    unsafe {
+        let ve = vdupq_n_u16(eq_val);
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+        let g_ptr = gains_u16.as_ptr();
+        let mut written = start;
+        while hit_blks != 0 {
+            let bi = hit_blks.trailing_zeros() as usize;
+            hit_blks &= hit_blks - 1;
+            let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(base));
+            let g1 = vld1q_u16(g_ptr.add(base + 8));
+            let m0 = vceqq_u16(g0, ve);
+            let m1 = vceqq_u16(g1, ve);
+            let mut m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+            while m16 != 0 {
+                let lane = m16.trailing_zeros() as usize;
+                m16 &= m16 - 1;
+                *top_v.get_unchecked_mut(written) = (base + lane) as u16;
+                written += 1;
+                if written == end {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn collect_and_finish_top_bmax_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    mut hit_blks: u64,
+    t_val: u16,
+    rem: usize,
+    prune_sum_w: u64,
+    max_all: u16,
+    need_top_v: bool,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let vt = vdupq_n_u16(t_val);
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+        let g_ptr = gains_u16.as_ptr();
+        if rem <= 15 {
+            const LANE_LO: [u16; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+            const LANE_HI: [u16; 8] = [8, 9, 10, 11, 12, 13, 14, 15];
+            let lane_lo = vld1q_u16(LANE_LO.as_ptr());
+            let lane_hi = vld1q_u16(LANE_HI.as_ptr());
+            let mut cand = [0u32; 48];
+            let cand_ptr = cand.as_mut_ptr();
+            let mut n = 0usize;
+            while hit_blks != 0 {
+                let bi = hit_blks.trailing_zeros() as usize;
+                hit_blks &= hit_blks - 1;
+                let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+                let g0 = vld1q_u16(g_ptr.add(base));
+                let g1 = vld1q_u16(g_ptr.add(base + 8));
+                let m0 = vcgeq_u16(g0, vt);
+                let m1 = vcgeq_u16(g1, vt);
+                let m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+                let lo8 = (m16 & 0xFF) as usize;
+                let hi8 = (m16 >> 8) as usize;
+                let v_base = vdupq_n_u16(base as u16);
+                let tbl0 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(lo8).as_ptr());
+                let cg0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g0), tbl0));
+                let cv0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_lo)), tbl0));
+                vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv0, cg0)));
+                vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv0, cg0)));
+                n += *POPCNT8.get_unchecked(lo8) as usize;
+                let tbl1 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(hi8).as_ptr());
+                let cg1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g1), tbl1));
+                let cv1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_hi)), tbl1));
+                vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv1, cg1)));
+                vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv1, cg1)));
+                n += *POPCNT8.get_unchecked(hi8) as usize;
+            }
+            let top8_only = rem <= 7;
+            let mut out = [0u32; 16];
+            let out_ptr = out.as_mut_ptr();
+            if top8_only && n <= 8 {
+                let (r0, r1) = sort8_u32_desc(vld1q_u32(cand_ptr), vld1q_u32(cand_ptr.add(4)));
+                vst1q_u32(out_ptr, r0);
+                vst1q_u32(out_ptr.add(4), r1);
+            } else if n <= 16 {
+                let (r0, r1, r2, r3) = sort16_u32_desc(
+                    vld1q_u32(cand_ptr),
+                    vld1q_u32(cand_ptr.add(4)),
+                    vld1q_u32(cand_ptr.add(8)),
+                    vld1q_u32(cand_ptr.add(12)),
+                    top8_only,
+                );
+                vst1q_u32(out_ptr, r0);
+                vst1q_u32(out_ptr.add(4), r1);
+                if !top8_only {
+                    vst1q_u32(out_ptr.add(8), r2);
+                    vst1q_u32(out_ptr.add(12), r3);
+                }
+            } else {
+                let (r0, r1, r2, r3) = top16_of_32_u32_desc(cand_ptr, top8_only);
+                vst1q_u32(out_ptr, r0);
+                vst1q_u32(out_ptr.add(4), r1);
+                if !top8_only {
+                    vst1q_u32(out_ptr.add(8), r2);
+                    vst1q_u32(out_ptr.add(12), r3);
+                }
+            }
             let mut top_sum = 0u64;
             for r in 0..rem {
-                let pk = *cand.get_unchecked(r);
-                *top_v.get_unchecked_mut(r) = (pk & 0x3FF) as u16;
-                top_sum += (pk >> 10) as u64;
+                top_sum += (*out_ptr.add(r) >> 16) as u64;
             }
-            let kth = (*cand.get_unchecked(rem - 1) >> 10) as u16;
-            (top_sum, kth, max_all)
-        };
+            let kth = (*out_ptr.add(rem - 1) >> 16) as u16;
+            let g_next = (*out_ptr.add(rem) >> 16) as u16;
+            if need_top_v && top_sum >= prune_sum_w {
+                for r in 0..rem {
+                    *top_v.get_unchecked_mut(r) = (*out_ptr.add(r) & 0xFFFF) as u16;
+                }
+            }
+            return (top_sum, kth, max_all, g_next);
+        }
 
-        let mut cand = [0u32; 48];
-        let t0 = if prune_sum_w > 0 {
-            ((prune_sum_w + rem as u64 - 1) / rem as u64).clamp(1, 65535) as u16
-        } else if hint_kth > 0 {
-            hint_kth
-        } else {
-            1
-        };
+        let mut top_pk = [0u32; MAX_N + 1];
+        let need_k = rem + 1;
+        let mut k_lim = 0u32;
+        while hit_blks != 0 {
+            let bi = hit_blks.trailing_zeros() as usize;
+            hit_blks &= hit_blks - 1;
+            let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let g0 = vld1q_u16(g_ptr.add(base));
+            let g1 = vld1q_u16(g_ptr.add(base + 8));
+            let m0 = vcgeq_u16(g0, vt);
+            let m1 = vcgeq_u16(g1, vt);
+            let mut m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+            while m16 != 0 {
+                let lane = m16.trailing_zeros() as usize;
+                m16 &= m16 - 1;
+                let v = base + lane;
+                let pk = ((*g_ptr.add(v) as u32) << 10) | (v as u32);
+                if pk > k_lim {
+                    let mut j = need_k - 1;
+                    while j > 0 && *top_pk.get_unchecked(j - 1) < pk {
+                        *top_pk.get_unchecked_mut(j) = *top_pk.get_unchecked(j - 1);
+                        j -= 1;
+                    }
+                    *top_pk.get_unchecked_mut(j) = pk;
+                    k_lim = if j == need_k - 1 { pk } else { *top_pk.get_unchecked(need_k - 1) };
+                }
+            }
+        }
+        let mut top_sum = 0u64;
+        for r in 0..rem {
+            top_sum += (*top_pk.get_unchecked(r) >> 10) as u64;
+        }
+        let kth = (*top_pk.get_unchecked(rem - 1) >> 10) as u16;
+        let g_next = (*top_pk.get_unchecked(rem) >> 10) as u16;
+        if need_top_v && top_sum >= prune_sum_w {
+            for r in 0..rem {
+                *top_v.get_unchecked_mut(r) = (*top_pk.get_unchecked(r) & 0x3FF) as u16;
+            }
+        }
+        (top_sum, kth, max_all, g_next)
+    }
+}
 
-        let (cnt_ge, sum_ge, min_ge, max_lt, max_all) = probe_ge_neon(gains_u16, active_blks, t0);
-        if max_all == 0 {
-            top_v.get_unchecked_mut(..rem).fill(0);
-            return (0, 0, 0);
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn rev8_u16(v: std::arch::aarch64::uint16x8_t) -> std::arch::aarch64::uint16x8_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let r = vrev64q_u16(v);
+        vextq_u16::<4>(r, r)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn bitonic_merge8_u16_desc(v: std::arch::aarch64::uint16x8_t) -> std::arch::aarch64::uint16x8_t {
+    use std::arch::aarch64::*;
+    const M4: [u16; 8] = [0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0, 0, 0, 0];
+    const M2: [u16; 8] = [0xFFFF, 0xFFFF, 0, 0, 0xFFFF, 0xFFFF, 0, 0];
+    const M1: [u16; 8] = [0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0];
+    unsafe {
+        let p4 = vextq_u16::<4>(v, v);
+        let v = vbslq_u16(vld1q_u16(M4.as_ptr()), vmaxq_u16(v, p4), vminq_u16(v, p4));
+        let p2 = vrev32q_u16(vrev64q_u16(v));
+        let v = vbslq_u16(vld1q_u16(M2.as_ptr()), vmaxq_u16(v, p2), vminq_u16(v, p2));
+        let p1 = vrev32q_u16(v);
+        vbslq_u16(vld1q_u16(M1.as_ptr()), vmaxq_u16(v, p1), vminq_u16(v, p1))
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn sort8_u16_desc(v: std::arch::aarch64::uint16x8_t) -> std::arch::aarch64::uint16x8_t {
+    use std::arch::aarch64::*;
+    const M_S1: [u16; 8] = [0xFFFF, 0, 0, 0xFFFF, 0xFFFF, 0, 0, 0xFFFF];
+    const M_S2A: [u16; 8] = [0xFFFF, 0xFFFF, 0, 0, 0, 0, 0xFFFF, 0xFFFF];
+    const M_S2B: [u16; 8] = [0xFFFF, 0, 0xFFFF, 0, 0, 0xFFFF, 0, 0xFFFF];
+    unsafe {
+        let p1 = vrev32q_u16(v);
+        let v = vbslq_u16(vld1q_u16(M_S1.as_ptr()), vmaxq_u16(v, p1), vminq_u16(v, p1));
+        let p2 = vrev32q_u16(vrev64q_u16(v));
+        let v = vbslq_u16(vld1q_u16(M_S2A.as_ptr()), vmaxq_u16(v, p2), vminq_u16(v, p2));
+        let p3 = vrev32q_u16(v);
+        let v = vbslq_u16(vld1q_u16(M_S2B.as_ptr()), vmaxq_u16(v, p3), vminq_u16(v, p3));
+        bitonic_merge8_u16_desc(v)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn merge16_with_8_u16_desc(
+    a0: std::arch::aarch64::uint16x8_t,
+    a1: std::arch::aarch64::uint16x8_t,
+    c_sorted: std::arch::aarch64::uint16x8_t,
+) -> (std::arch::aarch64::uint16x8_t, std::arch::aarch64::uint16x8_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let m1 = bitonic_merge8_u16_desc(vmaxq_u16(a1, rev8_u16(c_sorted)));
+        let rm1 = rev8_u16(m1);
+        (
+            bitonic_merge8_u16_desc(vmaxq_u16(a0, rm1)),
+            bitonic_merge8_u16_desc(vminq_u16(a0, rm1)),
+        )
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn top16_bmax_neon(
+    bmax_ptr: *const u16,
+    n_blks: usize,
+) -> (std::arch::aarch64::uint16x8_t, std::arch::aarch64::uint16x8_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let z = vdupq_n_u16(0);
+        if n_blks == 0 {
+            return (z, z);
         }
-        let max_ub = (max_all as u64) * (rem as u64);
-        if max_ub < prune_sum_w {
-            return (max_ub, max_all, max_all);
+        let s0 = sort8_u16_desc(vld1q_u16(bmax_ptr));
+        if n_blks <= 8 {
+            return (s0, z);
         }
-        if rem == 1 {
-            collect_eq_indices_neon(gains_u16, active_blks, max_all, top_v, 0, 1);
-            return (max_all as u64, max_all, max_all);
+        let s1 = sort8_u16_desc(vld1q_u16(bmax_ptr.add(8)));
+        let rs1 = rev8_u16(s1);
+        let mut a0 = bitonic_merge8_u16_desc(vmaxq_u16(s0, rs1));
+        let mut a1 = bitonic_merge8_u16_desc(vminq_u16(s0, rs1));
+        if n_blks <= 16 {
+            return (a0, a1);
         }
+        let s2 = sort8_u16_desc(vld1q_u16(bmax_ptr.add(16)));
+        (a0, a1) = merge16_with_8_u16_desc(a0, a1, s2);
+        if n_blks <= 24 {
+            return (a0, a1);
+        }
+        let mut c = 24usize;
+        while c < n_blks {
+            let sc = sort8_u16_desc(vld1q_u16(bmax_ptr.add(c)));
+            (a0, a1) = merge16_with_8_u16_desc(a0, a1, sc);
+            c += 8;
+        }
+        (a0, a1)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+unsafe fn blk_hit_mask_only_neon(
+    bmax_ptr: *const u16,
+    n_blks: usize,
+    t_val: u16,
+) -> u64 {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let vt = vdupq_n_u16(t_val);
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        if n_blks <= 8 {
+            return vaddvq_u16(vandq_u16(vcgeq_u16(vld1q_u16(bmax_ptr), vt), p_lo)) as u64;
+        }
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+        if n_blks <= 16 {
+            let m0 = vcgeq_u16(vld1q_u16(bmax_ptr), vt);
+            let m1 = vcgeq_u16(vld1q_u16(bmax_ptr.add(8)), vt);
+            return vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi))) as u64;
+        }
+        if n_blks <= 24 {
+            let m0 = vcgeq_u16(vld1q_u16(bmax_ptr), vt);
+            let m1 = vcgeq_u16(vld1q_u16(bmax_ptr.add(8)), vt);
+            let m2 = vcgeq_u16(vld1q_u16(bmax_ptr.add(16)), vt);
+            let hb01 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi))) as u64;
+            let hb2 = vaddvq_u16(vandq_u16(m2, p_lo)) as u64;
+            return hb01 | (hb2 << 16);
+        }
+        let mut hb = 0u64;
+        let mut c = 0usize;
+        while c < n_blks {
+            let m = vcgeq_u16(vld1q_u16(bmax_ptr.add(c)), vt);
+            let bits = vaddvq_u16(vandq_u16(m, p_lo)) as u64;
+            hb |= bits << c;
+            c += 8;
+        }
+        hb
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn extract_top_rem_bmax_fallback_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    blk_max: &[u16; 48],
+    rem: usize,
+    prune_sum_w: u64,
+    hint_kth: u16,
+    max_all: u16,
+    need_top_v: bool,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    unsafe {
+        let n_blks = active_blks.len();
+        let bmax_ptr = blk_max.as_ptr();
+        let cand_cap = if rem <= 15 { 32 } else { (rem + 12).min(28) };
+        let t0 = compute_probe0_t0(rem, prune_sum_w, hint_kth).min(max_all).max(1);
+        let (cnt_ge, sum_ge, min_ge, max_lt, hb0) = probe_ge_bmax_neon(gains_u16, active_blks, blk_max, t0);
 
         let mut lo: u16;
         let mut hi: u16;
         let mut from_below = false;
+        let mut jump_hint = 0u16;
         if cnt_ge == rem {
-            if sum_ge < prune_sum_w {
-                return (sum_ge, min_ge, max_all);
+            if sum_ge < prune_sum_w || !need_top_v {
+                return (sum_ge, min_ge, max_all, max_lt);
             }
-            let written = collect_ge_indices_neon(gains_u16, active_blks, t0, top_v, rem);
+            let written = collect_ge_bmax_indices_neon(gains_u16, active_blks, hb0, t0, top_v, rem);
             debug_assert_eq!(written, rem);
-            return (sum_ge, min_ge, max_all);
-        } else if cnt_ge > rem && cnt_ge <= 48 {
-            let n_cand = collect_ge_packed_neon(gains_u16, active_blks, t0, &mut cand);
-            return finish_from_cand(n_cand, &mut cand, top_v, max_all);
-        } else if cnt_ge < rem {
+            return (sum_ge, min_ge, max_all, max_lt);
+        } else if cnt_ge > rem {
+            let ub_hi = sum_ge.saturating_sub(((cnt_ge - rem) as u64) * (min_ge as u64));
+            if ub_hi < prune_sum_w {
+                return (ub_hi, min_ge, max_all, min_ge);
+            }
+            if cnt_ge <= cand_cap {
+                return collect_and_finish_top_bmax_neon(
+                    gains_u16, active_blks, hb0, t0, rem, prune_sum_w, max_all, need_top_v, top_v,
+                );
+            }
+            lo = min_ge.max(t0);
+            hi = max_all;
+            let mean = (sum_ge / (cnt_ge as u64)) as u16;
+            if cnt_ge > (rem << 1) && max_all > mean {
+                let span = (max_all - mean) as u64;
+                jump_hint = max_all.saturating_sub(((span * (rem as u64)) / ((cnt_ge >> 1) as u64)) as u16);
+            } else {
+                jump_hint = mean;
+            }
+        } else {
             let ub = sum_ge + ((rem - cnt_ge) as u64) * (max_lt as u64);
             if ub < prune_sum_w {
-                return (ub, max_lt, max_all);
+                return (ub, max_lt, max_all, max_lt);
             }
             if max_lt == 0 {
-                let written = if cnt_ge > 0 {
-                    collect_ge_indices_neon(gains_u16, active_blks, t0, top_v, cnt_ge)
-                } else {
-                    0
-                };
-                top_v.get_unchecked_mut(written..rem).fill(0);
-                return (sum_ge, 0, max_all);
+                if need_top_v {
+                    let written = if cnt_ge > 0 {
+                        collect_ge_bmax_indices_neon(gains_u16, active_blks, hb0, t0, top_v, cnt_ge)
+                    } else {
+                        0
+                    };
+                    top_v.get_unchecked_mut(written..rem).fill(0);
+                }
+                return (sum_ge, 0, max_all, 0);
             }
             lo = 1;
             hi = max_lt.min(t0.saturating_sub(1));
             from_below = true;
-        } else {
-            lo = min_ge.max(t0);
-            hi = max_all;
         }
 
         let mut iter = 0u32;
         while lo < hi {
             let mid = if iter == 0 {
-                if hint_kth > lo && hint_kth <= hi {
-                    hint_kth
+                if jump_hint > lo && jump_hint <= hi {
+                    jump_hint
                 } else if from_below && hi - lo >= 2 {
                     hi.saturating_sub(((hi - lo) >> 4).max(1)).max(lo + 1)
                 } else {
@@ -2156,72 +4599,424 @@ unsafe fn extract_top_rem_fast_neon(
                 lo + ((hi - lo + 1) >> 1)
             };
             iter += 1;
-            let (c, s, mge, mlt, _) = probe_ge_neon(gains_u16, active_blks, mid);
+            let (c, s, mge, mlt, hb) = probe_ge_bmax_neon(gains_u16, active_blks, blk_max, mid);
             if c == rem {
-                if s < prune_sum_w {
-                    return (s, mge, max_all);
+                if s < prune_sum_w || !need_top_v {
+                    return (s, mge, max_all, mlt);
                 }
-                let written = collect_ge_indices_neon(gains_u16, active_blks, mid, top_v, rem);
+                let written = collect_ge_bmax_indices_neon(gains_u16, active_blks, hb, mid, top_v, rem);
                 debug_assert_eq!(written, rem);
-                return (s, mge, max_all);
-            } else if c > rem && c <= 48 {
-                let n_cand = collect_ge_packed_neon(gains_u16, active_blks, mid, &mut cand);
-                return finish_from_cand(n_cand, &mut cand, top_v, max_all);
-            } else if c < rem {
+                return (s, mge, max_all, mlt);
+            } else if c > rem {
+                let ub_hi = s.saturating_sub(((c - rem) as u64) * (mge as u64));
+                if ub_hi < prune_sum_w {
+                    return (ub_hi, mge, max_all, mge);
+                }
+                if c <= cand_cap {
+                    return collect_and_finish_top_bmax_neon(
+                        gains_u16, active_blks, hb, mid, rem, prune_sum_w, max_all, need_top_v, top_v,
+                    );
+                }
+                lo = mge.max(mid);
+            } else {
                 let ub = s + ((rem - c) as u64) * (mlt as u64);
                 if ub < prune_sum_w {
-                    return (ub, mlt, max_all);
+                    return (ub, mlt, max_all, mlt);
                 }
                 if mlt == 0 {
-                    let written = if c > 0 {
-                        collect_ge_indices_neon(gains_u16, active_blks, mid, top_v, c)
-                    } else {
-                        0
-                    };
-                    top_v.get_unchecked_mut(written..rem).fill(0);
-                    return (s, 0, max_all);
+                    if need_top_v {
+                        let written = if c > 0 {
+                            collect_ge_bmax_indices_neon(gains_u16, active_blks, hb, mid, top_v, c)
+                        } else {
+                            0
+                        };
+                        top_v.get_unchecked_mut(written..rem).fill(0);
+                    }
+                    return (s, 0, max_all, 0);
                 }
                 hi = mlt.min(mid.saturating_sub(1));
-            } else {
-                lo = mge.max(mid);
             }
         }
 
         if lo == 1 {
-            let (c1, s1, _, _, _) = probe_ge_neon(gains_u16, active_blks, 1);
+            let (c1, s1, _, _, hb1) = probe_ge_bmax_neon(gains_u16, active_blks, blk_max, 1);
             if c1 < rem {
-                let written = if c1 > 0 {
-                    collect_ge_indices_neon(gains_u16, active_blks, 1, top_v, c1)
-                } else {
-                    0
-                };
-                top_v.get_unchecked_mut(written..rem).fill(0);
-                return (s1, 0, max_all);
+                if need_top_v {
+                    let written = if c1 > 0 {
+                        collect_ge_bmax_indices_neon(gains_u16, active_blks, hb1, 1, top_v, c1)
+                    } else {
+                        0
+                    };
+                    top_v.get_unchecked_mut(written..rem).fill(0);
+                }
+                return (s1, 0, max_all, 0);
             }
         }
 
         let kth = lo;
-        let (cnt_gt, sum_gt) = if kth == u16::MAX {
-            (0usize, 0u64)
+        let (cnt_gt, sum_gt, hb_gt) = if kth == u16::MAX {
+            (0usize, 0u64, 0u64)
         } else {
-            let (cg, sg, _, _, _) = probe_ge_neon(gains_u16, active_blks, kth + 1);
-            (cg, sg)
+            let (cg, sg, _, _, hb) = probe_ge_bmax_neon(gains_u16, active_blks, blk_max, kth + 1);
+            (cg, sg, hb)
         };
         debug_assert!(cnt_gt < rem);
         let top_sum = sum_gt + ((rem - cnt_gt) as u64) * (kth as u64);
-        if top_sum < prune_sum_w {
-            return (top_sum, kth, max_all);
+        if top_sum < prune_sum_w || !need_top_v {
+            return (top_sum, kth, max_all, kth);
         }
         let written = if cnt_gt > 0 {
-            collect_ge_indices_neon(gains_u16, active_blks, kth + 1, top_v, cnt_gt)
+            collect_ge_bmax_indices_neon(gains_u16, active_blks, hb_gt, kth + 1, top_v, cnt_gt)
         } else {
             0
         };
-        collect_eq_indices_neon(gains_u16, active_blks, kth, top_v, written, rem);
-        (top_sum, kth, max_all)
+        let (hb_eq, _) = blk_hit_mask_and_skipped_max_neon(bmax_ptr, n_blks, kth);
+        collect_eq_bmax_indices_neon(gains_u16, active_blks, hb_eq, kth, top_v, written, rem);
+        (top_sum, kth, max_all, kth)
     }
 }
 
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn extract_top_rem_bmax_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    blk_max: &[u16; 48],
+    rem: usize,
+    prune_sum_w: u64,
+    hint_kth: u16,
+    need_top_v: bool,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    const LANE_LO: [u16; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    const LANE_HI: [u16; 8] = [8, 9, 10, 11, 12, 13, 14, 15];
+    debug_assert!((1..=MAX_N).contains(&rem));
+    unsafe {
+        let n_blks = active_blks.len();
+        let bmax_ptr = blk_max.as_ptr();
+        let (bm0, bm1) = top16_bmax_neon(bmax_ptr, n_blks);
+        let mut top_bm = [0u16; 16];
+        vst1q_u16(top_bm.as_mut_ptr(), bm0);
+        vst1q_u16(top_bm.as_mut_ptr().add(8), bm1);
+        let max_all = *top_bm.get_unchecked(0);
+        if max_all == 0 {
+            if need_top_v {
+                top_v.get_unchecked_mut(..rem).fill(0);
+            }
+            return (0, 0, 0, 0);
+        }
+        let max_ub = (max_all as u64) * (rem as u64);
+        if max_ub < prune_sum_w {
+            return (max_ub, max_all, max_all, max_all);
+        }
+        if rem == 1 {
+            let (c_max, _, _, mlt_max, hb_max) = probe_ge_bmax_neon(gains_u16, active_blks, blk_max, max_all);
+            let gn = if c_max == 1 { mlt_max } else { max_all };
+            if need_top_v {
+                collect_eq_bmax_indices_neon(gains_u16, active_blks, hb_max, max_all, top_v, 0, 1);
+            }
+            return (max_all as u64, max_all, max_all, gn);
+        }
+
+        if rem <= 15 && n_blks > rem {
+            let b_rem = *top_bm.get_unchecked(rem);
+            if b_rem >= 1 {
+                let mut hb = blk_hit_mask_only_neon(bmax_ptr, n_blks, b_rem);
+                let vt = vdupq_n_u16(b_rem);
+                let p_lo = vld1q_u16(POW_LO.as_ptr());
+                let p_hi = vld1q_u16(POW_HI.as_ptr());
+                let lane_lo = vld1q_u16(LANE_LO.as_ptr());
+                let lane_hi = vld1q_u16(LANE_HI.as_ptr());
+                let g_ptr = gains_u16.as_ptr();
+                let mut cand = [0u32; 56];
+                let cand_ptr = cand.as_mut_ptr();
+                let mut n = 0usize;
+                let mut overflow = false;
+                while hb != 0 {
+                    let bi = hb.trailing_zeros() as usize;
+                    hb &= hb - 1;
+                    let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+                    let g0 = vld1q_u16(g_ptr.add(base));
+                    let g1 = vld1q_u16(g_ptr.add(base + 8));
+                    let m0 = vcgeq_u16(g0, vt);
+                    let m1 = vcgeq_u16(g1, vt);
+                    let m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+                    let lo8 = (m16 & 0xFF) as usize;
+                    let hi8 = (m16 >> 8) as usize;
+                    let v_base = vdupq_n_u16(base as u16);
+                    let tbl0 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(lo8).as_ptr());
+                    let cg0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g0), tbl0));
+                    let cv0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_lo)), tbl0));
+                    vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv0, cg0)));
+                    vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv0, cg0)));
+                    n += *POPCNT8.get_unchecked(lo8) as usize;
+                    let tbl1 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(hi8).as_ptr());
+                    let cg1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g1), tbl1));
+                    let cv1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_hi)), tbl1));
+                    vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv1, cg1)));
+                    vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv1, cg1)));
+                    n += *POPCNT8.get_unchecked(hi8) as usize;
+                    if n > 32 {
+                        overflow = true;
+                        break;
+                    }
+                }
+                if !overflow {
+                    let top8_only = rem <= 7;
+                    let mut out = [0u32; 16];
+                    let out_ptr = out.as_mut_ptr();
+                    if top8_only && n <= 8 {
+                        let (r0, r1) = sort8_u32_desc(vld1q_u32(cand_ptr), vld1q_u32(cand_ptr.add(4)));
+                        vst1q_u32(out_ptr, r0);
+                        vst1q_u32(out_ptr.add(4), r1);
+                    } else if n <= 16 {
+                        let (r0, r1, r2, r3) = sort16_u32_desc(
+                            vld1q_u32(cand_ptr),
+                            vld1q_u32(cand_ptr.add(4)),
+                            vld1q_u32(cand_ptr.add(8)),
+                            vld1q_u32(cand_ptr.add(12)),
+                            top8_only,
+                        );
+                        vst1q_u32(out_ptr, r0);
+                        vst1q_u32(out_ptr.add(4), r1);
+                        if !top8_only {
+                            vst1q_u32(out_ptr.add(8), r2);
+                            vst1q_u32(out_ptr.add(12), r3);
+                        }
+                    } else {
+                        let (r0, r1, r2, r3) = top16_of_32_u32_desc(cand_ptr, top8_only);
+                        vst1q_u32(out_ptr, r0);
+                        vst1q_u32(out_ptr.add(4), r1);
+                        if !top8_only {
+                            vst1q_u32(out_ptr.add(8), r2);
+                            vst1q_u32(out_ptr.add(12), r3);
+                        }
+                    }
+                    let mut top_sum = 0u64;
+                    for r in 0..rem {
+                        top_sum += (*out_ptr.add(r) >> 16) as u64;
+                    }
+                    let kth = (*out_ptr.add(rem - 1) >> 16) as u16;
+                    let g_next = (*out_ptr.add(rem) >> 16) as u16;
+                    if need_top_v && top_sum >= prune_sum_w {
+                        for r in 0..rem {
+                            *top_v.get_unchecked_mut(r) = (*out_ptr.add(r) & 0xFFFF) as u16;
+                        }
+                    }
+                    return (top_sum, kth, max_all, g_next);
+                }
+            }
+        }
+
+        extract_top_rem_bmax_fallback_neon(
+            gains_u16, active_blks, blk_max, rem, prune_sum_w, hint_kth, max_all, need_top_v, top_v,
+        )
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn extract_sib_top_bmax_neon(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    active_blk_masks: &[u16],
+    blk_max: &[u16; 48],
+    k_cap: usize,
+    parent_kth: u16,
+    out: &mut [(u16, u16); 64],
+) -> usize {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    let n_blks = active_blks.len();
+    if n_blks == 0 || k_cap == 0 {
+        return 0;
+    }
+    unsafe {
+        let g_ptr = gains_u16.as_ptr();
+        let p_lo = vld1q_u16(POW_LO.as_ptr());
+        let p_hi = vld1q_u16(POW_HI.as_ptr());
+
+        if parent_kth > 1 {
+            const LANE_LO: [u16; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+            const LANE_HI: [u16; 8] = [8, 9, 10, 11, 12, 13, 14, 15];
+            let t0 = parent_kth.saturating_sub(parent_kth >> 3).max(1);
+            let (mut hb, _) = blk_hit_mask_and_skipped_max_neon(blk_max.as_ptr(), n_blks, t0);
+            if hb != 0 {
+                let vt = vdupq_n_u16(t0);
+                let lane_lo = vld1q_u16(LANE_LO.as_ptr());
+                let lane_hi = vld1q_u16(LANE_HI.as_ptr());
+                let mut cand = [0u32; 80];
+                let cand_ptr = cand.as_mut_ptr();
+                let mut n = 0usize;
+                let mut overflow = false;
+                while hb != 0 {
+                    let bi = hb.trailing_zeros() as usize;
+                    hb &= hb - 1;
+                    let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+                    let amask = vdupq_n_u16(*active_blk_masks.get_unchecked(bi));
+                    let g0 = vandq_u16(vld1q_u16(g_ptr.add(base)), vtstq_u16(amask, p_lo));
+                    let g1 = vandq_u16(vld1q_u16(g_ptr.add(base + 8)), vtstq_u16(amask, p_hi));
+                    let m0 = vcgeq_u16(g0, vt);
+                    let m1 = vcgeq_u16(g1, vt);
+                    let m16 = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+                    let lo8 = (m16 & 0xFF) as usize;
+                    let hi8 = (m16 >> 8) as usize;
+                    let v_base = vdupq_n_u16(base as u16);
+                    let tbl0 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(lo8).as_ptr());
+                    let cg0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g0), tbl0));
+                    let cv0 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_lo)), tbl0));
+                    vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv0, cg0)));
+                    vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv0, cg0)));
+                    n += *POPCNT8.get_unchecked(lo8) as usize;
+                    let tbl1 = vld1q_u8(COMPRESS_U16X8_TBL.0.get_unchecked(hi8).as_ptr());
+                    let cg1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(g1), tbl1));
+                    let cv1 = vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(vaddq_u16(v_base, lane_hi)), tbl1));
+                    vst1q_u32(cand_ptr.add(n), vreinterpretq_u32_u16(vzip1q_u16(cv1, cg1)));
+                    vst1q_u32(cand_ptr.add(n + 4), vreinterpretq_u32_u16(vzip2q_u16(cv1, cg1)));
+                    n += *POPCNT8.get_unchecked(hi8) as usize;
+                    if n > 64 {
+                        overflow = true;
+                        break;
+                    }
+                }
+                if !overflow && n >= k_cap {
+                    if n <= 16 {
+                        let (r0, r1, r2, r3) = sort16_u32_desc(
+                            vld1q_u32(cand_ptr),
+                            vld1q_u32(cand_ptr.add(4)),
+                            vld1q_u32(cand_ptr.add(8)),
+                            vld1q_u32(cand_ptr.add(12)),
+                            k_cap <= 8,
+                        );
+                        vst1q_u32(cand_ptr, r0);
+                        vst1q_u32(cand_ptr.add(4), r1);
+                        if k_cap > 8 {
+                            vst1q_u32(cand_ptr.add(8), r2);
+                            vst1q_u32(cand_ptr.add(12), r3);
+                        }
+                    } else if n <= 32 && k_cap <= 16 {
+                        let (r0, r1, r2, r3) = top16_of_32_u32_desc(cand_ptr, k_cap <= 8);
+                        vst1q_u32(cand_ptr, r0);
+                        vst1q_u32(cand_ptr.add(4), r1);
+                        if k_cap > 8 {
+                            vst1q_u32(cand_ptr.add(8), r2);
+                            vst1q_u32(cand_ptr.add(12), r3);
+                        }
+                    } else {
+                        cand[..n].sort_unstable_by(|a, b| b.cmp(a));
+                    }
+                    for i in 0..k_cap {
+                        let pk = *cand_ptr.add(i);
+                        *out.get_unchecked_mut(i) = ((pk >> 16) as u16, (pk & 0xFFFF) as u16);
+                    }
+                    return k_cap;
+                }
+            }
+        }
+
+        let mut sib_k = 0usize;
+        let mut kth_cap = 0u16;
+        let mut vkth = vdupq_n_u16(0);
+        for bi in 0..n_blks {
+            if sib_k == k_cap && *blk_max.get_unchecked(bi) <= kth_cap {
+                continue;
+            }
+            let base = (*active_blks.get_unchecked(bi) as usize) << 4;
+            let amask_u16 = *active_blk_masks.get_unchecked(bi);
+            if sib_k < k_cap {
+                let mut m16 = amask_u16;
+                while m16 != 0 {
+                    let lane = m16.trailing_zeros() as usize;
+                    m16 &= m16 - 1;
+                    let v = base + lane;
+                    let gv = *g_ptr.add(v);
+                    if sib_k < k_cap {
+                        let mut j = sib_k;
+                        while j > 0 && out.get_unchecked(j - 1).0 < gv {
+                            *out.get_unchecked_mut(j) = *out.get_unchecked(j - 1);
+                            j -= 1;
+                        }
+                        *out.get_unchecked_mut(j) = (gv, v as u16);
+                        sib_k += 1;
+                        if sib_k == k_cap {
+                            kth_cap = out.get_unchecked(k_cap - 1).0;
+                            vkth = vdupq_n_u16(kth_cap);
+                        }
+                    } else if gv > kth_cap {
+                        let mut j = k_cap - 1;
+                        while j > 0 && out.get_unchecked(j - 1).0 < gv {
+                            *out.get_unchecked_mut(j) = *out.get_unchecked(j - 1);
+                            j -= 1;
+                        }
+                        *out.get_unchecked_mut(j) = (gv, v as u16);
+                        kth_cap = out.get_unchecked(k_cap - 1).0;
+                        vkth = vdupq_n_u16(kth_cap);
+                    }
+                }
+            } else {
+                let amask = vdupq_n_u16(amask_u16);
+                let g0 = vandq_u16(vld1q_u16(g_ptr.add(base)), vtstq_u16(amask, p_lo));
+                let g1 = vandq_u16(vld1q_u16(g_ptr.add(base + 8)), vtstq_u16(amask, p_hi));
+                let m0 = vcgtq_u16(g0, vkth);
+                let m1 = vcgtq_u16(g1, vkth);
+                let mut hit = vaddvq_u16(vorrq_u16(vandq_u16(m0, p_lo), vandq_u16(m1, p_hi)));
+                while hit != 0 {
+                    let lane = hit.trailing_zeros() as usize;
+                    hit &= hit - 1;
+                    let v = base + lane;
+                    let gv = *g_ptr.add(v);
+                    if gv > kth_cap {
+                        let mut j = k_cap - 1;
+                        while j > 0 && out.get_unchecked(j - 1).0 < gv {
+                            *out.get_unchecked_mut(j) = *out.get_unchecked(j - 1);
+                            j -= 1;
+                        }
+                        *out.get_unchecked_mut(j) = (gv, v as u16);
+                        kth_cap = out.get_unchecked(k_cap - 1).0;
+                    }
+                }
+                vkth = vdupq_n_u16(kth_cap);
+            }
+        }
+        sib_k
+    }
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn extract_top_rem_bmax(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    active_blk_masks: &[u16],
+    blk_max: &[u16; 48],
+    rem: usize,
+    prune_sum_w: u64,
+    hint_kth: u16,
+    need_top_v: bool,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        let _ = active_blk_masks;
+        unsafe {
+            extract_top_rem_bmax_neon(gains_u16, active_blks, blk_max, rem, prune_sum_w, hint_kth, need_top_v, top_v)
+        }
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        let _ = (blk_max, prune_sum_w, hint_kth, need_top_v);
+        let (s, k, m) = extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v);
+        (s, k, m, k)
+    }
+}
+
+#[cfg(test)]
 #[inline(always)]
 fn extract_top_rem_fast(
     gains_u16: &[u16; 656],
@@ -2235,12 +5030,37 @@ fn extract_top_rem_fast(
     #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
     {
         let _ = active_blk_masks;
-        unsafe { extract_top_rem_fast_neon(gains_u16, active_blks, rem, prune_sum_w, hint_kth, top_v) }
+        let (s, k, m, _) = unsafe { extract_top_rem_fast_neon(gains_u16, active_blks, rem, prune_sum_w, hint_kth, top_v) };
+        (s, k, m)
     }
     #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
     {
         let _ = (prune_sum_w, hint_kth);
         extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v)
+    }
+}
+
+#[allow(dead_code)]
+#[inline(always)]
+fn extract_top_rem_fast_gnext(
+    gains_u16: &[u16; 656],
+    active_blks: &[u16],
+    active_blk_masks: &[u16],
+    rem: usize,
+    prune_sum_w: u64,
+    hint_kth: u16,
+    top_v: &mut [u16; MAX_N],
+) -> (u64, u16, u16, u16) {
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        let _ = active_blk_masks;
+        unsafe { extract_top_rem_fast_neon(gains_u16, active_blks, rem, prune_sum_w, hint_kth, top_v) }
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        let _ = (prune_sum_w, hint_kth);
+        let (s, k, m) = extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v);
+        (s, k, m, k)
     }
 }
 
@@ -2362,14 +5182,14 @@ fn extract_top_rem(
 }
 
 #[inline(always)]
-#[allow(dead_code)]
+#[allow(dead_code, clippy::too_many_arguments)]
 fn prune_e_blocks_scalar<const NW: usize>(
     gains_u16: &[u16; 656],
     active_blks: &mut [u16; 41],
     active_blk_masks: &mut [u16; 41],
+    blk_max: &mut [u16; 48],
     n_blks: &mut usize,
     forb_w: &mut [u64; NW],
-    avail_w: &mut [u64; NW],
     sum_w: u64,
     top_rem_sum: u64,
     kth: u16,
@@ -2379,7 +5199,7 @@ fn prune_e_blocks_scalar<const NW: usize>(
         return 0;
     }
     let del_thresh = (sum_w - ub_rem_m1) as u16;
-    let mut round_del = 0u32;
+    let mut del_w = [0u64; NW];
     let mut write_bi = 0usize;
     let nb = *n_blks;
     for bi in 0..nb {
@@ -2395,38 +5215,41 @@ fn prune_e_blocks_scalar<const NW: usize>(
                 del16 |= 1u16 << lane;
             }
         }
-        if del16 != 0 {
-            let wi = (blk as usize) >> 2;
-            let s = (blk as usize) & 3;
-            let del64 = (del16 as u64) << (s << 4);
-            forb_w[wi] |= del64;
-            avail_w[wi] &= !del64;
-            round_del += del16.count_ones();
-            let rem16 = avail16 & !del16;
-            if rem16 != 0 {
-                active_blks[write_bi] = blk;
-                active_blk_masks[write_bi] = rem16;
-                write_bi += 1;
-            }
-        } else {
-            active_blks[write_bi] = blk;
-            active_blk_masks[write_bi] = avail16;
-            write_bi += 1;
+        let wi = (blk as usize) >> 2;
+        let s = (blk as usize) & 3;
+        del_w[wi] |= (del16 as u64) << (s << 4);
+        let rem16 = avail16 & !del16;
+        active_blks[write_bi] = blk;
+        active_blk_masks[write_bi] = rem16;
+        blk_max[write_bi] = blk_max[bi];
+        write_bi += (rem16 != 0) as usize;
+    }
+    let mut round_del = 0u32;
+    for wi in 0..NW {
+        let dw = del_w[wi];
+        if dw != 0 {
+            forb_w[wi] |= dw;
+            round_del += dw.count_ones();
         }
+    }
+    let pad_end = (write_bi + 7) & !7;
+    for pj in write_bi..pad_end {
+        blk_max[pj] = 0;
     }
     *n_blks = write_bi;
     round_del
 }
 
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-#[inline(always)]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
 unsafe fn prune_e_blocks_neon<const NW: usize>(
     gains_u16: &[u16; 656],
     active_blks: &mut [u16; 41],
     active_blk_masks: &mut [u16; 41],
+    blk_max: &mut [u16; 48],
     n_blks: &mut usize,
     forb_w: &mut [u64; NW],
-    avail_w: &mut [u64; NW],
     sum_w: u64,
     top_rem_sum: u64,
     kth: u16,
@@ -2444,10 +5267,44 @@ unsafe fn prune_e_blocks_neon<const NW: usize>(
         let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
         let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
         let g_ptr = gains_u16.as_ptr();
-        let mut round_del = 0u32;
+        let mut del_w = [0u64; NW];
         let mut write_bi = 0usize;
         let nb = *n_blks;
-        for bi in 0..nb {
+        let mut bi = 0usize;
+        while bi + 1 < nb {
+            let blk0 = *active_blks.get_unchecked(bi);
+            let blk1 = *active_blks.get_unchecked(bi + 1);
+            let avail0 = *active_blk_masks.get_unchecked(bi);
+            let avail1 = *active_blk_masks.get_unchecked(bi + 1);
+            let bm0 = *blk_max.get_unchecked(bi);
+            let bm1 = *blk_max.get_unchecked(bi + 1);
+            let base0 = (blk0 as usize) << 4;
+            let base1 = (blk1 as usize) << 4;
+            let d0_lo = vcltq_u16(vld1q_u16(g_ptr.add(base0)), vthresh);
+            let d0_hi = vcltq_u16(vld1q_u16(g_ptr.add(base0 + 8)), vthresh);
+            let d1_lo = vcltq_u16(vld1q_u16(g_ptr.add(base1)), vthresh);
+            let d1_hi = vcltq_u16(vld1q_u16(g_ptr.add(base1 + 8)), vthresh);
+            let del0 = vaddvq_u16(vorrq_u16(vandq_u16(d0_lo, v_pow_lo), vandq_u16(d0_hi, v_pow_hi))) & avail0;
+            let del1 = vaddvq_u16(vorrq_u16(vandq_u16(d1_lo, v_pow_lo), vandq_u16(d1_hi, v_pow_hi))) & avail1;
+            let wi0 = (blk0 as usize) >> 2;
+            let s0 = (blk0 as usize) & 3;
+            *del_w.get_unchecked_mut(wi0) |= (del0 as u64) << (s0 << 4);
+            let wi1 = (blk1 as usize) >> 2;
+            let s1 = (blk1 as usize) & 3;
+            *del_w.get_unchecked_mut(wi1) |= (del1 as u64) << (s1 << 4);
+            let rem0 = avail0 & !del0;
+            *active_blks.get_unchecked_mut(write_bi) = blk0;
+            *active_blk_masks.get_unchecked_mut(write_bi) = rem0;
+            *blk_max.get_unchecked_mut(write_bi) = bm0;
+            write_bi += (rem0 != 0) as usize;
+            let rem1 = avail1 & !del1;
+            *active_blks.get_unchecked_mut(write_bi) = blk1;
+            *active_blk_masks.get_unchecked_mut(write_bi) = rem1;
+            *blk_max.get_unchecked_mut(write_bi) = bm1;
+            write_bi += (rem1 != 0) as usize;
+            bi += 2;
+        }
+        if bi < nb {
             let blk = *active_blks.get_unchecked(bi);
             let avail16 = *active_blk_masks.get_unchecked(bi);
             let base = (blk as usize) << 4;
@@ -2455,43 +5312,44 @@ unsafe fn prune_e_blocks_neon<const NW: usize>(
             let g_hi = vld1q_u16(g_ptr.add(base + 8));
             let d_lo = vcltq_u16(g_lo, vthresh);
             let d_hi = vcltq_u16(g_hi, vthresh);
-            let del16 = (vaddvq_u16(vandq_u16(d_lo, v_pow_lo))
-                | vaddvq_u16(vandq_u16(d_hi, v_pow_hi)))
-                & avail16;
-            if del16 != 0 {
-                let wi = (blk as usize) >> 2;
-                let s = (blk as usize) & 3;
-                let del64 = (del16 as u64) << (s << 4);
-                *forb_w.get_unchecked_mut(wi) |= del64;
-                *avail_w.get_unchecked_mut(wi) &= !del64;
-                round_del += del16.count_ones();
-                let rem16 = avail16 & !del16;
-                if rem16 != 0 {
-                    *active_blks.get_unchecked_mut(write_bi) = blk;
-                    *active_blk_masks.get_unchecked_mut(write_bi) = rem16;
-                    write_bi += 1;
-                }
-            } else {
-                if write_bi != bi {
-                    *active_blks.get_unchecked_mut(write_bi) = blk;
-                    *active_blk_masks.get_unchecked_mut(write_bi) = avail16;
-                }
-                write_bi += 1;
-            }
+            let del16 = vaddvq_u16(vorrq_u16(
+                vandq_u16(d_lo, v_pow_lo),
+                vandq_u16(d_hi, v_pow_hi),
+            )) & avail16;
+            let wi = (blk as usize) >> 2;
+            let s = (blk as usize) & 3;
+            *del_w.get_unchecked_mut(wi) |= (del16 as u64) << (s << 4);
+            let rem16 = avail16 & !del16;
+            *active_blks.get_unchecked_mut(write_bi) = blk;
+            *active_blk_masks.get_unchecked_mut(write_bi) = rem16;
+            *blk_max.get_unchecked_mut(write_bi) = *blk_max.get_unchecked(bi);
+            write_bi += (rem16 != 0) as usize;
         }
+        let mut round_del = 0u32;
+        let mut wi = 0;
+        while wi < NW {
+            let dw = *del_w.get_unchecked(wi);
+            if dw != 0 {
+                *forb_w.get_unchecked_mut(wi) |= dw;
+                round_del += dw.count_ones();
+            }
+            wi += 1;
+        }
+        vst1q_u16(blk_max.as_mut_ptr().add(write_bi), vdupq_n_u16(0));
         *n_blks = write_bi;
         round_del
     }
 }
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 fn prune_e_blocks<const NW: usize>(
     gains_u16: &[u16; 656],
     active_blks: &mut [u16; 41],
     active_blk_masks: &mut [u16; 41],
+    blk_max: &mut [u16; 48],
     n_blks: &mut usize,
     forb_w: &mut [u64; NW],
-    avail_w: &mut [u64; NW],
     sum_w: u64,
     top_rem_sum: u64,
     kth: u16,
@@ -2502,9 +5360,9 @@ fn prune_e_blocks<const NW: usize>(
             gains_u16,
             active_blks,
             active_blk_masks,
+            blk_max,
             n_blks,
             forb_w,
-            avail_w,
             sum_w,
             top_rem_sum,
             kth,
@@ -2516,9 +5374,9 @@ fn prune_e_blocks<const NW: usize>(
             gains_u16,
             active_blks,
             active_blk_masks,
+            blk_max,
             n_blks,
             forb_w,
-            avail_w,
             sum_w,
             top_rem_sum,
             kth,
@@ -2559,13 +5417,11 @@ pub fn wgain_quick_check_pattab<const NW: usize>(
         return QuickCheckResult::Pruned;
     }
 
-    let mut avail_w = [0u64; NW];
     let mut na = 0usize;
     let mut n_blks = 0usize;
     let mut w_i = 0;
     while w_i < NW {
         let avail = allowed_full.w[w_i] & !forb.w[w_i];
-        avail_w[w_i] = avail;
         if avail != 0 {
             na += avail.count_ones() as usize;
             for s in 0..4usize {
@@ -2669,9 +5525,9 @@ pub fn wgain_quick_check_pattab<const NW: usize>(
         &scratch.gains_u16,
         &mut scratch.active_blks,
         &mut scratch.active_blk_masks,
+        &mut scratch.blk_max,
         &mut n_blks,
         &mut forb.w,
-        &mut avail_w,
         sum_w,
         top_sum,
         kth,
@@ -2695,12 +5551,671 @@ pub struct WarmR0State {
     pub top_sum: u64,
     pub kth: u64,
     pub top0: u64,
+    pub g_next: u16,
     pub n_act: usize,
     pub n_u8: usize,
     pub n_u16: usize,
     pub n_blks: usize,
     pub na: usize,
     pub dels: u32,
+    pub luts_ready: bool,
+    pub max_w: u16,
+}
+
+#[allow(dead_code, clippy::too_many_arguments)]
+fn eval_gains_pattab_sub_scalar(
+    _mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    _is_u7: bool,
+    n_d8: usize,
+    n_d16: usize,
+    n_blks: usize,
+    parent_gains: &[u16],
+) {
+    for bi in 0..n_blks {
+        let base = (scratch.active_blks[bi] as usize) << 4;
+        let avail16 = scratch.active_blk_masks[bi];
+        let mut acc = [0u16; 16];
+        for i in 0..n_d8 {
+            let row_ptr = scratch.d_row_addrs[i] as *const u8;
+            let lut = &scratch.d_luts[i];
+            for r in 0..16 {
+                let idx = unsafe { *row_ptr.add(base + r) as usize };
+                acc[r] = acc[r].wrapping_add(lut[idx] as u16);
+            }
+        }
+        for i in 0..n_d16 {
+            let row_ptr = scratch.d16_row_addrs[i] as *const u8;
+            let lo = &scratch.d16_luts_lo[i];
+            let hi = &scratch.d16_luts_hi[i];
+            for r in 0..16 {
+                let idx = unsafe { *row_ptr.add(base + r) as usize };
+                acc[r] = acc[r].wrapping_add(((hi[idx] as u16) << 8) | (lo[idx] as u16));
+            }
+        }
+        let mut bmax = 0u16;
+        for r in 0..16 {
+            let g = if ((avail16 >> r) & 1) != 0 {
+                parent_gains[base + r].wrapping_sub(acc[r])
+            } else {
+                0
+            };
+            scratch.gains_u16[base + r] = g;
+            if g > bmax {
+                bmax = g;
+            }
+        }
+        scratch.blk_max[bi] = bmax;
+    }
+    let pad_end = (n_blks + 7) & !7;
+    for bi in n_blks..pad_end {
+        scratch.blk_max[bi] = 0;
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_sub_u7_neon(scratch: &mut WGainScratch, n_d8: usize, n_blks: usize, parent_gains: &[u16]) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d_addrs = scratch.d_row_addrs.as_ptr();
+        let d_luts = scratch.d_luts.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let par_ptr = parent_gains.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        macro_rules! sub_sm {
+            ($bi_idx:expr, $base:expr, $alo:expr, $ahi:expr, $vpl:expr, $vph:expr) => {{
+                let amask = vdupq_n_u16(*active_blk_masks.add($bi_idx));
+                let g_lo = vandq_u16(vsubq_u16(vld1q_u16(par_ptr.add($base)), $alo), vtstq_u16(amask, $vpl));
+                let g_hi = vandq_u16(vsubq_u16(vld1q_u16(par_ptr.add($base + 8)), $ahi), vtstq_u16(amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+        macro_rules! u7_body {
+            ($(($base:ident, $alo:ident, $ahi:ident)),+) => {{
+                let mut i = 0usize;
+                while i + 1 < n_d8 {
+                    let t0 = vld1q_u8((*d_luts.add(i)).as_ptr());
+                    let t1 = vld1q_u8((*d_luts.add(i + 1)).as_ptr());
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    $(
+                        let s = vaddq_u8(
+                            vqtbl1q_u8(t0, vld1q_u8(r0.add($base))),
+                            vqtbl1q_u8(t1, vld1q_u8(r1.add($base))),
+                        );
+                        $alo = vaddw_u8($alo, vget_low_u8(s));
+                        $ahi = vaddw_high_u8($ahi, s);
+                    )+
+                    i += 2;
+                }
+                if i < n_d8 {
+                    let t0 = vld1q_u8((*d_luts.add(i)).as_ptr());
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    $(
+                        let s = vqtbl1q_u8(t0, vld1q_u8(r0.add($base)));
+                        $alo = vaddw_u8($alo, vget_low_u8(s));
+                        $ahi = vaddw_high_u8($ahi, s);
+                    )+
+                }
+            }};
+        }
+        let mut bi = 0usize;
+        while bi + 4 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = if bi + 5 < n_blks { (*active_blks.add(bi + 5) as usize) << 4 } else { base0 };
+            let base6 = if bi + 6 < n_blks { (*active_blks.add(bi + 6) as usize) << 4 } else { base0 };
+            let base7 = if bi + 7 < n_blks { (*active_blks.add(bi + 7) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vdupq_n_u16(0); let mut acc0_hi = vdupq_n_u16(0);
+            let mut acc1_lo = vdupq_n_u16(0); let mut acc1_hi = vdupq_n_u16(0);
+            let mut acc2_lo = vdupq_n_u16(0); let mut acc2_hi = vdupq_n_u16(0);
+            let mut acc3_lo = vdupq_n_u16(0); let mut acc3_hi = vdupq_n_u16(0);
+            let mut acc4_lo = vdupq_n_u16(0); let mut acc4_hi = vdupq_n_u16(0);
+            let mut acc5_lo = vdupq_n_u16(0); let mut acc5_hi = vdupq_n_u16(0);
+            let mut acc6_lo = vdupq_n_u16(0); let mut acc6_hi = vdupq_n_u16(0);
+            let mut acc7_lo = vdupq_n_u16(0); let mut acc7_hi = vdupq_n_u16(0);
+            u7_body!(
+                (base0, acc0_lo, acc0_hi), (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi), (base3, acc3_lo, acc3_hi),
+                (base4, acc4_lo, acc4_hi), (base5, acc5_lo, acc5_hi),
+                (base6, acc6_lo, acc6_hi), (base7, acc7_lo, acc7_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            sub_sm!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 4, base4, acc4_lo, acc4_hi, v_pow_lo, v_pow_hi);
+            if bi + 5 < n_blks { sub_sm!(bi + 5, base5, acc5_lo, acc5_hi, v_pow_lo, v_pow_hi); }
+            if bi + 6 < n_blks { sub_sm!(bi + 6, base6, acc6_lo, acc6_hi, v_pow_lo, v_pow_hi); }
+            if bi + 7 < n_blks { sub_sm!(bi + 7, base7, acc7_lo, acc7_hi, v_pow_lo, v_pow_hi); }
+            bi += 8;
+        }
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vdupq_n_u16(0); let mut acc0_hi = vdupq_n_u16(0);
+            let mut acc1_lo = vdupq_n_u16(0); let mut acc1_hi = vdupq_n_u16(0);
+            let mut acc2_lo = vdupq_n_u16(0); let mut acc2_hi = vdupq_n_u16(0);
+            let mut acc3_lo = vdupq_n_u16(0); let mut acc3_hi = vdupq_n_u16(0);
+            u7_body!(
+                (base0, acc0_lo, acc0_hi), (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi), (base3, acc3_lo, acc3_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            sub_sm!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            if bi + 1 < n_blks { sub_sm!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi); }
+            if bi + 2 < n_blks { sub_sm!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi); }
+            if bi + 3 < n_blks { sub_sm!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi); }
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_sub_u8_neon(scratch: &mut WGainScratch, n_d8: usize, n_blks: usize, parent_gains: &[u16]) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d_addrs = scratch.d_row_addrs.as_ptr();
+        let d_luts = scratch.d_luts.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let par_ptr = parent_gains.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        macro_rules! sub_sm {
+            ($bi_idx:expr, $base:expr, $alo:expr, $ahi:expr, $vpl:expr, $vph:expr) => {{
+                let amask = vdupq_n_u16(*active_blk_masks.add($bi_idx));
+                let g_lo = vandq_u16(vsubq_u16(vld1q_u16(par_ptr.add($base)), $alo), vtstq_u16(amask, $vpl));
+                let g_hi = vandq_u16(vsubq_u16(vld1q_u16(par_ptr.add($base + 8)), $ahi), vtstq_u16(amask, $vph));
+                vst1q_u16(out_ptr.add($base), g_lo);
+                vst1q_u16(out_ptr.add($base + 8), g_hi);
+                *bmax_ptr.add($bi_idx) = vmaxvq_u16(vmaxq_u16(g_lo, g_hi));
+            }};
+        }
+        macro_rules! u8_body {
+            ($(($base:ident, $alo:ident, $ahi:ident)),+) => {{
+                let mut i = 0usize;
+                while i + 1 < n_d8 {
+                    let t0 = vld1q_u8((*d_luts.add(i)).as_ptr());
+                    let t1 = vld1q_u8((*d_luts.add(i + 1)).as_ptr());
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    let r1 = *d_addrs.add(i + 1) as *const u8;
+                    $(
+                        let g0 = vqtbl1q_u8(t0, vld1q_u8(r0.add($base)));
+                        let g1 = vqtbl1q_u8(t1, vld1q_u8(r1.add($base)));
+                        $alo = vaddw_u8($alo, vget_low_u8(g0));
+                        $ahi = vaddw_high_u8($ahi, g0);
+                        $alo = vaddw_u8($alo, vget_low_u8(g1));
+                        $ahi = vaddw_high_u8($ahi, g1);
+                    )+
+                    i += 2;
+                }
+                if i < n_d8 {
+                    let t0 = vld1q_u8((*d_luts.add(i)).as_ptr());
+                    let r0 = *d_addrs.add(i) as *const u8;
+                    $(
+                        let g0 = vqtbl1q_u8(t0, vld1q_u8(r0.add($base)));
+                        $alo = vaddw_u8($alo, vget_low_u8(g0));
+                        $ahi = vaddw_high_u8($ahi, g0);
+                    )+
+                }
+            }};
+        }
+        let mut bi = 0usize;
+        while bi + 4 < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = (*active_blks.add(bi + 1) as usize) << 4;
+            let base2 = (*active_blks.add(bi + 2) as usize) << 4;
+            let base3 = (*active_blks.add(bi + 3) as usize) << 4;
+            let base4 = (*active_blks.add(bi + 4) as usize) << 4;
+            let base5 = if bi + 5 < n_blks { (*active_blks.add(bi + 5) as usize) << 4 } else { base0 };
+            let base6 = if bi + 6 < n_blks { (*active_blks.add(bi + 6) as usize) << 4 } else { base0 };
+            let base7 = if bi + 7 < n_blks { (*active_blks.add(bi + 7) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vdupq_n_u16(0); let mut acc0_hi = vdupq_n_u16(0);
+            let mut acc1_lo = vdupq_n_u16(0); let mut acc1_hi = vdupq_n_u16(0);
+            let mut acc2_lo = vdupq_n_u16(0); let mut acc2_hi = vdupq_n_u16(0);
+            let mut acc3_lo = vdupq_n_u16(0); let mut acc3_hi = vdupq_n_u16(0);
+            let mut acc4_lo = vdupq_n_u16(0); let mut acc4_hi = vdupq_n_u16(0);
+            let mut acc5_lo = vdupq_n_u16(0); let mut acc5_hi = vdupq_n_u16(0);
+            let mut acc6_lo = vdupq_n_u16(0); let mut acc6_hi = vdupq_n_u16(0);
+            let mut acc7_lo = vdupq_n_u16(0); let mut acc7_hi = vdupq_n_u16(0);
+            u8_body!(
+                (base0, acc0_lo, acc0_hi), (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi), (base3, acc3_lo, acc3_hi),
+                (base4, acc4_lo, acc4_hi), (base5, acc5_lo, acc5_hi),
+                (base6, acc6_lo, acc6_hi), (base7, acc7_lo, acc7_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            sub_sm!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi);
+            sub_sm!(bi + 4, base4, acc4_lo, acc4_hi, v_pow_lo, v_pow_hi);
+            if bi + 5 < n_blks { sub_sm!(bi + 5, base5, acc5_lo, acc5_hi, v_pow_lo, v_pow_hi); }
+            if bi + 6 < n_blks { sub_sm!(bi + 6, base6, acc6_lo, acc6_hi, v_pow_lo, v_pow_hi); }
+            if bi + 7 < n_blks { sub_sm!(bi + 7, base7, acc7_lo, acc7_hi, v_pow_lo, v_pow_hi); }
+            bi += 8;
+        }
+        if bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vdupq_n_u16(0); let mut acc0_hi = vdupq_n_u16(0);
+            let mut acc1_lo = vdupq_n_u16(0); let mut acc1_hi = vdupq_n_u16(0);
+            let mut acc2_lo = vdupq_n_u16(0); let mut acc2_hi = vdupq_n_u16(0);
+            let mut acc3_lo = vdupq_n_u16(0); let mut acc3_hi = vdupq_n_u16(0);
+            u8_body!(
+                (base0, acc0_lo, acc0_hi), (base1, acc1_lo, acc1_hi),
+                (base2, acc2_lo, acc2_hi), (base3, acc3_lo, acc3_hi)
+            );
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+            sub_sm!(bi, base0, acc0_lo, acc0_hi, v_pow_lo, v_pow_hi);
+            if bi + 1 < n_blks { sub_sm!(bi + 1, base1, acc1_lo, acc1_hi, v_pow_lo, v_pow_hi); }
+            if bi + 2 < n_blks { sub_sm!(bi + 2, base2, acc2_lo, acc2_hi, v_pow_lo, v_pow_hi); }
+            if bi + 3 < n_blks { sub_sm!(bi + 3, base3, acc3_lo, acc3_hi, v_pow_lo, v_pow_hi); }
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn eval_gains_sub_d16_tail_neon(
+    scratch: &mut WGainScratch,
+    n_d16: usize,
+    n_blks: usize,
+    parent_gains: &[u16],
+    from_parent: bool,
+) {
+    use std::arch::aarch64::*;
+    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+    unsafe {
+        let d16_addrs = scratch.d16_row_addrs.as_ptr();
+        let d16_lo = scratch.d16_luts_lo.as_ptr();
+        let d16_hi = scratch.d16_luts_hi.as_ptr();
+        let active_blks = scratch.active_blks.as_ptr();
+        let active_blk_masks = scratch.active_blk_masks.as_ptr();
+        let out_ptr = scratch.gains_u16.as_mut_ptr();
+        let src_ptr = if from_parent { parent_gains.as_ptr() } else { out_ptr as *const u16 };
+        let bmax_ptr = scratch.blk_max.as_mut_ptr();
+        let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+        let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+        let mut bi = 0usize;
+        while bi < n_blks {
+            let base0 = (*active_blks.add(bi) as usize) << 4;
+            let base1 = if bi + 1 < n_blks { (*active_blks.add(bi + 1) as usize) << 4 } else { base0 };
+            let base2 = if bi + 2 < n_blks { (*active_blks.add(bi + 2) as usize) << 4 } else { base0 };
+            let base3 = if bi + 3 < n_blks { (*active_blks.add(bi + 3) as usize) << 4 } else { base0 };
+            let mut acc0_lo = vdupq_n_u16(0); let mut acc0_hi = vdupq_n_u16(0);
+            let mut acc1_lo = vdupq_n_u16(0); let mut acc1_hi = vdupq_n_u16(0);
+            let mut acc2_lo = vdupq_n_u16(0); let mut acc2_hi = vdupq_n_u16(0);
+            let mut acc3_lo = vdupq_n_u16(0); let mut acc3_hi = vdupq_n_u16(0);
+            let mut hi0_b = vdupq_n_u8(0);
+            let mut hi1_b = vdupq_n_u8(0);
+            let mut hi2_b = vdupq_n_u8(0);
+            let mut hi3_b = vdupq_n_u8(0);
+            for j in 0..n_d16 {
+                let tlo = vld1q_u8((*d16_lo.add(j)).as_ptr());
+                let thi = vld1q_u8((*d16_hi.add(j)).as_ptr());
+                let row = *d16_addrs.add(j) as *const u8;
+                let idx0 = vld1q_u8(row.add(base0));
+                let idx1 = vld1q_u8(row.add(base1));
+                let idx2 = vld1q_u8(row.add(base2));
+                let idx3 = vld1q_u8(row.add(base3));
+                let lo0 = vqtbl1q_u8(tlo, idx0);
+                let lo1 = vqtbl1q_u8(tlo, idx1);
+                let lo2 = vqtbl1q_u8(tlo, idx2);
+                let lo3 = vqtbl1q_u8(tlo, idx3);
+                acc0_lo = vaddw_u8(acc0_lo, vget_low_u8(lo0));
+                acc0_hi = vaddw_high_u8(acc0_hi, lo0);
+                acc1_lo = vaddw_u8(acc1_lo, vget_low_u8(lo1));
+                acc1_hi = vaddw_high_u8(acc1_hi, lo1);
+                acc2_lo = vaddw_u8(acc2_lo, vget_low_u8(lo2));
+                acc2_hi = vaddw_high_u8(acc2_hi, lo2);
+                acc3_lo = vaddw_u8(acc3_lo, vget_low_u8(lo3));
+                acc3_hi = vaddw_high_u8(acc3_hi, lo3);
+                hi0_b = vaddq_u8(hi0_b, vqtbl1q_u8(thi, idx0));
+                hi1_b = vaddq_u8(hi1_b, vqtbl1q_u8(thi, idx1));
+                hi2_b = vaddq_u8(hi2_b, vqtbl1q_u8(thi, idx2));
+                hi3_b = vaddq_u8(hi3_b, vqtbl1q_u8(thi, idx3));
+            }
+            acc0_lo = vaddq_u16(acc0_lo, vshll_n_u8::<8>(vget_low_u8(hi0_b)));
+            acc0_hi = vaddq_u16(acc0_hi, vshll_high_n_u8::<8>(hi0_b));
+            acc1_lo = vaddq_u16(acc1_lo, vshll_n_u8::<8>(vget_low_u8(hi1_b)));
+            acc1_hi = vaddq_u16(acc1_hi, vshll_high_n_u8::<8>(hi1_b));
+            acc2_lo = vaddq_u16(acc2_lo, vshll_n_u8::<8>(vget_low_u8(hi2_b)));
+            acc2_hi = vaddq_u16(acc2_hi, vshll_high_n_u8::<8>(hi2_b));
+            acc3_lo = vaddq_u16(acc3_lo, vshll_n_u8::<8>(vget_low_u8(hi3_b)));
+            acc3_hi = vaddq_u16(acc3_hi, vshll_high_n_u8::<8>(hi3_b));
+            macro_rules! sub_sm {
+                ($idx:expr, $b:expr, $al:expr, $ah:expr) => {{
+                    let amask = vdupq_n_u16(*active_blk_masks.add($idx));
+                    let gl = vandq_u16(vsubq_u16(vld1q_u16(src_ptr.add($b)), $al), vtstq_u16(amask, v_pow_lo));
+                    let gh = vandq_u16(vsubq_u16(vld1q_u16(src_ptr.add($b + 8)), $ah), vtstq_u16(amask, v_pow_hi));
+                    vst1q_u16(out_ptr.add($b), gl);
+                    vst1q_u16(out_ptr.add($b + 8), gh);
+                    *bmax_ptr.add($idx) = vmaxvq_u16(vmaxq_u16(gl, gh));
+                }};
+            }
+            sub_sm!(bi, base0, acc0_lo, acc0_hi);
+            if bi + 1 < n_blks { sub_sm!(bi + 1, base1, acc1_lo, acc1_hi); }
+            if bi + 2 < n_blks { sub_sm!(bi + 2, base2, acc2_lo, acc2_hi); }
+            if bi + 3 < n_blks { sub_sm!(bi + 3, base3, acc3_lo, acc3_hi); }
+            bi += 4;
+        }
+        vst1q_u16(bmax_ptr.add(n_blks), vdupq_n_u16(0));
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn eval_gains_pattab_sub_neon(
+    _mask_nibs: &[u8],
+    scratch: &mut WGainScratch,
+    is_u7: bool,
+    n_d8: usize,
+    n_d16: usize,
+    n_blks: usize,
+    parent_gains: &[u16],
+) {
+    unsafe {
+        if n_d8 > 0 || n_d16 == 0 {
+            if is_u7 {
+                eval_gains_sub_u7_neon(scratch, n_d8, n_blks, parent_gains);
+            } else {
+                eval_gains_sub_u8_neon(scratch, n_d8, n_blks, parent_gains);
+            }
+            if n_d16 > 0 {
+                eval_gains_sub_d16_tail_neon(scratch, n_d16, n_blks, parent_gains, false);
+            }
+        } else {
+            eval_gains_sub_d16_tail_neon(scratch, n_d16, n_blks, parent_gains, true);
+        }
+    }
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+pub fn wgain_delta_r0_pattab<const NW: usize>(
+    ct: &CoverTables,
+    delta_uncov: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+    allowed_full: &BitSet,
+    rem: usize,
+    parent_w: &[u16],
+    parent_gains: &[u16],
+    parent_sum_w: u64,
+    parent_kth: u16,
+    parent_max_w: u16,
+    scratch: &mut WGainScratch,
+) -> WarmR0Result {
+    if rem == 0 {
+        return WarmR0Result::Pruned;
+    }
+    let mut na = 0usize;
+    let mut n_blks = 0usize;
+    let mut w_i = 0;
+    while w_i < NW {
+        let avail = allowed_full.w[w_i] & !forb.w[w_i];
+        if avail != 0 {
+            na += avail.count_ones() as usize;
+            for s in 0..4usize {
+                let m16 = ((avail >> (s << 4)) & 0xFFFF) as u16;
+                if m16 != 0 {
+                    unsafe {
+                        *scratch.active_blks.get_unchecked_mut(n_blks) = ((w_i << 2) + s) as u16;
+                        *scratch.active_blk_masks.get_unchecked_mut(n_blks) = m16;
+                    }
+                    n_blks += 1;
+                }
+            }
+        }
+        w_i += 1;
+    }
+    if na < rem {
+        return WarmR0Result::Pruned;
+    }
+
+    let pmw = if parent_max_w > 0 { parent_max_w } else { 1024 };
+    let u8_guaranteed = pmw <= 63;
+    let is_u7: bool;
+    let mut n_d8 = 0usize;
+    let mut n_d16 = 0usize;
+    let delta_sum_w: u64;
+    let mask_base = ct.mask_nibs.as_ptr() as usize;
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    unsafe {
+        use std::arch::aarch64::*;
+        let mut v_sum = vdupq_n_u32(0);
+        let t0 = vld1q_u8(NIB_TBL_0.as_ptr());
+        let t1 = vld1q_u8(NIB_TBL_1.as_ptr());
+        let t2 = vld1q_u8(NIB_TBL_2.as_ptr());
+        let t3 = vld1q_u8(NIB_TBL_3.as_ptr());
+        let mut v_max_u8_nib = vdupq_n_u16(0);
+        let mut max_u8_scalar = 0u16;
+        let d_addrs = scratch.d_row_addrs.as_mut_ptr();
+        let d_luts = scratch.d_luts.as_mut_ptr();
+        let d16_addrs = scratch.d16_row_addrs.as_mut_ptr();
+        let d16_lo = scratch.d16_luts_lo.as_mut_ptr();
+        let d16_hi = scratch.d16_luts_hi.as_mut_ptr();
+        let n_v_pad = ct.n_v_pad;
+        if u8_guaranteed {
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let mut uw = delta_uncov.w[nw_i];
+                while uw != 0 {
+                    let k = (uw.trailing_zeros() >> 3) as usize;
+                    let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                    uw &= !(0xFFu64 << (k << 3));
+                    let t8 = (nw_i << 6) + (k << 3);
+                    let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                    let vw = vandq_u16(vld1q_u16(parent_w.as_ptr().add(t8)), um);
+                    v_sum = vpadalq_u16(v_sum, vw);
+                    let p2 = vpaddq_u16(vw, vw);
+                    let p4 = vpaddq_u16(p2, p2);
+                    v_max_u8_nib = vmaxq_u16(v_max_u8_nib, p4);
+                    let (lut0, lut1) = build_luts_pair_8bit_neon(vw, t0, t1, t2, t3);
+                    let nb0 = (nw_i << 4) + (k << 1);
+                    *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                    vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                    n_d8 += ((ub & 0x0F) != 0) as usize;
+                    *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                    vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                    n_d8 += ((ub & 0xF0) != 0) as usize;
+                }
+                nw_i += 1;
+            }
+        } else {
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let mut uw = delta_uncov.w[nw_i];
+                while uw != 0 {
+                    let k = (uw.trailing_zeros() >> 3) as usize;
+                    let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                    uw &= !(0xFFu64 << (k << 3));
+                    let t8 = (nw_i << 6) + (k << 3);
+                    let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                    let vw = vandq_u16(vld1q_u16(parent_w.as_ptr().add(t8)), um);
+                    v_sum = vpadalq_u16(v_sum, vw);
+                    let p2 = vpaddq_u16(vw, vw);
+                    let p4 = vpaddq_u16(p2, p2);
+                    let sum_pair = vgetq_lane_u32::<0>(vreinterpretq_u32_u16(p4));
+                    let nb0 = (nw_i << 4) + (k << 1);
+                    if (sum_pair & 0xFF00_FF00) == 0 {
+                        v_max_u8_nib = vmaxq_u16(v_max_u8_nib, p4);
+                        let (lut0, lut1) = build_luts_pair_8bit_neon(vw, t0, t1, t2, t3);
+                        *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                        vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                        n_d8 += ((ub & 0x0F) != 0) as usize;
+                        *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                        vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                        n_d8 += ((ub & 0xF0) != 0) as usize;
+                    } else {
+                        if (ub & 0x0F) != 0 {
+                            let addr = mask_base + nb0 * n_v_pad;
+                            if build_nib_lut_2way_neon(
+                                vget_low_u16(vw),
+                                (*d_luts.add(n_d8)).as_mut_ptr(),
+                                (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                (*d16_hi.add(n_d16)).as_mut_ptr(),
+                            ) {
+                                *d16_addrs.add(n_d16) = addr;
+                                n_d16 += 1;
+                            } else {
+                                *d_addrs.add(n_d8) = addr;
+                                n_d8 += 1;
+                                max_u8_scalar = max_u8_scalar.max((sum_pair & 0xFFFF) as u16);
+                            }
+                        }
+                        if (ub & 0xF0) != 0 {
+                            let addr = mask_base + (nb0 + 1) * n_v_pad;
+                            if build_nib_lut_2way_neon(
+                                vget_high_u16(vw),
+                                (*d_luts.add(n_d8)).as_mut_ptr(),
+                                (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                (*d16_hi.add(n_d16)).as_mut_ptr(),
+                            ) {
+                                *d16_addrs.add(n_d16) = addr;
+                                n_d16 += 1;
+                            } else {
+                                *d_addrs.add(n_d8) = addr;
+                                n_d8 += 1;
+                                max_u8_scalar = max_u8_scalar.max((sum_pair >> 16) as u16);
+                            }
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+        }
+        delta_sum_w = vaddvq_u32(v_sum) as u64;
+        is_u7 = vmaxvq_u16(v_max_u8_nib).max(max_u8_scalar) <= 127;
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        is_u7 = pmw <= 31;
+        let mut dsum = 0u64;
+        let mut nw_i = 0;
+        while nw_i < NW {
+            let mut uw = delta_uncov.w[nw_i];
+            while uw != 0 {
+                let s = (uw.trailing_zeros() >> 2) as usize;
+                let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                uw &= !(0xFu64 << (s << 2));
+                let nb = (nw_i << 4) + s;
+                let t0 = (nw_i << 6) + (s << 2);
+                let w0 = if (nib_mask & 1) != 0 { unsafe { *parent_w.get_unchecked(t0) } } else { 0 };
+                let w1 = if (nib_mask & 2) != 0 { unsafe { *parent_w.get_unchecked(t0 + 1) } } else { 0 };
+                let w2 = if (nib_mask & 4) != 0 { unsafe { *parent_w.get_unchecked(t0 + 2) } } else { 0 };
+                let w3 = if (nib_mask & 8) != 0 { unsafe { *parent_w.get_unchecked(t0 + 3) } } else { 0 };
+                dsum += (w0 + w1 + w2 + w3) as u64;
+                let addr = mask_base + nb * ct.n_v_pad;
+                let mut lo_tmp = [0u8; 16];
+                let mut hi_tmp = [0u8; 16];
+                let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut lo_tmp, &mut hi_tmp);
+                if is_u16 {
+                    scratch.d16_row_addrs[n_d16] = addr;
+                    scratch.d16_luts_lo[n_d16] = lo_tmp;
+                    scratch.d16_luts_hi[n_d16] = hi_tmp;
+                    n_d16 += 1;
+                } else {
+                    scratch.d_row_addrs[n_d8] = addr;
+                    scratch.d_luts[n_d8] = lo_tmp;
+                    n_d8 += 1;
+                }
+            }
+            nw_i += 1;
+        }
+        delta_sum_w = dsum;
+    }
+
+    let sum_w = parent_sum_w.saturating_sub(delta_sum_w);
+    if sum_w == 0 {
+        return WarmR0Result::Uninit;
+    }
+
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    unsafe {
+        eval_gains_pattab_sub_neon(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    eval_gains_pattab_sub_scalar(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
+
+    let hint_kth = if parent_kth > 0 && parent_sum_w > 0 {
+        let num = (parent_kth as u64).saturating_mul(sum_w).saturating_mul((rem + 1) as u64);
+        let den = parent_sum_w.saturating_mul(rem as u64);
+        ((num + (den >> 1)) / den.max(1)).clamp(1, 65535) as u16
+    } else {
+        0
+    };
+    let (top_sum, kth, top0, g_next) = extract_top_rem_bmax(
+        &scratch.gains_u16,
+        unsafe { scratch.active_blks.get_unchecked(..n_blks) },
+        unsafe { scratch.active_blk_masks.get_unchecked(..n_blks) },
+        &scratch.blk_max,
+        rem,
+        sum_w,
+        hint_kth,
+        true,
+        &mut scratch.top_v,
+    );
+    scratch.last_kth = kth;
+    if top_sum < sum_w {
+        return WarmR0Result::Pruned;
+    }
+    let dels = prune_e_blocks::<NW>(
+        &scratch.gains_u16,
+        &mut scratch.active_blks,
+        &mut scratch.active_blk_masks,
+        &mut scratch.blk_max,
+        &mut n_blks,
+        &mut forb.w,
+        sum_w,
+        top_sum,
+        kth,
+    );
+    na -= dels as usize;
+    if na < rem {
+        return WarmR0Result::Pruned;
+    }
+    WarmR0Result::Survived(WarmR0State {
+        sum_w,
+        top_sum,
+        kth: kth as u64,
+        top0: top0 as u64,
+        g_next,
+        n_act: 0,
+        n_u8: 0,
+        n_u16: 0,
+        n_blks,
+        na,
+        dels,
+        luts_ready: false,
+        max_w: pmw,
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2737,13 +6252,11 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
         (65535usize / ct.max_mask_pop.max(1)).min(1024) as u16
     };
 
-    let mut avail_w = [0u64; NW];
     let mut na = 0usize;
     let mut n_blks = 0usize;
     let mut w_i = 0;
     while w_i < NW {
         let avail = allowed_full.w[w_i] & !forb.w[w_i];
-        avail_w[w_i] = avail;
         if avail != 0 {
             na += avail.count_ones() as usize;
             for s in 0..4usize {
@@ -2766,110 +6279,191 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
     let mut n_act = 0usize;
     let mut n_u8 = 0usize;
     let mut n_u16 = 0usize;
-    let mut sum_w = 0u64;
-    let mut nw_i = 0;
-    while nw_i < NW {
-        let mut uw = uncov.w[nw_i];
-        while uw != 0 {
-            let s = (uw.trailing_zeros() >> 2) as usize;
-            let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
-            uw &= !(0xFu64 << (s << 2));
-            let nb = (nw_i << 4) + s;
-            let t0 = (nw_i << 6) + (s << 2);
-            let w0 = if (nib_mask & 1) != 0 {
-                let wt = unsafe { *parent_w.get_unchecked(t0) }.min(w_cap_hard);
-                if wt == 0 {
-                    return WarmR0Result::Uninit;
-                }
-                unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
-                wt
-            } else {
-                0
-            };
-            let w1 = if (nib_mask & 2) != 0 {
-                let wt = unsafe { *parent_w.get_unchecked(t0 + 1) }.min(w_cap_hard);
-                if wt == 0 {
-                    return WarmR0Result::Uninit;
-                }
-                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
-                wt
-            } else {
-                0
-            };
-            let w2 = if (nib_mask & 4) != 0 {
-                let wt = unsafe { *parent_w.get_unchecked(t0 + 2) }.min(w_cap_hard);
-                if wt == 0 {
-                    return WarmR0Result::Uninit;
-                }
-                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
-                wt
-            } else {
-                0
-            };
-            let w3 = if (nib_mask & 8) != 0 {
-                let wt = unsafe { *parent_w.get_unchecked(t0 + 3) }.min(w_cap_hard);
-                if wt == 0 {
-                    return WarmR0Result::Uninit;
-                }
-                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
-                wt
-            } else {
-                0
-            };
-            sum_w += (w0 + w1 + w2 + w3) as u64;
-            let roff = nb * ct.n_v_pad;
-            unsafe {
-                let is_u16 = build_nib_lut_auto(
-                    w0,
-                    w1,
-                    w2,
-                    w3,
-                    scratch.lut_lo.get_unchecked_mut(n_act),
-                    scratch.lut_hi.get_unchecked_mut(n_act),
-                );
-                *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
-                *scratch.active_nib_masks.get_unchecked_mut(n_act) = nib_mask;
-                *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
-                *scratch.nib_is_u16.get_unchecked_mut(n_act) = is_u16;
-                if is_u16 {
-                    *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
-                    *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = n_act as u8;
-                    n_u16 += 1;
-                } else {
-                    *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
-                    *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = n_act as u8;
-                    n_u8 += 1;
+    let sum_w: u64;
+    let max_w: u16;
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    unsafe {
+        use std::arch::aarch64::*;
+        let v_cap = vdupq_n_u16(w_cap_hard);
+        let mut v_sum = vdupq_n_u32(0);
+        let mut v_max = vdupq_n_u16(0);
+        let w_ptr = scratch.w_u16.as_mut_ptr();
+        let mut nw_i = 0;
+        while nw_i < NW {
+            let uw = uncov.w[nw_i];
+            let base_t = nw_i << 6;
+            if uw != 0 {
+                for k in 0..8usize {
+                    let t8 = base_t + (k << 3);
+                    if t8 >= ct.half {
+                        break;
+                    }
+                    let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                    if ub == 0 {
+                        vst1q_u16(w_ptr.add(t8), vdupq_n_u16(0));
+                        continue;
+                    }
+                    let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                    let vw_raw = vandq_u16(vld1q_u16(parent_w.as_ptr().add(t8)), um);
+                    if vmaxvq_u16(vandq_u16(vceqzq_u16(vw_raw), um)) != 0 {
+                        return WarmR0Result::Uninit;
+                    }
+                    let vw = vminq_u16(vw_raw, v_cap);
+                    vst1q_u16(w_ptr.add(t8), vw);
+                    v_sum = vpadalq_u16(v_sum, vw);
+                    v_max = vmaxq_u16(v_max, vw);
+                    if (ub & 0x0F) != 0 {
+                        let nb = (nw_i << 4) + (k << 1);
+                        let roff = nb * ct.n_v_pad;
+                        let is_u16 = build_nib_lut_from_v4_neon(
+                            vget_low_u16(vw),
+                            scratch.lut_lo.get_unchecked_mut(nb),
+                            scratch.lut_hi.get_unchecked_mut(nb),
+                        );
+                        *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
+                        *scratch.active_nib_masks.get_unchecked_mut(n_act) = (ub & 0x0F) as u8;
+                        *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
+                        *scratch.nib_is_u16.get_unchecked_mut(nb) = is_u16;
+                        if is_u16 {
+                            *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
+                            *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = nb as u8;
+                            n_u16 += 1;
+                        } else {
+                            *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
+                            *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = nb as u8;
+                            n_u8 += 1;
+                        }
+                        n_act += 1;
+                    }
+                    if (ub & 0xF0) != 0 {
+                        let nb = (nw_i << 4) + (k << 1) + 1;
+                        let roff = nb * ct.n_v_pad;
+                        let is_u16 = build_nib_lut_from_v4_neon(
+                            vget_high_u16(vw),
+                            scratch.lut_lo.get_unchecked_mut(nb),
+                            scratch.lut_hi.get_unchecked_mut(nb),
+                        );
+                        *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
+                        *scratch.active_nib_masks.get_unchecked_mut(n_act) = (ub >> 4) as u8;
+                        *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
+                        *scratch.nib_is_u16.get_unchecked_mut(nb) = is_u16;
+                        if is_u16 {
+                            *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
+                            *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = nb as u8;
+                            n_u16 += 1;
+                        } else {
+                            *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
+                            *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = nb as u8;
+                            n_u8 += 1;
+                        }
+                        n_act += 1;
+                    }
                 }
             }
-            n_act += 1;
+            nw_i += 1;
         }
-        nw_i += 1;
+        sum_w = vaddvq_u32(v_sum) as u64;
+        max_w = vmaxvq_u16(v_max);
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        let mut s_acc = 0u64;
+        max_w = w_cap_hard;
+        let mut nw_i = 0;
+        while nw_i < NW {
+            let mut uw = uncov.w[nw_i];
+            while uw != 0 {
+                let s = (uw.trailing_zeros() >> 2) as usize;
+                let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                uw &= !(0xFu64 << (s << 2));
+                let nb = (nw_i << 4) + s;
+                let t0 = (nw_i << 6) + (s << 2);
+                let w0 = if (nib_mask & 1) != 0 {
+                    let wt = unsafe { *parent_w.get_unchecked(t0) }.min(w_cap_hard);
+                    if wt == 0 {
+                        return WarmR0Result::Uninit;
+                    }
+                    unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
+                    wt
+                } else {
+                    0
+                };
+                let w1 = if (nib_mask & 2) != 0 {
+                    let wt = unsafe { *parent_w.get_unchecked(t0 + 1) }.min(w_cap_hard);
+                    if wt == 0 {
+                        return WarmR0Result::Uninit;
+                    }
+                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
+                    wt
+                } else {
+                    0
+                };
+                let w2 = if (nib_mask & 4) != 0 {
+                    let wt = unsafe { *parent_w.get_unchecked(t0 + 2) }.min(w_cap_hard);
+                    if wt == 0 {
+                        return WarmR0Result::Uninit;
+                    }
+                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
+                    wt
+                } else {
+                    0
+                };
+                let w3 = if (nib_mask & 8) != 0 {
+                    let wt = unsafe { *parent_w.get_unchecked(t0 + 3) }.min(w_cap_hard);
+                    if wt == 0 {
+                        return WarmR0Result::Uninit;
+                    }
+                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
+                    wt
+                } else {
+                    0
+                };
+                s_acc += (w0 + w1 + w2 + w3) as u64;
+                let roff = nb * ct.n_v_pad;
+                unsafe {
+                    let is_u16 = build_nib_lut_auto(
+                        w0,
+                        w1,
+                        w2,
+                        w3,
+                        scratch.lut_lo.get_unchecked_mut(nb),
+                        scratch.lut_hi.get_unchecked_mut(nb),
+                    );
+                    *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
+                    *scratch.active_nib_masks.get_unchecked_mut(n_act) = nib_mask;
+                    *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
+                    *scratch.nib_is_u16.get_unchecked_mut(nb) = is_u16;
+                    if is_u16 {
+                        *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
+                        *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = nb as u8;
+                        n_u16 += 1;
+                    } else {
+                        *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
+                        *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = nb as u8;
+                        n_u8 += 1;
+                    }
+                }
+                n_act += 1;
+            }
+            nw_i += 1;
+        }
+        sum_w = s_acc;
     }
 
-    unsafe {
-        eval_gains_pattab_split(
-            &ct.mask_nibs,
-            scratch.u8_row_offs.get_unchecked(..n_u8),
-            scratch.u8_lut_idx.get_unchecked(..n_u8),
-            scratch.u16_row_offs.get_unchecked(..n_u16),
-            scratch.u16_lut_idx.get_unchecked(..n_u16),
-            scratch.lut_lo.get_unchecked(..n_act),
-            scratch.lut_hi.get_unchecked(..n_act),
-            scratch.active_blks.get_unchecked(..n_blks),
-            scratch.active_blk_masks.get_unchecked(..n_blks),
-            &mut scratch.gains_u16,
-        );
-    }
+    eval_gains_pattab_split(&ct.mask_nibs, scratch, n_u8, n_u16, n_blks);
 
-    let (top_sum, kth, top0) = extract_top_rem_fast(
+    let (top_sum, kth, top0, g_next) = extract_top_rem_bmax(
         &scratch.gains_u16,
         unsafe { scratch.active_blks.get_unchecked(..n_blks) },
         unsafe { scratch.active_blk_masks.get_unchecked(..n_blks) },
+        &scratch.blk_max,
         rem,
         sum_w,
         0,
+        true,
         &mut scratch.top_v,
     );
+    scratch.last_kth = kth;
     if top_sum < sum_w {
         return WarmR0Result::Pruned;
     }
@@ -2877,9 +6471,9 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
         &scratch.gains_u16,
         &mut scratch.active_blks,
         &mut scratch.active_blk_masks,
+        &mut scratch.blk_max,
         &mut n_blks,
         &mut forb.w,
-        &mut avail_w,
         sum_w,
         top_sum,
         kth,
@@ -2893,13 +6487,1064 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
         top_sum,
         kth: kth as u64,
         top0: top0 as u64,
+        g_next,
         n_act,
         n_u8,
         n_u16,
         n_blks,
         na,
         dels,
+        luts_ready: true,
+        max_w,
     })
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn init_weights_and_luts_neon<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    warm_w: Option<&[u16]>,
+    w0_cold: u16,
+    w_cap_hard: u16,
+    scratch: &mut WGainScratch,
+) -> (u64, bool, usize, usize, u16) {
+    use std::arch::aarch64::*;
+    let mut n_u8 = 0usize;
+    let mut n_u16 = 0usize;
+    let mut used_warm = false;
+    let max_w: u16;
+    unsafe {
+        let v_w0 = vdupq_n_u16(w0_cold);
+        let mut v_sum = vdupq_n_u32(0);
+        let w_ptr = scratch.w_u16.as_mut_ptr();
+        let lut_lo_ptr = scratch.lut_lo.as_mut_ptr();
+        let lut_hi_ptr = scratch.lut_hi.as_mut_ptr();
+        let u8_offs = scratch.u8_row_offs.as_mut_ptr();
+        let u8_idx = scratch.u8_lut_idx.as_mut_ptr();
+        let u16_offs = scratch.u16_row_offs.as_mut_ptr();
+        let u16_idx = scratch.u16_lut_idx.as_mut_ptr();
+        let n_v_pad = ct.n_v_pad;
+        let half = ct.half;
+        if let Some(ww) = warm_w {
+            let ww_ptr = ww.as_ptr();
+            let v_cap = vdupq_n_u16(w_cap_hard);
+            let mut v_any_warm = vdupq_n_u16(0);
+            let mut v_max = vdupq_n_u16(0);
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                let base_t = nw_i << 6;
+                if uw == 0 {
+                    let z = vdupq_n_u16(0);
+                    for k in 0..8usize {
+                        if base_t + (k << 3) + 8 <= 640 {
+                            vst1q_u16(w_ptr.add(base_t + (k << 3)), z);
+                        }
+                    }
+                } else {
+                    for k in 0..8usize {
+                        let t8 = base_t + (k << 3);
+                        if t8 >= half {
+                            break;
+                        }
+                        let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                        let vw = if ub == 0 {
+                            vdupq_n_u16(0)
+                        } else {
+                            let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                            let vw_raw = vandq_u16(vld1q_u16(ww_ptr.add(t8)), um);
+                            v_any_warm = vorrq_u16(v_any_warm, vw_raw);
+                            vandq_u16(
+                                vbslq_u16(vceqzq_u16(vw_raw), v_w0, vminq_u16(vw_raw, v_cap)),
+                                um,
+                            )
+                        };
+                        vst1q_u16(w_ptr.add(t8), vw);
+                        v_sum = vpadalq_u16(v_sum, vw);
+                        v_max = vmaxq_u16(v_max, vw);
+                        if (ub & 0x0F) != 0 {
+                            let nb = (nw_i << 4) + (k << 1);
+                            let roff = nb * n_v_pad;
+                            let is_u16 = build_nib_lut_from_v4_neon(
+                                vget_low_u16(vw),
+                                &mut *lut_lo_ptr.add(nb),
+                                &mut *lut_hi_ptr.add(nb),
+                            );
+                            if is_u16 {
+                                *u16_offs.add(n_u16) = roff;
+                                *u16_idx.add(n_u16) = nb as u8;
+                                n_u16 += 1;
+                            } else {
+                                *u8_offs.add(n_u8) = roff;
+                                *u8_idx.add(n_u8) = nb as u8;
+                                n_u8 += 1;
+                            }
+                        }
+                        if (ub & 0xF0) != 0 {
+                            let nb = (nw_i << 4) + (k << 1) + 1;
+                            let roff = nb * n_v_pad;
+                            let is_u16 = build_nib_lut_from_v4_neon(
+                                vget_high_u16(vw),
+                                &mut *lut_lo_ptr.add(nb),
+                                &mut *lut_hi_ptr.add(nb),
+                            );
+                            if is_u16 {
+                                *u16_offs.add(n_u16) = roff;
+                                *u16_idx.add(n_u16) = nb as u8;
+                                n_u16 += 1;
+                            } else {
+                                *u8_offs.add(n_u8) = roff;
+                                *u8_idx.add(n_u8) = nb as u8;
+                                n_u8 += 1;
+                            }
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+            if vmaxvq_u16(v_any_warm) != 0 {
+                used_warm = true;
+            }
+            max_w = vmaxvq_u16(v_max);
+        } else {
+            max_w = w0_cold;
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                let base_t = nw_i << 6;
+                if uw == 0 {
+                    let z = vdupq_n_u16(0);
+                    for k in 0..8usize {
+                        if base_t + (k << 3) + 8 <= 640 {
+                            vst1q_u16(w_ptr.add(base_t + (k << 3)), z);
+                        }
+                    }
+                } else {
+                    for k in 0..8usize {
+                        let t8 = base_t + (k << 3);
+                        if t8 >= half {
+                            break;
+                        }
+                        let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                        let vw = if ub == 0 {
+                            vdupq_n_u16(0)
+                        } else {
+                            let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                            vandq_u16(v_w0, um)
+                        };
+                        vst1q_u16(w_ptr.add(t8), vw);
+                        v_sum = vpadalq_u16(v_sum, vw);
+                        if (ub & 0x0F) != 0 {
+                            let nb = (nw_i << 4) + (k << 1);
+                            let roff = nb * n_v_pad;
+                            let is_u16 = build_nib_lut_from_v4_neon(
+                                vget_low_u16(vw),
+                                &mut *lut_lo_ptr.add(nb),
+                                &mut *lut_hi_ptr.add(nb),
+                            );
+                            if is_u16 {
+                                *u16_offs.add(n_u16) = roff;
+                                *u16_idx.add(n_u16) = nb as u8;
+                                n_u16 += 1;
+                            } else {
+                                *u8_offs.add(n_u8) = roff;
+                                *u8_idx.add(n_u8) = nb as u8;
+                                n_u8 += 1;
+                            }
+                        }
+                        if (ub & 0xF0) != 0 {
+                            let nb = (nw_i << 4) + (k << 1) + 1;
+                            let roff = nb * n_v_pad;
+                            let is_u16 = build_nib_lut_from_v4_neon(
+                                vget_high_u16(vw),
+                                &mut *lut_lo_ptr.add(nb),
+                                &mut *lut_hi_ptr.add(nb),
+                            );
+                            if is_u16 {
+                                *u16_offs.add(n_u16) = roff;
+                                *u16_idx.add(n_u16) = nb as u8;
+                                n_u16 += 1;
+                            } else {
+                                *u8_offs.add(n_u8) = roff;
+                                *u8_idx.add(n_u8) = nb as u8;
+                                n_u8 += 1;
+                            }
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+        }
+        (vaddvq_u32(v_sum) as u64, used_warm, n_u8, n_u16, max_w)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn update_weights_delta_from_warm_neon<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    once: &[u64; NW],
+    multi: &[u64; NW],
+    ge3: &[u64; NW],
+    ww: &[u16],
+    last_sum_w: u64,
+    sh: u32,
+    w_cap_hard: u16,
+    prev_max_w: u16,
+    scratch: &mut WGainScratch,
+) -> (u64, u16, DeltaKind, usize, usize) {
+    use std::arch::aarch64::*;
+    let eff_prev_max = if prev_max_w > 0 { prev_max_w.min(w_cap_hard) } else { w_cap_hard };
+    let d8_guaranteed = (eff_prev_max >> sh) <= 31;
+    let mut n_d8 = 0usize;
+    let mut n_d16 = 0usize;
+    unsafe {
+        let v_one = vdupq_n_u16(1);
+        let v_cap = vdupq_n_u16(w_cap_hard);
+        let v_neg_sh = vdupq_n_s16(-(sh as i16));
+        let v_neg_sh1 = vdupq_n_s16(-((sh + 1) as i16));
+        let t0 = vld1q_u8(NIB_TBL_0.as_ptr());
+        let t1 = vld1q_u8(NIB_TBL_1.as_ptr());
+        let t2 = vld1q_u8(NIB_TBL_2.as_ptr());
+        let t3 = vld1q_u8(NIB_TBL_3.as_ptr());
+        let z = vdupq_n_u16(0);
+        let mut v_max = z;
+        let mut v_max_d8_nib = z;
+        let mut max_d8_scalar = 0u16;
+        let mut v_old_sum = vdupq_n_u32(0);
+        let mut v_new_sum = vdupq_n_u32(0);
+        let w_ptr = scratch.w_u16.as_mut_ptr();
+        let ww_ptr = ww.as_ptr();
+        let d_addrs = scratch.d_row_addrs.as_mut_ptr();
+        let d_luts = scratch.d_luts.as_mut_ptr();
+        let mask_base = ct.mask_nibs.as_ptr() as usize;
+        let n_v_pad = ct.n_v_pad;
+        let half = ct.half;
+        if d8_guaranteed {
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                let base_t = nw_i << 6;
+                if uw == 0 {
+                    for k in 0..8usize {
+                        if base_t + (k << 3) + 8 <= 640 {
+                            vst1q_u16(w_ptr.add(base_t + (k << 3)), z);
+                        }
+                    }
+                } else {
+                    let zw = uw & !once[nw_i];
+                    let mw_bits = uw & multi[nw_i];
+                    let g3w = ge3[nw_i];
+                    for k in 0..8usize {
+                        let t8 = base_t + (k << 3);
+                        if t8 >= half {
+                            break;
+                        }
+                        let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                        if ub == 0 {
+                            vst1q_u16(w_ptr.add(t8), z);
+                            continue;
+                        }
+                        let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                        let vw_old = vandq_u16(vld1q_u16(ww_ptr.add(t8)), um);
+                        debug_assert!(vmaxvq_u16(vw_old) <= eff_prev_max);
+                        let zb = ((zw >> (k << 3)) & 0xFF) as usize;
+                        let mb = ((mw_bits >> (k << 3)) & 0xFF) as usize;
+                        let ch = zb | mb;
+                        if ch == 0 {
+                            vst1q_u16(w_ptr.add(t8), vw_old);
+                            v_max = vmaxq_u16(v_max, vw_old);
+                            continue;
+                        }
+                        let g3b = ((g3w >> (k << 3)) & 0xFF) as usize;
+                        let zm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(zb).as_ptr());
+                        let mm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(mb).as_ptr());
+                        let g3m = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(g3b).as_ptr());
+                        let inc = vmaxq_u16(vshlq_u16(vw_old, v_neg_sh), v_one);
+                        let vw_z = vminq_u16(vaddq_u16(vw_old, inc), v_cap);
+                        let d1 = vshlq_u16(vw_old, v_neg_sh1);
+                        let dec = vaddq_u16(d1, vandq_u16(d1, g3m));
+                        let vw_m = vmaxq_u16(vqsubq_u16(vw_old, dec), v_one);
+                        let vw = vbslq_u16(zm, vw_z, vbslq_u16(mm, vw_m, vw_old));
+                        vst1q_u16(w_ptr.add(t8), vw);
+                        v_old_sum = vpadalq_u16(v_old_sum, vw_old);
+                        v_new_sum = vpadalq_u16(v_new_sum, vw);
+                        v_max = vmaxq_u16(v_max, vw);
+                        let vd = vsubq_s16(vreinterpretq_s16_u16(vw), vreinterpretq_s16_u16(vw_old));
+                        let abs_vd = vreinterpretq_u16_s16(vabsq_s16(vd));
+                        let p2 = vpaddq_u16(abs_vd, abs_vd);
+                        let p4 = vpaddq_u16(p2, p2);
+                        v_max_d8_nib = vmaxq_u16(v_max_d8_nib, p4);
+                        let (lut0, lut1) = build_luts_pair_8bit_neon(vreinterpretq_u16_s16(vd), t0, t1, t2, t3);
+                        let nb0 = (nw_i << 4) + (k << 1);
+                        *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                        vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                        n_d8 += ((ch & 0x0F) != 0) as usize;
+                        *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                        vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                        n_d8 += ((ch & 0xF0) != 0) as usize;
+                    }
+                }
+                nw_i += 1;
+            }
+        } else {
+            let d16_addrs = scratch.d16_row_addrs.as_mut_ptr();
+            let d16_lo = scratch.d16_luts_lo.as_mut_ptr();
+            let d16_hi = scratch.d16_luts_hi.as_mut_ptr();
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                let base_t = nw_i << 6;
+                if uw == 0 {
+                    for k in 0..8usize {
+                        if base_t + (k << 3) + 8 <= 640 {
+                            vst1q_u16(w_ptr.add(base_t + (k << 3)), z);
+                        }
+                    }
+                } else {
+                    let zw = uw & !once[nw_i];
+                    let mw_bits = uw & multi[nw_i];
+                    let g3w = ge3[nw_i];
+                    for k in 0..8usize {
+                        let t8 = base_t + (k << 3);
+                        if t8 >= half {
+                            break;
+                        }
+                        let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                        if ub == 0 {
+                            vst1q_u16(w_ptr.add(t8), z);
+                            continue;
+                        }
+                        let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                        let vw_old = vandq_u16(vld1q_u16(ww_ptr.add(t8)), um);
+                        let zb = ((zw >> (k << 3)) & 0xFF) as usize;
+                        let mb = ((mw_bits >> (k << 3)) & 0xFF) as usize;
+                        let ch = zb | mb;
+                        if ch == 0 {
+                            vst1q_u16(w_ptr.add(t8), vw_old);
+                            v_max = vmaxq_u16(v_max, vw_old);
+                            continue;
+                        }
+                        let g3b = ((g3w >> (k << 3)) & 0xFF) as usize;
+                        let zm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(zb).as_ptr());
+                        let mm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(mb).as_ptr());
+                        let g3m = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(g3b).as_ptr());
+                        let inc = vmaxq_u16(vshlq_u16(vw_old, v_neg_sh), v_one);
+                        let vw_z = vminq_u16(vaddq_u16(vw_old, inc), v_cap);
+                        let d1 = vshlq_u16(vw_old, v_neg_sh1);
+                        let dec = vaddq_u16(d1, vandq_u16(d1, g3m));
+                        let vw_m = vmaxq_u16(vqsubq_u16(vw_old, dec), v_one);
+                        let vw = vbslq_u16(zm, vw_z, vbslq_u16(mm, vw_m, vw_old));
+                        vst1q_u16(w_ptr.add(t8), vw);
+                        v_old_sum = vpadalq_u16(v_old_sum, vw_old);
+                        v_new_sum = vpadalq_u16(v_new_sum, vw);
+                        v_max = vmaxq_u16(v_max, vw);
+                        let vd = vsubq_s16(vreinterpretq_s16_u16(vw), vreinterpretq_s16_u16(vw_old));
+                        let abs_vd = vreinterpretq_u16_s16(vabsq_s16(vd));
+                        let p2 = vpaddq_u16(abs_vd, abs_vd);
+                        let p4 = vpaddq_u16(p2, p2);
+                        let sum_pair = vgetq_lane_u32::<0>(vreinterpretq_u32_u16(p4));
+                        let nb0 = (nw_i << 4) + (k << 1);
+                        if (sum_pair & 0xFF80_FF80) == 0 {
+                            v_max_d8_nib = vmaxq_u16(v_max_d8_nib, p4);
+                            let (lut0, lut1) = build_luts_pair_8bit_neon(vreinterpretq_u16_s16(vd), t0, t1, t2, t3);
+                            *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                            vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                            n_d8 += ((ch & 0x0F) != 0) as usize;
+                            *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                            vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                            n_d8 += ((ch & 0xF0) != 0) as usize;
+                        } else {
+                            if (ch & 0x0F) != 0 {
+                                let addr = mask_base + nb0 * n_v_pad;
+                                if build_delta_lut_2way_neon(
+                                    vget_low_s16(vd),
+                                    (*d_luts.add(n_d8)).as_mut_ptr(),
+                                    (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                    (*d16_hi.add(n_d16)).as_mut_ptr(),
+                                ) {
+                                    *d16_addrs.add(n_d16) = addr;
+                                    n_d16 += 1;
+                                } else {
+                                    *d_addrs.add(n_d8) = addr;
+                                    n_d8 += 1;
+                                    max_d8_scalar = max_d8_scalar.max((sum_pair & 0xFFFF) as u16);
+                                }
+                            }
+                            if (ch & 0xF0) != 0 {
+                                let addr = mask_base + (nb0 + 1) * n_v_pad;
+                                if build_delta_lut_2way_neon(
+                                    vget_high_s16(vd),
+                                    (*d_luts.add(n_d8)).as_mut_ptr(),
+                                    (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                    (*d16_hi.add(n_d16)).as_mut_ptr(),
+                                ) {
+                                    *d16_addrs.add(n_d16) = addr;
+                                    n_d16 += 1;
+                                } else {
+                                    *d_addrs.add(n_d8) = addr;
+                                    n_d8 += 1;
+                                    max_d8_scalar = max_d8_scalar.max((sum_pair >> 16) as u16);
+                                }
+                            }
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+        }
+        let sum_w = (last_sum_w + vaddvq_u32(v_new_sum) as u64).wrapping_sub(vaddvq_u32(v_old_sum) as u64);
+        let max_w = vmaxvq_u16(v_max);
+        let max_nib = vmaxvq_u16(v_max_d8_nib).max(max_d8_scalar);
+        let kind = if max_nib <= 31 {
+            DeltaKind::S31
+        } else if max_nib <= 63 {
+            DeltaKind::S63
+        } else {
+            DeltaKind::D8
+        };
+        (sum_w, max_w, kind, n_d8, n_d16)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+unsafe fn update_weights_delta_inplace_neon<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    once: &[u64; NW],
+    multi: &[u64; NW],
+    ge3: &[u64; NW],
+    last_sum_w: u64,
+    sh: u32,
+    w_cap_hard: u16,
+    prev_max_w: u16,
+    scratch: &mut WGainScratch,
+) -> (u64, u16, DeltaKind, usize, usize) {
+    use std::arch::aarch64::*;
+    let eff_prev_max = if prev_max_w > 0 { prev_max_w.min(w_cap_hard) } else { w_cap_hard };
+    let d8_guaranteed = (eff_prev_max >> sh) <= 31;
+    let mut n_d8 = 0usize;
+    let mut n_d16 = 0usize;
+    unsafe {
+        let v_one = vdupq_n_u16(1);
+        let v_cap = vdupq_n_u16(w_cap_hard);
+        let v_neg_sh = vdupq_n_s16(-(sh as i16));
+        let v_neg_sh1 = vdupq_n_s16(-((sh + 1) as i16));
+        let t0 = vld1q_u8(NIB_TBL_0.as_ptr());
+        let t1 = vld1q_u8(NIB_TBL_1.as_ptr());
+        let t2 = vld1q_u8(NIB_TBL_2.as_ptr());
+        let t3 = vld1q_u8(NIB_TBL_3.as_ptr());
+        let mut v_max = vdupq_n_u16(0);
+        let mut v_max_d8_nib = vdupq_n_u16(0);
+        let mut max_d8_scalar = 0u16;
+        let mut v_old_sum = vdupq_n_u32(0);
+        let mut v_new_sum = vdupq_n_u32(0);
+        let w_ptr = scratch.w_u16.as_mut_ptr();
+        let d_addrs = scratch.d_row_addrs.as_mut_ptr();
+        let d_luts = scratch.d_luts.as_mut_ptr();
+        let mask_base = ct.mask_nibs.as_ptr() as usize;
+        let n_v_pad = ct.n_v_pad;
+        if d8_guaranteed {
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                if uw != 0 {
+                    let zw = uw & !once[nw_i];
+                    let mw_bits = uw & multi[nw_i];
+                    let mut ch_w = zw | mw_bits;
+                    if ch_w != 0 {
+                        let g3w = ge3[nw_i];
+                        let base_t = nw_i << 6;
+                        while ch_w != 0 {
+                            let k = (ch_w.trailing_zeros() >> 3) as usize;
+                            let ch = ((ch_w >> (k << 3)) & 0xFF) as usize;
+                            ch_w &= !(0xFFu64 << (k << 3));
+                            let t8 = base_t + (k << 3);
+                            let zb = ((zw >> (k << 3)) & 0xFF) as usize;
+                            let mb = ((mw_bits >> (k << 3)) & 0xFF) as usize;
+                            let g3b = ((g3w >> (k << 3)) & 0xFF) as usize;
+                            let vw_old = vld1q_u16(w_ptr.add(t8));
+                            debug_assert!(vmaxvq_u16(vw_old) <= eff_prev_max);
+                            let zm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(zb).as_ptr());
+                            let mm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(mb).as_ptr());
+                            let g3m = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(g3b).as_ptr());
+                            let inc = vmaxq_u16(vshlq_u16(vw_old, v_neg_sh), v_one);
+                            let vw_z = vminq_u16(vaddq_u16(vw_old, inc), v_cap);
+                            let d1 = vshlq_u16(vw_old, v_neg_sh1);
+                            let dec = vaddq_u16(d1, vandq_u16(d1, g3m));
+                            let vw_m = vmaxq_u16(vqsubq_u16(vw_old, dec), v_one);
+                            let vw = vbslq_u16(zm, vw_z, vbslq_u16(mm, vw_m, vw_old));
+                            vst1q_u16(w_ptr.add(t8), vw);
+                            v_old_sum = vpadalq_u16(v_old_sum, vw_old);
+                            v_new_sum = vpadalq_u16(v_new_sum, vw);
+                            v_max = vmaxq_u16(v_max, vw);
+                            let vd = vsubq_s16(vreinterpretq_s16_u16(vw), vreinterpretq_s16_u16(vw_old));
+                            let abs_vd = vreinterpretq_u16_s16(vabsq_s16(vd));
+                            let p2 = vpaddq_u16(abs_vd, abs_vd);
+                            let p4 = vpaddq_u16(p2, p2);
+                            v_max_d8_nib = vmaxq_u16(v_max_d8_nib, p4);
+                            let (lut0, lut1) = build_luts_pair_8bit_neon(vreinterpretq_u16_s16(vd), t0, t1, t2, t3);
+                            let nb0 = (nw_i << 4) + (k << 1);
+                            *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                            vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                            n_d8 += ((ch & 0x0F) != 0) as usize;
+                            *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                            vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                            n_d8 += ((ch & 0xF0) != 0) as usize;
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+        } else {
+            let d16_addrs = scratch.d16_row_addrs.as_mut_ptr();
+            let d16_lo = scratch.d16_luts_lo.as_mut_ptr();
+            let d16_hi = scratch.d16_luts_hi.as_mut_ptr();
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let uw = uncov.w[nw_i];
+                if uw != 0 {
+                    let zw = uw & !once[nw_i];
+                    let mw_bits = uw & multi[nw_i];
+                    let mut ch_w = zw | mw_bits;
+                    if ch_w != 0 {
+                        let g3w = ge3[nw_i];
+                        let base_t = nw_i << 6;
+                        while ch_w != 0 {
+                            let k = (ch_w.trailing_zeros() >> 3) as usize;
+                            let ch = ((ch_w >> (k << 3)) & 0xFF) as usize;
+                            ch_w &= !(0xFFu64 << (k << 3));
+                            let t8 = base_t + (k << 3);
+                            let zb = ((zw >> (k << 3)) & 0xFF) as usize;
+                            let mb = ((mw_bits >> (k << 3)) & 0xFF) as usize;
+                            let g3b = ((g3w >> (k << 3)) & 0xFF) as usize;
+                            let vw_old = vld1q_u16(w_ptr.add(t8));
+                            let zm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(zb).as_ptr());
+                            let mm = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(mb).as_ptr());
+                            let g3m = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(g3b).as_ptr());
+                            let inc = vmaxq_u16(vshlq_u16(vw_old, v_neg_sh), v_one);
+                            let vw_z = vminq_u16(vaddq_u16(vw_old, inc), v_cap);
+                            let d1 = vshlq_u16(vw_old, v_neg_sh1);
+                            let dec = vaddq_u16(d1, vandq_u16(d1, g3m));
+                            let vw_m = vmaxq_u16(vqsubq_u16(vw_old, dec), v_one);
+                            let vw = vbslq_u16(zm, vw_z, vbslq_u16(mm, vw_m, vw_old));
+                            vst1q_u16(w_ptr.add(t8), vw);
+                            v_old_sum = vpadalq_u16(v_old_sum, vw_old);
+                            v_new_sum = vpadalq_u16(v_new_sum, vw);
+                            v_max = vmaxq_u16(v_max, vw);
+                            let vd = vsubq_s16(vreinterpretq_s16_u16(vw), vreinterpretq_s16_u16(vw_old));
+                            let abs_vd = vreinterpretq_u16_s16(vabsq_s16(vd));
+                            let p2 = vpaddq_u16(abs_vd, abs_vd);
+                            let p4 = vpaddq_u16(p2, p2);
+                            let sum_pair = vgetq_lane_u32::<0>(vreinterpretq_u32_u16(p4));
+                            let nb0 = (nw_i << 4) + (k << 1);
+                            if (sum_pair & 0xFF80_FF80) == 0 {
+                                v_max_d8_nib = vmaxq_u16(v_max_d8_nib, p4);
+                                let (lut0, lut1) = build_luts_pair_8bit_neon(vreinterpretq_u16_s16(vd), t0, t1, t2, t3);
+                                *d_addrs.add(n_d8) = mask_base + nb0 * n_v_pad;
+                                vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut0);
+                                n_d8 += ((ch & 0x0F) != 0) as usize;
+                                *d_addrs.add(n_d8) = mask_base + (nb0 + 1) * n_v_pad;
+                                vst1q_u8((*d_luts.add(n_d8)).as_mut_ptr(), lut1);
+                                n_d8 += ((ch & 0xF0) != 0) as usize;
+                            } else {
+                                if (ch & 0x0F) != 0 {
+                                    let addr = mask_base + nb0 * n_v_pad;
+                                    if build_delta_lut_2way_neon(
+                                        vget_low_s16(vd),
+                                        (*d_luts.add(n_d8)).as_mut_ptr(),
+                                        (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                        (*d16_hi.add(n_d16)).as_mut_ptr(),
+                                    ) {
+                                        *d16_addrs.add(n_d16) = addr;
+                                        n_d16 += 1;
+                                    } else {
+                                        *d_addrs.add(n_d8) = addr;
+                                        n_d8 += 1;
+                                        max_d8_scalar = max_d8_scalar.max((sum_pair & 0xFFFF) as u16);
+                                    }
+                                }
+                                if (ch & 0xF0) != 0 {
+                                    let addr = mask_base + (nb0 + 1) * n_v_pad;
+                                    if build_delta_lut_2way_neon(
+                                        vget_high_s16(vd),
+                                        (*d_luts.add(n_d8)).as_mut_ptr(),
+                                        (*d16_lo.add(n_d16)).as_mut_ptr(),
+                                        (*d16_hi.add(n_d16)).as_mut_ptr(),
+                                    ) {
+                                        *d16_addrs.add(n_d16) = addr;
+                                        n_d16 += 1;
+                                    } else {
+                                        *d_addrs.add(n_d8) = addr;
+                                        n_d8 += 1;
+                                        max_d8_scalar = max_d8_scalar.max((sum_pair >> 16) as u16);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                nw_i += 1;
+            }
+        }
+        let sum_w = (last_sum_w + vaddvq_u32(v_new_sum) as u64).wrapping_sub(vaddvq_u32(v_old_sum) as u64);
+        let max_w = vmaxvq_u16(v_max);
+        let max_nib = vmaxvq_u16(v_max_d8_nib).max(max_d8_scalar);
+        let kind = if max_nib <= 31 {
+            DeltaKind::S31
+        } else if max_nib <= 63 {
+            DeltaKind::S63
+        } else {
+            DeltaKind::D8
+        };
+        (sum_w, max_w, kind, n_d8, n_d16)
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[inline(never)]
+unsafe fn rescale_weights_and_luts_neon<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    scratch: &mut WGainScratch,
+) -> (u64, usize, usize) {
+    use std::arch::aarch64::*;
+    let mut n_u8 = 0usize;
+    let mut n_u16 = 0usize;
+    unsafe {
+        let v_one = vdupq_n_u16(1);
+        let mut v_sum2 = vdupq_n_u32(0);
+        let w_ptr = scratch.w_u16.as_mut_ptr();
+        let lut_lo_ptr = scratch.lut_lo.as_mut_ptr();
+        let lut_hi_ptr = scratch.lut_hi.as_mut_ptr();
+        let u8_offs = scratch.u8_row_offs.as_mut_ptr();
+        let u8_idx = scratch.u8_lut_idx.as_mut_ptr();
+        let u16_offs = scratch.u16_row_offs.as_mut_ptr();
+        let u16_idx = scratch.u16_lut_idx.as_mut_ptr();
+        let n_v_pad = ct.n_v_pad;
+        let mut nw2 = 0;
+        while nw2 < NW {
+            let uw = uncov.w[nw2];
+            if uw != 0 {
+                let base_t = nw2 << 6;
+                for k in 0..8usize {
+                    let ub = ((uw >> (k << 3)) & 0xFF) as usize;
+                    if ub == 0 {
+                        continue;
+                    }
+                    let t8 = base_t + (k << 3);
+                    let um = vld1q_u16(BYTE_TO_U16_MASK.get_unchecked(ub).as_ptr());
+                    let vw = vandq_u16(vmaxq_u16(vshrq_n_u16::<1>(vld1q_u16(w_ptr.add(t8))), v_one), um);
+                    vst1q_u16(w_ptr.add(t8), vw);
+                    v_sum2 = vpadalq_u16(v_sum2, vw);
+                    if (ub & 0x0F) != 0 {
+                        let nb = (nw2 << 4) + (k << 1);
+                        let roff = nb * n_v_pad;
+                        let is_u16 = build_nib_lut_from_v4_neon(
+                            vget_low_u16(vw),
+                            &mut *lut_lo_ptr.add(nb),
+                            &mut *lut_hi_ptr.add(nb),
+                        );
+                        if is_u16 {
+                            *u16_offs.add(n_u16) = roff;
+                            *u16_idx.add(n_u16) = nb as u8;
+                            n_u16 += 1;
+                        } else {
+                            *u8_offs.add(n_u8) = roff;
+                            *u8_idx.add(n_u8) = nb as u8;
+                            n_u8 += 1;
+                        }
+                    }
+                    if (ub & 0xF0) != 0 {
+                        let nb = (nw2 << 4) + (k << 1) + 1;
+                        let roff = nb * n_v_pad;
+                        let is_u16 = build_nib_lut_from_v4_neon(
+                            vget_high_u16(vw),
+                            &mut *lut_lo_ptr.add(nb),
+                            &mut *lut_hi_ptr.add(nb),
+                        );
+                        if is_u16 {
+                            *u16_offs.add(n_u16) = roff;
+                            *u16_idx.add(n_u16) = nb as u8;
+                            n_u16 += 1;
+                        } else {
+                            *u8_offs.add(n_u8) = roff;
+                            *u8_idx.add(n_u8) = nb as u8;
+                            n_u8 += 1;
+                        }
+                    }
+                }
+            }
+            nw2 += 1;
+        }
+        (vaddvq_u32(v_sum2) as u64, n_u8, n_u16)
+    }
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn hw_weighted_check_pattab<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+    allowed_full: &BitSet,
+    rem: usize,
+    na: &mut usize,
+    total_deletions: &mut u32,
+    rounds: u32,
+    last_sum_w: u64,
+    last_top_sum: &mut u64,
+    scratch: &mut WGainScratch,
+) -> Option<WGainStats> {
+    let slack = *last_top_sum - last_sum_w;
+    if *na > 64 || slack > scratch.top[0] {
+        return None;
+    }
+    let m = *na;
+    let mut sorted = [(0u64, 0u16); 64];
+    let mut si = 0usize;
+    for wi in 0..NW {
+        let mut bits = allowed_full.w[wi] & !forb.w[wi];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let v = (wi << 6) + b;
+            sorted[si] = (scratch.gains_u16[v] as u64, v as u16);
+            si += 1;
+        }
+    }
+    sorted[..m].sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    let mut feasible = false;
+    let mut feas_i = 0usize;
+    for i in 0..=(m - rem) {
+        let (g0, v0_16) = sorted[i];
+        if g0 >= last_sum_w {
+            feasible = true;
+            feas_i = i;
+            break;
+        }
+        if g0 + ((rem as u64 - 1).saturating_mul(sorted[i + 1].0)) < last_sum_w {
+            break;
+        }
+        let rem_need = last_sum_w - g0;
+        let v0 = v0_16 as usize;
+        let m0 = &ct.masks[v0];
+        let mut m0_uncov = [0u64; NW];
+        let mut nw_i = 0;
+        while nw_i < NW {
+            m0_uncov[nw_i] = m0.w[nw_i] & uncov.w[nw_i];
+            nw_i += 1;
+        }
+        let mut top_res = [0u64; MAX_N];
+        let mut kth_res = 0u64;
+        for j in (i + 1)..m {
+            let (gj, vj16) = sorted[j];
+            if gj <= kth_res {
+                break;
+            }
+            let mv = &ct.masks[vj16 as usize];
+            let mut ov_w = 0u64;
+            let mut nw_j = 0;
+            while nw_j < NW {
+                let mut bits = m0_uncov[nw_j] & mv.w[nw_j];
+                while bits != 0 {
+                    let b = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    ov_w += scratch.w_u16[(nw_j << 6) + b] as u64;
+                }
+                nw_j += 1;
+            }
+            let rg = gj - ov_w;
+            if rg > kth_res {
+                let mut pos = rem - 2;
+                while pos > 0 && top_res[pos - 1] < rg {
+                    top_res[pos] = top_res[pos - 1];
+                    pos -= 1;
+                }
+                top_res[pos] = rg;
+                kth_res = top_res[rem - 2];
+            }
+        }
+        let res_sum: u64 = top_res[..rem - 1].iter().sum();
+        if res_sum >= rem_need {
+            feasible = true;
+            feas_i = i;
+            break;
+        }
+    }
+    if !feasible {
+        return Some(WGainStats {
+            pruned: true,
+            hw_pruned: true,
+            deletions: *total_deletions,
+            rounds,
+            sum_w: last_sum_w,
+            top_sum: *last_top_sum,
+        });
+    }
+    if feas_i > 0 {
+        scratch.last_n_blks = 0;
+        for &(_, vk16) in &sorted[..feas_i] {
+            let vk = vk16 as usize;
+            if !forb.test(vk) {
+                forb.set(vk);
+                *total_deletions += 1;
+                *na -= 1;
+            }
+        }
+        if *na < rem {
+            return Some(WGainStats {
+                pruned: true,
+                hw_pruned: true,
+                deletions: *total_deletions,
+                rounds,
+                sum_w: last_sum_w,
+                top_sum: *last_top_sum,
+            });
+        }
+        scratch.top[..rem].fill(0);
+        scratch.top_v[..rem].fill(0);
+        let mut kth2 = 0u64;
+        for &(_, v16) in &sorted[feas_i..m] {
+            let g = scratch.gains_u16[v16 as usize] as u64;
+            if g > kth2 {
+                let mut j = rem - 1;
+                while j > 0 && scratch.top[j - 1] < g {
+                    scratch.top[j] = scratch.top[j - 1];
+                    scratch.top_v[j] = scratch.top_v[j - 1];
+                    j -= 1;
+                }
+                scratch.top[j] = g;
+                scratch.top_v[j] = v16;
+                kth2 = scratch.top[rem - 1];
+            }
+        }
+        *last_top_sum = scratch.top[..rem].iter().sum();
+        scratch.last_g_next = u16::MAX;
+        if *last_top_sum < last_sum_w {
+            return Some(WGainStats {
+                pruned: true,
+                hw_pruned: true,
+                deletions: *total_deletions,
+                rounds,
+                sum_w: last_sum_w,
+                top_sum: *last_top_sum,
+            });
+        }
+    }
+    None
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn ovlcore_finish_pattab<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    orig_forb: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+    allowed_full: &BitSet,
+    rem: usize,
+    total_deletions: &mut u32,
+    rounds: u32,
+    last_sum_w: u64,
+    last_top_sum: u64,
+    deg: &mut [u16],
+    scratch: &mut WGainScratch,
+) -> Option<WGainStats> {
+    let mut nu = 0usize;
+    let mut w_idx = 0;
+    while w_idx < NW {
+        let mut bits = uncov.w[w_idx];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            scratch.uncov_arr[nu] = ((w_idx << 6) + b) as u16;
+            nu += 1;
+        }
+        w_idx += 1;
+    }
+    let mut a_arr = [0u16; 32];
+    let mut ai = 0usize;
+    for wi in 0..NW {
+        let mut bits = allowed_full.w[wi] & !forb.w[wi];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            a_arr[ai] = ((wi << 6) + b) as u16;
+            ai += 1;
+        }
+    }
+    let newly_forb = forb.and_not(orig_forb);
+    for wi in 0..NW {
+        let mut bits = newly_forb.w[wi];
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            dec_deg_for_v_small::<NW>(ct, (wi << 6) + b, uncov, deg);
+        }
+    }
+    let (opruned, odels) = ovlcore_prune_small::<NW>(
+        ct,
+        uncov,
+        &scratch.uncov_arr[..nu],
+        forb,
+        deg,
+        rem,
+        last_sum_w,
+        last_top_sum,
+        scratch.top[0],
+        &a_arr[..ai],
+        |v| scratch.gains_u16[v] as u64,
+        |t| scratch.w_u16[t] as u64,
+    );
+    if odels > 0 {
+        scratch.last_n_blks = 0;
+    }
+    *total_deletions += odels;
+    if opruned {
+        return Some(WGainStats {
+            pruned: true,
+            hw_pruned: true,
+            deletions: *total_deletions,
+            rounds,
+            sum_w: last_sum_w,
+            top_sum: last_top_sum,
+        });
+    }
+    None
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn b2_disjoint_cut_pattab<const NW: usize>(
+    ct: &CoverTables,
+    uncov: &SmallBitSet<NW>,
+    forb: &SmallBitSet<NW>,
+    allowed_full: &BitSet,
+    rem: usize,
+    sum_w: u64,
+    top_sum: u64,
+    scratch: &WGainScratch,
+) -> bool {
+    if rem < 2 || sum_w == 0 || top_sum < sum_w {
+        return false;
+    }
+    let gains = &scratch.gains_u16;
+    let mut once = [0u64; NW];
+    let mut g_min1 = u16::MAX;
+    let mut g_min2 = u16::MAX;
+    for r_idx in 0..rem {
+        let tv = unsafe { *scratch.top_v.get_unchecked(r_idx) } as usize;
+        let gv = if tv > 0 {
+            let mv = &unsafe { ct.masks.get_unchecked(tv) }.w;
+            let mut mw = 0;
+            while mw < NW {
+                once[mw] |= mv[mw];
+                mw += 1;
+            }
+            unsafe { *gains.get_unchecked(tv) }
+        } else {
+            0
+        };
+        if gv <= g_min1 {
+            g_min2 = g_min1;
+            g_min1 = gv;
+        } else if gv < g_min2 {
+            g_min2 = gv;
+        }
+    }
+    let top_rem_m2 = top_sum.saturating_sub((g_min1 as u64) + (g_min2 as u64));
+    let mut avail_w = [0u64; NW];
+    let mut wi = 0;
+    while wi < NW {
+        avail_w[wi] = allowed_full.w[wi] & !forb.w[wi];
+        wi += 1;
+    }
+    const CAP: usize = 12;
+    let mut cand_m = [0u16; CAP];
+    let mut cand_cov = [[0u64; NW]; CAP];
+    let mut n_cand = 0usize;
+    let mut nw_i = 0;
+    while nw_i < NW {
+        let mut zw = uncov.w[nw_i] & !once[nw_i];
+        while zw != 0 {
+            let b = zw.trailing_zeros() as usize;
+            zw &= zw - 1;
+            let t = (nw_i << 6) + b;
+            let cov_bits = &unsafe { ct.coverer_bits.get_unchecked(t) }.w;
+            let mut ct_w = [0u64; NW];
+            let mut any = 0u64;
+            let mut m_t = 0u16;
+            let mut k = 0;
+            while k < NW {
+                let mut bits = avail_w[k] & cov_bits[k];
+                ct_w[k] = bits;
+                any |= bits;
+                while bits != 0 {
+                    let bit = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let v = (k << 6) + bit;
+                    let gv = unsafe { *gains.get_unchecked(v) };
+                    if gv > m_t {
+                        m_t = gv;
+                    }
+                }
+                k += 1;
+            }
+            if any == 0 {
+                return true;
+            }
+            if n_cand < CAP {
+                let mut pos = n_cand;
+                while pos > 0 && cand_m[pos - 1] > m_t {
+                    cand_m[pos] = cand_m[pos - 1];
+                    cand_cov[pos] = cand_cov[pos - 1];
+                    pos -= 1;
+                }
+                cand_m[pos] = m_t;
+                cand_cov[pos] = ct_w;
+                n_cand += 1;
+            } else if m_t < cand_m[CAP - 1] {
+                let mut pos = CAP - 1;
+                while pos > 0 && cand_m[pos - 1] > m_t {
+                    cand_m[pos] = cand_m[pos - 1];
+                    cand_cov[pos] = cand_cov[pos - 1];
+                    pos -= 1;
+                }
+                cand_m[pos] = m_t;
+                cand_cov[pos] = ct_w;
+            }
+        }
+        nw_i += 1;
+    }
+    for i in 0..n_cand {
+        let mi = cand_m[i] as u64;
+        if mi + mi + top_rem_m2 >= sum_w {
+            break;
+        }
+        for j in (i + 1)..n_cand {
+            let mj = cand_m[j] as u64;
+            if mi + mj + top_rem_m2 >= sum_w {
+                break;
+            }
+            let mut inter = 0u64;
+            let mut k = 0;
+            while k < NW {
+                inter |= cand_cov[i][k] & cand_cov[j][k];
+                k += 1;
+            }
+            if inter == 0 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 #[inline(never)]
@@ -2917,6 +7562,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
     max_rounds: u32,
     mut warm_w_u16: Option<&mut [u16]>,
     pre_r0: Option<WarmR0State>,
+    warm_is_private: bool,
+    need_final_top_v: bool,
     deg: &mut [u16],
     scratch: &mut WGainScratch,
 ) -> WGainStats {
@@ -2929,21 +7576,24 @@ pub fn wgain_finish_pattab<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
     assert!(NW <= 10);
-    let orig_forb = *forb;
-    let mut avail_w = [0u64; NW];
+    let orig_forb = if use_ovlcore { Some(*forb) } else { None };
     let mut na = 0usize;
     let mut n_blks = 0usize;
-    let mut w_i = 0;
-    while w_i < NW {
-        let avail = allowed_full.w[w_i] & !forb.w[w_i];
-        avail_w[w_i] = avail;
-        if avail != 0 {
-            na += avail.count_ones() as usize;
-            if pre_r0.is_none() {
+    if let Some(pre) = pre_r0 {
+        na = pre.na;
+        n_blks = pre.n_blks;
+    } else {
+        let mut w_i = 0;
+        while w_i < NW {
+            let avail = allowed_full.w[w_i] & !forb.w[w_i];
+            if avail != 0 {
+                na += avail.count_ones() as usize;
                 for s in 0..4usize {
                     let m16 = ((avail >> (s << 4)) & 0xFFFF) as u16;
                     if m16 != 0 {
@@ -2955,8 +7605,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
                     }
                 }
             }
+            w_i += 1;
         }
-        w_i += 1;
     }
 
     if na < rem {
@@ -2965,6 +7615,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -2996,7 +7648,35 @@ pub fn wgain_finish_pattab<const NW: usize>(
     };
     let max_sh = if u8_mode { 3u32 } else { 4u32 };
     let base_max_rounds = max_rounds.clamp(1, 32);
-    let eff_max_rounds = if fast_exit >= 2 {
+    let adaptive_mode = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let eff_max_rounds = if adaptive_mode == 1 {
+        match rem {
+            0..=2 => 4,
+            3 => 6,
+            4 => 8,
+            5..=6 => 10,
+            7..=8 => 14,
+            _ => 20,
+        }
+    } else if adaptive_mode == 2 {
+        match rem {
+            0..=2 => 3,
+            3 => 5,
+            4 => 7,
+            5..=6 => 9,
+            7..=8 => 12,
+            _ => 16,
+        }
+    } else if adaptive_mode == 3 {
+        match rem {
+            0..=2 => 3,
+            3 => 5,
+            4 => 8,
+            5..=6 => 11,
+            7..=8 => 16,
+            _ => 24,
+        }
+    } else if fast_exit >= 2 {
         if rem <= 3 {
             base_max_rounds.min(2)
         } else if rem == 4 {
@@ -3007,12 +7687,21 @@ pub fn wgain_finish_pattab<const NW: usize>(
     } else {
         base_max_rounds
     };
+    let step_mode = WGAIN_STEP_MODE.load(Ordering::Relaxed);
+    let dead_chk = WGAIN_DEAD_CHK.load(Ordering::Relaxed);
+    let b2_mode = WGAIN_B2.load(Ordering::Relaxed);
+    let ext_extra: u32 = match step_mode {
+        4 | 5 => 5,
+        6 => 4,
+        _ => 0,
+    };
+    let max_possible_rounds = (eff_max_rounds + ext_extra).min(32);
+    let mut cur_max_rounds = eff_max_rounds;
 
     let mut total_deletions = 0u32;
     let mut rounds = 0u32;
     let mut last_sum_w = 0u64;
     let mut last_top_sum = 0u64;
-    let mut n_act = 0usize;
     let mut n_u8 = 0usize;
     let mut n_u16 = 0usize;
     let mut prev_kth = 0u16;
@@ -3022,17 +7711,21 @@ pub fn wgain_finish_pattab<const NW: usize>(
     let mut reset_cold_next = false;
     let mut reset_done = false;
     let mut used_warm_r0 = false;
+    let mut w_u16_ready = false;
+    let mut gains_valid = false;
+    let mut prev_round_del = 0u32;
+    let mut cur_max_w: u16 = 0;
 
     if let Some(pre) = pre_r0 {
         rounds = 1;
         last_sum_w = pre.sum_w;
         last_top_sum = pre.top_sum;
+        cur_max_w = pre.max_w;
         scratch.top[0] = pre.top0;
+        scratch.last_g_next = pre.g_next;
+        scratch.last_kth = pre.kth as u16;
         prev_kth = pre.kth as u16;
-        n_act = pre.n_act;
-        n_u8 = pre.n_u8;
-        n_u16 = pre.n_u16;
-        n_blks = pre.n_blks;
+        prev_round_del = pre.dels;
         used_warm_r0 = true;
         if pre.dels > 0 {
             best_gap = ((pre.top_sum - pre.sum_w) << 10) / pre.sum_w.max(1);
@@ -3047,175 +7740,187 @@ pub fn wgain_finish_pattab<const NW: usize>(
         } else {
             start_round = eff_max_rounds;
         }
+        if pre.luts_ready {
+            n_u8 = pre.n_u8;
+            n_u16 = pre.n_u16;
+            w_u16_ready = true;
+        }
+        gains_valid = !reset_cold_next;
     }
 
-    for round in start_round..eff_max_rounds {
+    let mut round = start_round;
+    while round < cur_max_rounds {
         rounds = round + 1;
-        let mut sum_w = 0u64;
+        let sum_w: u64;
+        let mut use_delta_eval = false;
+        let mut delta_kind = DeltaKind::Mixed;
+        let mut n_d8 = 0usize;
+        let mut n_d16 = 0usize;
 
         if reset_cold_next {
             reset_cold_next = false;
+            w_u16_ready = true;
             prev_kth = 0;
-            n_u8 = 0;
-            n_u16 = 0;
-            let mut nw_i = 0;
-            while nw_i < NW {
-                let mut uw = uncov.w[nw_i];
-                while uw != 0 {
-                    let b = uw.trailing_zeros() as usize;
-                    uw &= uw - 1;
-                    unsafe { *scratch.w_u16.get_unchecked_mut((nw_i << 6) + b) = w0_cold };
-                    sum_w += w0_cold as u64;
-                }
-                nw_i += 1;
+            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+            {
+                let (sw, _, u8c, u16c, mw) = unsafe {
+                    init_weights_and_luts_neon::<NW>(ct, uncov, None, w0_cold, w_cap_hard, scratch)
+                };
+                sum_w = sw;
+                n_u8 = u8c;
+                n_u16 = u16c;
+                cur_max_w = mw;
             }
-            for a in 0..n_act {
-                unsafe {
-                    let nb = *scratch.active_nibs.get_unchecked(a) as usize;
-                    let nib_mask = *scratch.active_nib_masks.get_unchecked(a);
-                    let t0 = nb << 2;
-                    let w0 = if (nib_mask & 1) != 0 { *scratch.w_u16.get_unchecked(t0) } else { 0 };
-                    let w1 = if (nib_mask & 2) != 0 { *scratch.w_u16.get_unchecked(t0 + 1) } else { 0 };
-                    let w2 = if (nib_mask & 4) != 0 { *scratch.w_u16.get_unchecked(t0 + 2) } else { 0 };
-                    let w3 = if (nib_mask & 8) != 0 { *scratch.w_u16.get_unchecked(t0 + 3) } else { 0 };
-                    let is_u16 = build_nib_lut_auto(
-                        w0,
-                        w1,
-                        w2,
-                        w3,
-                        scratch.lut_lo.get_unchecked_mut(a),
-                        scratch.lut_hi.get_unchecked_mut(a),
-                    );
-                    *scratch.nib_is_u16.get_unchecked_mut(a) = is_u16;
-                    let roff = *scratch.active_row_offs.get_unchecked(a);
-                    if is_u16 {
-                        *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
-                        *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = a as u8;
-                        n_u16 += 1;
-                    } else {
-                        *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
-                        *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = a as u8;
-                        n_u8 += 1;
+            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            {
+                let mut sw = 0u64;
+                n_u8 = 0;
+                n_u16 = 0;
+                cur_max_w = w0_cold;
+                let mut nw_i = 0;
+                while nw_i < NW {
+                    let mut uw = uncov.w[nw_i];
+                    while uw != 0 {
+                        let s = (uw.trailing_zeros() >> 2) as usize;
+                        let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                        uw &= !(0xFu64 << (s << 2));
+                        let nb = (nw_i << 4) + s;
+                        let t0 = (nw_i << 6) + (s << 2);
+                        let w0 = if (nib_mask & 1) != 0 { scratch.w_u16[t0] = w0_cold; w0_cold } else { 0 };
+                        let w1 = if (nib_mask & 2) != 0 { scratch.w_u16[t0 + 1] = w0_cold; w0_cold } else { 0 };
+                        let w2 = if (nib_mask & 4) != 0 { scratch.w_u16[t0 + 2] = w0_cold; w0_cold } else { 0 };
+                        let w3 = if (nib_mask & 8) != 0 { scratch.w_u16[t0 + 3] = w0_cold; w0_cold } else { 0 };
+                        sw += (w0 + w1 + w2 + w3) as u64;
+                        let roff = nb * ct.n_v_pad;
+                        let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
+                        if is_u16 {
+                            scratch.u16_row_offs[n_u16] = roff;
+                            scratch.u16_lut_idx[n_u16] = nb as u8;
+                            n_u16 += 1;
+                        } else {
+                            scratch.u8_row_offs[n_u8] = roff;
+                            scratch.u8_lut_idx[n_u8] = nb as u8;
+                            n_u8 += 1;
+                        }
                     }
+                    nw_i += 1;
                 }
+                sum_w = sw;
             }
         } else if round == 0 {
-            n_act = 0;
-            n_u8 = 0;
-            n_u16 = 0;
-            let mut nw_i = 0;
-            if let Some(ref ww) = warm_w_u16 {
-                while nw_i < NW {
-                    let mut uw = uncov.w[nw_i];
-                    while uw != 0 {
-                        let s = (uw.trailing_zeros() >> 2) as usize;
-                        let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
-                        uw &= !(0xFu64 << (s << 2));
-                        let nb = (nw_i << 4) + s;
-                        let t0 = (nw_i << 6) + (s << 2);
-                        let w0 = if (nib_mask & 1) != 0 {
-                            let wv = unsafe { *ww.get_unchecked(t0) };
-                            let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                            unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
-                            wt
-                        } else {
-                            0
-                        };
-                        let w1 = if (nib_mask & 2) != 0 {
-                            let wv = unsafe { *ww.get_unchecked(t0 + 1) };
-                            let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                            unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
-                            wt
-                        } else {
-                            0
-                        };
-                        let w2 = if (nib_mask & 4) != 0 {
-                            let wv = unsafe { *ww.get_unchecked(t0 + 2) };
-                            let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                            unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
-                            wt
-                        } else {
-                            0
-                        };
-                        let w3 = if (nib_mask & 8) != 0 {
-                            let wv = unsafe { *ww.get_unchecked(t0 + 3) };
-                            let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                            unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
-                            wt
-                        } else {
-                            0
-                        };
-                        sum_w += (w0 + w1 + w2 + w3) as u64;
-                        let roff = nb * ct.n_v_pad;
-                        unsafe {
-                            let is_u16 = build_nib_lut_auto(
-                                w0,
-                                w1,
-                                w2,
-                                w3,
-                                scratch.lut_lo.get_unchecked_mut(n_act),
-                                scratch.lut_hi.get_unchecked_mut(n_act),
-                            );
-                            *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
-                            *scratch.active_nib_masks.get_unchecked_mut(n_act) = nib_mask;
-                            *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
-                            *scratch.nib_is_u16.get_unchecked_mut(n_act) = is_u16;
+            w_u16_ready = true;
+            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+            {
+                let (sw, uw_flag, u8c, u16c, mw) = unsafe {
+                    init_weights_and_luts_neon::<NW>(ct, uncov, warm_w_u16.as_deref(), w0_cold, w_cap_hard, scratch)
+                };
+                sum_w = sw;
+                if uw_flag {
+                    used_warm_r0 = true;
+                }
+                n_u8 = u8c;
+                n_u16 = u16c;
+                cur_max_w = mw;
+            }
+            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            {
+                let mut sw = 0u64;
+                let mut mw_acc = 0u16;
+                n_u8 = 0;
+                n_u16 = 0;
+                let mut nw_i = 0;
+                if let Some(ref ww) = warm_w_u16 {
+                    while nw_i < NW {
+                        let mut uw = uncov.w[nw_i];
+                        while uw != 0 {
+                            let s = (uw.trailing_zeros() >> 2) as usize;
+                            let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                            uw &= !(0xFu64 << (s << 2));
+                            let nb = (nw_i << 4) + s;
+                            let t0 = (nw_i << 6) + (s << 2);
+                            let w0 = if (nib_mask & 1) != 0 {
+                                let wv = unsafe { *ww.get_unchecked(t0) };
+                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
+                                mw_acc = mw_acc.max(wt);
+                                wt
+                            } else {
+                                0
+                            };
+                            let w1 = if (nib_mask & 2) != 0 {
+                                let wv = unsafe { *ww.get_unchecked(t0 + 1) };
+                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
+                                mw_acc = mw_acc.max(wt);
+                                wt
+                            } else {
+                                0
+                            };
+                            let w2 = if (nib_mask & 4) != 0 {
+                                let wv = unsafe { *ww.get_unchecked(t0 + 2) };
+                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
+                                mw_acc = mw_acc.max(wt);
+                                wt
+                            } else {
+                                0
+                            };
+                            let w3 = if (nib_mask & 8) != 0 {
+                                let wv = unsafe { *ww.get_unchecked(t0 + 3) };
+                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
+                                mw_acc = mw_acc.max(wt);
+                                wt
+                            } else {
+                                0
+                            };
+                            sw += (w0 + w1 + w2 + w3) as u64;
+                            let roff = nb * ct.n_v_pad;
+                            let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
                             if is_u16 {
-                                *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
-                                *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = n_act as u8;
+                                scratch.u16_row_offs[n_u16] = roff;
+                                scratch.u16_lut_idx[n_u16] = nb as u8;
                                 n_u16 += 1;
                             } else {
-                                *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
-                                *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = n_act as u8;
+                                scratch.u8_row_offs[n_u8] = roff;
+                                scratch.u8_lut_idx[n_u8] = nb as u8;
                                 n_u8 += 1;
                             }
                         }
-                        n_act += 1;
+                        nw_i += 1;
                     }
-                    nw_i += 1;
-                }
-            } else {
-                while nw_i < NW {
-                    let mut uw = uncov.w[nw_i];
-                    while uw != 0 {
-                        let s = (uw.trailing_zeros() >> 2) as usize;
-                        let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
-                        uw &= !(0xFu64 << (s << 2));
-                        let nb = (nw_i << 4) + s;
-                        let t0 = (nw_i << 6) + (s << 2);
-                        let w0 = if (nib_mask & 1) != 0 { unsafe { *scratch.w_u16.get_unchecked_mut(t0) = w0_cold }; w0_cold } else { 0 };
-                        let w1 = if (nib_mask & 2) != 0 { unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = w0_cold }; w0_cold } else { 0 };
-                        let w2 = if (nib_mask & 4) != 0 { unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = w0_cold }; w0_cold } else { 0 };
-                        let w3 = if (nib_mask & 8) != 0 { unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = w0_cold }; w0_cold } else { 0 };
-                        sum_w += (w0 + w1 + w2 + w3) as u64;
-                        let roff = nb * ct.n_v_pad;
-                        unsafe {
-                            let is_u16 = build_nib_lut_auto(
-                                w0,
-                                w1,
-                                w2,
-                                w3,
-                                scratch.lut_lo.get_unchecked_mut(n_act),
-                                scratch.lut_hi.get_unchecked_mut(n_act),
-                            );
-                            *scratch.active_nibs.get_unchecked_mut(n_act) = nb as u16;
-                            *scratch.active_nib_masks.get_unchecked_mut(n_act) = nib_mask;
-                            *scratch.active_row_offs.get_unchecked_mut(n_act) = roff;
-                            *scratch.nib_is_u16.get_unchecked_mut(n_act) = is_u16;
+                    cur_max_w = mw_acc;
+                } else {
+                    cur_max_w = w0_cold;
+                    while nw_i < NW {
+                        let mut uw = uncov.w[nw_i];
+                        while uw != 0 {
+                            let s = (uw.trailing_zeros() >> 2) as usize;
+                            let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                            uw &= !(0xFu64 << (s << 2));
+                            let nb = (nw_i << 4) + s;
+                            let t0 = (nw_i << 6) + (s << 2);
+                            let w0 = if (nib_mask & 1) != 0 { scratch.w_u16[t0] = w0_cold; w0_cold } else { 0 };
+                            let w1 = if (nib_mask & 2) != 0 { scratch.w_u16[t0 + 1] = w0_cold; w0_cold } else { 0 };
+                            let w2 = if (nib_mask & 4) != 0 { scratch.w_u16[t0 + 2] = w0_cold; w0_cold } else { 0 };
+                            let w3 = if (nib_mask & 8) != 0 { scratch.w_u16[t0 + 3] = w0_cold; w0_cold } else { 0 };
+                            sw += (w0 + w1 + w2 + w3) as u64;
+                            let roff = nb * ct.n_v_pad;
+                            let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
                             if is_u16 {
-                                *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
-                                *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = n_act as u8;
+                                scratch.u16_row_offs[n_u16] = roff;
+                                scratch.u16_lut_idx[n_u16] = nb as u8;
                                 n_u16 += 1;
                             } else {
-                                *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
-                                *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = n_act as u8;
+                                scratch.u8_row_offs[n_u8] = roff;
+                                scratch.u8_lut_idx[n_u8] = nb as u8;
                                 n_u8 += 1;
                             }
                         }
-                        n_act += 1;
+                        nw_i += 1;
                     }
-                    nw_i += 1;
                 }
+                sum_w = sw;
             }
         } else {
             let mut once = [0u64; NW];
@@ -3236,143 +7941,291 @@ pub fn wgain_finish_pattab<const NW: usize>(
                     }
                 }
             }
-            let sh = (1 + (round >> 1)).min(max_sh);
-            sum_w = last_sum_w;
-            let mut max_w = 0u16;
-            let mut changed_w = [0u64; NW];
-            let mut mw = 0;
-            while mw < NW {
-                let uw = uncov.w[mw];
-                if uw != 0 {
-                    let mut zbits = uw & !once[mw];
-                    let mut mbits = uw & multi[mw];
-                    changed_w[mw] = zbits | mbits;
-                    let base = mw << 6;
-                    while zbits != 0 {
-                        let b = zbits.trailing_zeros() as usize;
-                        zbits &= zbits - 1;
-                        let t = base + b;
-                        let old_wt = unsafe { *scratch.w_u16.get_unchecked(t) };
-                        let new_wt = (old_wt + (old_wt >> sh).max(1)).min(w_cap_hard);
-                        unsafe { *scratch.w_u16.get_unchecked_mut(t) = new_wt };
-                        sum_w += (new_wt - old_wt) as u64;
-                        if new_wt > max_w {
-                            max_w = new_wt;
-                        }
-                    }
-                    let g3 = ge3[mw];
-                    while mbits != 0 {
-                        let b = mbits.trailing_zeros() as usize;
-                        mbits &= mbits - 1;
-                        let t = base + b;
-                        let old_wt = unsafe { *scratch.w_u16.get_unchecked(t) } as u32;
-                        let mult = 1 + (((g3 >> b) & 1) as u32);
-                        let dec = ((old_wt >> (sh + 1)) * mult).min(old_wt.saturating_sub(1));
-                        let new_wt = (old_wt - dec) as u16;
-                        unsafe { *scratch.w_u16.get_unchecked_mut(t) = new_wt };
-                        sum_w -= dec as u64;
-                    }
+            if dead_chk > 0 && prev_round_del > 0 {
+                let mut avail_w = [0u64; NW];
+                let mut wi = 0;
+                while wi < NW {
+                    avail_w[wi] = allowed_full.w[wi] & !forb.w[wi];
+                    wi += 1;
                 }
-                mw += 1;
-            }
-            let rebuild_all_luts = max_w > w_rescale_thresh;
-            if rebuild_all_luts {
-                prev_kth >>= 1;
-                sum_w = 0;
+                let mut hit_unit = false;
                 let mut nw_i = 0;
                 while nw_i < NW {
-                    let mut uw = uncov.w[nw_i];
-                    while uw != 0 {
-                        let b = uw.trailing_zeros() as usize;
-                        uw &= uw - 1;
+                    let mut zw = uncov.w[nw_i] & !once[nw_i];
+                    while zw != 0 {
+                        let b = zw.trailing_zeros() as usize;
+                        zw &= zw - 1;
                         let t = (nw_i << 6) + b;
-                        let wt = (unsafe { *scratch.w_u16.get_unchecked(t) } >> 1).max(1);
-                        unsafe { *scratch.w_u16.get_unchecked_mut(t) = wt };
-                        sum_w += wt as u64;
+                        let cov_bits = &unsafe { ct.coverer_bits.get_unchecked(t) }.w;
+                        if dead_chk == 1 {
+                            let mut any = 0u64;
+                            let mut k = 0;
+                            while k < NW {
+                                any |= avail_w[k] & cov_bits[k];
+                                k += 1;
+                            }
+                            if any == 0 {
+                                scratch.last_n_blks = n_blks;
+                                scratch.last_max_w = cur_max_w;
+                                return WGainStats {
+                                    pruned: true,
+                                    hw_pruned: false,
+                                    deletions: total_deletions,
+                                    rounds,
+                                    sum_w: last_sum_w,
+                                    top_sum: last_top_sum,
+                                };
+                            }
+                        } else {
+                            let mut cnt = 0u32;
+                            let mut k = 0;
+                            while k < NW {
+                                cnt += (avail_w[k] & cov_bits[k]).count_ones();
+                                if cnt >= 2 {
+                                    break;
+                                }
+                                k += 1;
+                            }
+                            if cnt == 0 {
+                                scratch.last_n_blks = n_blks;
+                                scratch.last_max_w = cur_max_w;
+                                return WGainStats {
+                                    pruned: true,
+                                    hw_pruned: false,
+                                    deletions: total_deletions,
+                                    rounds,
+                                    sum_w: last_sum_w,
+                                    top_sum: last_top_sum,
+                                };
+                            }
+                            if cnt == 1 {
+                                hit_unit = true;
+                            }
+                        }
                     }
                     nw_i += 1;
                 }
-            }
-            let mut lists_dirty = false;
-            for a in 0..n_act {
-                unsafe {
-                    let nb = *scratch.active_nibs.get_unchecked(a) as usize;
-                    let nw_i = nb >> 4;
-                    let s = nb & 15;
-                    if rebuild_all_luts || ((changed_w[nw_i] >> (s << 2)) & 0xF) != 0 {
-                        let nib_mask = *scratch.active_nib_masks.get_unchecked(a);
-                        let t0 = (nw_i << 6) + (s << 2);
-                        let w0 = if (nib_mask & 1) != 0 { *scratch.w_u16.get_unchecked(t0) } else { 0 };
-                        let w1 = if (nib_mask & 2) != 0 { *scratch.w_u16.get_unchecked(t0 + 1) } else { 0 };
-                        let w2 = if (nib_mask & 4) != 0 { *scratch.w_u16.get_unchecked(t0 + 2) } else { 0 };
-                        let w3 = if (nib_mask & 8) != 0 { *scratch.w_u16.get_unchecked(t0 + 3) } else { 0 };
-                        let flag = build_nib_lut_auto(
-                            w0,
-                            w1,
-                            w2,
-                            w3,
-                            scratch.lut_lo.get_unchecked_mut(a),
-                            scratch.lut_hi.get_unchecked_mut(a),
-                        );
-                        if flag != *scratch.nib_is_u16.get_unchecked(a) {
-                            *scratch.nib_is_u16.get_unchecked_mut(a) = flag;
-                            lists_dirty = true;
-                        }
-                    }
+                if hit_unit {
+                    break;
                 }
             }
-            if lists_dirty {
-                n_u8 = 0;
-                n_u16 = 0;
-                for a in 0..n_act {
-                    unsafe {
-                        let roff = *scratch.active_row_offs.get_unchecked(a);
-                        if *scratch.nib_is_u16.get_unchecked(a) {
-                            *scratch.u16_row_offs.get_unchecked_mut(n_u16) = roff;
-                            *scratch.u16_lut_idx.get_unchecked_mut(n_u16) = a as u8;
-                            n_u16 += 1;
-                        } else {
-                            *scratch.u8_row_offs.get_unchecked_mut(n_u8) = roff;
-                            *scratch.u8_lut_idx.get_unchecked_mut(n_u8) = a as u8;
-                            n_u8 += 1;
+            let base_sh = if step_mode == 2 && used_warm_r0 {
+                2 + (round >> 1)
+            } else {
+                1 + (round >> 1)
+            };
+            let sh = if step_mode == 3 || step_mode == 4 || step_mode == 6 {
+                let eff_max_sh = if u8_mode { 3u32 } else { 5u32 };
+                if best_gap < 24 {
+                    (base_sh + 2).min(eff_max_sh)
+                } else if best_gap < 80 {
+                    (base_sh + 1).min(eff_max_sh)
+                } else {
+                    base_sh.min(max_sh)
+                }
+            } else if step_mode >= 1 && best_gap < 64 {
+                (base_sh + 1).min(max_sh)
+            } else {
+                base_sh.min(max_sh)
+            };
+            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+            {
+                let (sw, max_w, dk, cd8, cd16) = if !w_u16_ready {
+                    let ww = warm_w_u16.as_deref().expect("delta pre_r0 requires warm_w_u16");
+                    w_u16_ready = true;
+                    let res = unsafe {
+                        update_weights_delta_from_warm_neon::<NW>(
+                            ct, uncov, &once, &multi, &ge3, ww, last_sum_w, sh, w_cap_hard, cur_max_w, scratch,
+                        )
+                    };
+                    cur_max_w = res.1;
+                    res
+                } else {
+                    let res = unsafe {
+                        update_weights_delta_inplace_neon::<NW>(
+                            ct, uncov, &once, &multi, &ge3, last_sum_w, sh, w_cap_hard, cur_max_w, scratch,
+                        )
+                    };
+                    cur_max_w = cur_max_w.max(res.1);
+                    res
+                };
+                if max_w > w_rescale_thresh {
+                    prev_kth >>= 1;
+                    let (sw2, u8c, u16c) = unsafe { rescale_weights_and_luts_neon::<NW>(ct, uncov, scratch) };
+                    sum_w = sw2;
+                    n_u8 = u8c;
+                    n_u16 = u16c;
+                    cur_max_w = (cur_max_w >> 1).max(1);
+                    use_delta_eval = false;
+                } else {
+                    sum_w = sw;
+                    delta_kind = dk;
+                    n_d8 = cd8;
+                    n_d16 = cd16;
+                    use_delta_eval = gains_valid;
+                }
+            }
+            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            {
+                if !w_u16_ready {
+                    let ww = warm_w_u16.as_deref().expect("delta pre_r0 requires warm_w_u16");
+                    for t in 0..ct.half {
+                        scratch.w_u16[t] = if uncov.test(t) { ww[t] } else { 0 };
+                    }
+                    w_u16_ready = true;
+                }
+                let mask_base = ct.mask_nibs.as_ptr() as usize;
+                let mut sw = last_sum_w;
+                let mut max_w = 0u16;
+                let mut mw = 0;
+                while mw < NW {
+                    let uw = uncov.w[mw];
+                    if uw != 0 {
+                        let zw = uw & !once[mw];
+                        let mw_bits = uw & multi[mw];
+                        let mut ch_w = zw | mw_bits;
+                        let g3 = ge3[mw];
+                        let base = mw << 6;
+                        while ch_w != 0 {
+                            let s = (ch_w.trailing_zeros() >> 2) as usize;
+                            ch_w &= !(0xFu64 << (s << 2));
+                            let nb = (mw << 4) + s;
+                            let t0 = base + (s << 2);
+                            let mut d = [0i16; 4];
+                            for lane in 0..4usize {
+                                let t = t0 + lane;
+                                let bit = (s << 2) + lane;
+                                if ((uw >> bit) & 1) != 0 {
+                                    let old_wt = unsafe { *scratch.w_u16.get_unchecked(t) };
+                                    let new_wt = if ((zw >> bit) & 1) != 0 {
+                                        (old_wt + (old_wt >> sh).max(1)).min(w_cap_hard)
+                                    } else if ((mw_bits >> bit) & 1) != 0 {
+                                        let mult = 1 + (((g3 >> bit) & 1) as u32);
+                                        let dec = (((old_wt as u32) >> (sh + 1)) * mult)
+                                            .min((old_wt as u32).saturating_sub(1));
+                                        (old_wt as u32 - dec) as u16
+                                    } else {
+                                        old_wt
+                                    };
+                                    unsafe { *scratch.w_u16.get_unchecked_mut(t) = new_wt };
+                                    d[lane] = (new_wt as i16) - (old_wt as i16);
+                                    sw = (sw as i64 + d[lane] as i64) as u64;
+                                    if new_wt > max_w {
+                                        max_w = new_wt;
+                                    }
+                                }
+                            }
+                            if d[0] != 0 || d[1] != 0 || d[2] != 0 || d[3] != 0 {
+                                let addr = mask_base + nb * ct.n_v_pad;
+                                let mut lo_tmp = [0u8; 16];
+                                let mut hi_tmp = [0u8; 16];
+                                let kind = build_delta_lut_scalar(d[0], d[1], d[2], d[3], &mut lo_tmp, &mut hi_tmp);
+                                if kind <= 2 {
+                                    scratch.d_row_addrs[n_d8] = addr;
+                                    scratch.d_luts[n_d8] = lo_tmp;
+                                    n_d8 += 1;
+                                } else {
+                                    scratch.d16_row_addrs[n_d16] = addr;
+                                    scratch.d16_luts_lo[n_d16] = lo_tmp;
+                                    scratch.d16_luts_hi[n_d16] = hi_tmp;
+                                    n_d16 += 1;
+                                }
+                            }
                         }
                     }
+                    mw += 1;
+                }
+                cur_max_w = cur_max_w.max(max_w);
+                if max_w > w_rescale_thresh {
+                    prev_kth >>= 1;
+                    let mut sw2 = 0u64;
+                    n_u8 = 0;
+                    n_u16 = 0;
+                    let mut nw_i = 0;
+                    while nw_i < NW {
+                        let mut uw = uncov.w[nw_i];
+                        while uw != 0 {
+                            let s = (uw.trailing_zeros() >> 2) as usize;
+                            let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                            uw &= !(0xFu64 << (s << 2));
+                            let nb = (nw_i << 4) + s;
+                            let t0 = (nw_i << 6) + (s << 2);
+                            let mut wv = [0u16; 4];
+                            for lane in 0..4usize {
+                                if ((nib_mask >> lane) & 1) != 0 {
+                                    let wt = (scratch.w_u16[t0 + lane] >> 1).max(1);
+                                    scratch.w_u16[t0 + lane] = wt;
+                                    wv[lane] = wt;
+                                    sw2 += wt as u64;
+                                }
+                            }
+                            let roff = nb * ct.n_v_pad;
+                            let is_u16 = build_nib_lut_auto(
+                                wv[0], wv[1], wv[2], wv[3], &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb],
+                            );
+                            if is_u16 {
+                                scratch.u16_row_offs[n_u16] = roff;
+                                scratch.u16_lut_idx[n_u16] = nb as u8;
+                                n_u16 += 1;
+                            } else {
+                                scratch.u8_row_offs[n_u8] = roff;
+                                scratch.u8_lut_idx[n_u8] = nb as u8;
+                                n_u8 += 1;
+                            }
+                        }
+                        nw_i += 1;
+                    }
+                    sum_w = sw2;
+                    cur_max_w = (cur_max_w >> 1).max(1);
+                    use_delta_eval = false;
+                } else {
+                    sum_w = sw;
+                    delta_kind = DeltaKind::Mixed;
+                    use_delta_eval = gains_valid;
                 }
             }
         }
 
-        unsafe {
-            eval_gains_pattab_split(
-                &ct.mask_nibs,
-                scratch.u8_row_offs.get_unchecked(..n_u8),
-                scratch.u8_lut_idx.get_unchecked(..n_u8),
-                scratch.u16_row_offs.get_unchecked(..n_u16),
-                scratch.u16_lut_idx.get_unchecked(..n_u16),
-                scratch.lut_lo.get_unchecked(..n_act),
-                scratch.lut_hi.get_unchecked(..n_act),
-                scratch.active_blks.get_unchecked(..n_blks),
-                scratch.active_blk_masks.get_unchecked(..n_blks),
-                &mut scratch.gains_u16,
-            );
+        if use_delta_eval && (n_d8 + n_d16) == 0 && prev_round_del == 0 {
+            break;
         }
 
-        let (top_rem_sum, kth, top0) = extract_top_rem_fast(
+        if use_delta_eval {
+            eval_gains_pattab_delta(&ct.mask_nibs, scratch, delta_kind, n_d8, n_d16, n_blks);
+        } else {
+            eval_gains_pattab_split(&ct.mask_nibs, scratch, n_u8, n_u16, n_blks);
+        }
+        gains_valid = true;
+
+        let scaled_hint = if prev_kth > 0 && last_sum_w > 0 {
+            ((prev_kth as u64 * sum_w + (last_sum_w >> 1)) / last_sum_w).clamp(1, 65535) as u16
+        } else {
+            prev_kth
+        };
+        let need_top_v = (round + 1 < max_possible_rounds) || hw_weighted || use_ovlcore || need_final_top_v || b2_mode > 0;
+        let (top_rem_sum, kth, top0, g_next) = extract_top_rem_bmax(
             &scratch.gains_u16,
             unsafe { scratch.active_blks.get_unchecked(..n_blks) },
             unsafe { scratch.active_blk_masks.get_unchecked(..n_blks) },
+            &scratch.blk_max,
             rem,
             sum_w,
-            prev_kth,
+            scaled_hint,
+            need_top_v,
             &mut scratch.top_v,
         );
         prev_kth = kth;
+        scratch.last_kth = kth;
         scratch.top[0] = top0 as u64;
+        scratch.last_g_next = g_next;
         if top_rem_sum < sum_w {
             return WGainStats {
                 pruned: true,
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w,
+                top_sum: top_rem_sum,
             };
         }
         last_sum_w = sum_w;
@@ -3382,13 +8235,14 @@ pub fn wgain_finish_pattab<const NW: usize>(
             &scratch.gains_u16,
             &mut scratch.active_blks,
             &mut scratch.active_blk_masks,
+            &mut scratch.blk_max,
             &mut n_blks,
             &mut forb.w,
-            &mut avail_w,
             sum_w,
             top_rem_sum,
             kth,
         );
+        prev_round_del = round_del;
         na -= round_del as usize;
         total_deletions += round_del;
 
@@ -3398,6 +8252,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w,
+                top_sum: top_rem_sum,
             };
         }
 
@@ -3412,13 +8268,14 @@ pub fn wgain_finish_pattab<const NW: usize>(
             reset_done = true;
             best_gap = u64::MAX;
             stall_cnt = 0;
+            round += 1;
             continue;
         }
 
+        let cur_gap = ((top_rem_sum - sum_w) << 10) / sum_w.max(1);
         if fast_exit >= 1 {
-            let gap = ((top_rem_sum - sum_w) << 10) / sum_w.max(1);
-            if round_del > 0 || gap + 4 < best_gap {
-                best_gap = gap;
+            if round_del > 0 || cur_gap + 4 < best_gap {
+                best_gap = cur_gap;
                 stall_cnt = 0;
             } else {
                 stall_cnt += 1;
@@ -3426,215 +8283,110 @@ pub fn wgain_finish_pattab<const NW: usize>(
                     break;
                 }
             }
+        } else if cur_gap < best_gap {
+            best_gap = cur_gap;
         }
 
-        let should_continue = round + 1 < eff_max_rounds
+        if (step_mode == 4 || step_mode == 5) && round >= 3 && round_del == 0 && cur_gap > 220 {
+            break;
+        }
+        if step_mode == 6 && round >= 2 && round_del == 0 && cur_gap > 240 {
+            break;
+        }
+        if ext_extra > 0
+            && round + 1 == cur_max_rounds
+            && cur_max_rounds < max_possible_rounds
+        {
+            let ext_gap_lim = if step_mode == 6 { 32 } else { 40 };
+            if cur_gap < ext_gap_lim || round_del > 0 {
+                cur_max_rounds += 1;
+            }
+        }
+
+        let should_continue = round + 1 < cur_max_rounds
             && (round_del > 0 || top_rem_sum.saturating_mul(2) <= sum_w.saturating_mul(3));
         if !should_continue {
             break;
         }
+        round += 1;
+    }
+
+    scratch.last_n_blks = n_blks;
+    scratch.last_max_w = cur_max_w;
+
+    if b2_mode > 0
+        && rem >= 2
+        && last_sum_w > 0
+        && last_top_sum >= last_sum_w
+        && ((last_top_sum - last_sum_w) << 10) < last_sum_w.saturating_mul(80)
+        && b2_disjoint_cut_pattab::<NW>(ct, uncov, forb, allowed_full, rem, last_sum_w, last_top_sum, scratch)
+    {
+        return WGainStats {
+            pruned: true,
+            hw_pruned: false,
+            deletions: total_deletions,
+            rounds,
+            sum_w: last_sum_w,
+            top_sum: last_top_sum,
+        };
     }
 
     if hw_weighted && rem >= 2 && last_top_sum >= last_sum_w {
-        let slack = last_top_sum - last_sum_w;
-        if na <= 64 && slack <= scratch.top[0] {
-            let m = na;
-            let mut sorted = [(0u64, 0u16); 64];
-            let mut si = 0usize;
-            for wi in 0..NW {
-                let mut bits = avail_w[wi];
-                while bits != 0 {
-                    let b = bits.trailing_zeros() as usize;
-                    bits &= bits - 1;
-                    let v = (wi << 6) + b;
-                    sorted[si] = (scratch.gains_u16[v] as u64, v as u16);
-                    si += 1;
-                }
-            }
-            sorted[..m].sort_unstable_by(|a, b| b.0.cmp(&a.0));
-            let mut feasible = false;
-            let mut feas_i = 0usize;
-            for i in 0..=(m - rem) {
-                let (g0, v0_16) = sorted[i];
-                if g0 >= last_sum_w {
-                    feasible = true;
-                    feas_i = i;
-                    break;
-                }
-                if g0 + ((rem as u64 - 1).saturating_mul(sorted[i + 1].0)) < last_sum_w {
-                    break;
-                }
-                let rem_need = last_sum_w - g0;
-                let v0 = v0_16 as usize;
-                let m0 = &ct.masks[v0];
-                let mut m0_uncov = [0u64; NW];
-                let mut nw_i = 0;
-                while nw_i < NW {
-                    m0_uncov[nw_i] = m0.w[nw_i] & uncov.w[nw_i];
-                    nw_i += 1;
-                }
-                let mut top_res = [0u64; MAX_N];
-                let mut kth_res = 0u64;
-                for j in (i + 1)..m {
-                    let (gj, vj16) = sorted[j];
-                    if gj <= kth_res {
-                        break;
-                    }
-                    let mv = &ct.masks[vj16 as usize];
-                    let mut ov_w = 0u64;
-                    let mut nw_j = 0;
-                    while nw_j < NW {
-                        let mut bits = m0_uncov[nw_j] & mv.w[nw_j];
-                        while bits != 0 {
-                            let b = bits.trailing_zeros() as usize;
-                            bits &= bits - 1;
-                            ov_w += scratch.w_u16[(nw_j << 6) + b] as u64;
-                        }
-                        nw_j += 1;
-                    }
-                    let rg = gj - ov_w;
-                    if rg > kth_res {
-                        let mut pos = rem - 2;
-                        while pos > 0 && top_res[pos - 1] < rg {
-                            top_res[pos] = top_res[pos - 1];
-                            pos -= 1;
-                        }
-                        top_res[pos] = rg;
-                        kth_res = top_res[rem - 2];
-                    }
-                }
-                let res_sum: u64 = top_res[..rem - 1].iter().sum();
-                if res_sum >= rem_need {
-                    feasible = true;
-                    feas_i = i;
-                    break;
-                }
-            }
-            if !feasible {
-                return WGainStats {
-                    pruned: true,
-                    hw_pruned: true,
-                    deletions: total_deletions,
-                    rounds,
-                };
-            }
-            if feas_i > 0 {
-                for &(_, vk16) in &sorted[..feas_i] {
-                    let vk = vk16 as usize;
-                    if !forb.test(vk) {
-                        forb.set(vk);
-                        avail_w[vk >> 6] &= !(1u64 << (vk & 63));
-                        total_deletions += 1;
-                        na -= 1;
-                    }
-                }
-                if na < rem {
-                    return WGainStats {
-                        pruned: true,
-                        hw_pruned: true,
-                        deletions: total_deletions,
-                        rounds,
-                    };
-                }
-                scratch.top[..rem].fill(0);
-                scratch.top_v[..rem].fill(0);
-                let mut kth2 = 0u64;
-                for &(_, v16) in &sorted[feas_i..m] {
-                    let g = scratch.gains_u16[v16 as usize] as u64;
-                    if g > kth2 {
-                        let mut j = rem - 1;
-                        while j > 0 && scratch.top[j - 1] < g {
-                            scratch.top[j] = scratch.top[j - 1];
-                            scratch.top_v[j] = scratch.top_v[j - 1];
-                            j -= 1;
-                        }
-                        scratch.top[j] = g;
-                        scratch.top_v[j] = v16;
-                        kth2 = scratch.top[rem - 1];
-                    }
-                }
-                last_top_sum = scratch.top[..rem].iter().sum();
-                if last_top_sum < last_sum_w {
-                    return WGainStats {
-                        pruned: true,
-                        hw_pruned: true,
-                        deletions: total_deletions,
-                        rounds,
-                    };
-                }
-            }
+        if let Some(st) = hw_weighted_check_pattab::<NW>(
+            ct,
+            uncov,
+            forb,
+            allowed_full,
+            rem,
+            &mut na,
+            &mut total_deletions,
+            rounds,
+            last_sum_w,
+            &mut last_top_sum,
+            scratch,
+        ) {
+            return st;
         }
     }
 
     if use_ovlcore && rem >= 2 && na >= 2 && na <= 32 {
-        let mut nu = 0usize;
-        let mut w_idx = 0;
-        while w_idx < NW {
-            let mut bits = uncov.w[w_idx];
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                scratch.uncov_arr[nu] = ((w_idx << 6) + b) as u16;
-                nu += 1;
-            }
-            w_idx += 1;
-        }
-        let mut a_arr = [0u16; 32];
-        let mut ai = 0usize;
-        for wi in 0..NW {
-            let mut bits = avail_w[wi];
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                a_arr[ai] = ((wi << 6) + b) as u16;
-                ai += 1;
-            }
-        }
-        let newly_forb = forb.and_not(&orig_forb);
-        for wi in 0..NW {
-            let mut bits = newly_forb.w[wi];
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                dec_deg_for_v_small::<NW>(ct, (wi << 6) + b, uncov, deg);
-            }
-        }
-        let (opruned, odels) = ovlcore_prune_small::<NW>(
-            ct,
-            uncov,
-            &scratch.uncov_arr[..nu],
-            forb,
-            deg,
-            rem,
-            last_sum_w,
-            last_top_sum,
-            scratch.top[0],
-            &a_arr[..ai],
-            |v| scratch.gains_u16[v] as u64,
-            |t| scratch.w_u16[t] as u64,
-        );
-        total_deletions += odels;
-        if opruned {
-            return WGainStats {
-                pruned: true,
-                hw_pruned: true,
-                deletions: total_deletions,
+        if let Some(ref oforb) = orig_forb {
+            if let Some(st) = ovlcore_finish_pattab::<NW>(
+                ct,
+                uncov,
+                oforb,
+                forb,
+                allowed_full,
+                rem,
+                &mut total_deletions,
                 rounds,
-            };
+                last_sum_w,
+                last_top_sum,
+                deg,
+                scratch,
+            ) {
+                return st;
+            }
         }
     }
 
-    if let Some(ww) = warm_w_u16.as_deref_mut() {
-        let mut nw_i = 0;
-        while nw_i < NW {
-            let mut uw = uncov.w[nw_i];
-            while uw != 0 {
-                let b = uw.trailing_zeros() as usize;
-                uw &= uw - 1;
-                let t = (nw_i << 6) + b;
-                ww[t] = scratch.w_u16[t];
+    if w_u16_ready {
+        if let Some(ww) = warm_w_u16.as_deref_mut() {
+            if warm_is_private {
+                ww[..ct.half].copy_from_slice(&scratch.w_u16[..ct.half]);
+            } else {
+                let mut nw_i = 0;
+                while nw_i < NW {
+                    let mut uw = uncov.w[nw_i];
+                    while uw != 0 {
+                        let b = uw.trailing_zeros() as usize;
+                        uw &= uw - 1;
+                        let t = (nw_i << 6) + b;
+                        ww[t] = scratch.w_u16[t];
+                    }
+                    nw_i += 1;
+                }
             }
-            nw_i += 1;
         }
     }
 
@@ -3643,6 +8395,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
         hw_pruned: false,
         deletions: total_deletions,
         rounds,
+        sum_w: last_sum_w,
+        top_sum: last_top_sum,
     }
 }
 
@@ -3676,6 +8430,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -3724,6 +8480,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -3758,7 +8516,35 @@ fn wgain_prune_small_pattab<const NW: usize>(
     let w_init_max: u32 = (w_rescale_thresh as u32 / 2).max(32);
     let max_sh = if u8_mode { 3u32 } else { 4u32 };
     let base_max_rounds = max_rounds.clamp(1, 32);
-    let eff_max_rounds = if fast_exit >= 2 {
+    let adaptive_mode = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let eff_max_rounds = if adaptive_mode == 1 {
+        match rem {
+            0..=2 => 4,
+            3 => 6,
+            4 => 8,
+            5..=6 => 10,
+            7..=8 => 14,
+            _ => 20,
+        }
+    } else if adaptive_mode == 2 {
+        match rem {
+            0..=2 => 3,
+            3 => 5,
+            4 => 7,
+            5..=6 => 9,
+            7..=8 => 12,
+            _ => 16,
+        }
+    } else if adaptive_mode == 3 {
+        match rem {
+            0..=2 => 3,
+            3 => 5,
+            4 => 8,
+            5..=6 => 11,
+            7..=8 => 16,
+            _ => 24,
+        }
+    } else if fast_exit >= 2 {
         if rem <= 3 {
             base_max_rounds.min(2)
         } else if rem == 4 {
@@ -3875,6 +8661,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     let wt = if ww[t] > 0 {
@@ -3899,6 +8687,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     scratch.w_u16[t] = w0_cold;
@@ -3913,6 +8703,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     let mut mx = 0u16;
@@ -3939,6 +8731,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     let wt = if sq_init {
@@ -4112,6 +8906,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w,
+                top_sum: top_rem_sum,
             };
         }
         last_sum_w = sum_w;
@@ -4122,13 +8918,20 @@ fn wgain_prune_small_pattab<const NW: usize>(
             &scratch.gains_u16,
             &mut scratch.active_blks,
             &mut scratch.active_blk_masks,
+            &mut scratch.blk_max,
             &mut n_blks,
             &mut forb.w,
-            &mut avail_w,
             sum_w,
             top_rem_sum,
             kth,
         );
+        if round_del > 0 {
+            let mut wi = 0;
+            while wi < NW {
+                avail_w[wi] &= !forb.w[wi];
+                wi += 1;
+            }
+        }
         na -= round_del as usize;
         total_deletions += round_del;
 
@@ -4152,6 +8955,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                     hw_pruned: false,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: 0,
+                    top_sum: 0,
                 };
             }
         }
@@ -4223,6 +9028,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                     hw_pruned: false,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: 0,
+                    top_sum: 0,
                 };
             }
         }
@@ -4252,6 +9059,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                 hw_pruned: true,
                 deletions: total_deletions,
                 rounds,
+                sum_w: 0,
+                top_sum: 0,
             };
         }
         let slack = last_top_sum - last_sum_w;
@@ -4334,6 +9143,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                     hw_pruned: true,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: last_sum_w,
+                    top_sum: last_top_sum,
                 };
             }
             if feas_i > 0 {
@@ -4353,6 +9164,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                         hw_pruned: true,
                         deletions: total_deletions,
                         rounds,
+                        sum_w: last_sum_w,
+                        top_sum: last_top_sum,
                     };
                 }
                 for &t16 in &scratch.uncov_arr[..nu] {
@@ -4362,6 +9175,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                             hw_pruned: true,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                 }
@@ -4383,12 +9198,15 @@ fn wgain_prune_small_pattab<const NW: usize>(
                     }
                 }
                 last_top_sum = scratch.top[..rem].iter().sum();
+                scratch.last_g_next = u16::MAX;
                 if last_top_sum < last_sum_w {
                     return WGainStats {
                         pruned: true,
                         hw_pruned: true,
                         deletions: total_deletions,
                         rounds,
+                        sum_w: last_sum_w,
+                        top_sum: last_top_sum,
                     };
                 }
             }
@@ -4428,6 +9246,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
                 hw_pruned: true,
                 deletions: total_deletions,
                 rounds,
+                sum_w: last_sum_w,
+                top_sum: last_top_sum,
             };
         }
     }
@@ -4444,6 +9264,8 @@ fn wgain_prune_small_pattab<const NW: usize>(
         hw_pruned: false,
         deletions: total_deletions,
         rounds,
+        sum_w: last_sum_w,
+        top_sum: last_top_sum,
     }
 }
 
@@ -4538,6 +9360,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -4574,6 +9398,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
             hw_pruned: false,
             deletions: 0,
             rounds: 1,
+            sum_w: 0,
+            top_sum: 0,
         };
     }
 
@@ -4605,6 +9431,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     let wt = SCALE / d;
@@ -4627,6 +9455,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                             hw_pruned: false,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     let wt = (SCALE / (d * d)).max(1);
@@ -4646,6 +9476,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let wt = if ww[t] > 0 {
@@ -4671,6 +9503,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let mut mx = 0u16;
@@ -4702,6 +9536,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let wt = (SCALE / (d * d)).max(1);
@@ -4725,6 +9561,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                 hw_pruned: false,
                                 deletions: total_deletions,
                                 rounds,
+                                sum_w: 0,
+                                top_sum: 0,
                             };
                         }
                         let mut bg = 1u64;
@@ -4757,6 +9595,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let wt = if ww[t] > 0 {
@@ -4776,6 +9616,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let mut mx = 0u16;
@@ -4802,6 +9644,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                     hw_pruned: false,
                                     deletions: total_deletions,
                                     rounds,
+                                    sum_w: 0,
+                                    top_sum: 0,
                                 };
                             }
                             let wt = (SCALE / (d * d)).max(1);
@@ -4818,6 +9662,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                 hw_pruned: false,
                                 deletions: total_deletions,
                                 rounds,
+                                sum_w: 0,
+                                top_sum: 0,
                             };
                         }
                         scratch.c_star[t] = 0;
@@ -4899,6 +9745,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w,
+                top_sum: top_rem_sum,
             };
         }
         last_sum_w = sum_w;
@@ -4931,6 +9779,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                 hw_pruned: false,
                 deletions: total_deletions,
                 rounds,
+                sum_w: 0,
+                top_sum: 0,
             };
         }
 
@@ -4969,6 +9819,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                 hw_pruned: true,
                 deletions: total_deletions,
                 rounds,
+                sum_w: 0,
+                top_sum: 0,
             };
         }
         let slack = last_top_sum - last_sum_w;
@@ -5043,6 +9895,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                     hw_pruned: true,
                     deletions: total_deletions,
                     rounds,
+                    sum_w: last_sum_w,
+                    top_sum: last_top_sum,
                 };
             }
             if feas_i > 0 {
@@ -5070,6 +9924,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                             hw_pruned: true,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                     for &t16 in &scratch.uncov_arr[..nu] {
@@ -5079,6 +9935,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                                 hw_pruned: true,
                                 deletions: total_deletions,
                                 rounds,
+                                sum_w: 0,
+                                top_sum: 0,
                             };
                         }
                     }
@@ -5095,6 +9953,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                             hw_pruned: true,
                             deletions: total_deletions,
                             rounds,
+                            sum_w: 0,
+                            top_sum: 0,
                         };
                     }
                 }
@@ -5124,6 +9984,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
                 hw_pruned: true,
                 deletions: total_deletions,
                 rounds,
+                sum_w: last_sum_w,
+                top_sum: last_top_sum,
             };
         }
     }
@@ -5133,6 +9995,8 @@ pub fn wgain_prune_small_ex2<const NW: usize>(
         hw_pruned: false,
         deletions: total_deletions,
         rounds,
+        sum_w: last_sum_w,
+        top_sum: last_top_sum,
     }
 }
 
@@ -6010,21 +10874,21 @@ mod tests {
                     };
                     let mut b1 = scr.active_blks;
                     let mut m1 = scr.active_blk_masks;
+                    let mut bm1 = scr.blk_max;
                     let mut nb1 = n_blks;
-                    let mut forb1 = forb.w[..10].try_into().unwrap();
-                    let mut av1: [u64; 10] = avail;
+                    let mut forb1: [u64; 10] = forb.w[..10].try_into().unwrap();
                     let mut b2 = scr.active_blks;
                     let mut m2 = scr.active_blk_masks;
+                    let mut bm2 = scr.blk_max;
                     let mut nb2 = n_blks;
                     let mut forb2 = forb1;
-                    let mut av2: [u64; 10] = avail;
                     let d1 = prune_e_blocks::<10>(
                         &scr.gains_u16,
                         &mut b1,
                         &mut m1,
+                        &mut bm1,
                         &mut nb1,
                         &mut forb1,
-                        &mut av1,
                         test_sum_w,
                         top_sum,
                         kth,
@@ -6033,9 +10897,9 @@ mod tests {
                         &scr.gains_u16,
                         &mut b2,
                         &mut m2,
+                        &mut bm2,
                         &mut nb2,
                         &mut forb2,
-                        &mut av2,
                         test_sum_w,
                         top_sum,
                         kth,
@@ -6044,8 +10908,8 @@ mod tests {
                     assert_eq!(nb1, nb2);
                     assert_eq!(b1[..nb1], b2[..nb2]);
                     assert_eq!(m1[..nb1], m2[..nb2]);
+                    assert_eq!(bm1[..nb1], bm2[..nb2]);
                     assert_eq!(forb1, forb2);
-                    assert_eq!(av1, av2);
                 }
             }
         }
@@ -6110,19 +10974,19 @@ mod tests {
                             w1,
                             w2,
                             w3,
-                            &mut scr.lut_lo[n_act],
-                            &mut scr.lut_hi[n_act],
+                            &mut scr.lut_lo[nb],
+                            &mut scr.lut_hi[nb],
                         );
                         scr.active_nibs[n_act] = nb as u16;
                         scr.active_row_offs[n_act] = roff;
-                        scr.nib_is_u16[n_act] = is_u16;
+                        scr.nib_is_u16[nb] = is_u16;
                         if is_u16 {
                             scr.u16_row_offs[n_u16] = roff;
-                            scr.u16_lut_idx[n_u16] = n_act as u8;
+                            scr.u16_lut_idx[n_u16] = nb as u8;
                             n_u16 += 1;
                         } else {
                             scr.u8_row_offs[n_u8] = roff;
-                            scr.u8_lut_idx[n_u8] = n_act as u8;
+                            scr.u8_lut_idx[n_u8] = nb as u8;
                             n_u8 += 1;
                         }
                         n_act += 1;
@@ -6151,32 +11015,13 @@ mod tests {
                     continue;
                 }
                 scr.gains_u16.fill(0xFFFF);
-                eval_gains_pattab_split(
-                    &ct.mask_nibs,
-                    &scr.u8_row_offs[..n_u8],
-                    &scr.u8_lut_idx[..n_u8],
-                    &scr.u16_row_offs[..n_u16],
-                    &scr.u16_lut_idx[..n_u16],
-                    &scr.lut_lo[..n_act],
-                    &scr.lut_hi[..n_act],
-                    &scr.active_blks[..n_blks],
-                    &scr.active_blk_masks[..n_blks],
-                    &mut scr.gains_u16,
-                );
-                let mut g_ref = [0xFFFFu16; 656];
-                eval_gains_pattab_split_scalar(
-                    &ct.mask_nibs,
-                    &scr.u8_row_offs[..n_u8],
-                    &scr.u8_lut_idx[..n_u8],
-                    &scr.u16_row_offs[..n_u16],
-                    &scr.u16_lut_idx[..n_u16],
-                    &scr.lut_lo[..n_act],
-                    &scr.lut_hi[..n_act],
-                    &scr.active_blks[..n_blks],
-                    &scr.active_blk_masks[..n_blks],
-                    &mut g_ref,
-                );
-                assert_eq!(scr.gains_u16, g_ref, "split eval mismatch n={n} p={p} mode={mode}");
+                eval_gains_pattab_split(&ct.mask_nibs, &mut scr, n_u8, n_u16, n_blks);
+                let g_fast = scr.gains_u16;
+                let bm_fast = scr.blk_max;
+                scr.gains_u16.fill(0xFFFF);
+                eval_gains_pattab_split_scalar(&ct.mask_nibs, &mut scr, n_u8, n_u16, n_blks);
+                assert_eq!(g_fast, scr.gains_u16, "split eval mismatch n={n} p={p} mode={mode}");
+                assert_eq!(bm_fast[..n_blks], scr.blk_max[..n_blks], "split blk_max mismatch n={n} p={p} mode={mode}");
             }
         }
     }
@@ -6258,9 +11103,8 @@ mod tests {
                         }
                     }
                 }
-                // Exercise eval_gains_pattab_split with n_u16 > 0 and n_blks >= 6 too
+                // Exercise eval_gains_pattab_split with n_u8 + n_u16 > 0 and n_blks >= 6 too
                 if case_kind == 6 && nw > 0 {
-                    let mut n_act = 0usize;
                     let mut n_u8 = 0usize;
                     let mut n_u16 = 0usize;
                     let mut uncov = BitSet::ZERO;
@@ -6288,47 +11132,27 @@ mod tests {
                             let w3 = if (nib_mask & 8) != 0 { scr.w_u16[t0 + 3] } else { 0 };
                             let roff = nb * ct.n_v_pad;
                             let is_u16 = build_nib_lut_auto(
-                                w0, w1, w2, w3, &mut scr.lut_lo[n_act], &mut scr.lut_hi[n_act],
+                                w0, w1, w2, w3, &mut scr.lut_lo[nb], &mut scr.lut_hi[nb],
                             );
                             if is_u16 {
                                 scr.u16_row_offs[n_u16] = roff;
-                                scr.u16_lut_idx[n_u16] = n_act as u8;
+                                scr.u16_lut_idx[n_u16] = nb as u8;
                                 n_u16 += 1;
                             } else {
                                 scr.u8_row_offs[n_u8] = roff;
-                                scr.u8_lut_idx[n_u8] = n_act as u8;
+                                scr.u8_lut_idx[n_u8] = nb as u8;
                                 n_u8 += 1;
                             }
-                            n_act += 1;
                         }
                     }
                     scr.gains_u16.fill(0xFFFF);
-                    eval_gains_pattab_split(
-                        &ct.mask_nibs,
-                        &scr.u8_row_offs[..n_u8],
-                        &scr.u8_lut_idx[..n_u8],
-                        &scr.u16_row_offs[..n_u16],
-                        &scr.u16_lut_idx[..n_u16],
-                        &scr.lut_lo[..n_act],
-                        &scr.lut_hi[..n_act],
-                        &scr.active_blks[..n_blks],
-                        &scr.active_blk_masks[..n_blks],
-                        &mut scr.gains_u16,
-                    );
-                    let mut g_ref = [0xFFFFu16; 656];
-                    eval_gains_pattab_split_scalar(
-                        &ct.mask_nibs,
-                        &scr.u8_row_offs[..n_u8],
-                        &scr.u8_lut_idx[..n_u8],
-                        &scr.u16_row_offs[..n_u16],
-                        &scr.u16_lut_idx[..n_u16],
-                        &scr.lut_lo[..n_act],
-                        &scr.lut_hi[..n_act],
-                        &scr.active_blks[..n_blks],
-                        &scr.active_blk_masks[..n_blks],
-                        &mut g_ref,
-                    );
-                    assert_eq!(scr.gains_u16, g_ref, "split 6-blk eval mismatch case=6 n={n} p={p}");
+                    eval_gains_pattab_split(&ct.mask_nibs, &mut scr, n_u8, n_u16, n_blks);
+                    let g_fast = scr.gains_u16;
+                    let bm_fast = scr.blk_max;
+                    scr.gains_u16.fill(0xFFFF);
+                    eval_gains_pattab_split_scalar(&ct.mask_nibs, &mut scr, n_u8, n_u16, n_blks);
+                    assert_eq!(g_fast, scr.gains_u16, "split 6-blk eval mismatch case=6 n={n} p={p}");
+                    assert_eq!(bm_fast[..n_blks], scr.blk_max[..n_blks], "split 6-blk blk_max mismatch case=6 n={n} p={p}");
                     // Zero out unused positions so gains_u16 matches extract_top_rem invariant
                     for v in 0..656 {
                         if v == 0 || v > ct.half || forb.test(v) {
@@ -6406,6 +11230,925 @@ mod tests {
                             assert_eq!(seen_sum, r_ref.0);
                         }
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_and_bench_bitonic_top_neon() {
+        let mut seed = 0x1234_5678_9ABC_DEF1u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let blks: Vec<u16> = (0..22).collect();
+        let masks: Vec<u16> = vec![0xFFFFu16; 22];
+        for trial in 0..5000usize {
+            let mut g = [0u16; 656];
+            let mode = trial % 5;
+            for i in 1..352 {
+                g[i] = match mode {
+                    0 => (next_u64() % 4000) as u16,
+                    1 => ((next_u64() % 10) * 100) as u16,
+                    2 => if next_u64() % 20 == 0 { 5000 } else { 0 },
+                    3 => (i as u16) * 7,
+                    _ => (400 - i as u16) * 7,
+                };
+            }
+            let rem = (trial % 15) + 1;
+            let mut tv_ref = [0u16; MAX_N];
+            let (s_ref, k_ref, m_ref) = extract_top_rem_scalar(&g, &blks, &masks, rem, &mut tv_ref);
+            let mut sorted: Vec<u16> = g[1..352].to_vec();
+            sorted.sort_unstable_by(|a, b| b.cmp(a));
+            let gn_ref = sorted[rem];
+
+            let mut tv_a1 = [0u16; MAX_N];
+            let (s1, k1, m1, gn1) = unsafe { extract_top_rem_bitonic_neon::<false>(&g, &blks, rem, &mut tv_a1) };
+            assert_eq!((s1, k1, m1, gn1), (s_ref, k_ref, m_ref, gn_ref), "A1 mismatch trial={trial} rem={rem}");
+            let mut tv_a2 = [0u16; MAX_N];
+            let (s2, k2, m2, gn2) = unsafe { extract_top_rem_bitonic_neon::<true>(&g, &blks, rem, &mut tv_a2) };
+            assert_eq!((s2, k2, m2, gn2), (s_ref, k_ref, m_ref, gn_ref), "A2 mismatch trial={trial} rem={rem}");
+            let mut sum_v = 0u64;
+            for r in 0..rem {
+                let v = tv_a2[r] as usize;
+                if v > 0 { sum_v += g[v] as u64; }
+            }
+            assert_eq!(sum_v, s_ref);
+        }
+        // Microbenchmark on 22 blocks (p=719)
+        let mut g = [0u16; 656];
+        for i in 1..352 {
+            g[i] = (next_u64() % 4000) as u16;
+        }
+        let iters = 200_000usize;
+        for &rem in &[3usize, 5, 7, 10] {
+            let mut tv = [0u16; MAX_N];
+            let mut sink = 0u64;
+            let (_, k_true, _, _) = unsafe { extract_top_rem_bitonic_neon::<true>(&g, &blks, rem, &mut tv) };
+            let t0 = std::time::Instant::now();
+            for _ in 0..iters {
+                let (s, _, _, _) = unsafe { extract_top_rem_fast_neon(&g, &blks, rem, 15000, 0, &mut tv) };
+                sink = sink.wrapping_add(s);
+            }
+            let ns_b0 = t0.elapsed().as_nanos() as f64 / iters as f64;
+            let t0h = std::time::Instant::now();
+            for _ in 0..iters {
+                let (s, _, _, _) = unsafe { extract_top_rem_fast_neon(&g, &blks, rem, 15000, k_true.saturating_sub(20), &mut tv) };
+                sink = sink.wrapping_add(s);
+            }
+            let ns_bh = t0h.elapsed().as_nanos() as f64 / iters as f64;
+            let t1 = std::time::Instant::now();
+            for _ in 0..iters {
+                let (s, _, _, _) = unsafe { extract_top_rem_bitonic_neon::<false>(&g, &blks, rem, &mut tv) };
+                sink = sink.wrapping_add(s);
+            }
+            let ns_a1 = t1.elapsed().as_nanos() as f64 / iters as f64;
+            let t2 = std::time::Instant::now();
+            for _ in 0..iters {
+                let (s, _, _, _) = unsafe { extract_top_rem_bitonic_neon::<true>(&g, &blks, rem, &mut tv) };
+                sink = sink.wrapping_add(s);
+            }
+            let ns_a2 = t2.elapsed().as_nanos() as f64 / iters as f64;
+            eprintln!("BENCH top_rem(rem={rem:2}, 22 blks): B(hint=0)={ns_b0:6.1}ns | B(hint~k)={ns_bh:6.1}ns | A1(branchless)={ns_a1:6.1}ns | A2(coarse_skip)={ns_a2:6.1}ns (sink={sink})");
+        }
+    }
+
+    #[test]
+    fn test_pattab_delta_neon() {
+        let ct = CoverTables::new(17, 719);
+        let mut scr = WGainScratch::new();
+        let mut scr_ref = WGainScratch::new();
+        let mut seed = 0xD317_A001_CAFE_BABEu64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut allowed_full = BitSet::ZERO;
+        for v in 1..=ct.half {
+            allowed_full.set(v);
+        }
+        for trial in 0..1000usize {
+            let mut forb = BitSet::ZERO;
+            for w in 0..ct.cov_nw {
+                forb.w[w] = allowed_full.w[w] & (next_u64() & next_u64());
+            }
+            forb.set(0);
+            let mut n_blks = 0usize;
+            for w_i in 0..ct.cov_nw {
+                let word = allowed_full.w[w_i] & !forb.w[w_i];
+                if word != 0 {
+                    for s in 0..4usize {
+                        let m16 = ((word >> (s << 4)) & 0xFFFF) as u16;
+                        if m16 != 0 {
+                            scr.active_blks[n_blks] = ((w_i << 2) + s) as u16;
+                            scr.active_blk_masks[n_blks] = m16;
+                            scr_ref.active_blks[n_blks] = ((w_i << 2) + s) as u16;
+                            scr_ref.active_blk_masks[n_blks] = m16;
+                            n_blks += 1;
+                        }
+                    }
+                }
+            }
+            if n_blks == 0 {
+                continue;
+            }
+            let mut w_old = [0u16; 640];
+            let mut w_new = [0u16; 640];
+            let mut n_u8_old = 0usize;
+            let mut n_u16_old = 0usize;
+            let mut n_u8_new = 0usize;
+            let mut n_u16_new = 0usize;
+            let mut n_d8 = 0usize;
+            let mut n_d16 = 0usize;
+            let mode_idx = trial % 6;
+            let mode = match mode_idx {
+                0 | 4 => DeltaKind::S31,
+                1 => DeltaKind::S63,
+                2 => DeltaKind::D8,
+                _ => DeltaKind::Mixed,
+            };
+            let max_step: u64 = match mode_idx {
+                0 => 7,
+                1 => 15,
+                2 => 31,
+                3 => 180,
+                4 => 7,   // S31 for d8 + injected d16 rows!
+                _ => 220, // d16-only (skip d8)
+            };
+            let mask_base = ct.mask_nibs.as_ptr() as usize;
+            let n_nibs = (ct.half + 3) / 4;
+            for nb in 0..n_nibs {
+                let t0 = nb * 4;
+                let mut d = [0i16; 4];
+                let mut any_old = false;
+                let mut any_new = false;
+                let mut any_ch = false;
+                let force_d16 = (mode_idx == 4 && (nb % 7) == 0) || mode_idx == 5;
+                for lane in 0..4 {
+                    let t = t0 + lane;
+                    if t >= ct.half {
+                        continue;
+                    }
+                    if (next_u64() % 3) != 0 || force_d16 {
+                        let wo = if force_d16 {
+                            ((next_u64() % 200) + 1) as u16
+                        } else {
+                            ((next_u64() % 260) + 1) as u16
+                        };
+                        let step = if force_d16 {
+                            ((next_u64() % 100) + 60) as u16
+                        } else {
+                            ((next_u64() % (max_step + 1)) as u16).max(1)
+                        };
+                        let wn = if !force_d16 && (next_u64() % 4) == 0 {
+                            wo
+                        } else if (next_u64() & 1) == 0 || force_d16 {
+                            (wo + step).min(512)
+                        } else {
+                            wo.saturating_sub(step).max(1)
+                        };
+                        w_old[t] = wo;
+                        w_new[t] = wn;
+                        d[lane] = (wn as i16) - (wo as i16);
+                        any_old = true;
+                        any_new = true;
+                        if d[lane] != 0 {
+                            any_ch = true;
+                        }
+                    }
+                }
+                let roff = nb * ct.n_v_pad;
+                if any_old {
+                    let is_u16 = build_nib_lut_auto(
+                        w_old[t0], w_old[t0 + 1], w_old[t0 + 2], w_old[t0 + 3],
+                        &mut scr.lut_lo[nb], &mut scr.lut_hi[nb],
+                    );
+                    if is_u16 {
+                        scr.u16_row_offs[n_u16_old] = roff;
+                        scr.u16_lut_idx[n_u16_old] = nb as u8;
+                        n_u16_old += 1;
+                    } else {
+                        scr.u8_row_offs[n_u8_old] = roff;
+                        scr.u8_lut_idx[n_u8_old] = nb as u8;
+                        n_u8_old += 1;
+                    }
+                }
+                if any_new {
+                    let is_u16 = build_nib_lut_auto(
+                        w_new[t0], w_new[t0 + 1], w_new[t0 + 2], w_new[t0 + 3],
+                        &mut scr_ref.lut_lo[nb], &mut scr_ref.lut_hi[nb],
+                    );
+                    if is_u16 {
+                        scr_ref.u16_row_offs[n_u16_new] = roff;
+                        scr_ref.u16_lut_idx[n_u16_new] = nb as u8;
+                        n_u16_new += 1;
+                    } else {
+                        scr_ref.u8_row_offs[n_u8_new] = roff;
+                        scr_ref.u8_lut_idx[n_u8_new] = nb as u8;
+                        n_u8_new += 1;
+                    }
+                }
+                if any_ch {
+                    let addr = mask_base + roff;
+                    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        let d4 = vld1_s16(d.as_ptr());
+                        if mode_idx <= 2 {
+                            scr.d_row_addrs[n_d8] = addr;
+                            build_delta_lut_i8_only_neon(d4, scr.d_luts[n_d8].as_mut_ptr());
+                            n_d8 += 1;
+                        } else if mode_idx == 5 || build_delta_lut_2way_neon(
+                            d4,
+                            scr.d_luts[n_d8].as_mut_ptr(),
+                            scr.d16_luts_lo[n_d16].as_mut_ptr(),
+                            scr.d16_luts_hi[n_d16].as_mut_ptr(),
+                        ) {
+                            if mode_idx == 5 {
+                                let mut lo_tmp = [0u8; 16];
+                                let mut hi_tmp = [0u8; 16];
+                                let _ = build_delta_lut_scalar(d[0], d[1], d[2], d[3], &mut lo_tmp, &mut hi_tmp);
+                                scr.d16_luts_lo[n_d16] = lo_tmp;
+                                scr.d16_luts_hi[n_d16] = hi_tmp;
+                            }
+                            scr.d16_row_addrs[n_d16] = addr;
+                            n_d16 += 1;
+                        } else {
+                            scr.d_row_addrs[n_d8] = addr;
+                            n_d8 += 1;
+                        }
+                    }
+                    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+                    {
+                        let mut lo_tmp = [0u8; 16];
+                        let mut hi_tmp = [0u8; 16];
+                        let k = build_delta_lut_scalar(d[0], d[1], d[2], d[3], &mut lo_tmp, &mut hi_tmp);
+                        if k <= 2 {
+                            scr.d_row_addrs[n_d8] = addr;
+                            scr.d_luts[n_d8] = lo_tmp;
+                            n_d8 += 1;
+                        } else {
+                            scr.d16_row_addrs[n_d16] = addr;
+                            scr.d16_luts_lo[n_d16] = lo_tmp;
+                            scr.d16_luts_hi[n_d16] = hi_tmp;
+                            n_d16 += 1;
+                        }
+                    }
+                }
+            }
+            // Compute baseline old gains into scr.gains_u16 using scalar split (fresh LUTs for w_old)
+            scr_ref.gains_u16.fill(0);
+            for nb in 0..n_nibs {
+                let t0 = nb * 4;
+                let _ = build_nib_lut_auto(
+                    w_old[t0], w_old[t0 + 1], w_old[t0 + 2], w_old[t0 + 3],
+                    &mut scr_ref.lut_lo[nb], &mut scr_ref.lut_hi[nb],
+                );
+            }
+            scr_ref.u8_row_offs[..n_u8_old].copy_from_slice(&scr.u8_row_offs[..n_u8_old]);
+            scr_ref.u8_lut_idx[..n_u8_old].copy_from_slice(&scr.u8_lut_idx[..n_u8_old]);
+            scr_ref.u16_row_offs[..n_u16_old].copy_from_slice(&scr.u16_row_offs[..n_u16_old]);
+            scr_ref.u16_lut_idx[..n_u16_old].copy_from_slice(&scr.u16_lut_idx[..n_u16_old]);
+            eval_gains_pattab_split_scalar(&ct.mask_nibs, &mut scr_ref, n_u8_old, n_u16_old, n_blks);
+            scr.gains_u16 = scr_ref.gains_u16;
+
+            // Optionally clear some bits in active_blk_masks to test masking after prune_e
+            if (trial & 1) == 1 {
+                for bi in 0..n_blks {
+                    let drop = (next_u64() & 0xFFFF) as u16;
+                    let m = scr.active_blk_masks[bi] & !drop;
+                    if m != 0 {
+                        scr.active_blk_masks[bi] = m;
+                        scr_ref.active_blk_masks[bi] = m;
+                    }
+                }
+            }
+
+            // Rebuild scr_ref LUTs for w_new and run exact scalar reference
+            for nb in 0..n_nibs {
+                let t0 = nb * 4;
+                let _ = build_nib_lut_auto(
+                    w_new[t0], w_new[t0 + 1], w_new[t0 + 2], w_new[t0 + 3],
+                    &mut scr_ref.lut_lo[nb], &mut scr_ref.lut_hi[nb],
+                );
+            }
+            let mut n_u8_r = 0usize;
+            let mut n_u16_r = 0usize;
+            for nb in 0..n_nibs {
+                let t0 = nb * 4;
+                if w_new[t0] > 0 || w_new[t0 + 1] > 0 || w_new[t0 + 2] > 0 || w_new[t0 + 3] > 0 {
+                    let roff = nb * ct.n_v_pad;
+                    let sum4 = w_new[t0] as u32 + w_new[t0 + 1] as u32 + w_new[t0 + 2] as u32 + w_new[t0 + 3] as u32;
+                    if sum4 > 255 {
+                        scr_ref.u16_row_offs[n_u16_r] = roff;
+                        scr_ref.u16_lut_idx[n_u16_r] = nb as u8;
+                        n_u16_r += 1;
+                    } else {
+                        scr_ref.u8_row_offs[n_u8_r] = roff;
+                        scr_ref.u8_lut_idx[n_u8_r] = nb as u8;
+                        n_u8_r += 1;
+                    }
+                }
+            }
+            eval_gains_pattab_split_scalar(&ct.mask_nibs, &mut scr_ref, n_u8_r, n_u16_r, n_blks);
+            eval_gains_pattab_delta(&ct.mask_nibs, &mut scr, mode, n_d8, n_d16, n_blks);
+
+            for bi in 0..n_blks {
+                let base = (scr.active_blks[bi] as usize) << 4;
+                assert_eq!(
+                    scr.gains_u16[base..base + 16],
+                    scr_ref.gains_u16[base..base + 16],
+                    "delta gains mismatch trial={trial} mode={mode:?} bi={bi}"
+                );
+                assert_eq!(scr.blk_max[bi], scr_ref.blk_max[bi], "delta blk_max mismatch trial={trial} mode={mode:?} bi={bi}");
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_compress_collect_neon() {
+        let mut seed = 0xC0DE_1234_5678_9ABCu64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for trial in 0..10_000usize {
+            let n_blks = (trial % 40) + 1;
+            let rem = (trial % 17) + 1;
+            let mut blks = [0u16; 40];
+            let mut masks = [0u16; 40];
+            let mut g = [0u16; 656];
+            let mut bmax = [0u16; 48];
+            let mut all_vals: Vec<(u16, u16)> = Vec::new();
+            let mode = trial % 5;
+            for bi in 0..n_blks {
+                blks[bi] = bi as u16;
+                let base = bi << 4;
+                let m16 = if mode == 4 { 0xFFFFu16 } else { ((next_u64() & 0xFFFF) as u16).max(1) };
+                masks[bi] = m16;
+                let mut mx = 0u16;
+                for lane in 0..16 {
+                    let v = base + lane;
+                    if ((m16 >> lane) & 1) != 0 {
+                        let val = match mode {
+                            0 => (next_u64() % 20) as u16, // heavy ties
+                            1 => if (next_u64() % 16) == 0 { u16::MAX } else { (next_u64() % 4096) as u16 },
+                            2 => if (next_u64() % 12) == 0 { 1000 + (next_u64() % 50) as u16 } else { (next_u64() % 900) as u16 },
+                            3 => 0u16, // all zeros
+                            _ => (next_u64() % 65536) as u16,
+                        };
+                        g[v] = val;
+                        if val > mx {
+                            mx = val;
+                        }
+                        if val > 0 {
+                            all_vals.push((val, v as u16));
+                        }
+                    }
+                }
+                bmax[bi] = mx;
+            }
+            all_vals.sort_unstable_by(|a, b| b.cmp(a));
+            let ref_sum: u64 = all_vals.iter().take(rem).map(|&(gv, _)| gv as u64).sum();
+            let ref_kth: u16 = if all_vals.len() >= rem { all_vals[rem - 1].0 } else { 0 };
+            let ref_max: u16 = all_vals.first().map(|&(gv, _)| gv).unwrap_or(0);
+            let ref_gnext: u16 = if all_vals.len() > rem { all_vals[rem].0 } else { 0 };
+
+            let hint = if (trial & 1) == 0 { ref_kth } else { ref_kth.saturating_sub((next_u64() % 30) as u16) };
+            let mut tv = [0u16; MAX_N];
+            let (s_got, k_got, mx_got, gn_got) = unsafe {
+                extract_top_rem_bmax_neon(&g, &blks[..n_blks], &bmax, rem, 0, hint, true, &mut tv)
+            };
+            assert_eq!(s_got, ref_sum, "sum mismatch trial={trial} rem={rem} n_blks={n_blks}");
+            assert_eq!(k_got, ref_kth, "kth mismatch trial={trial} rem={rem} n_blks={n_blks}");
+            assert_eq!(mx_got, ref_max, "max mismatch trial={trial} rem={rem} n_blks={n_blks}");
+            if rem <= 15 && all_vals.len() >= rem {
+                // Verify returned top_v indices are distinct and sum to ref_sum
+                let mut seen = [false; 656];
+                let mut tv_sum = 0u64;
+                for r in 0..rem {
+                    let v = tv[r] as usize;
+                    assert!(!seen[v], "duplicate top_v={v} trial={trial}");
+                    seen[v] = true;
+                    tv_sum += g[v] as u64;
+                }
+                assert_eq!(tv_sum, ref_sum, "top_v sum mismatch trial={trial} rem={rem}");
+            }
+            if ref_kth > 0 && gn_got != ref_gnext && gn_got != ref_kth {
+                panic!("g_next mismatch trial={trial}: got={gn_got} ref={ref_gnext} kth={ref_kth}");
+            }
+
+            // Also verify extract_sib_top_bmax_neon
+            let k_cap = ((trial % 24) + 1).min(all_vals.len().max(1));
+            let mut out = [(0u16, 0u16); 64];
+            let got_k = unsafe {
+                extract_sib_top_bmax_neon(&g, &blks[..n_blks], &masks[..n_blks], &bmax, k_cap, ref_kth, &mut out)
+            };
+            let mut all_active: Vec<(u16, u16)> = Vec::new();
+            for bi in 0..n_blks {
+                let base = bi << 4;
+                for lane in 0..16 {
+                    if ((masks[bi] >> lane) & 1) != 0 {
+                        let v = base + lane;
+                        all_active.push((g[v], v as u16));
+                    }
+                }
+            }
+            all_active.sort_unstable_by(|a, b| b.cmp(a));
+            let exp_k = k_cap.min(all_active.len());
+            assert_eq!(got_k, exp_k, "sib k mismatch trial={trial}");
+            let got_gains: Vec<u16> = out[..got_k].iter().map(|&(gv, _)| gv).collect();
+            let exp_gains: Vec<u16> = all_active[..exp_k].iter().map(|&(gv, _)| gv).collect();
+            assert_eq!(got_gains, exp_gains, "sib gains mismatch trial={trial}");
+            let mut seen_sib = [false; 656];
+            for i in 0..got_k {
+                let (gv, v) = out[i];
+                assert_eq!(g[v as usize], gv, "sib g[v] mismatch trial={trial}");
+                assert!(!seen_sib[v as usize], "sib dup v={v} trial={trial}");
+                seen_sib[v as usize] = true;
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_extract_top_rem_bmax_neon() {
+        let mut seed = 0xB00B_5432_1098_7654u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for trial in 0..5000usize {
+            let n_blks = (trial % 41) + 1;
+            let blks: Vec<u16> = (0..n_blks as u16).collect();
+            let masks: Vec<u16> = vec![0xFFFFu16; n_blks];
+            let mut g = [0u16; 656];
+            let mut bmax = [0u16; 48];
+            let mode = trial % 6;
+            for bi in 0..n_blks {
+                let base = bi << 4;
+                let mut bm = 0u16;
+                for r in 0..16 {
+                    let v = base + r;
+                    if v == 0 {
+                        continue;
+                    }
+                    let val = match mode {
+                        0 => (next_u64() % 4000) as u16,
+                        1 => ((next_u64() % 10) * 100) as u16,
+                        2 => if next_u64() % 25 == 0 { 5000 } else { 0 },
+                        3 => 0,
+                        4 => 42,
+                        _ => u16::MAX,
+                    };
+                    g[v] = val;
+                    if val > bm {
+                        bm = val;
+                    }
+                }
+                bmax[bi] = bm;
+            }
+            let rem = ((trial % 15) + 1).min(n_blks * 16 - 1).max(1);
+            let mut tv_ref = [0u16; MAX_N];
+            let (s_ref, k_ref, m_ref) = extract_top_rem_scalar(&g, &blks, &masks, rem, &mut tv_ref);
+            let mut sorted: Vec<u16> = g[1..n_blks * 16].to_vec();
+            sorted.sort_unstable_by(|a, b| b.cmp(a));
+            let gn_ref = if rem < sorted.len() { sorted[rem] } else { 0 };
+            for &need_tv in &[true, false] {
+                for &hint in &[0u16, k_ref, k_ref.saturating_sub(15), k_ref.saturating_add(30)] {
+                    let mut tv = [0u16; MAX_N];
+                    let (s, k, m, gn) = unsafe {
+                        extract_top_rem_bmax_neon(&g, &blks, &bmax, rem, 0, hint, need_tv, &mut tv)
+                    };
+                    assert_eq!((s, k, m, gn), (s_ref, k_ref, m_ref, gn_ref),
+                        "bmax exact mismatch trial={trial} n_blks={n_blks} rem={rem} mode={mode} hint={hint}");
+                    if need_tv {
+                        let mut sum_v = 0u64;
+                        for r in 0..rem {
+                            let v = tv[r] as usize;
+                            if v > 0 {
+                                sum_v += g[v] as u64;
+                                for r2 in 0..r {
+                                    assert_ne!(tv[r2], tv[r], "duplicate v in top_v");
+                                }
+                            }
+                        }
+                        assert_eq!(sum_v, s_ref);
+                    }
+                }
+                // Prune mode test
+                if s_ref > 0 {
+                    let mut tv = [0u16; MAX_N];
+                    let (sp, _, _, _) = unsafe {
+                        extract_top_rem_bmax_neon(&g, &blks, &bmax, rem, s_ref + 1, k_ref, need_tv, &mut tv)
+                    };
+                    assert!(sp < s_ref + 1, "bmax failed to prune trial={trial}");
+                }
+            }
+        }
+
+        // 64-array rotating microbenchmark (prevents branch predictor memorization!)
+        let blks: Vec<u16> = (0..22).collect();
+        let mut gs = vec![[0u16; 656]; 64];
+        let mut bms = vec![[0u16; 48]; 64];
+        let mut hints = [0u16; 64];
+        for k in 0..64 {
+            for bi in 0..22 {
+                let base = bi << 4;
+                let mut bm = 0u16;
+                for r in 0..16 {
+                    let v = base + r;
+                    if v == 0 {
+                        continue;
+                    }
+                    let val = ((next_u64() % 2000) + 1000) as u16;
+                    gs[k][v] = val;
+                    if val > bm {
+                        bm = val;
+                    }
+                }
+                bms[k][bi] = bm;
+            }
+            let mut tv = [0u16; MAX_N];
+            let (_, kth, _, _) = unsafe { extract_top_rem_bmax_neon(&gs[k], &blks, &bms[k], 7, 0, 0, false, &mut tv) };
+            hints[k] = kth.saturating_sub(25);
+        }
+        let iters = 200_000usize;
+        let mut tv = [0u16; MAX_N];
+        let mut sink = 0u64;
+        let t_old = std::time::Instant::now();
+        for it in 0..iters {
+            let idx = it & 63;
+            let (s, _, _, _) = unsafe { extract_top_rem_fast_neon(&gs[idx], &blks, 7, 15000, hints[idx], &mut tv) };
+            sink = sink.wrapping_add(s);
+        }
+        let ns_old = t_old.elapsed().as_nanos() as f64 / iters as f64;
+        let t_new = std::time::Instant::now();
+        for it in 0..iters {
+            let idx = it & 63;
+            let (s, _, _, _) = unsafe {
+                extract_top_rem_bmax_neon(&gs[idx], &blks, &bms[idx], 7, 15000, hints[idx], true, &mut tv)
+            };
+            sink = sink.wrapping_add(s);
+        }
+        let ns_new = t_new.elapsed().as_nanos() as f64 / iters as f64;
+        let t_notv = std::time::Instant::now();
+        for it in 0..iters {
+            let idx = it & 63;
+            let (s, _, _, _) = unsafe {
+                extract_top_rem_bmax_neon(&gs[idx], &blks, &bms[idx], 7, 15000, hints[idx], false, &mut tv)
+            };
+            sink = sink.wrapping_add(s);
+        }
+        let ns_notv = t_notv.elapsed().as_nanos() as f64 / iters as f64;
+        eprintln!(
+            "BENCH 64-array rotating top_rem(rem=7, 22 blks): old_fast={ns_old:6.1}ns | new_bmax(tv=1)={ns_new:6.1}ns | new_bmax(tv=0)={ns_notv:6.1}ns (sink={sink})"
+        );
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_bitonic_sort_neon() {
+        use std::arch::aarch64::*;
+        let mut seed = 0x5017_B170_C0DE_1234u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for trial in 0..10_000usize {
+            let mode = trial % 5;
+            let mut a32 = [0u32; 32];
+            for x in &mut a32 {
+                *x = match mode {
+                    0 => next_u64() as u32,
+                    1 => ((next_u64() % 12) * 1024) as u32,
+                    2 => if next_u64() % 3 == 0 { 0 } else { u32::MAX },
+                    3 => (next_u64() % 5) as u32,
+                    _ => ((next_u64() % 4096) << 10) as u32 | (next_u64() & 0x3FF) as u32,
+                };
+            }
+            // Test sort8_u32_desc
+            let mut ref8 = a32[..8].to_vec();
+            ref8.sort_unstable_by(|a, b| b.cmp(a));
+            let mut out8 = [0u32; 8];
+            unsafe {
+                let (r0, r1) = sort8_u32_desc(vld1q_u32(a32.as_ptr()), vld1q_u32(a32.as_ptr().add(4)));
+                vst1q_u32(out8.as_mut_ptr(), r0);
+                vst1q_u32(out8.as_mut_ptr().add(4), r1);
+            }
+            assert_eq!(&out8[..], &ref8[..], "sort8 mismatch trial={trial}");
+
+            // Test sort16_u32_desc (top8_only = false and true)
+            let mut ref16 = a32[..16].to_vec();
+            ref16.sort_unstable_by(|a, b| b.cmp(a));
+            let mut out16 = [0u32; 16];
+            unsafe {
+                let (r0, r1, r2, r3) = sort16_u32_desc(
+                    vld1q_u32(a32.as_ptr()),
+                    vld1q_u32(a32.as_ptr().add(4)),
+                    vld1q_u32(a32.as_ptr().add(8)),
+                    vld1q_u32(a32.as_ptr().add(12)),
+                    false,
+                );
+                vst1q_u32(out16.as_mut_ptr(), r0);
+                vst1q_u32(out16.as_mut_ptr().add(4), r1);
+                vst1q_u32(out16.as_mut_ptr().add(8), r2);
+                vst1q_u32(out16.as_mut_ptr().add(12), r3);
+            }
+            assert_eq!(&out16[..], &ref16[..], "sort16 full mismatch trial={trial}");
+            unsafe {
+                let (r0, r1, _, _) = sort16_u32_desc(
+                    vld1q_u32(a32.as_ptr()),
+                    vld1q_u32(a32.as_ptr().add(4)),
+                    vld1q_u32(a32.as_ptr().add(8)),
+                    vld1q_u32(a32.as_ptr().add(12)),
+                    true,
+                );
+                vst1q_u32(out8.as_mut_ptr(), r0);
+                vst1q_u32(out8.as_mut_ptr().add(4), r1);
+            }
+            assert_eq!(&out8[..], &ref16[..8], "sort16 top8 mismatch trial={trial}");
+
+            // Test top16_of_32_u32_desc (top8_only = false and true)
+            let mut ref32 = a32.to_vec();
+            ref32.sort_unstable_by(|a, b| b.cmp(a));
+            unsafe {
+                let (r0, r1, r2, r3) = top16_of_32_u32_desc(a32.as_ptr(), false);
+                vst1q_u32(out16.as_mut_ptr(), r0);
+                vst1q_u32(out16.as_mut_ptr().add(4), r1);
+                vst1q_u32(out16.as_mut_ptr().add(8), r2);
+                vst1q_u32(out16.as_mut_ptr().add(12), r3);
+            }
+            assert_eq!(&out16[..], &ref32[..16], "top16_of_32 full mismatch trial={trial}");
+            unsafe {
+                let (r0, r1, _, _) = top16_of_32_u32_desc(a32.as_ptr(), true);
+                vst1q_u32(out8.as_mut_ptr(), r0);
+                vst1q_u32(out8.as_mut_ptr().add(4), r1);
+            }
+            assert_eq!(&out8[..], &ref32[..8], "top16_of_32 top8 mismatch trial={trial}");
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_extract_sib_top_bmax_neon() {
+        let mut seed = 0x51B7_0987_6543_210Fu64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut scr = WGainScratch::new();
+        for trial in 0..2000usize {
+            let n_blks = (trial % 25) + 1;
+            scr.gains_u16.fill(0);
+            scr.blk_max.fill(0);
+            let mut all = Vec::new();
+            for bi in 0..n_blks {
+                let blk = (bi + (trial % 3)) as u16;
+                scr.active_blks[bi] = blk;
+                let amask = ((next_u64() & 0xFFFF) as u16) | 1;
+                scr.active_blk_masks[bi] = amask;
+                let base = (blk as usize) << 4;
+                let mut bm = 0u16;
+                for lane in 0..16 {
+                    let v = base + lane;
+                    let val = if trial % 5 == 0 {
+                        ((next_u64() % 10) * 50) as u16
+                    } else {
+                        (next_u64() % 3000) as u16
+                    };
+                    // Write val even on masked-out lanes to test stale gain masking!
+                    scr.gains_u16[v] = val;
+                    if ((amask >> lane) & 1) != 0 {
+                        all.push((val, v as u16));
+                        if val > bm {
+                            bm = val;
+                        }
+                    } else if val > bm && (trial & 1) == 1 {
+                        // Also allow blk_max to be an upper bound (stale from before prune_e)
+                        bm = val;
+                    }
+                }
+                scr.blk_max[bi] = bm;
+            }
+            scr.last_n_blks = n_blks;
+            all.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+            let k_cap = ((trial % 63) + 2).min(64);
+            let exp_k = k_cap.min(all.len());
+            let parent_kth = if all.len() >= 7 { all[6].0 } else { all.last().map(|x| x.0).unwrap_or(0) };
+            let mut out = [(0u16, 0u16); 64];
+            let got_k = scr.extract_sib_top_bmax(k_cap, parent_kth, &mut out);
+            assert_eq!(got_k, exp_k, "sib_top count mismatch trial={trial}");
+            // Verify sorted descending by gain and exact multiset of top-k gains + valid active indices
+            for i in 0..got_k {
+                let (gv, vv) = out[i];
+                assert_eq!(gv, all[i].0, "sib_top gain mismatch trial={trial} i={i} k_cap={k_cap}");
+                assert_eq!(scr.gains_u16[vv as usize], gv, "sib_top idx gain mismatch");
+                let blk_v = (vv >> 4) as u16;
+                let lane_v = (vv & 15) as usize;
+                let pos = scr.active_blks[..n_blks].iter().position(|&b| b == blk_v).expect("blk missing");
+                assert_ne!((scr.active_blk_masks[pos] >> lane_v) & 1, 0, "masked-out runner leaked!");
+                for j in 0..i {
+                    assert_ne!(out[j].1, vv, "duplicate runner in sib_top");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_wgain_b2_soundness() {
+        let ct = CoverTables::new(7, 47);
+        let mut scr = WGainScratch::new();
+        let mut seed = 0xB2_500D_1234_5678u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut allowed_full = BitSet::ZERO;
+        for v in 1..=ct.half {
+            allowed_full.set(v);
+        }
+        // Test 2,000 random coverable instances: pick `rem` runners as a known cover of their union U,
+        // add arbitrary other runners to R and arbitrary positive weights w on U -> B2 must NEVER prune!
+        for trial in 0..2000usize {
+            let rem = (trial % 5) + 2;
+            let mut chosen = Vec::with_capacity(rem);
+            let mut uncov = SmallBitSet::<1>::ZERO;
+            let mut forb = SmallBitSet::<1>::ZERO;
+            for v in 1..=ct.half {
+                if (next_u64() % 3) == 0 {
+                    forb.set(v);
+                }
+            }
+            forb.set(0);
+            while chosen.len() < rem {
+                let v = ((next_u64() as usize) % ct.half) + 1;
+                if !chosen.contains(&v) {
+                    chosen.push(v);
+                    forb.w[0] &= !(1u64 << v);
+                    uncov.w[0] |= ct.masks[v].w[0];
+                }
+            }
+            if uncov.is_zero() {
+                continue;
+            }
+            let mut w_arr = [0u16; 640];
+            let mut sum_w = 0u64;
+            for t in 0..ct.half {
+                if uncov.test(t) {
+                    let wt = ((next_u64() % 64) + 1) as u16;
+                    w_arr[t] = wt;
+                    sum_w += wt as u64;
+                }
+            }
+            let mut gains = [0u16; 656];
+            let mut vals: Vec<(u16, u16)> = Vec::new();
+            for v in 1..=ct.half {
+                if !forb.test(v) {
+                    let mut g = 0u32;
+                    let mut bits = uncov.w[0] & ct.masks[v].w[0];
+                    while bits != 0 {
+                        let t = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        g += w_arr[t] as u32;
+                    }
+                    gains[v] = g as u16;
+                    vals.push((g as u16, v as u16));
+                }
+            }
+            vals.sort_unstable_by(|a, b| b.cmp(a));
+            if vals.len() < rem {
+                continue;
+            }
+            let top_sum: u64 = vals[..rem].iter().map(|&(g, _)| g as u64).sum();
+            scr.gains_u16 = gains;
+            for r in 0..rem {
+                scr.top_v[r] = vals[r].1;
+            }
+            assert!(
+                !b2_disjoint_cut_pattab::<1>(&ct, &uncov, &forb, &allowed_full, rem, sum_w, top_sum, &scr),
+                "B2 falsely pruned a coverable instance at trial={trial} rem={rem}"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_top16_bmax_neon() {
+        let mut seed = 0x7091_6B1A_5678_1234u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for trial in 0..10_000usize {
+            let n_blks = (trial % 40) + 1;
+            let mut bmax = [0u16; 48];
+            let mode = trial % 5;
+            for bi in 0..n_blks {
+                bmax[bi] = match mode {
+                    0 => (next_u64() % 65536) as u16,
+                    1 => (next_u64() % 8) as u16,
+                    2 => 0,
+                    3 => u16::MAX,
+                    _ => ((next_u64() % 2000) + 100) as u16,
+                };
+            }
+            let mut ref_vals: Vec<u16> = bmax[..n_blks].to_vec();
+            ref_vals.sort_unstable_by(|a, b| b.cmp(a));
+            while ref_vals.len() < 16 {
+                ref_vals.push(0);
+            }
+            let mut got = [0u16; 16];
+            unsafe {
+                use std::arch::aarch64::vst1q_u16;
+                let (v0, v1) = top16_bmax_neon(bmax.as_ptr(), n_blks);
+                vst1q_u16(got.as_mut_ptr(), v0);
+                vst1q_u16(got.as_mut_ptr().add(8), v1);
+            }
+            assert_eq!(&got[..], &ref_vals[..16], "top16_bmax_neon mismatch trial={trial} n_blks={n_blks}");
+        }
+    }
+
+    #[test]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn test_luts_pair_8bit_neon() {
+        use std::arch::aarch64::*;
+        let mut seed = 0x1075_9A18_8B17_4321u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        unsafe {
+            let t0 = vld1q_u8(NIB_TBL_0.as_ptr());
+            let t1 = vld1q_u8(NIB_TBL_1.as_ptr());
+            let t2 = vld1q_u8(NIB_TBL_2.as_ptr());
+            let t3 = vld1q_u8(NIB_TBL_3.as_ptr());
+            for trial in 0..5000usize {
+                // Unsigned u8 sums (each 4-lane sum <= 255)
+                let mut u8_lanes = [0u16; 8];
+                for x in &mut u8_lanes {
+                    *x = (next_u64() % 64) as u16;
+                }
+                let v_u = vld1q_u16(u8_lanes.as_ptr());
+                let (lut0, lut1) = build_luts_pair_8bit_neon(v_u, t0, t1, t2, t3);
+                let mut out0 = [0u8; 16];
+                let mut out1 = [0u8; 16];
+                vst1q_u8(out0.as_mut_ptr(), lut0);
+                vst1q_u8(out1.as_mut_ptr(), lut1);
+                for pat in 0..16usize {
+                    let mut s0 = 0u16;
+                    let mut s1 = 0u16;
+                    for b in 0..4 {
+                        if ((pat >> b) & 1) != 0 {
+                            s0 += u8_lanes[b];
+                            s1 += u8_lanes[4 + b];
+                        }
+                    }
+                    assert_eq!(out0[pat] as u16, s0, "u8 lut0 mismatch trial={trial} pat={pat}");
+                    assert_eq!(out1[pat] as u16, s1, "u8 lut1 mismatch trial={trial} pat={pat}");
+                }
+
+                // Signed i8 deltas (each 4-lane abs sum <= 127)
+                let mut i8_lanes = [0i16; 8];
+                for x in &mut i8_lanes {
+                    *x = ((next_u64() % 63) as i16) - 31;
+                }
+                let v_s = vld1q_s16(i8_lanes.as_ptr());
+                let (dlut0, dlut1) = build_luts_pair_8bit_neon(vreinterpretq_u16_s16(v_s), t0, t1, t2, t3);
+                vst1q_u8(out0.as_mut_ptr(), dlut0);
+                vst1q_u8(out1.as_mut_ptr(), dlut1);
+                for pat in 0..16usize {
+                    let mut s0 = 0i16;
+                    let mut s1 = 0i16;
+                    for b in 0..4 {
+                        if ((pat >> b) & 1) != 0 {
+                            s0 += i8_lanes[b];
+                            s1 += i8_lanes[4 + b];
+                        }
+                    }
+                    assert_eq!((out0[pat] as i8) as i16, s0, "i8 lut0 mismatch trial={trial} pat={pat}");
+                    assert_eq!((out1[pat] as i8) as i16, s1, "i8 lut1 mismatch trial={trial} pat={pat}");
                 }
             }
         }

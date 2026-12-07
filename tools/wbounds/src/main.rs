@@ -12,7 +12,7 @@ mod staged_w;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
-        eprintln!("Usage: lr-wbounds <rpp-w|schur-w|sc-caps|build-w|build-w-low|verify-w> [options]");
+        eprintln!("Usage: lr-wbounds <rpp-w|schur-w|sc-caps|build-w|build-w-low|verify-w|pick-primes> [options]");
         std::process::exit(1);
     }
     match args[1].as_str() {
@@ -22,6 +22,7 @@ fn main() {
         "build-w" => staged_w::run_cli_build(&args[2..], false),
         "build-w-low" => staged_w::run_cli_build(&args[2..], true),
         "verify-w" => staged_w::run_cli_verify(&args[2..]),
+        "pick-primes" => staged_w::run_cli_pick_primes(&args[2..]),
         other => {
             eprintln!("Unknown subcommand '{}'", other);
             std::process::exit(1);

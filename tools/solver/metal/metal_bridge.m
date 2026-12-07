@@ -27,7 +27,9 @@ typedef struct {
     uint32_t wgain_rounds;
     uint32_t wgain_min_rem;
     uint32_t gpu_flags;
-    uint32_t _pad_params;
+    uint32_t p_barrett;
+    uint32_t max_cov_deg;
+    uint32_t cov_uniform_deg;
 } GpuParams;
 
 typedef struct {
@@ -60,7 +62,11 @@ typedef struct {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     id<MTLComputePipelineState> pipeline;
+    id<MTLComputePipelineState> fast_pipeline;
     uint32_t sgs_per_tg;
+    uint32_t fast_sgs_per_tg;
+    int use_fast_kernel;
+    uint32_t max_sgs;
     uint32_t kernel_nw;
     size_t item_bytes;
     id<MTLBuffer> masks_buf;
@@ -72,6 +78,11 @@ typedef struct {
     id<MTLBuffer> inv4096_buf;
     id<MTLBuffer> inv_mod_p_buf;
     id<MTLBuffer> rank1_flat_buf;
+    id<MTLBuffer> coverer_bits_soa_buf;
+    id<MTLBuffer> masks_soa_buf;
+    id<MTLBuffer> coverers_soa_buf;
+    int debug;
+    double total_gpu_ms;
     LrMetalSlot slots[2];
     char dev_name[128];
 } LrMetalCtx;
@@ -162,6 +173,12 @@ void *lr_metal_init(
     size_t inv_mod_p_len,
     const uint16_t *rank1_flat,
     size_t rank1_flat_len,
+    const uint32_t *coverer_bits_soa,
+    size_t coverer_bits_soa_len,
+    const uint32_t *masks_soa,
+    size_t masks_soa_len,
+    const uint16_t *coverers_soa,
+    size_t coverers_soa_len,
     char *err_buf,
     size_t err_len,
     char *dev_name_out,
@@ -179,31 +196,57 @@ void *lr_metal_init(
             return NULL;
         }
         const char *kernel_name = "cover_dfs_simd_nw20";
+        const char *fast_kernel_name = "cover_dfs_fast_nw20";
         uint32_t sgs_per_tg = 2;
+        uint32_t fast_sgs_per_tg = 2;
         if (kernel_nw <= 4) {
             kernel_nw = 4;
             kernel_name = "cover_dfs_simd_nw4";
+            fast_kernel_name = "cover_dfs_fast_nw4";
             sgs_per_tg = 4;
+            fast_sgs_per_tg = 4;
         } else if (kernel_nw <= 5) {
             kernel_nw = 5;
             kernel_name = "cover_dfs_simd_nw5";
+            fast_kernel_name = "cover_dfs_fast_nw5";
             sgs_per_tg = 4;
+            fast_sgs_per_tg = 4;
         } else if (kernel_nw <= 7) {
             kernel_nw = 7;
             kernel_name = "cover_dfs_simd_nw7";
+            fast_kernel_name = "cover_dfs_fast_nw7";
             sgs_per_tg = 4;
+            fast_sgs_per_tg = 4;
+        } else if (kernel_nw <= 8) {
+            kernel_nw = 8;
+            kernel_name = "cover_dfs_simd_nw8";
+            fast_kernel_name = "cover_dfs_fast_nw8";
+            sgs_per_tg = 4;
+            fast_sgs_per_tg = 4;
         } else if (kernel_nw <= 10) {
             kernel_nw = 10;
             kernel_name = "cover_dfs_simd_nw10";
+            fast_kernel_name = "cover_dfs_fast_nw10";
             sgs_per_tg = 4;
+            fast_sgs_per_tg = 4;
+        } else if (kernel_nw <= 12) {
+            kernel_nw = 12;
+            kernel_name = "cover_dfs_simd_nw12";
+            fast_kernel_name = "cover_dfs_fast_nw12";
+            sgs_per_tg = 2;
+            fast_sgs_per_tg = 2;
         } else if (kernel_nw <= 14) {
             kernel_nw = 14;
             kernel_name = "cover_dfs_simd_nw14";
+            fast_kernel_name = "cover_dfs_fast_nw14";
             sgs_per_tg = 2;
+            fast_sgs_per_tg = 2;
         } else if (kernel_nw <= 16) {
             kernel_nw = 16;
             kernel_name = "cover_dfs_simd_nw16";
+            fast_kernel_name = "cover_dfs_fast_nw16";
             sgs_per_tg = 2;
+            fast_sgs_per_tg = 2;
         } else {
             kernel_nw = 20;
         }
@@ -228,6 +271,23 @@ void *lr_metal_init(
             write_err(err_buf, err_len, err ? [[err localizedDescription] UTF8String] : "pipeline build error");
             return NULL;
         }
+        id<MTLComputePipelineState> fast_pipeline = nil;
+        NSString *fkns = [NSString stringWithUTF8String:fast_kernel_name];
+        id<MTLFunction> ffn = [lib newFunctionWithName:fkns];
+        if (ffn) {
+            NSError *ferr = nil;
+            fast_pipeline = build_pipeline_with_cache(device, ffn, msl_source, fast_kernel_name, &ferr);
+        }
+        const char *fk_env = getenv("LR_GPU_FAST_KERNEL");
+        int use_fast_kernel = (fk_env != NULL) ? (atoi(fk_env) != 0 ? 1 : 0) : 1;
+        uint32_t max_sgs = 2048;
+        const char *ms_env = getenv("LR_GPU_MAX_SGS");
+        if (ms_env != NULL) {
+            int mv = atoi(ms_env);
+            if (mv < 256) mv = 256;
+            if (mv > 16384) mv = 16384;
+            max_sgs = (uint32_t)mv;
+        }
         if (getenv("LR_GPU_DEBUG") != NULL) {
             fprintf(
                 stderr,
@@ -238,6 +298,19 @@ void *lr_metal_init(
                 (unsigned long)pipeline.staticThreadgroupMemoryLength,
                 sgs_per_tg
             );
+            if (fast_pipeline) {
+                fprintf(
+                    stderr,
+                    "GPUDBG kernel=%s maxThreadsPerTG=%lu simdWidth=%lu staticTGMem=%lu sgsPerTG=%u enabled=%d maxSgs=%u\n",
+                    fast_kernel_name,
+                    (unsigned long)fast_pipeline.maxTotalThreadsPerThreadgroup,
+                    (unsigned long)fast_pipeline.threadExecutionWidth,
+                    (unsigned long)fast_pipeline.staticThreadgroupMemoryLength,
+                    fast_sgs_per_tg,
+                    use_fast_kernel,
+                    max_sgs
+                );
+            }
         }
 
         id<MTLBuffer> masks_buf = [device newBufferWithBytes:masks
@@ -273,12 +346,29 @@ void *lr_metal_init(
         id<MTLBuffer> rank1_flat_buf = [device newBufferWithBytes:(rank1_flat_len > 0 ? rank1_flat : &zero16)
                                                            length:rank1_bytes
                                                           options:MTLResourceStorageModeShared];
+        uint32_t zero32 = 0;
+        size_t cov_soa_bytes = (coverer_bits_soa_len > 0 ? coverer_bits_soa_len : 1) * sizeof(uint32_t);
+        id<MTLBuffer> cov_soa_buf = [device newBufferWithBytes:(coverer_bits_soa_len > 0 ? coverer_bits_soa : &zero32)
+                                                        length:cov_soa_bytes
+                                                       options:MTLResourceStorageModeShared];
+        size_t masks_soa_bytes = (masks_soa_len > 0 ? masks_soa_len : 1) * sizeof(uint32_t);
+        id<MTLBuffer> masks_soa_buf = [device newBufferWithBytes:(masks_soa_len > 0 ? masks_soa : &zero32)
+                                                          length:masks_soa_bytes
+                                                         options:MTLResourceStorageModeShared];
+        size_t coverers_soa_bytes = (coverers_soa_len > 0 ? coverers_soa_len : 1) * sizeof(uint16_t);
+        id<MTLBuffer> coverers_soa_buf = [device newBufferWithBytes:(coverers_soa_len > 0 ? coverers_soa : &zero16)
+                                                             length:coverers_soa_bytes
+                                                            options:MTLResourceStorageModeShared];
 
         LrMetalCtx *ctx = (LrMetalCtx *)calloc(1, sizeof(LrMetalCtx));
         ctx->device = device;
         ctx->queue = queue;
         ctx->pipeline = pipeline;
+        ctx->fast_pipeline = fast_pipeline;
         ctx->sgs_per_tg = sgs_per_tg;
+        ctx->fast_sgs_per_tg = fast_sgs_per_tg;
+        ctx->use_fast_kernel = use_fast_kernel;
+        ctx->max_sgs = max_sgs;
         ctx->kernel_nw = kernel_nw;
         ctx->item_bytes = (size_t)(8u * kernel_nw + 64u);
         ctx->masks_buf = masks_buf;
@@ -290,6 +380,11 @@ void *lr_metal_init(
         ctx->inv4096_buf = inv4096_buf;
         ctx->inv_mod_p_buf = inv_mod_p_buf;
         ctx->rank1_flat_buf = rank1_flat_buf;
+        ctx->coverer_bits_soa_buf = cov_soa_buf;
+        ctx->masks_soa_buf = masks_soa_buf;
+        ctx->coverers_soa_buf = coverers_soa_buf;
+        ctx->debug = (getenv("LR_GPU_DEBUG") != NULL) ? 1 : 0;
+        ctx->total_gpu_ms = 0.0;
         for (int s = 0; s < 2; s++) {
             ctx->slots[s].params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
             ctx->slots[s].ctrl_buf = [device newBufferWithLength:8 * sizeof(uint32_t) options:MTLResourceStorageModeShared];
@@ -346,9 +441,9 @@ int lr_metal_slot_prepare(
             S->leaves_buf = [dev newBufferWithLength:req_leaves * sizeof(GpuLeaf) options:MTLResourceStorageModeShared];
             S->leaves_cap = req_leaves;
         }
-        uint32_t max_sgs = 4096;
+        uint32_t max_sgs = ctx->max_sgs;
         uint32_t needed_sgs = num_items < max_sgs ? num_items : max_sgs;
-        uint32_t sgs_per_tg = ctx->sgs_per_tg;
+        uint32_t sgs_per_tg = ctx->fast_sgs_per_tg > ctx->sgs_per_tg ? ctx->fast_sgs_per_tg : ctx->sgs_per_tg;
         uint32_t num_tgs = (needed_sgs + sgs_per_tg - 1) / sgs_per_tg;
         if (num_tgs == 0) num_tgs = 1;
         uint32_t total_sgs = num_tgs * sgs_per_tg;
@@ -391,9 +486,20 @@ int lr_metal_slot_commit(
             return 0;
         }
 
-        uint32_t sgs_per_tg = ctx->sgs_per_tg;
+        const uint32_t fast_forbid = 2u | 8u | 32u | 128u | 256u | 512u | 2048u | 262144u;
+        const uint32_t fast_req = 1u | 4u | 64u | 1024u | 16384u | 32768u | 65536u | 131072u;
+        int pick_fast = ctx->use_fast_kernel
+            && ctx->fast_pipeline != nil
+            && params_in->use_wgain == 4u
+            && params_in->use_hw == 0u
+            && params_in->unit_prop != 0u
+            && params_in->use_branch4 != 0u
+            && ((params_in->gpu_flags & fast_forbid) == 0u)
+            && ((params_in->gpu_flags & fast_req) == fast_req);
+        id<MTLComputePipelineState> active_pipe = pick_fast ? ctx->fast_pipeline : ctx->pipeline;
+        uint32_t sgs_per_tg = pick_fast ? ctx->fast_sgs_per_tg : ctx->sgs_per_tg;
         uint32_t threads_per_tg = sgs_per_tg * 32;
-        uint32_t max_sgs = 4096;
+        uint32_t max_sgs = ctx->max_sgs;
         uint32_t needed_sgs = num_items < max_sgs ? num_items : max_sgs;
         uint32_t num_tgs = (needed_sgs + sgs_per_tg - 1) / sgs_per_tg;
         if (num_tgs == 0) num_tgs = 1;
@@ -410,7 +516,7 @@ int lr_metal_slot_commit(
             return -1;
         }
         id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
-        [enc setComputePipelineState:ctx->pipeline];
+        [enc setComputePipelineState:active_pipe];
         [enc setBuffer:S->params_buf offset:0 atIndex:0];
         [enc setBuffer:ctx->masks_buf offset:0 atIndex:1];
         [enc setBuffer:ctx->coverer_bits_buf offset:0 atIndex:2];
@@ -426,6 +532,9 @@ int lr_metal_slot_commit(
         [enc setBuffer:ctx->inv4096_buf offset:0 atIndex:12];
         [enc setBuffer:ctx->inv_mod_p_buf offset:0 atIndex:13];
         [enc setBuffer:ctx->rank1_flat_buf offset:0 atIndex:14];
+        [enc setBuffer:ctx->coverer_bits_soa_buf offset:0 atIndex:15];
+        [enc setBuffer:ctx->masks_soa_buf offset:0 atIndex:16];
+        [enc setBuffer:ctx->coverers_soa_buf offset:0 atIndex:17];
 
         MTLSize tg_size = MTLSizeMake(threads_per_tg, 1, 1);
         MTLSize grid_size = MTLSizeMake(num_tgs, 1, 1);
@@ -480,6 +589,11 @@ int lr_metal_slot_wait(
             pthread_mutex_unlock(&S->lock);
             return -1;
         }
+        double gpu_ms = 0.0;
+        if (ctx->debug) {
+            gpu_ms = ([S->pending_cmd GPUEndTime] - [S->pending_cmd GPUStartTime]) * 1000.0;
+            ctx->total_gpu_ms += gpu_ms;
+        }
         S->pending_cmd = nil;
 
         const uint32_t *ctrl = (const uint32_t *)[S->ctrl_buf contents];
@@ -497,6 +611,20 @@ int lr_metal_slot_wait(
         }
         *nodes_out = sum_nodes;
         *prunes_out = sum_prunes;
+        if (ctx->debug) {
+            fprintf(
+                stderr,
+                "GPUBATCH slot=%u items=%u sgs=%u nodes=%llu prunes=%llu leaves=%u ov=%u gpu_ms=%.2f\n",
+                slot,
+                S->pending_num_items,
+                S->pending_total_sgs,
+                (unsigned long long)sum_nodes,
+                (unsigned long long)sum_prunes,
+                ctrl[1],
+                ctrl[2],
+                gpu_ms
+            );
+        }
         pthread_mutex_unlock(&S->lock);
         return 0;
     }
@@ -514,6 +642,9 @@ void lr_metal_destroy(void *ctx_ptr) {
                 }
                 pthread_mutex_unlock(&ctx->slots[s].lock);
                 pthread_mutex_destroy(&ctx->slots[s].lock);
+            }
+            if (ctx->debug) {
+                fprintf(stderr, "GPUTOTAL gpu_ms=%.2f\n", ctx->total_gpu_ms);
             }
             free(ctx);
         }
