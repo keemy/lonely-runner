@@ -826,6 +826,7 @@ pub fn build_log_bound_cert_sub(
     panic!("Could not construct log_bound_of_cert_sub");
 }
 
+#[allow(dead_code)]
 pub fn greedy_prime_list(b_rat: &BigRat, d_val: u128, p_min: u64) -> (Vec<u64>, f64, f64, (u32, u32, u64, u64, BigUint)) {
     let target_f = b_rat.to_f64();
     let log_d = (d_val as f64).ln();
@@ -860,6 +861,186 @@ pub fn greedy_prime_list(b_rat: &BigRat, d_val: u128, p_min: u64) -> (Vec<u64>, 
     let log_n = log_d + chosen.iter().map(|&q| (q as f64).ln()).sum::<f64>();
     let margin = log_n - target_f;
     (chosen, log_n, margin, cert)
+}
+
+/// Analytic `k`-aware prime-gate cost model capturing both `p^b` growth and the
+/// `(p - 1) mod k` covering-density sawtooth:
+///   `cost_k(p) = (p / 100)^b * exp(-beta * ((p - 1) mod k) / (p - 1))`
+/// with `b = 0.46 * (k - 1)` (`7.82` at `k = 18`, matching Silver's `7.80`) and
+/// `beta = 2.2 * (k - 1)` (`37.4` at `k = 18`, calibrated to Hybrid/CPU sweeps).
+pub fn prime_cost_model(k: usize, p: u64) -> f64 {
+    let n = (k.saturating_sub(1)).max(1) as f64;
+    let b = 0.46 * n;
+    let beta = 2.2 * n;
+    let r_minus_1 = ((p - 1) % (k as u64)) as f64;
+    ((p as f64) / 100.0).powf(b) * (-beta * r_minus_1 / ((p - 1) as f64)).exp()
+}
+
+/// Exact `k`-aware `cost(p)/log(p)` 0-1 knapsack prime picker.
+///
+/// Always includes `extras` (verified prime, coprime to `d_val`, not in `exclude`),
+/// excludes `exclude` and any prime dividing `d_val`, and chooses a subset of primes
+/// `p >= p_min` minimizing `sum prime_cost_model(k, p)` subject to
+/// `ln(d_val) + sum ln(p) > b_rat + 5e-4`, verified with `verify_log_bound_cert_sub`.
+pub fn knapsack_prime_list(
+    k: usize,
+    b_rat: &BigRat,
+    d_val: u128,
+    p_min: u64,
+    extras: &[u64],
+    exclude: &[u64],
+) -> (Vec<u64>, f64, f64, (u32, u32, u64, u64, BigUint)) {
+    let target_f = b_rat.to_f64();
+    let req_log = target_f + 5e-4;
+    let log_d = (d_val as f64).ln();
+
+    let mut clean_extras: Vec<u64> = extras.to_vec();
+    clean_extras.sort_unstable();
+    clean_extras.dedup();
+    for &p in &clean_extras {
+        assert!(is_prime(p), "extra {} is not prime", p);
+        assert!(d_val % (p as u128) != 0, "extra {} divides d_val {}", p, d_val);
+        assert!(!exclude.contains(&p), "extra {} is also in exclude", p);
+    }
+    let extras_log: f64 = clean_extras.iter().map(|&p| (p as f64).ln()).sum();
+
+    let d_big = BigUint::from_u128(d_val);
+    if log_d + extras_log > req_log {
+        let cert = build_log_bound_cert_sub(b_rat, &d_big, &clean_extras);
+        assert!(verify_log_bound_cert_sub(b_rat, &d_big, &clean_extras, &cert));
+        let log_n = log_d + extras_log;
+        return (clean_extras, log_n, log_n - target_f, cert);
+    }
+
+    // Find consecutive prime ceiling needed to exceed req_log
+    let mut acc_cons = log_d + extras_log;
+    let mut p_cons_max = p_min;
+    for p in p_min..=4000 {
+        if is_prime(p) && d_val % (p as u128) != 0 && !exclude.contains(&p) && !clean_extras.contains(&p) {
+            acc_cons += (p as f64).ln();
+            p_cons_max = p;
+            if acc_cons > req_log {
+                break;
+            }
+        }
+    }
+    assert!(acc_cons > req_log, "insufficient primes up to 4000 to reach {}", target_f);
+
+    let p_ceil = (p_cons_max + 200).min(4000);
+    let mut scored: Vec<(f64, f64, f64, u64)> = Vec::new();
+    for p in p_min..=p_ceil {
+        if is_prime(p) && d_val % (p as u128) != 0 && !exclude.contains(&p) && !clean_extras.contains(&p) {
+            let c = prime_cost_model(k, p);
+            let lp = (p as f64).ln();
+            scored.push((c / lp, c, lp, p));
+        }
+    }
+    scored.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.3.cmp(&b.3)));
+
+    // Greedy cutoff by cost(p) / ln(p)
+    let mut acc_g = log_d + extras_log;
+    let mut k_cut = 0usize;
+    for (i, &(_, _, lp, _)) in scored.iter().enumerate() {
+        acc_g += lp;
+        k_cut = i + 1;
+        if acc_g > req_log {
+            break;
+        }
+    }
+
+    // Initial fallback = greedy prefix (guarantees we never do worse than greedy)
+    let mut best_set: Vec<u64> = clean_extras.clone();
+    let mut best_cost: f64 = 0.0;
+    for i in 0..k_cut {
+        best_set.push(scored[i].3);
+        best_cost += scored[i].1;
+    }
+
+    // Exact 0-1 Knapsack DP over an active band of up to 44 primes around k_cut
+    let lo = k_cut.saturating_sub(20);
+    let hi = (k_cut + 24).min(scored.len());
+    let mut fixed_in: Vec<u64> = clean_extras.clone();
+    let mut fixed_log = log_d + extras_log;
+    let mut fixed_cost = 0.0f64;
+    for i in 0..lo {
+        fixed_in.push(scored[i].3);
+        fixed_log += scored[i].2;
+        fixed_cost += scored[i].1;
+    }
+
+    let band = &scored[lo..hi];
+    let rem_need = (req_log - fixed_log).max(0.0);
+    if rem_need == 0.0 {
+        if fixed_cost < best_cost {
+            best_set = fixed_in;
+        }
+    } else if !band.is_empty() {
+        assert!(band.len() <= 64, "knapsack band exceeds u64 bitmask");
+        const SCALE: f64 = 500.0;
+        let max_band_lp = band.iter().map(|x| x.2).fold(0.0f64, f64::max);
+        let target_i = ((rem_need * SCALE).floor() as usize).saturating_sub(5);
+        let max_i = ((rem_need + max_band_lp + 0.25) * SCALE).ceil() as usize;
+        let mut dp = vec![f64::INFINITY; max_i + 1];
+        let mut mask = vec![0u64; max_i + 1];
+        dp[0] = 0.0;
+        for (idx, &(_, c, lp, _)) in band.iter().enumerate() {
+            let w = (lp * SCALE).round() as usize;
+            let bit = 1u64 << idx;
+            if w <= max_i {
+                for s in (w..=max_i).rev() {
+                    let nv = dp[s - w] + c;
+                    if nv < dp[s] {
+                        dp[s] = nv;
+                        mask[s] = mask[s - w] | bit;
+                    }
+                }
+            }
+        }
+        for s in target_i..=max_i {
+            let tot_c = fixed_cost + dp[s];
+            if tot_c < best_cost {
+                let m = mask[s];
+                let mut picked = fixed_in.clone();
+                for (idx, &(_, _, _, p)) in band.iter().enumerate() {
+                    if (m >> idx) & 1 != 0 {
+                        picked.push(p);
+                    }
+                }
+                let exact_log = log_d + picked.iter().map(|&q| (q as f64).ln()).sum::<f64>();
+                if exact_log > req_log {
+                    best_cost = tot_c;
+                    best_set = picked;
+                }
+            }
+        }
+    }
+
+    // Post-DP slack cleanup: if margin still exceeds a non-extra prime in best_set,
+    // drop the highest-cost removable non-extra prime (e.g. below the DP band).
+    loop {
+        let cur_log = log_d + best_set.iter().map(|&q| (q as f64).ln()).sum::<f64>();
+        let mut best_drop: Option<(usize, f64)> = None;
+        for (idx, &q) in best_set.iter().enumerate() {
+            if !clean_extras.contains(&q) && cur_log - (q as f64).ln() > req_log {
+                let c = prime_cost_model(k, q);
+                if best_drop.map_or(true, |(_, bc)| c > bc) {
+                    best_drop = Some((idx, c));
+                }
+            }
+        }
+        if let Some((idx, _)) = best_drop {
+            best_set.remove(idx);
+        } else {
+            break;
+        }
+    }
+
+    best_set.sort_unstable();
+    let cert = build_log_bound_cert_sub(b_rat, &d_big, &best_set);
+    assert!(verify_log_bound_cert_sub(b_rat, &d_big, &best_set, &cert));
+    let log_n = log_d + best_set.iter().map(|&q| (q as f64).ln()).sum::<f64>();
+    let margin = log_n - target_f;
+    (best_set, log_n, margin, cert)
 }
 
 // ==============================================================================
@@ -2308,7 +2489,7 @@ fn solve_track_div(
 
         let mut prime_variants: Vec<PrimeListVariant> = Vec::new();
         for (pl_name, p_start) in &pmin_list {
-            let (primes, log_n, margin, cert_sub) = greedy_prime_list(&b_tgt_rat, d_val, *p_start);
+            let (primes, log_n, margin, cert_sub) = knapsack_prime_list(n + 1, &b_tgt_rat, d_val, *p_start, &[], &[]);
             assert!(verify_log_bound_cert_sub(&b_tgt_rat, &d_big, &primes, &cert_sub));
             prime_variants.push(PrimeListVariant {
                 name: pl_name.clone(),
@@ -3561,6 +3742,231 @@ fn json_to_track_div(tname: &str, dlab: &str, res: &JsonValue) -> TrackDivResult
         b_target,
         intervals,
         prime_variants,
+    }
+}
+
+fn parse_csv_u64(s: &str) -> Vec<u64> {
+    if s.trim().is_empty() {
+        return Vec::new();
+    }
+    s.split(',')
+        .map(|tok| tok.trim().parse::<u64>().expect("invalid integer in CSV"))
+        .collect()
+}
+
+pub fn run_cli_pick_primes(args: &[String]) {
+    let mut k: Option<usize> = None;
+    let mut bound: Option<f64> = None;
+    let mut d_val: Option<u128> = None;
+    let mut p_min: Option<u64> = None;
+    let mut extras: Vec<u64> = Vec::new();
+    let mut exclude: Vec<u64> = Vec::new();
+    let mut pp_mult: u128 = 1;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--k" => {
+                i += 1;
+                k = Some(args[i].parse().expect("invalid --k"));
+            }
+            "--bound" => {
+                i += 1;
+                bound = Some(args[i].parse().expect("invalid --bound"));
+            }
+            "--d" => {
+                i += 1;
+                d_val = Some(args[i].parse().expect("invalid --d"));
+            }
+            "--p-min" => {
+                i += 1;
+                p_min = Some(args[i].parse().expect("invalid --p-min"));
+            }
+            "--extras" => {
+                i += 1;
+                extras = parse_csv_u64(&args[i]);
+            }
+            "--exclude" => {
+                i += 1;
+                exclude = parse_csv_u64(&args[i]);
+            }
+            "--pp-mult" => {
+                i += 1;
+                pp_mult = args[i].parse().expect("invalid --pp-mult");
+            }
+            "--help" | "-h" => {
+                println!("Usage: lr-wbounds pick-primes --k <K> --bound <B> --d <D> --p-min <P> [--extras 31,53,71] [--exclude 181] [--pp-mult 17]");
+                return;
+            }
+            other => {
+                eprintln!("Unknown flag '{}'", other);
+                std::process::exit(1);
+            }
+        }
+        i += 1;
+    }
+
+    let k = k.expect("missing --k");
+    let bound = bound.expect("missing --bound");
+    let d_base = d_val.expect("missing --d");
+    let p_min = p_min.expect("missing --p-min");
+    let d_eff = d_base.checked_mul(pp_mult).expect("d * pp_mult overflow");
+
+    let b_num = (bound * 10000.0).ceil() as i128;
+    let b_rat = BigRat::from_i128(b_num, 10000);
+    let target_f = b_rat.to_f64();
+    let log_d = (d_eff as f64).ln();
+
+    // Consecutive baseline respecting extras, exclude, and d_eff
+    let mut cons: Vec<u64> = extras.clone();
+    cons.sort_unstable();
+    cons.dedup();
+    let mut acc = log_d + cons.iter().map(|&p| (p as f64).ln()).sum::<f64>();
+    if acc <= target_f + 5e-4 {
+        for p in p_min..=4000 {
+            if is_prime(p) && d_eff % (p as u128) != 0 && !exclude.contains(&p) && !cons.contains(&p) {
+                cons.push(p);
+                acc += (p as f64).ln();
+                if acc > target_f + 5e-4 {
+                    break;
+                }
+            }
+        }
+    }
+    cons.sort_unstable();
+
+    let (opt, opt_log, opt_margin, cert) = knapsack_prime_list(k, &b_rat, d_eff, p_min, &extras, &exclude);
+    let d_big = BigUint::from_u128(d_eff);
+    let cert_ok = verify_log_bound_cert_sub(&b_rat, &d_big, &opt, &cert);
+
+    // Compare modeled cost over main primes (excluding fixed extras)
+    let cons_cost: f64 = cons.iter().filter(|p| !extras.contains(p)).map(|&p| prime_cost_model(k, p)).sum();
+    let opt_cost: f64 = opt.iter().filter(|p| !extras.contains(p)).map(|&p| prime_cost_model(k, p)).sum();
+    let save_pct = if cons_cost > 0.0 { (1.0 - opt_cost / cons_cost) * 100.0 } else { 0.0 };
+
+    let dropped: Vec<(u64, u64)> = cons.iter().filter(|p| !opt.contains(p)).map(|&p| (p, p % (k as u64))).collect();
+    let added: Vec<(u64, u64)> = opt.iter().filter(|p| !cons.contains(p)).map(|&p| (p, p % (k as u64))).collect();
+
+    println!(
+        "pick-primes k={} B={:.4} D_eff={} (D={} * pp_mult={}) p_min={} extras={:?} exclude={:?}",
+        k, target_f, d_eff, d_base, pp_mult, p_min, extras, exclude
+    );
+    println!(
+        "  Consecutive: count={} p_max={} log_n={:.4} margin=+{:.4} model_cost={:.3e}",
+        cons.len(),
+        cons.last().copied().unwrap_or(0),
+        acc,
+        acc - target_f,
+        cons_cost
+    );
+    println!(
+        "  Knapsack DP: count={} p_max={} log_n={:.4} margin=+{:.4} model_cost={:.3e} (saves {:.2}%)",
+        opt.len(),
+        opt.last().copied().unwrap_or(0),
+        opt_log,
+        opt_margin,
+        opt_cost,
+        save_pct
+    );
+    println!("  Dropped (p, p mod {}): {:?}", k, dropped);
+    println!("  Added   (p, p mod {}): {:?}", k, added);
+    println!("  verify_log_bound_cert_sub: {}", if cert_ok { "PASS" } else { "FAIL" });
+    println!("  Primes: {:?}", opt);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sum_model_cost(k: usize, primes: &[u64], extras: &[u64]) -> f64 {
+        primes
+            .iter()
+            .filter(|p| !extras.contains(p))
+            .map(|&p| prime_cost_model(k, p))
+            .sum()
+    }
+
+    #[test]
+    fn test_knapsack_k18_silver_bound() {
+        let b_rat = BigRat::from_i128(5_619_800, 10_000);
+        let d_val: u128 = 1_764_322_560;
+        let extras = [31u64, 53, 71];
+        let exclude = [181u64];
+        let (opt, log_n, margin, cert) = knapsack_prime_list(18, &b_rat, d_val, 173, &extras, &exclude);
+        assert!(verify_log_bound_cert_sub(&b_rat, &BigUint::from_u128(d_val), &opt, &cert));
+        assert!(margin > 5e-4 && log_n > 561.98);
+        assert!(opt.windows(2).all(|w| w[0] < w[1]));
+        for &e in &extras {
+            assert!(opt.contains(&e));
+        }
+        assert!(!opt.contains(&181));
+
+        // Compare against consecutive Silver Q_17 list
+        let mut cons: Vec<u64> = extras.to_vec();
+        let mut acc = (d_val as f64).ln() + extras.iter().map(|&p| (p as f64).ln()).sum::<f64>();
+        for p in 173..=4000 {
+            if is_prime(p) && p != 181 {
+                cons.push(p);
+                acc += (p as f64).ln();
+                if acc > 561.98 + 5e-4 {
+                    break;
+                }
+            }
+        }
+        assert!(sum_model_cost(18, &opt, &extras) < sum_model_cost(18, &cons, &extras));
+        assert!(!opt.contains(&709), "expected 709 (mod 18 = 7) to be swapped out");
+        assert!(opt.contains(&733), "expected 733 (mod 18 = 13) to be swapped in");
+    }
+
+    #[test]
+    fn test_knapsack_k18_track_g_p257() {
+        let b_rat = BigRat::from_i128(5_166_089, 10_000);
+        let d_val: u128 = 12_252_240;
+        let (opt, _log_n, margin, cert) = knapsack_prime_list(18, &b_rat, d_val, 257, &[], &[]);
+        assert!(verify_log_bound_cert_sub(&b_rat, &BigUint::from_u128(d_val), &opt, &cert));
+        assert!(margin > 5e-4);
+        assert!(opt.windows(2).all(|w| w[0] < w[1]));
+        for &bad in &[739u64, 757, 761] {
+            assert!(!opt.contains(&bad), "expected {} to be dropped", bad);
+        }
+        for &good in &[769u64, 773, 787] {
+            assert!(opt.contains(&good), "expected {} to be added", good);
+        }
+        let (greedy, _, _, _) = greedy_prime_list(&b_rat, d_val, 257);
+        assert!(sum_model_cost(18, &opt, &[]) < sum_model_cost(18, &greedy, &[]));
+    }
+
+    #[test]
+    fn test_knapsack_general_k14_to_k21() {
+        let cases: &[(usize, i128, u128, u64)] = &[
+            (14, 2_653_835, 360_360, 191),
+            (16, 3_753_193, 720_720, 181),
+            (18, 5_166_089, 12_252_240, 173),
+            (19, 5_973_011, 232_792_560, 211),
+            (20, 6_878_362, 232_792_560, 347),
+            (21, 7_899_294, 232_792_560, 401),
+        ];
+        for &(k, b_num, d_val, p_min) in cases {
+            let b_rat = BigRat::from_i128(b_num, 10_000);
+            let (opt, _log_n, margin, cert) = knapsack_prime_list(k, &b_rat, d_val, p_min, &[], &[]);
+            assert!(verify_log_bound_cert_sub(&b_rat, &BigUint::from_u128(d_val), &opt, &cert));
+            assert!(margin > 5e-4);
+            assert!(opt.windows(2).all(|w| w[0] < w[1]));
+            for &p in &opt {
+                assert!(is_prime(p));
+                assert!(d_val % (p as u128) != 0);
+            }
+            let (greedy, _, _, _) = greedy_prime_list(&b_rat, d_val, p_min);
+            let opt_c = sum_model_cost(k, &opt, &[]);
+            let grd_c = sum_model_cost(k, &greedy, &[]);
+            assert!(
+                opt_c <= grd_c * (1.0 + 1e-12),
+                "k={}: opt_cost {} > greedy_cost {}",
+                k,
+                opt_c,
+                grd_c
+            );
+        }
     }
 }
 

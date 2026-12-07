@@ -98,14 +98,14 @@ ENV:
   LR_LPRCF=0|1 (default 0)   LR_BRANCH=0..6 (default 0) LR_CLIQUE=0|1|2 (default 0)
   LR_HW=0..3 (default 0)    LR_WGAIN=0..5 (default 0)     LR_WGAIN_ROUNDS=0|1..32 (0=auto)
   LR_WGAIN_WARM=0|1|2 (def 1) LR_WGAIN_MIN_REM=3          LR_UNIT_PROP=0|1 (default auto)
-  LR_WGAIN_PATTAB=0..4 (def 4) LR_WGAIN_PREPRUNE=0|1 (def 1) LR_WGAIN_FAST_EXIT=0|1|2 LR_OVLCORE=0|1
+  LR_WGAIN_PATTAB=0..4 (def 2) LR_WGAIN_PREPRUNE=0|1 (def 1) LR_WGAIN_FAST_EXIT=0|1|2 LR_OVLCORE=0|1
   LR_IRRED=0|1 (default 0; minimal-cover irredundance w/ s < n completion)
   LR_NOGOOD=0|1 (default 0; TranslateNogood orbit cache)   LR_NOGOOD_MAX_DEPTH=4
-  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)       LR_GPU_BATCH=65536
-  LR_GPU_STEPS=8192          LR_GPU_CPU_STEAL=0|1 (def 1)  LR_GPU_PREPRUNE=0|1 (def 0)
+  LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)       LR_GPU_BATCH=16384
+  LR_GPU_STEPS=1024          LR_GPU_CPU_STEAL=0|1 (def 1)  LR_GPU_PREPRUNE=0|1 (def 0)
   LR_GPU_WGAIN=0..4          LR_GPU_WGAIN_ROUNDS=0|1..32   LR_GPU_WGAIN_MIN_REM=0|R
   LR_GPU_HW=0..2             LR_GPU_BRANCH4=0|1            LR_GPU_UNIT_PROP=0|1
-  LR_GPU_FLAGS=0..65535 (def 5735: 615|warm-stack|warm-first; +128 O4, +256 stall2, +2048 ovlcore, +8192 skip-hw1, +16384 w0-64, +32768 skip-cap)
+  LR_GPU_FLAGS (def 259269: argmax|UP|casc-warm|O4|warm-stack|warm-first|skip-hw1|w0-64|skip-cap|step1|branch4-cpu)
   LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
   LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for final prime lifts c in 5..=7)
   LR_DOM_MID=0|1 (default 1; also use dom_dfs on intermediate prime lifts c in 5..=7; never c=3)
@@ -1070,6 +1070,60 @@ fn main() {
     if let Ok(x) = env::var("LR_NOGOOD_MAX_DEPTH") {
         solver::NOGOOD_MAX_DEPTH.store(
             x.parse().expect("invalid LR_NOGOOD_MAX_DEPTH"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_CPU_STEAL") {
+        solver::CPU_STEAL.store(
+            usize::from(x != "0" && !x.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_FORCE") {
+        solver::WGAIN_FORCE.store(
+            x.parse().expect("invalid LR_WGAIN_FORCE"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_DEFER_UP") {
+        solver::DEFER_UP.store(
+            x.parse().expect("invalid LR_DEFER_UP"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_ADAPTIVE") {
+        wgain::WGAIN_ADAPTIVE.store(
+            x.parse().expect("invalid LR_WGAIN_ADAPTIVE"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_STEP") {
+        wgain::WGAIN_STEP_MODE.store(
+            x.parse().expect("invalid LR_WGAIN_STEP"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_DEAD_CHK") {
+        wgain::WGAIN_DEAD_CHK.store(
+            x.parse().expect("invalid LR_WGAIN_DEAD_CHK"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_WGAIN_B2") {
+        wgain::WGAIN_B2.store(
+            x.parse().expect("invalid LR_WGAIN_B2"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_FAST_REM2") {
+        solver::FAST_REM2.store(
+            x.parse().expect("invalid LR_FAST_REM2"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_DEPTH_HIST") {
+        solver::DEPTH_HIST.store(
+            x != "0" && !x.is_empty(),
             std::sync::atomic::Ordering::Relaxed,
         );
     }

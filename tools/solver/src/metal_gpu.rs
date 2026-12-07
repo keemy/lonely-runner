@@ -34,7 +34,9 @@ pub struct GpuParams {
     pub wgain_rounds: u32,
     pub wgain_min_rem: u32,
     pub gpu_flags: u32,
-    pub _pad_params: u32,
+    pub p_barrett: u32,
+    pub max_cov_deg: u32,
+    pub cov_uniform_deg: u32,
 }
 
 #[repr(C)]
@@ -180,6 +182,12 @@ unsafe extern "C" {
         inv_mod_p_len: usize,
         rank1_flat: *const u16,
         rank1_flat_len: usize,
+        coverer_bits_soa: *const u32,
+        coverer_bits_soa_len: usize,
+        masks_soa: *const u32,
+        masks_soa_len: usize,
+        coverers_soa: *const u16,
+        coverers_soa_len: usize,
         err_buf: *mut c_char,
         err_len: usize,
         dev_name_out: *mut c_char,
@@ -234,6 +242,8 @@ pub struct MetalDfsContext {
     pub o3_len: u32,
     pub rank1_stride: u32,
     pub num_rho: u32,
+    pub max_cov_deg: u32,
+    pub cov_uniform_deg: u32,
 }
 
 // Objective-C Metal objects and slot mutexes inside LrMetalCtx are thread-safe.
@@ -292,7 +302,7 @@ fn bitset_to_u32_20(bs: &BitSet) -> [u32; ITEM_WORDS] {
 }
 
 pub fn select_kernel_nw(half: usize, cov_nw32: u32) -> usize {
-    for &nw in &[4usize, 5, 7, 10, 14, 16, 20] {
+    for &nw in &[4usize, 5, 7, 8, 10, 12, 14, 16, 20] {
         if cov_nw32 <= nw as u32 && half < 32 * nw {
             return nw;
         }
@@ -331,14 +341,45 @@ impl MetalDfsContext {
             let kernel_nw = select_kernel_nw(ct.half, cov_nw32);
             let item_bytes = 8 * kernel_nw + 64;
             let mut masks = vec![0u32; (ct.half + 1) * kernel_nw];
+            let max_h = 32 * kernel_nw;
+            let mut masks_soa = vec![0u32; kernel_nw * max_h];
             for v in 0..=ct.half {
                 let words = bitset_to_u32_20(&ct.masks[v]);
                 masks[v * kernel_nw..(v + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
+                if v >= 1 {
+                    for w in 0..kernel_nw {
+                        masks_soa[w * max_h + v] = words[w];
+                    }
+                }
+            }
+            let max_cov_deg = ct.coverers.iter().map(|c| c.len()).max().unwrap_or(0);
+            let min_cov_deg = ct.coverers.iter().map(|c| c.len()).min().unwrap_or(0);
+            let cov_uniform_deg = if max_cov_deg > 0 && min_cov_deg == max_cov_deg { 1u32 } else { 0u32 };
+            let mut coverers_soa = vec![0u16; max_cov_deg.max(1) * max_h];
+            let p_u64 = ct.p as u64;
+            let half_u64 = (ct.p / 2) as u64;
+            let mut tmp_cov: Vec<(u32, u16)> = Vec::with_capacity(max_cov_deg);
+            for t in 0..ct.half {
+                tmp_cov.clear();
+                let s = (t + 1) as u64;
+                for &v in &ct.coverers[t] {
+                    let prod = ((v as u64) * s) % p_u64;
+                    let r = if prod <= half_u64 { prod } else { p_u64 - prod } as u32;
+                    tmp_cov.push((r, v));
+                }
+                tmp_cov.sort_unstable();
+                for (pos, &(_, v)) in tmp_cov.iter().enumerate() {
+                    coverers_soa[pos * max_h + t] = v;
+                }
             }
             let mut coverer_bits = vec![0u32; ct.half * kernel_nw];
+            let mut coverer_bits_soa = vec![0u32; kernel_nw * max_h];
             for t in 0..ct.half {
                 let words = bitset_to_u32_20(&ct.coverer_bits[t]);
                 coverer_bits[t * kernel_nw..(t + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
+                for w in 0..kernel_nw {
+                    coverer_bits_soa[w * max_h + t] = words[w];
+                }
             }
             let mut coverers_flat = Vec::new();
             let mut coverers_off = Vec::with_capacity(ct.half + 1);
@@ -379,6 +420,12 @@ impl MetalDfsContext {
                     inv_mod_p.len(),
                     rank1_flat.as_ptr(),
                     rank1_flat.len(),
+                    coverer_bits_soa.as_ptr(),
+                    coverer_bits_soa.len(),
+                    masks_soa.as_ptr(),
+                    masks_soa.len(),
+                    coverers_soa.as_ptr(),
+                    coverers_soa.len(),
                     err_buf.as_mut_ptr(),
                     err_buf.len(),
                     dev_buf.as_mut_ptr(),
@@ -407,6 +454,8 @@ impl MetalDfsContext {
                 o3_len: o3_rfwd.len() as u32,
                 rank1_stride: rank1_stride as u32,
                 num_rho: num_rho as u32,
+                max_cov_deg: max_cov_deg as u32,
+                cov_uniform_deg,
             })
         }
     }
@@ -512,7 +561,9 @@ impl MetalDfsContext {
                 wgain_rounds: cfg.wgain_rounds,
                 wgain_min_rem: cfg.wgain_min_rem,
                 gpu_flags: cfg.gpu_flags,
-                _pad_params: 0,
+                p_barrett: if self.p > 0 { ((1u64 << 32) / self.p as u64) as u32 } else { 0 },
+                max_cov_deg: self.max_cov_deg,
+                cov_uniform_deg: self.cov_uniform_deg,
             };
             let rc2 = unsafe {
                 lr_metal_slot_commit(

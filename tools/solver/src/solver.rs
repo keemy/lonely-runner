@@ -49,8 +49,8 @@ pub static WGAIN: AtomicUsize = AtomicUsize::new(0);
 pub static WGAIN_ROUNDS: AtomicUsize = AtomicUsize::new(0);
 /// Warm-start `wgain` dual weights from parent depth (`0=off, 1=on`, default `1`; env `LR_WGAIN_WARM`).
 pub static WGAIN_WARM: AtomicUsize = AtomicUsize::new(1);
-/// NEON 4-bit nibble pattern-table (`pattab`) weighted-gain evaluator (`0=off, 1=InvDegSq u16, 2=Silver w0=64, 3=u8 w<=63, 4=split u8/u16 w0=48`, default `4`; env `LR_WGAIN_PATTAB`).
-pub static WGAIN_PATTAB: AtomicUsize = AtomicUsize::new(4);
+/// NEON 4-bit nibble pattern-table (`pattab`) weighted-gain evaluator (`0=off, 1=InvDegSq u16, 2=Silver w0=64, 3=u8 w<=63, 4=split u8/u16 w0=48`, default `2`; env `LR_WGAIN_PATTAB`).
+pub static WGAIN_PATTAB: AtomicUsize = AtomicUsize::new(2);
 /// Zero-copy 1-round warm child pre-prune via `pattab` before `copy_to_child` (`0=off, 1=on`, default `1`; env `LR_WGAIN_PREPRUNE`).
 pub static WGAIN_PREPRUNE: AtomicUsize = AtomicUsize::new(1);
 /// Fast stagnation/tier exit inside `wgain_prune_small_pattab` (`0=off, 1=stall>=3, 2=stall>=3+tier`; env `LR_WGAIN_FAST_EXIT`).
@@ -71,12 +71,12 @@ pub static GPU_UNIT_PROP: AtomicUsize = AtomicUsize::new(usize::MAX);
 pub static DIBRANCH: AtomicUsize = AtomicUsize::new(0);
 /// Metal GPU wgain mode override (`usize::MAX` = inherit `LR_WGAIN`; env `LR_GPU_WGAIN=0..4`).
 pub static GPU_WGAIN: AtomicUsize = AtomicUsize::new(usize::MAX);
-/// Metal GPU wgain rounds (`0` = auto: 4 for `gpu_wgain >= 3`, 1 for `1..=2`; env `LR_GPU_WGAIN_ROUNDS`).
+/// Metal GPU wgain rounds (`0` = auto: 9 for `gpu_wgain >= 3`, 1 for `1..=2`; env `LR_GPU_WGAIN_ROUNDS`).
 pub static GPU_WGAIN_ROUNDS: AtomicUsize = AtomicUsize::new(0);
 /// Metal GPU wgain min_rem (`0` = inherit `wgain_min_rem`; env `LR_GPU_WGAIN_MIN_REM`).
 pub static GPU_WGAIN_MIN_REM: AtomicUsize = AtomicUsize::new(0);
-/// Metal GPU feature flags bitmask (1=argmax, 2=HW-(E), 4=UP-cascade, 32=tier, 64=casc-warm, 128=O4, 256=stall2, 512=stall3, 1024=warm-stack, 2048=ovlcore, 4096=warm-first, 8192=skip-hw1, 16384=w0-64, 32768=skip-cap-wgain; default 5735 = 615|1024|4096; env `LR_GPU_FLAGS`).
-pub static GPU_FLAGS: AtomicUsize = AtomicUsize::new(5735);
+/// Metal GPU feature flags bitmask (1=argmax, 2=HW-(E), 4=UP-cascade, 32=tier, 64=casc-warm, 128=O4, 256=stall2, 512=stall3, 1024=warm-stack, 2048=ovlcore, 4096=warm-first, 8192=skip-hw1, 16384=w0-64, 32768=skip-cap-wgain, 65536=step1, 131072=branch4-cpu, 524288=B1-delta, 2097152=B3-defer-UP, 4194304=child0-inh; default 2876485; env `LR_GPU_FLAGS`).
+pub static GPU_FLAGS: AtomicUsize = AtomicUsize::new(2_876_485);
 /// Forced-speed unit propagation (`deg[t] == 1`) in `cover_dfs`: 0 = off, 1 = on, 2 = auto (on when `wgain > 0 || cap >= 2`; env `LR_UNIT_PROP`).
 pub static UNIT_PROP: AtomicUsize = AtomicUsize::new(2);
 /// Adaptive `LR_ORDERLY=auto` / `LR_ORDERLY_AUTO=1` mode.
@@ -89,10 +89,10 @@ pub static HW_MODE: AtomicUsize = AtomicUsize::new(0);
 pub static GPU_MODE: AtomicUsize = AtomicUsize::new(0);
 /// Remaining depth `rem` cutoff for handing subtrees from CPU to Metal GPU (`0=auto`; env `LR_GPU_REM`).
 pub static GPU_REM: AtomicUsize = AtomicUsize::new(0);
-/// Max queued GPU work items per thread flush / batch size (`env LR_GPU_BATCH`, default `65536`).
-pub static GPU_BATCH: AtomicUsize = AtomicUsize::new(65_536);
-/// Step budget per GPU work item before overflow-splitting (`env LR_GPU_STEPS`, default `4096`).
-pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(4_096);
+/// Max queued GPU work items per thread flush / batch size (`env LR_GPU_BATCH`, default `32768`).
+pub static GPU_BATCH: AtomicUsize = AtomicUsize::new(32_768);
+/// Step budget per GPU work item before overflow-splitting (`env LR_GPU_STEPS`, default `1024`).
+pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(1_024);
 /// Allow idle CPU threads to steal fresh frontier items concurrently with GPU (`env LR_GPU_CPU_STEAL`, default `1`).
 pub static GPU_CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
 /// Targeted x5 follow-up lift check on `n == 19` `u* = (1..17, 19, 36)` survivors when `5 ∤ ell` (`env LR_U19_LIFT5`, default `0`).
@@ -121,6 +121,18 @@ pub static IRRED: AtomicUsize = AtomicUsize::new(0);
 pub static NOGOOD: AtomicUsize = AtomicUsize::new(0);
 /// Maximum depth for `TranslateNogood` lookup/learning (`2..=8`, default `4`; env `LR_NOGOOD_MAX_DEPTH`).
 pub static NOGOOD_MAX_DEPTH: AtomicUsize = AtomicUsize::new(4);
+/// Intra-shard pure-CPU work-stealing (`0=off, 1=on`, default `1`; env `LR_CPU_STEAL`).
+pub static CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
+/// Weighted-gain forced-variable fixing `(F)` rule (`0=off, 1=on`; env `LR_WGAIN_FORCE`).
+pub static WGAIN_FORCE: AtomicUsize = AtomicUsize::new(0);
+/// Defer initial `unit_propagate_stateless_small` until after `wgain_finish_pattab` (`0=off, 1=on`; env `LR_DEFER_UP`).
+pub static DEFER_UP: AtomicUsize = AtomicUsize::new(0);
+/// Exact bitset-intersection `rem == 2` leaf solver bypassing `wgain` + recursion (`0=off, 1=on`; env `LR_FAST_REM2`).
+pub static FAST_REM2: AtomicUsize = AtomicUsize::new(0);
+/// Print per-`rem` node histogram at end of `solve_prime` (`0=off, 1=on`; env `LR_DEPTH_HIST`).
+pub static DEPTH_HIST: AtomicBool = AtomicBool::new(false);
+
+static REM_HIST_GLOBAL: [AtomicU64; MAX_N + 1] = [const { AtomicU64::new(0) }; MAX_N + 1];
 
 struct LpwBufs {
     stack: Vec<crate::lpw::LpState>,
@@ -351,6 +363,61 @@ struct LocalStats {
     cg_y0: Vec<f64>,
 }
 
+struct CpuStealItem {
+    rem: usize,
+    depth: usize,
+    covered: BitSet,
+    forb: BitSet,
+    acc: [u32; MAX_N],
+    warm_w: Option<Vec<u16>>,
+}
+
+struct CpuStealState {
+    queue: VecDeque<CpuStealItem>,
+    active_workers: usize,
+}
+
+struct CpuStealHub {
+    mu: Mutex<CpuStealState>,
+    cv: Condvar,
+    idle_workers: AtomicUsize,
+}
+
+impl CpuStealHub {
+    fn new(workers: usize) -> Self {
+        Self {
+            mu: Mutex::new(CpuStealState {
+                queue: VecDeque::with_capacity(256),
+                active_workers: workers,
+            }),
+            cv: Condvar::new(),
+            idle_workers: AtomicUsize::new(0),
+        }
+    }
+
+    fn push_batch(&self, items: Vec<CpuStealItem>) {
+        if items.is_empty() {
+            return;
+        }
+        let mut st = self.mu.lock().unwrap();
+        for it in items {
+            st.queue.push_back(it);
+        }
+        self.cv.notify_all();
+    }
+}
+
+#[inline(always)]
+fn small_to_bitset<const NW: usize>(s: &SmallBitSet<NW>) -> BitSet {
+    let mut b = BitSet::ZERO;
+    let mut i = 0;
+    while i < NW {
+        b.w[i] = s.w[i];
+        i += 1;
+    }
+    b
+}
+
 const MAX_GPU_FRONTIER: usize = 524_288;
 
 struct GpuHubState {
@@ -358,6 +425,7 @@ struct GpuHubState {
     leaves: VecDeque<Vec<crate::metal_gpu::GpuLeaf>>,
     active_top_workers: usize,
     active_gpu_batches: usize,
+    gpu_batches_launched: usize,
     active_cpu_stealers: usize,
     top_done: bool,
 }
@@ -376,6 +444,7 @@ impl GpuWorkHub {
                 leaves: VecDeque::with_capacity(64),
                 active_top_workers: top_workers,
                 active_gpu_batches: 0,
+                gpu_batches_launched: 0,
                 active_cpu_stealers: 0,
                 top_done: top_workers == 0,
             }),
@@ -395,6 +464,7 @@ impl GpuWorkHub {
         st.leaves.clear();
         st.active_top_workers = top_workers;
         st.active_gpu_batches = 0;
+        st.gpu_batches_launched = 0;
         st.active_cpu_stealers = 0;
         st.top_done = top_workers == 0;
         self.frontier_len.store(0, Ordering::Relaxed);
@@ -409,9 +479,12 @@ impl GpuWorkHub {
         while st.frontier.len() >= MAX_GPU_FRONTIER * 2 && !stop.load(Ordering::Relaxed) {
             st = self.cv.wait_timeout(st, Duration::from_millis(5)).unwrap().0;
         }
+        let should_notify = st.frontier.len() < 8192 || st.active_gpu_batches < 2;
         st.frontier.extend(buf.drain(..));
         self.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
-        self.cv.notify_all();
+        if should_notify {
+            self.cv.notify_all();
+        }
     }
 }
 
@@ -457,6 +530,7 @@ struct ChainContext {
     gpu_cpu_steal: usize,
     gpu_ctx: Option<crate::metal_gpu::MetalDfsContext>,
     gpu_hub: Option<Arc<GpuWorkHub>>,
+    cpu_steal: Option<Arc<CpuStealHub>>,
     u19_lift5: bool,
     u19_lvl5_cache: OnceLock<LevelTables>,
     u19_lift5_closed: OnceLock<bool>,
@@ -606,7 +680,7 @@ impl ChainContext {
             .gpu_wgain_rounds
             .unwrap_or_else(|| GPU_WGAIN_ROUNDS.load(Ordering::Relaxed));
         let gpu_wgain_rounds = if raw_gpu_wg_rounds == 0 {
-            if gpu_wgain >= 3 { 4 } else { 1 }
+            if gpu_wgain >= 3 { 9 } else { 1 }
         } else {
             raw_gpu_wg_rounds.clamp(1, 32) as u32
         };
@@ -750,9 +824,9 @@ impl ChainContext {
         if gpu_mode > 0 && n >= 5 && !irred {
             let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
             let target_rem = if raw_rem == 0 {
-                n.saturating_sub(6).clamp(5, 9)
+                n.saturating_sub(9).clamp(5, 8)
             } else {
-                raw_rem.clamp(2, 11)
+                raw_rem.clamp(2, 9)
             };
             let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
                 if orderly_lvl >= 3 && root_t0 != usize::MAX {
@@ -859,6 +933,7 @@ impl ChainContext {
             gpu_cpu_steal,
             gpu_ctx,
             gpu_hub,
+            cpu_steal: None,
             u19_lift5,
             u19_lvl5_cache: OnceLock::new(),
             u19_lift5_closed: OnceLock::new(),
@@ -1423,7 +1498,7 @@ fn o4_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> b
 
 /// O5: canonical key (rho, sigma, tau, sorted_tuple), where tau = min rank among coverers of tau2(rho, sigma).
 /// Requires split depth >= 3 so acc[3] is fixed at root work item.
-#[inline(always)]
+#[inline(never)]
 fn o5_cut(
     ctx: &ChainContext,
     acc: &[u32; MAX_N],
@@ -1585,6 +1660,7 @@ fn collect_o4_forb(
 }
 
 /// Sound O5 forbid propagation for prefix `acc[0..depth]` (`depth >= 4`).
+#[inline(never)]
 fn collect_o5_forb_words(
     ctx: &ChainContext,
     acc: &[u32; MAX_N],
@@ -2436,8 +2512,8 @@ fn irred_forbid_small<const NW: usize>(
     add
 }
 
-/// Fast register-resident `SmallBitSet<NW>` version of `handle_rem1` (zero heap/stack bloat).
-#[inline(always)]
+/// Fast register-resident `SmallBitSet<NW>` version of `handle_rem1` using bitset intersection.
+#[inline(never)]
 fn handle_rem1_small<const NW: usize>(
     ctx: &ChainContext,
     covered: &SmallBitSet<NW>,
@@ -2451,14 +2527,27 @@ fn handle_rem1_small<const NW: usize>(
     deadline: Option<Instant>,
 ) -> bool {
     let ct = &ctx.ct;
-    if let Some(t) = SmallBitSet::<NW>::first_diff_from_bitset(&ct.full, covered) {
-        let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, covered);
-        for &v16 in &ct.coverers[t] {
-            let v = v16 as usize;
-            if forb.test(v) {
-                continue;
+    let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, covered);
+    if !uncov.is_zero() {
+        let mut cand = SmallBitSet::<NW>::and_not_from_bitset(&ctx.allowed_full, forb);
+        for wi in 0..NW {
+            let mut uw = uncov.w[wi];
+            while uw != 0 {
+                let b = uw.trailing_zeros() as usize;
+                uw &= uw - 1;
+                let t = (wi << 6) + b;
+                cand = cand.and_bitset(&ct.coverer_bits[t]);
+                if cand.is_zero() {
+                    return true;
+                }
             }
-            if uncov.is_subset_of_bitset(&ct.masks[v]) {
+        }
+        for wi in 0..NW {
+            let mut cw = cand.w[wi];
+            while cw != 0 {
+                let b = cw.trailing_zeros() as usize;
+                cw &= cw - 1;
+                let v = (wi << 6) + b;
                 if ctx.irred && !check_irred_add_small::<NW>(ct, acc, irred_start_idx(ctx), depth, covered, multi, v).0 {
                     stats.irred_prunes += 1;
                     continue;
@@ -2481,6 +2570,173 @@ fn handle_rem1_small<const NW: usize>(
         acc[depth] = v as u32;
         if !check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline) {
             return false;
+        }
+    }
+    true
+}
+
+/// Exact bitset-intersection `rem == 2` solver bypassing `wgain`, recursion, and eager `O4`.
+#[inline(never)]
+fn handle_rem2_small<const NW: usize>(
+    ctx: &ChainContext,
+    covered: &SmallBitSet<NW>,
+    forb: &SmallBitSet<NW>,
+    acc: &mut [u32; MAX_N],
+    depth: usize,
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+) -> bool {
+    let ct = &ctx.ct;
+    let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, covered);
+    let mut cur_avail = SmallBitSet::<NW>::and_not_from_bitset(&ctx.allowed_full, forb);
+    if cur_avail.is_zero() {
+        return true;
+    }
+    if uncov.is_zero() {
+        for wi in 0..NW {
+            let mut uw = cur_avail.w[wi];
+            while uw != 0 {
+                let b = uw.trailing_zeros() as usize;
+                uw &= uw - 1;
+                let u = (wi << 6) + b;
+                cur_avail.w[wi] &= !(1u64 << b);
+                acc[depth] = u as u32;
+                let mut cand2 = cur_avail;
+                if ctx.orderly_lvl >= 3 {
+                    cand2 = cand2.and_not_bitset(&stats.of[u]);
+                    if cand2.is_zero() {
+                        continue;
+                    }
+                    if ctx.orderly_lvl >= 4 && depth + 1 >= 3 {
+                        let mut o_forb = [0u64; NW];
+                        collect_o4_forb_words(ctx, acc, depth + 1, false, &mut o_forb);
+                        if ctx.orderly_lvl >= 5 && depth + 1 >= 4 {
+                            collect_o5_forb_words(ctx, acc, depth + 1, false, stats, &mut o_forb);
+                        }
+                        let mut any_o = false;
+                        for w2 in 0..NW {
+                            if (cand2.w[w2] & o_forb[w2]) != 0 {
+                                any_o = true;
+                                cand2.w[w2] &= !o_forb[w2];
+                            }
+                        }
+                        if any_o {
+                            stats.o4_events += 1;
+                        }
+                        if cand2.is_zero() {
+                            continue;
+                        }
+                    }
+                }
+                for w2 in 0..NW {
+                    let mut cw = cand2.w[w2];
+                    while cw != 0 {
+                        let b2 = cw.trailing_zeros() as usize;
+                        cw &= cw - 1;
+                        acc[depth + 1] = ((w2 << 6) + b2) as u32;
+                        if !check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // Pick minimum-degree uncovered time t0 (early-exit at deg == 0 or <= 2).
+    let mut best_t = usize::MAX;
+    let mut best_deg = u32::MAX;
+    'find_t0: for wi in 0..NW {
+        let mut uw = uncov.w[wi];
+        while uw != 0 {
+            let b = uw.trailing_zeros() as usize;
+            uw &= uw - 1;
+            let t = (wi << 6) + b;
+            let d = cur_avail.count_and_bitset(&ct.coverer_bits[t]);
+            if d == 0 {
+                return true;
+            }
+            if d < best_deg {
+                best_deg = d;
+                best_t = t;
+                if d <= 2 {
+                    break 'find_t0;
+                }
+            }
+        }
+    }
+    if best_t == usize::MAX {
+        return true;
+    }
+
+    let cands_u = cur_avail.and_bitset(&ct.coverer_bits[best_t]);
+    for wi in 0..NW {
+        let mut uw = cands_u.w[wi];
+        while uw != 0 {
+            let b = uw.trailing_zeros() as usize;
+            uw &= uw - 1;
+            let u = (wi << 6) + b;
+            cur_avail.w[wi] &= !(1u64 << b);
+            let rem_u = uncov.and_not_bitset(&ct.masks[u]);
+            let mut cand2 = cur_avail;
+            if !rem_u.is_zero() {
+                'intersect: for w2 in 0..NW {
+                    let mut rw = rem_u.w[w2];
+                    while rw != 0 {
+                        let b2 = rw.trailing_zeros() as usize;
+                        rw &= rw - 1;
+                        let t = (w2 << 6) + b2;
+                        cand2 = cand2.and_bitset(&ct.coverer_bits[t]);
+                        if cand2.is_zero() {
+                            break 'intersect;
+                        }
+                    }
+                }
+                if cand2.is_zero() {
+                    continue;
+                }
+            }
+            acc[depth] = u as u32;
+            if ctx.orderly_lvl >= 3 {
+                cand2 = cand2.and_not_bitset(&stats.of[u]);
+                if cand2.is_zero() {
+                    continue;
+                }
+                if ctx.orderly_lvl >= 4 && depth + 1 >= 3 {
+                    let mut o_forb = [0u64; NW];
+                    collect_o4_forb_words(ctx, acc, depth + 1, false, &mut o_forb);
+                    if ctx.orderly_lvl >= 5 && depth + 1 >= 4 {
+                        collect_o5_forb_words(ctx, acc, depth + 1, false, stats, &mut o_forb);
+                    }
+                    let mut any_o = false;
+                    for w2 in 0..NW {
+                        if (cand2.w[w2] & o_forb[w2]) != 0 {
+                            any_o = true;
+                            cand2.w[w2] &= !o_forb[w2];
+                        }
+                    }
+                    if any_o {
+                        stats.o4_events += 1;
+                    }
+                    if cand2.is_zero() {
+                        continue;
+                    }
+                }
+            }
+            for w2 in 0..NW {
+                let mut cw = cand2.w[w2];
+                while cw != 0 {
+                    let b2 = cw.trailing_zeros() as usize;
+                    cw &= cw - 1;
+                    acc[depth + 1] = ((w2 << 6) + b2) as u32;
+                    if !check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline) {
+                        return false;
+                    }
+                }
+            }
         }
     }
     true
@@ -3170,6 +3426,10 @@ fn cover_dfs_fast<const NW: usize>(
         return true;
     }
     let ct = &ctx.ct;
+    let fast_rem2 = FAST_REM2.load(Ordering::Relaxed) > 0 && !ctx.irred;
+    if DEPTH_HIST.load(Ordering::Relaxed) && rem <= MAX_N {
+        REM_HIST_GLOBAL[rem].fetch_add(1, Ordering::Relaxed);
+    }
     if rem == 0 {
         if covered.is_eq_bitset(&ct.full) {
             return check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline);
@@ -3179,6 +3439,9 @@ fn cover_dfs_fast<const NW: usize>(
     if rem == 1 {
         let zero_multi = SmallBitSet::<NW>::ZERO;
         return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
+    }
+    if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+        return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
     }
 
     let uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
@@ -3390,11 +3653,14 @@ struct SmallDfsStack {
     deg: Vec<u16>,
     warm_w: Vec<u64>,
     warm_w_u16: Vec<u16>,
+    warm_gains_u16: Vec<u16>,
     persist_w_u16: Vec<u16>,
     cv_stride: usize,
     deg_stride: usize,
     w_stride: usize,
     wu16_stride: usize,
+    gu16_stride: usize,
+    warm_max_w: [u16; MAX_N + 2],
 }
 
 impl SmallDfsStack {
@@ -3409,19 +3675,36 @@ impl SmallDfsStack {
         let deg_stride = if need_cv_deg { half } else { 0 };
         let use_u16 = with_warm && with_pattab;
         let w_stride = if with_warm && !use_u16 { half } else { 0 };
-        let w_pad = (half + 3) & !3;
+        let w_pad = (half + 7) & !7;
+        let g_pad = ((half + 1) + 15) & !15;
         let wu16_stride = if use_u16 && !warm_persist { w_pad } else { 0 };
+        let gu16_stride = if with_pattab { g_pad } else { 0 };
         Self {
             cv: if cv_stride > 0 { vec![0u16; (MAX_N + 2) * cv_stride] } else { Vec::new() },
             deg: if deg_stride > 0 { vec![0u16; (MAX_N + 2) * deg_stride] } else { Vec::new() },
             warm_w: if w_stride > 0 { vec![0u64; (MAX_N + 2) * half] } else { Vec::new() },
             warm_w_u16: if wu16_stride > 0 { vec![0u16; (MAX_N + 2) * wu16_stride] } else { Vec::new() },
+            warm_gains_u16: if gu16_stride > 0 { vec![0u16; (MAX_N + 2) * gu16_stride] } else { Vec::new() },
             persist_w_u16: if use_u16 && warm_persist { vec![0u16; w_pad] } else { Vec::new() },
             cv_stride,
             deg_stride,
             w_stride,
             wu16_stride,
+            gu16_stride,
+            warm_max_w: [0u16; MAX_N + 2],
         }
+    }
+
+    #[inline(always)]
+    fn warm_gains_at(&self, d: usize) -> &[u16] {
+        let g0 = d * self.gu16_stride;
+        &self.warm_gains_u16[g0..g0 + self.gu16_stride]
+    }
+
+    #[inline(always)]
+    fn warm_gains_at_mut(&mut self, d: usize) -> &mut [u16] {
+        let g0 = d * self.gu16_stride;
+        &mut self.warm_gains_u16[g0..g0 + self.gu16_stride]
     }
 
     #[inline(always)]
@@ -3447,6 +3730,7 @@ impl SmallDfsStack {
         if wu > 0 {
             let (lo_wu, hi_wu) = self.warm_w_u16.split_at_mut(ch_d * wu);
             hi_wu[..wu].copy_from_slice(&lo_wu[par_d * wu..par_d * wu + wu]);
+            self.warm_max_w[ch_d] = self.warm_max_w[par_d];
         }
     }
 
@@ -5039,7 +5323,7 @@ fn cover_dfs_fast_alg_body<const NW: usize>(
     }
 }
 
-#[inline(always)]
+#[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn unit_propagate_stateless_small<const NW: usize>(
     ctx: &ChainContext,
@@ -5168,6 +5452,7 @@ fn cover_dfs_fast_pattab<const NW: usize>(
     acc: &mut [u32; MAX_N],
     depth: usize,
     warm_ready: bool,
+    pre_r0_in: Option<crate::wgain::WarmR0State>,
     small_stack: &mut SmallDfsStack,
     wgain_scr: &mut crate::wgain::WGainScratch,
     stats: &mut LocalStats,
@@ -5233,6 +5518,7 @@ fn cover_dfs_fast_pattab<const NW: usize>(
                 acc,
                 depth,
                 warm_ready,
+                pre_r0_in,
                 small_stack,
                 wgain_scr,
                 stats,
@@ -5269,6 +5555,7 @@ fn cover_dfs_fast_pattab<const NW: usize>(
         acc,
         depth,
         warm_ready,
+        pre_r0_in,
         small_stack,
         wgain_scr,
         stats,
@@ -5287,6 +5574,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     acc: &mut [u32; MAX_N],
     mut depth: usize,
     warm_ready: bool,
+    pre_r0_in: Option<crate::wgain::WarmR0State>,
     small_stack: &mut SmallDfsStack,
     wgain_scr: &mut crate::wgain::WGainScratch,
     stats: &mut LocalStats,
@@ -5326,7 +5614,8 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ).with_o4(item_rho, item_sigma, item_t1));
         stats.gpu_items += 1;
-        if stats.gpu_queue.len() >= 1024 {
+        let flush_thresh = if ctx.gpu_rem >= 8 { 256 } else { 1024 };
+        if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
                 hub.push_frontier(&mut stats.gpu_queue, stop);
             }
@@ -5335,6 +5624,10 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     }
 
     let ct = &ctx.ct;
+    let fast_rem2 = FAST_REM2.load(Ordering::Relaxed) > 0 && !ctx.irred;
+    if DEPTH_HIST.load(Ordering::Relaxed) && rem <= MAX_N {
+        REM_HIST_GLOBAL[rem].fetch_add(1, Ordering::Relaxed);
+    }
     if rem == 0 {
         if covered.is_eq_bitset(&ct.full) {
             return check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline);
@@ -5345,11 +5638,15 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         let zero_multi = SmallBitSet::<NW>::ZERO;
         return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
     }
+    if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+        return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+    }
 
     let mut uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
-    let mut pre_r0: Option<crate::wgain::WarmR0State> = None;
+    let mut pre_r0: Option<crate::wgain::WarmR0State> = pre_r0_in;
     let pattab_mode = ctx.wgain_pattab as u8;
-    if ctx.wgain_preprune
+    if pre_r0.is_none()
+        && ctx.wgain_preprune
         && ctx.wgain_warm
         && warm_ready
         && rem >= ctx.wgain_min_rem
@@ -5385,35 +5682,54 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     }
 
     let mut deg_local = [0u16; 640];
-    let (forced_init, mut min_deg) = match unit_propagate_stateless_small::<NW>(
-        ctx,
-        &mut rem,
-        &mut covered,
-        &mut uncov,
-        &mut forb,
-        acc,
-        &mut depth,
-        &mut deg_local,
-        stats,
-        stop,
-        max_surv,
-        deadline,
-    ) {
-        Ok(res) => res,
-        Err(ret) => return ret,
+    let defer_up = DEFER_UP.load(Ordering::Relaxed) > 0
+        && rem >= ctx.wgain_min_rem
+        && rem >= 2
+        && !uncov.is_zero()
+        && !ctx.ovlcore;
+    let mut need_up = defer_up;
+    let (forced_init, mut min_deg) = if defer_up {
+        (0u32, u32::MAX)
+    } else {
+        match unit_propagate_stateless_small::<NW>(
+            ctx,
+            &mut rem,
+            &mut covered,
+            &mut uncov,
+            &mut forb,
+            acc,
+            &mut depth,
+            &mut deg_local,
+            stats,
+            stop,
+            max_surv,
+            deadline,
+        ) {
+            Ok(res) => res,
+            Err(ret) => return ret,
+        }
     };
     if rem == 1 {
         let zero_multi = SmallBitSet::<NW>::ZERO;
         return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
     }
+    if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+        return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+    }
 
     let mut wg_ran = false;
+    let mut wg_gains_valid = false;
+    let mut parent_sum_w = 0u64;
+    let mut parent_top_sum = 0u64;
+    let mut parent_g_next = u16::MAX;
+    let mut parent_kth = 0u16;
     let mut child_warm_ready = warm_ready;
+    let use_wgain_force = WGAIN_FORCE.load(Ordering::Relaxed) > 0;
     if rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
         let hw_weighted = ctx.hw_mode >= 2;
         let mut forced_prev = 1u32;
         let mut cascade_iters = 0usize;
-        while forced_prev > 0 && cascade_iters < 3 && rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
+        while forced_prev > 0 && cascade_iters < 4 && rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
             cascade_iters += 1;
             wg_ran = true;
             let pre_opt = if forced_init == 0 && cascade_iters == 1 {
@@ -5430,6 +5746,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
             } else {
                 None
             };
+            let need_final_top_v = use_wgain_force || ctx.branch_mode == 7;
             let wst = crate::wgain::wgain_finish_pattab::<NW>(
                 ct,
                 &uncov,
@@ -5443,11 +5760,18 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 ctx.wgain_rounds,
                 warm_opt,
                 pre_opt,
+                !ctx.wgain_warm_persist,
+                need_final_top_v,
                 &mut deg_local,
                 wgain_scr,
             );
             stats.wgain_dels += wst.deletions as u64;
             child_warm_ready = ctx.wgain_warm;
+            parent_sum_w = wst.sum_w;
+            parent_top_sum = wst.top_sum;
+            parent_g_next = wgain_scr.last_g_next();
+            parent_kth = wgain_scr.last_kth();
+            small_stack.warm_max_w[orig_depth] = wgain_scr.last_max_w();
             if wst.pruned {
                 if wst.hw_pruned {
                     stats.hw_prunes += 1;
@@ -5457,9 +5781,94 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 stats.cap_prunes += 1;
                 return true;
             }
-            if wst.deletions == 0 {
+            // Weighted-gain forced-variable fixing `(F)` rule:
+            // If g(v) > g_next + (top_sum - sum_w), then Top_rem(R \ {v}) < sum_w => v is forced!
+            let mut forced_by_f = 0u32;
+            if use_wgain_force
+                && rem >= 2
+                && parent_g_next < u16::MAX
+                && parent_top_sum >= parent_sum_w
+                && (!ctx.orderly || depth >= ctx.min_prop_depth())
+            {
+                let slack = parent_top_sum - parent_sum_w;
+                let thresh = (parent_g_next as u64).saturating_add(slack);
+                let mut f_list = [0u16; MAX_N];
+                let mut f_cnt = 0usize;
+                {
+                    let tv = wgain_scr.top_v();
+                    let ga = wgain_scr.gains_u16();
+                    for r in 0..rem {
+                        let v16 = tv[r];
+                        let v = v16 as usize;
+                        if v > 0 && !forb.test(v) && (ga[v] as u64) > thresh {
+                            f_list[f_cnt] = v16;
+                            f_cnt += 1;
+                        }
+                    }
+                }
+                for fi in 0..f_cnt {
+                    if rem == 0 {
+                        return true;
+                    }
+                    let fv = f_list[fi] as usize;
+                    if forb.test(fv) {
+                        // A previously forced variable's O3/O4 forbid killed another forced variable -> prune!
+                        stats.cap_prunes += 1;
+                        return true;
+                    }
+                    acc[depth] = fv as u32;
+                    depth += 1;
+                    rem -= 1;
+                    forced_by_f += 1;
+                    forb.set(fv);
+                    covered = covered.or_bitset(&ct.masks[fv]);
+                    uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
+                    if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
+                        return true;
+                    }
+                    if ctx.orderly_lvl >= 4 && o4_cut(ctx, acc, depth, false) {
+                        stats.o4_events += 1;
+                        return true;
+                    }
+                    if ctx.orderly_lvl >= 5 && o5_cut(ctx, acc, depth, false, stats) {
+                        stats.o4_events += 1;
+                        return true;
+                    }
+                    if ctx.orderly_lvl >= 3 {
+                        let mut add_forb = SmallBitSet::<NW>::from_bitset(&stats.of[fv]);
+                        if ctx.orderly_lvl >= 4 && depth >= 3 {
+                            let pre = add_forb;
+                            collect_o4_forb_words(ctx, acc, depth, false, &mut add_forb.w);
+                            if !add_forb.and_not(&pre).and_not(&forb).is_zero() {
+                                stats.o4_events += 1;
+                            }
+                        }
+                        if ctx.orderly_lvl >= 5 && depth >= 4 {
+                            let pre = add_forb;
+                            collect_o5_forb_words(ctx, acc, depth, false, stats, &mut add_forb.w);
+                            if !add_forb.and_not(&pre).and_not(&forb).is_zero() {
+                                stats.o4_events += 1;
+                            }
+                        }
+                        forb = forb.or(&add_forb);
+                    }
+                    if rem == 0 {
+                        if uncov.is_zero() {
+                            return check_level1_tuple(ctx, acc, stats, stop, max_surv, deadline);
+                        }
+                        return true;
+                    }
+                }
+                if rem == 1 {
+                    let zero_multi = SmallBitSet::<NW>::ZERO;
+                    return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
+                }
+            }
+            if wst.deletions == 0 && forced_by_f == 0 && !need_up {
+                wg_gains_valid = parent_sum_w > 0;
                 break;
             }
+            need_up = false;
             let (forced_after, new_min_deg) = match unit_propagate_stateless_small::<NW>(
                 ctx,
                 &mut rem,
@@ -5482,7 +5891,37 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 let zero_multi = SmallBitSet::<NW>::ZERO;
                 return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
             }
-            forced_prev = forced_after;
+            if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+                return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+            }
+            forced_prev = forced_after + forced_by_f;
+            if forced_prev == 0 {
+                wg_gains_valid = parent_sum_w > 0;
+            }
+        }
+    }
+    if need_up && !uncov.is_zero() {
+        let (_, new_min_deg) = match unit_propagate_stateless_small::<NW>(
+            ctx,
+            &mut rem,
+            &mut covered,
+            &mut uncov,
+            &mut forb,
+            acc,
+            &mut depth,
+            &mut deg_local,
+            stats,
+            stop,
+            max_surv,
+            deadline,
+        ) {
+            Ok(res) => res,
+            Err(ret) => return ret,
+        };
+        min_deg = new_min_deg;
+        if rem == 1 {
+            let zero_multi = SmallBitSet::<NW>::ZERO;
+            return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
         }
     }
 
@@ -5517,7 +5956,8 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ).with_o4(item_rho, item_sigma, item_t1));
         stats.gpu_items += 1;
-        if stats.gpu_queue.len() >= 1024 {
+        let flush_thresh = if ctx.gpu_rem >= 8 { 256 } else { 1024 };
+        if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
                 hub.push_frontier(&mut stats.gpu_queue, stop);
             }
@@ -5543,6 +5983,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 acc,
                 depth + 1,
                 child_warm_ready,
+                None,
                 small_stack,
                 wgain_scr,
                 stats,
@@ -5557,9 +5998,96 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         return true;
     }
 
-    let use_dual_branch = ctx.branch_mode == 6 && wg_ran && (!ctx.orderly || depth >= ctx.min_prop_depth());
+    let can_smart_branch = !ctx.orderly || depth >= ctx.min_prop_depth();
+    let use_dual_branch = (ctx.branch_mode == 6 || ctx.branch_mode == 7 || ctx.branch_mode == 8)
+        && wg_ran
+        && can_smart_branch;
     let mut best_t = usize::MAX;
-    if use_dual_branch {
+    if ctx.branch_mode == 7 && wg_gains_valid && can_smart_branch && parent_g_next < u16::MAX && parent_top_sum >= parent_sum_w {
+        let slack = parent_top_sum - parent_sum_w;
+        let mut drop_arr = [0u32; 640];
+        let mut ktop_arr = [0u8; 640];
+        {
+            let tv = wgain_scr.top_v();
+            let ga = wgain_scr.gains_u16();
+            for r in 0..rem {
+                let v = tv[r] as usize;
+                if v > 0 && !forb.test(v) {
+                    let dr = (ga[v] as u32).saturating_sub(parent_g_next as u32);
+                    if dr > 0 {
+                        let mv = &ct.masks[v];
+                        let mut wi = 0;
+                        while wi < NW {
+                            let mut bits = uncov.w[wi] & mv.w[wi];
+                            while bits != 0 {
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                let t = (wi << 6) + b;
+                                drop_arr[t] += dr;
+                                ktop_arr[t] = ktop_arr[t].saturating_add(1);
+                            }
+                            wi += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let wg_weights = wgain_scr.weights_u16();
+        let mut best_eff = u32::MAX;
+        let mut best_cuts = false;
+        let mut best_drop = 0u32;
+        let mut best_wt = 0u16;
+        let mut w = 0;
+        while w < NW {
+            let mut u = uncov.w[w];
+            while u != 0 {
+                let bit = u.trailing_zeros() as usize;
+                u &= u - 1;
+                let t = (w << 6) + bit;
+                let dt = drop_arr[t];
+                let cuts = (dt as u64) > slack;
+                let eff = if cuts { ktop_arr[t] as u32 } else { deg_local[t] as u32 };
+                let wt = wg_weights[t];
+                if best_t == usize::MAX
+                    || eff < best_eff
+                    || (eff == best_eff
+                        && (cuts > best_cuts
+                            || (cuts == best_cuts
+                                && (dt > best_drop
+                                    || (dt == best_drop && (wt > best_wt || (wt == best_wt && t < best_t)))))))
+                {
+                    best_eff = eff;
+                    best_cuts = cuts;
+                    best_drop = dt;
+                    best_wt = wt;
+                    best_t = t;
+                }
+            }
+            w += 1;
+        }
+    } else if ctx.branch_mode == 8 && wg_ran && can_smart_branch {
+        let wg_weights = wgain_scr.weights_u16();
+        let deg_cap = min_deg.saturating_add(2);
+        let mut best_score = 0u32;
+        let mut w = 0;
+        while w < NW {
+            let mut u = uncov.w[w];
+            while u != 0 {
+                let bit = u.trailing_zeros() as usize;
+                u &= u - 1;
+                let t = (w << 6) + bit;
+                let d = deg_local[t] as u32;
+                if d <= deg_cap && d > 0 {
+                    let score = ((wg_weights[t] as u32) << 8) / d;
+                    if best_t == usize::MAX || score > best_score || (score == best_score && t < best_t) {
+                        best_score = score;
+                        best_t = t;
+                    }
+                }
+            }
+            w += 1;
+        }
+    } else if use_dual_branch {
         let wg_weights = wgain_scr.weights_u16();
         let mut best_wt = 0u16;
         let mut w = 0;
@@ -5606,7 +6134,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     let cov_t = &ct.coverer_bits[best_t];
     let mut cand = [(0u16, 0u16); 640];
     let mut m = 0usize;
-    if use_dual_branch {
+    if use_dual_branch || (ctx.branch_mode == 9 && wg_gains_valid && can_smart_branch) {
         let wg_gains = wgain_scr.gains_u16();
         let mut wi = 0;
         while wi < NW {
@@ -5621,7 +6149,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
             wi += 1;
         }
         cand[..m].sort_unstable_by(|a, b| b.cmp(a));
-    } else if (ctx.branch_mode == 4 || ctx.branch_mode == 6) && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+    } else if (ctx.branch_mode == 4 || ctx.branch_mode == 6 || ctx.branch_mode == 9) && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
         let mut wi = 0;
         while wi < NW {
             let mut bits = cov_t.w[wi] & ctx.allowed_full.w[wi] & !forb.w[wi];
@@ -5650,11 +6178,163 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         }
     }
 
+    // Save parent gains on SmallDfsStack for O(1) sibling (B)/(E) cut + delta-subtraction Round-0 pre-prune
+    let can_delta_r0 = wg_gains_valid
+        && small_stack.gu16_stride > 0
+        && ctx.wgain_preprune
+        && ctx.wgain_warm
+        && !ctx.wgain_warm_persist
+        && rem > ctx.wgain_min_rem
+        && rem >= if fast_rem2 { 4 } else { 3 }
+        && !uncov.is_zero();
+    if wg_gains_valid && small_stack.gu16_stride > 0 {
+        let gp = small_stack.warm_gains_at_mut(orig_depth);
+        let n_cp = gp.len().min(wgain_scr.gains_u16().len());
+        gp[..n_cp].copy_from_slice(&wgain_scr.gains_u16()[..n_cp]);
+    }
+    // Build O(1) parent-side sibling (B)/(E) top-K tracker
+    let mut sib_top = [(0u16, 0u16); 64];
+    let mut sib_k = 0usize;
+    let mut sib_alive = 0u64;
+    if wg_gains_valid && small_stack.gu16_stride > 0 && m >= 2 && rem >= 2 {
+        let g_arr = wgain_scr.gains_u16();
+        let mut c_hi = 0usize;
+        for &(_, v16) in &cand[..m] {
+            if g_arr[v16 as usize] >= parent_kth {
+                c_hi += 1;
+            }
+        }
+        if c_hi > 0 {
+            let k_cap = (rem + m).min(64);
+            if wgain_scr.last_n_blks() > 0 {
+                sib_k = wgain_scr.extract_sib_top_bmax(k_cap, parent_kth, &mut sib_top);
+            } else {
+                let mut wi = 0;
+                let mut kth_cap = 0u16;
+                while wi < NW {
+                    let mut bits = ctx.allowed_full.w[wi] & !forb.w[wi];
+                    while bits != 0 {
+                        let b = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let v = (wi << 6) + b;
+                        let gv = g_arr[v];
+                        if sib_k < k_cap {
+                            let mut j = sib_k;
+                            while j > 0 && sib_top[j - 1].0 < gv {
+                                sib_top[j] = sib_top[j - 1];
+                                j -= 1;
+                            }
+                            sib_top[j] = (gv, v as u16);
+                            sib_k += 1;
+                            if sib_k == k_cap {
+                                kth_cap = sib_top[k_cap - 1].0;
+                            }
+                        } else if gv > kth_cap {
+                            let mut j = k_cap - 1;
+                            while j > 0 && sib_top[j - 1].0 < gv {
+                                sib_top[j] = sib_top[j - 1];
+                                j -= 1;
+                            }
+                            sib_top[j] = (gv, v as u16);
+                            kth_cap = sib_top[k_cap - 1].0;
+                        }
+                    }
+                    wi += 1;
+                }
+            }
+            sib_alive = if sib_k >= 64 { u64::MAX } else { (1u64 << sib_k) - 1 };
+        }
+    }
+
     let mut cur_forb = forb;
-    for &(_, v16) in &cand[..m] {
+    for (ci, &(_, v16)) in cand[..m].iter().enumerate() {
         let v = v16 as usize;
         if cur_forb.test(v) {
             continue;
+        }
+        // O(1) parent-side sibling (B) / (E) cut using already-converged parent dual state
+        if sib_k >= rem && ci > 0 {
+            let mut tmp = sib_alive;
+            let mut top_s = 0u64;
+            let mut kth_s = 0u16;
+            let mut cnt = 0usize;
+            while tmp != 0 && cnt < rem {
+                let idx = tmp.trailing_zeros() as usize;
+                tmp &= tmp - 1;
+                let gv = sib_top[idx].0;
+                top_s += gv as u64;
+                kth_s = gv;
+                cnt += 1;
+            }
+            if cnt == rem {
+                if top_s < parent_sum_w {
+                    stats.wgain_prunes += 1;
+                    stats.cap_prunes += 1;
+                    break;
+                }
+                let gv_cur = small_stack.warm_gains_at(orig_depth)[v];
+                if gv_cur < kth_s && (gv_cur as u64) + (top_s - kth_s as u64) < parent_sum_w {
+                    stats.wgain_dels += 1;
+                    cur_forb.set(v);
+                    for si in 0..sib_k {
+                        if sib_top[si].1 == v16 {
+                            sib_alive &= !(1u64 << si);
+                            break;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        if ci >= 1 && rem >= 5 && ci + 1 < m {
+            if let Some(hub) = ctx.cpu_steal.as_ref() {
+                if hub.idle_workers.load(Ordering::Relaxed) > 0 {
+                    let mut batch = Vec::with_capacity(m - ci);
+                    let warm_snap = if ctx.wgain_warm && !ctx.wgain_warm_persist && rem > 2 {
+                        Some(small_stack.warm_u16_at(orig_depth).to_vec())
+                    } else {
+                        None
+                    };
+                    for &(_, sv16) in &cand[ci..m] {
+                        let sv = sv16 as usize;
+                        if cur_forb.test(sv) {
+                            continue;
+                        }
+                        let s_cov = covered.or_bitset(&ct.masks[sv]);
+                        let mut s_acc = *acc;
+                        s_acc[depth] = sv as u32;
+                        let mut s_forb = cur_forb;
+                        if ctx.orderly_lvl >= 3 {
+                            s_forb = s_forb.or_bitset(&stats.of[sv]);
+                            if ctx.orderly_lvl >= 4 && depth + 1 >= 3 {
+                                let pre = s_forb;
+                                collect_o4_forb_words(ctx, &s_acc, depth + 1, false, &mut s_forb.w);
+                                if !s_forb.and_not(&pre).is_zero() {
+                                    stats.o4_events += 1;
+                                }
+                            }
+                            if ctx.orderly_lvl >= 5 && depth + 1 >= 4 {
+                                let pre = s_forb;
+                                collect_o5_forb_words(ctx, &s_acc, depth + 1, false, stats, &mut s_forb.w);
+                                if !s_forb.and_not(&pre).is_zero() {
+                                    stats.o4_events += 1;
+                                }
+                            }
+                        }
+                        batch.push(CpuStealItem {
+                            rem: rem - 1,
+                            depth: depth + 1,
+                            covered: small_to_bitset(&s_cov),
+                            forb: small_to_bitset(&s_forb),
+                            acc: s_acc,
+                            warm_w: warm_snap.clone(),
+                        });
+                        cur_forb.set(sv);
+                    }
+                    hub.push_batch(batch);
+                    break;
+                }
+            }
         }
         let next_cov = covered.or_bitset(&ct.masks[v]);
         acc[depth] = v as u32;
@@ -5676,27 +6356,69 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 }
             }
         }
-        if ctx.wgain_warm && !ctx.wgain_warm_persist && rem > 2 {
-            small_stack.copy_warm_u16_to_child(orig_depth, depth + 1);
+        let mut child_pre_r0: Option<crate::wgain::WarmR0State> = None;
+        let mut pruned_by_delta = false;
+        if can_delta_r0 {
+            let delta_uncov = uncov.and_bitset(&ct.masks[v]);
+            if !delta_uncov.is_zero() {
+                match crate::wgain::wgain_delta_r0_pattab::<NW>(
+                    ct,
+                    &delta_uncov,
+                    &mut child_forb,
+                    &ctx.allowed_full,
+                    rem - 1,
+                    small_stack.warm_u16_at(orig_depth),
+                    small_stack.warm_gains_at(orig_depth),
+                    parent_sum_w,
+                    parent_kth,
+                    small_stack.warm_max_w[orig_depth],
+                    wgain_scr,
+                ) {
+                    crate::wgain::WarmR0Result::Pruned => {
+                        stats.wgain_prunes += 1;
+                        stats.cap_prunes += 1;
+                        pruned_by_delta = true;
+                    }
+                    crate::wgain::WarmR0Result::Uninit => {}
+                    crate::wgain::WarmR0Result::Survived(st) => {
+                        stats.wgain_dels += st.dels as u64;
+                        child_pre_r0 = Some(st);
+                    }
+                }
+            }
         }
-        if !cover_dfs_fast_pattab::<NW>(
-            ctx,
-            rem - 1,
-            next_cov,
-            child_forb,
-            acc,
-            depth + 1,
-            child_warm_ready,
-            small_stack,
-            wgain_scr,
-            stats,
-            stop,
-            max_surv,
-            deadline,
-        ) {
-            return false;
+        if !pruned_by_delta {
+            if ctx.wgain_warm && !ctx.wgain_warm_persist && rem > 2 {
+                small_stack.copy_warm_u16_to_child(orig_depth, depth + 1);
+            }
+            if !cover_dfs_fast_pattab::<NW>(
+                ctx,
+                rem - 1,
+                next_cov,
+                child_forb,
+                acc,
+                depth + 1,
+                child_warm_ready,
+                child_pre_r0,
+                small_stack,
+                wgain_scr,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+            ) {
+                return false;
+            }
         }
         cur_forb.set(v);
+        if sib_k >= rem {
+            for si in 0..sib_k {
+                if sib_top[si].1 == v16 {
+                    sib_alive &= !(1u64 << si);
+                    break;
+                }
+            }
+        }
     }
     true
 }
@@ -7217,7 +7939,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     opts.orderly_lvl = Some(orderly_lvl);
     opts.orderly_leaf = Some(orderly_leaf);
 
-    let ctx = ChainContext::new_with_opts(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, opts);
+    let mut ctx = ChainContext::new_with_opts(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, opts);
     let mut root_acc = [0u32; MAX_N];
     root_acc[0] = 1;
 
@@ -7378,6 +8100,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_gpu_batches = AtomicU64::new(0);
     let total_gpu_items = AtomicU64::new(0);
 
+    if ctx.gpu_ctx.is_none() && threads > 1 && CPU_STEAL.load(Ordering::Relaxed) > 0 {
+        ctx.cpu_steal = Some(Arc::new(CpuStealHub::new(threads)));
+    }
     let per_thread_out: Vec<Vec<Vec<u32>>> = std::thread::scope(|s| {
         let mut gpu_coord_handle = None;
         if let (Some(gctx), Some(hub_arc)) = (ctx.gpu_ctx.as_ref(), ctx.gpu_hub.as_ref()) {
@@ -7400,8 +8125,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             };
             gpu_coord_handle = Some(s.spawn(move || {
                 use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
-                let mut in_flight: [Option<(SlotTicket, Vec<crate::metal_gpu::GpuWorkItem>)>; 2] =
-                    [None, None];
+                let mut in_flight: [Option<(
+                    SlotTicket,
+                    Vec<crate::metal_gpu::GpuWorkItem>,
+                    crate::metal_gpu::GpuLaunchConfig,
+                )>; 2] = [None, None];
                 let mut next_collect_slot: usize = 0;
                 let mut tmp_leaves = Vec::with_capacity(65_536);
                 let mut tmp_ov = Vec::with_capacity(16_384);
@@ -7425,13 +8153,53 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             if in_flight[slot].is_some() || stop_ref.load(Ordering::Relaxed) {
                                 continue;
                             }
-                            let batch: Vec<crate::metal_gpu::GpuWorkItem> = {
+                            let has_other_in_flight = in_flight[1 - slot].is_some();
+                            let (batch, batch_cfg): (
+                                Vec<crate::metal_gpu::GpuWorkItem>,
+                                crate::metal_gpu::GpuLaunchConfig,
+                            ) = {
                                 let mut st = hub.mu.lock().unwrap();
-                                if st.frontier.is_empty() {
-                                    Vec::new()
+                                let flen = st.frontier.len();
+                                let skip_launch = if flen == 0 {
+                                    true
+                                } else if ctx_ref.gpu_cpu_steal > 0 {
+                                    if st.gpu_batches_launched == 0 && !st.top_done && flen < 2048 {
+                                        true
+                                    } else if st.gpu_batches_launched > 0 && st.top_done {
+                                        (flen < 2048
+                                            && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF))
+                                            || (has_other_in_flight && flen < 8192)
+                                    } else {
+                                        false
+                                    }
                                 } else {
-                                    let take_n = st.frontier.len().min(ctx_ref.gpu_batch);
+                                    st.gpu_batches_launched == 0 && !st.top_done && flen < 2048
+                                };
+                                if skip_launch {
+                                    (Vec::new(), launch_cfg)
+                                } else {
+                                    let cap = ctx_ref.gpu_batch;
+                                    let mut bcfg = launch_cfg;
+                                    let take_n = if ctx_ref.gpu_cpu_steal > 0 {
+                                        if st.top_done {
+                                            if flen < 32_768 {
+                                                bcfg.step_budget = launch_cfg.step_budget.min(384);
+                                            }
+                                            if st.gpu_batches_launched == 0 && flen < 2048 {
+                                                flen.min(cap)
+                                            } else {
+                                                let lo = 2048usize.min(cap);
+                                                (flen / 3).clamp(lo, cap).min(flen)
+                                            }
+                                        } else {
+                                            let lo = 2048usize.min(cap);
+                                            (flen / 2).clamp(lo, cap).min(flen)
+                                        }
+                                    } else {
+                                        flen.min(cap)
+                                    };
                                     st.active_gpu_batches += 1;
+                                    st.gpu_batches_launched += 1;
                                     let mut b = Vec::with_capacity(take_n);
                                     for _ in 0..take_n {
                                         if let Some(it) = st.frontier.pop_front() {
@@ -7440,7 +8208,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     }
                                     hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
                                     hub.cv.notify_all();
-                                    b
+                                    (b, bcfg)
                                 }
                             };
                             if !batch.is_empty() {
@@ -7449,12 +8217,12 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     .launch_slot(
                                         slot,
                                         &batch,
-                                        launch_cfg,
+                                        batch_cfg,
                                         DEFAULT_MAX_LEAVES,
                                         max_ov,
                                     )
                                     .expect("Metal GPU launch_slot failed");
-                                in_flight[slot] = Some((ticket, batch));
+                                in_flight[slot] = Some((ticket, batch, batch_cfg));
                             }
                         }
                     }
@@ -7470,7 +8238,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
 
                     if let Some(cs) = collect_slot {
                         next_collect_slot = 1 - cs;
-                        let (ticket, batch) = in_flight[cs].take().unwrap();
+                        let (ticket, batch, batch_cfg) = in_flight[cs].take().unwrap();
                         tmp_leaves.clear();
                         tmp_ov.clear();
                         let (bnodes, bprunes) = match gctx
@@ -7482,7 +8250,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 .recover_truncated_batch(
                                     cs,
                                     &batch,
-                                    launch_cfg,
+                                    batch_cfg,
                                     ticket.max_leaves,
                                     ticket.max_overflow,
                                     raw_leaves,
@@ -7501,8 +8269,12 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 st.leaves.push_back(std::mem::take(&mut tmp_leaves));
                             }
                             if !tmp_ov.is_empty() && !stop_ref.load(Ordering::Relaxed) {
-                                for it in tmp_ov.drain(..).rev() {
-                                    st.frontier.push_front(it);
+                                if ctx_ref.gpu_cpu_steal > 0 {
+                                    st.frontier.extend(tmp_ov.drain(..));
+                                } else {
+                                    for it in tmp_ov.drain(..).rev() {
+                                        st.frontier.push_front(it);
+                                    }
                                 }
                             }
                             st.active_gpu_batches -= 1;
@@ -7531,7 +8303,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
 
                 // Ensure no Metal slot remains in flight if aborted early via stop/deadline
                 for slot in 0..2usize {
-                    if let Some((ticket, _)) = in_flight[slot].take() {
+                    if let Some((ticket, _, _)) = in_flight[slot].take() {
                         tmp_leaves.clear();
                         tmp_ov.clear();
                         let _ = gctx.collect_slot(ticket, &mut tmp_leaves, &mut tmp_ov);
@@ -7594,7 +8366,12 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 && ctx_ref.orderly_lvl <= 4;
             let use_fast_alg = !use_fast
                 && ctx_ref.lpcut == 0
-                && (ctx_ref.branch_mode == 0 || ctx_ref.branch_mode == 4 || ctx_ref.branch_mode == 6)
+                && (ctx_ref.branch_mode == 0
+                    || ctx_ref.branch_mode == 4
+                    || ctx_ref.branch_mode == 6
+                    || ctx_ref.branch_mode == 7
+                    || ctx_ref.branch_mode == 8
+                    || ctx_ref.branch_mode == 9)
                 && ctx_ref.orderly_lvl <= 5
                 && (ctx_ref.wgain_mode > 0
                     || ctx_ref.irred
@@ -7603,6 +8380,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     || ctx_ref.hw_mode > 0
                     || ctx_ref.branch_mode == 4
                     || ctx_ref.branch_mode == 6
+                    || ctx_ref.branch_mode == 7
+                    || ctx_ref.branch_mode == 8
+                    || ctx_ref.branch_mode == 9
                     || ctx_ref.unit_prop);
             let use_fast_pattab = use_fast_alg
                 && ctx_ref.wgain_mode == 4
@@ -7690,6 +8470,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         $acc,
                                         $depth,
                                         false,
+                                        None,
                                         s_stack,
                                         wg_scr,
                                         &mut ls,
@@ -7836,6 +8617,132 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     run_cpu_subproblem!(item.rem, item.covered, item.forb, &mut item.acc, item.depth);
                 }
 
+                // Phase 1b: intra-shard pure-CPU work-stealing (eliminates straggler tail wait)
+                if let Some(cpu_hub) = ctx_ref.cpu_steal.as_ref() {
+                    loop {
+                        if stop_ref.load(Ordering::Relaxed) {
+                            let mut st = cpu_hub.mu.lock().unwrap();
+                            st.active_workers = st.active_workers.saturating_sub(1);
+                            cpu_hub.cv.notify_all();
+                            break;
+                        }
+                        let stolen = {
+                            let mut st = cpu_hub.mu.lock().unwrap();
+                            if let Some(it) = st.queue.pop_front() {
+                                Some(it)
+                            } else {
+                                st.active_workers -= 1;
+                                cpu_hub.idle_workers.fetch_add(1, Ordering::Relaxed);
+                                if st.active_workers == 0 {
+                                    cpu_hub.cv.notify_all();
+                                    None
+                                } else {
+                                    let mut got = None;
+                                    loop {
+                                        if stop_ref.load(Ordering::Relaxed)
+                                            || (st.active_workers == 0 && st.queue.is_empty())
+                                        {
+                                            break;
+                                        }
+                                        if let Some(it) = st.queue.pop_front() {
+                                            st.active_workers += 1;
+                                            cpu_hub.idle_workers.fetch_sub(1, Ordering::Relaxed);
+                                            got = Some(it);
+                                            break;
+                                        }
+                                        if let Some(dl) = deadline {
+                                            if Instant::now() >= dl {
+                                                stop_ref.store(true, Ordering::Relaxed);
+                                                cpu_hub.cv.notify_all();
+                                                break;
+                                            }
+                                            let (st2, _) = cpu_hub
+                                                .cv
+                                                .wait_timeout(st, Duration::from_millis(2))
+                                                .unwrap();
+                                            st = st2;
+                                        } else {
+                                            st = cpu_hub.cv.wait(st).unwrap();
+                                        }
+                                    }
+                                    got
+                                }
+                            }
+                        };
+                        let Some(mut item) = stolen else {
+                            break;
+                        };
+                        if ctx_ref.orderly_lvl >= 3 && item.depth >= 2 {
+                            ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls);
+                        }
+                        if use_fast_pattab {
+                            let s_stack = small_stack.as_mut().unwrap();
+                            let wg_scr = wgain_scr.as_mut().unwrap();
+                            let warm_ok = if let Some(ref ww) = item.warm_w {
+                                if ctx_ref.wgain_warm && !ctx_ref.wgain_warm_persist {
+                                    let dst = s_stack.warm_u16_at_mut(item.depth);
+                                    let n_cp = dst.len().min(ww.len());
+                                    dst[..n_cp].copy_from_slice(&ww[..n_cp]);
+                                    true
+                                } else {
+                                    false
+                                }
+                            } else {
+                                if ctx_ref.wgain_warm {
+                                    if ctx_ref.wgain_warm_persist {
+                                        s_stack.reset_persist();
+                                    } else {
+                                        s_stack.warm_u16_at_mut(item.depth).fill(0);
+                                    }
+                                }
+                                false
+                            };
+                            macro_rules! go_stolen_pattab {
+                                ($nw:expr) => {{
+                                    let cov_s = SmallBitSet::<$nw>::from_bitset(&item.covered);
+                                    let forb_s = SmallBitSet::<$nw>::from_bitset(&item.forb);
+                                    cover_dfs_fast_pattab::<$nw>(
+                                        ctx_ref,
+                                        item.rem,
+                                        cov_s,
+                                        forb_s,
+                                        &mut item.acc,
+                                        item.depth,
+                                        warm_ok,
+                                        None,
+                                        s_stack,
+                                        wg_scr,
+                                        &mut ls,
+                                        stop_ref,
+                                        max_s,
+                                        deadline,
+                                    );
+                                }};
+                            }
+                            match ctx_ref.ct.cov_nw {
+                                1 => go_stolen_pattab!(1),
+                                2 => go_stolen_pattab!(2),
+                                3 => go_stolen_pattab!(3),
+                                4 => go_stolen_pattab!(4),
+                                5 => go_stolen_pattab!(5),
+                                6 => go_stolen_pattab!(6),
+                                7 => go_stolen_pattab!(7),
+                                8 => go_stolen_pattab!(8),
+                                9 => go_stolen_pattab!(9),
+                                _ => go_stolen_pattab!(10),
+                            }
+                        } else {
+                            run_cpu_subproblem!(
+                                item.rem,
+                                item.covered,
+                                item.forb,
+                                &mut item.acc,
+                                item.depth
+                            );
+                        }
+                    }
+                }
+
                 // Phase 2: concurrent GPU leaf lifting + CPU frontier stealing
                 if let Some(hub) = hub_opt.as_ref() {
                     {
@@ -7875,23 +8782,28 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 leaf_batch = Some(lf);
                             } else {
                                 let back_rem = st.frontier.back().map(|it| it.rem as usize).unwrap_or(0);
-                                let min_frontier = if back_rem >= 8 {
+                                let min_frontier = if st.top_done && st.gpu_batches_launched > 0 {
+                                    1
+                                } else if back_rem >= 8 {
+                                    8
+                                } else if back_rem == 7 {
                                     16
+                                } else {
+                                    64
+                                };
+                                let max_take = if st.top_done && st.frontier.len() < 256 {
+                                    (st.frontier.len() / 18).max(1)
+                                } else if back_rem >= 8 {
+                                    8
                                 } else if back_rem == 7 {
                                     32
+                                } else if back_rem == 6 {
+                                    64
                                 } else {
                                     128
                                 };
-                                let max_take = if back_rem >= 8 {
-                                    1
-                                } else if back_rem == 7 {
-                                    2
-                                } else if back_rem == 6 {
-                                    4
-                                } else {
-                                    16
-                                };
                                 if ctx_ref.gpu_cpu_steal > 0
+                                    && (st.gpu_batches_launched > 0 || st.frontier.len() >= 128)
                                     && st.frontier.len() >= min_frontier
                                     && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF)
                                 {
@@ -7908,7 +8820,6 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     if !stolen_batch.is_empty() {
                                         st.active_cpu_stealers += 1;
                                         hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
-                                        hub.cv.notify_all();
                                     }
                                 } else if st.top_done
                                     && st.frontier.is_empty()
@@ -7970,7 +8881,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             {
                                 let mut st = hub.mu.lock().unwrap();
                                 st.active_cpu_stealers -= 1;
-                                hub.cv.notify_all();
+                                if st.top_done
+                                    && st.frontier.is_empty()
+                                    && st.active_gpu_batches == 0
+                                    && st.active_cpu_stealers == 0
+                                {
+                                    hub.cv.notify_all();
+                                }
                             }
                         }
                     }
@@ -8025,6 +8942,20 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     }
 
     let elapsed = start.elapsed();
+    if DEPTH_HIST.load(Ordering::Relaxed) {
+        let mut tot = 0u64;
+        for r in 0..=MAX_N {
+            tot += REM_HIST_GLOBAL[r].load(Ordering::Relaxed);
+        }
+        eprint!("DEPTH_HIST(tot={tot}):");
+        for r in 0..=MAX_N {
+            let c = REM_HIST_GLOBAL[r].swap(0, Ordering::Relaxed);
+            if c > 0 {
+                eprint!(" r{r}={c}({:.1}%)", 100.0 * c as f64 / tot.max(1) as f64);
+            }
+        }
+        eprintln!();
+    }
     let timed_out =
         survivors.is_empty() && deadline.is_some_and(|dl| Instant::now() >= dl) && stop.load(Ordering::Relaxed);
 
@@ -10612,6 +11543,192 @@ mod tests {
                     orb_gst, orb_base,
                     "o3 gpu orbit mismatch n={n} p={p} rem={grem}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_subgrad_step4_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        for &(n, p, steps) in &[
+            (8usize, 79u32, &[2u32][..]),
+            (9, 101, &[2]),
+            (10, 97, &[2, 2]),
+            (10, 109, &[2, 2]),
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q = steps.iter().product::<u32>() * p;
+            let base = solve_prime_with_full_opts(
+                &cfg,
+                SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wgain_mode: Some(4),
+                    wgain_pattab: Some(2),
+                    wgain_rounds: Some(9),
+                    wgain_min_rem: Some(2),
+                    hw_mode: Some(0),
+                    branch_mode: Some(4),
+                    unit_prop: Some(true),
+                    gpu_mode: Some(0),
+                    ..SolverOpts::default()
+                },
+            );
+            let orb_base: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| canonical_orbit_key_pub(v, q))
+                .collect();
+            for &gflags in &[259_269u32, 521_413u32] {
+                for grem in [5usize, 6usize] {
+                    let gst = solve_prime_with_full_opts(
+                        &cfg,
+                        SolverOpts {
+                            orderly_lvl: Some(4),
+                            orderly_leaf: Some(true),
+                            wgain_mode: Some(4),
+                            wgain_pattab: Some(2),
+                            wgain_rounds: Some(9),
+                            wgain_min_rem: Some(2),
+                            hw_mode: Some(0),
+                            branch_mode: Some(4),
+                            unit_prop: Some(true),
+                            gpu_mode: Some(1),
+                            gpu_wgain_rounds: Some(9),
+                            gpu_wgain_min_rem: Some(2),
+                            gpu_flags: Some(gflags),
+                            gpu_rem: Some(grem),
+                            gpu_cpu_steal: Some(0),
+                            ..SolverOpts::default()
+                        },
+                    );
+                    assert_eq!(gst.empty, base.empty, "step4 gpu empty mismatch n={n} p={p} rem={grem} flags={gflags}");
+                    assert_eq!(
+                        gst.level1_covers, base.level1_covers,
+                        "step4 gpu l1 mismatch n={n} p={p} rem={grem} flags={gflags}"
+                    );
+                    let orb_gst: HashSet<Vec<u32>> = gst
+                        .survivors
+                        .iter()
+                        .map(|v| canonical_orbit_key_pub(v, q))
+                        .collect();
+                    assert_eq!(
+                        orb_gst, orb_base,
+                        "step4 gpu orbit mismatch n={n} p={p} rem={grem} flags={gflags}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_metal_gpu_fast_kernel_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            if err.contains("MTLCreateSystemDefaultDevice") {
+                return;
+            }
+            panic!("Metal init failed unexpectedly: {err}");
+        }
+        for &(n, p, steps) in &[
+            (8usize, 79u32, &[2u32][..]),
+            (9, 71, &[2, 2]),
+            (10, 97, &[2, 2]),
+            (10, 109, &[2, 2]),
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 50_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q = steps.iter().product::<u32>() * p;
+            let base = solve_prime_with_full_opts(
+                &cfg,
+                SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wgain_mode: Some(4),
+                    wgain_pattab: Some(2),
+                    wgain_rounds: Some(9),
+                    wgain_min_rem: Some(2),
+                    hw_mode: Some(0),
+                    branch_mode: Some(4),
+                    unit_prop: Some(true),
+                    gpu_mode: Some(0),
+                    ..SolverOpts::default()
+                },
+            );
+            let orb_base: HashSet<Vec<u32>> = base
+                .survivors
+                .iter()
+                .map(|v| canonical_orbit_key_pub(v, q))
+                .collect();
+            for &(gflags, steal) in &[
+                (2_876_485u32, 0usize),
+                (2_876_485u32, 1usize),
+                (2_356_293u32, 0usize),
+                (7_070_789u32, 0usize),
+            ] {
+                for grem in [5usize, 6usize] {
+                    let gst = solve_prime_with_full_opts(
+                        &cfg,
+                        SolverOpts {
+                            orderly_lvl: Some(4),
+                            orderly_leaf: Some(true),
+                            wgain_mode: Some(4),
+                            wgain_pattab: Some(2),
+                            wgain_rounds: Some(9),
+                            wgain_min_rem: Some(2),
+                            hw_mode: Some(0),
+                            branch_mode: Some(4),
+                            unit_prop: Some(true),
+                            gpu_mode: Some(1),
+                            gpu_wgain_rounds: Some(9),
+                            gpu_wgain_min_rem: Some(2),
+                            gpu_flags: Some(gflags),
+                            gpu_rem: Some(grem),
+                            gpu_cpu_steal: Some(steal),
+                            ..SolverOpts::default()
+                        },
+                    );
+                    assert_eq!(
+                        gst.empty, base.empty,
+                        "fast gpu empty mismatch n={n} p={p} rem={grem} flags={gflags} steal={steal}"
+                    );
+                    assert_eq!(
+                        gst.level1_covers, base.level1_covers,
+                        "fast gpu l1 mismatch n={n} p={p} rem={grem} flags={gflags} steal={steal}"
+                    );
+                    let orb_gst: HashSet<Vec<u32>> = gst
+                        .survivors
+                        .iter()
+                        .map(|v| canonical_orbit_key_pub(v, q))
+                        .collect();
+                    assert_eq!(
+                        orb_gst, orb_base,
+                        "fast gpu orbit mismatch n={n} p={p} rem={grem} flags={gflags} steal={steal}"
+                    );
+                }
             }
         }
     }
