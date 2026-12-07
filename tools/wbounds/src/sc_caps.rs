@@ -5,11 +5,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::BufWriter;
 use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
 use crate::bigint::BigUint;
+use crate::json::{write_json_compact, JsonValue};
 
 pub fn riesz_delta_lo(n: usize) -> Option<(u64, u64)> {
     match n {
@@ -218,6 +220,392 @@ pub fn check_seq_scp(n: usize, a: usize, s: &[usize], t: u128, use_sc: bool) -> 
     r6_abel_sum(n_odd, dn, dd, &md1) <= rhs
 }
 
+const DP_SHIFT: usize = 22;
+const DP_SCALE: i128 = 1i128 << (DP_SHIFT - 1);
+
+#[inline]
+fn w_scaled_a(s: usize) -> i128 {
+    if s <= DP_SHIFT {
+        1i128 << (DP_SHIFT - s)
+    } else {
+        0
+    }
+}
+
+#[inline]
+fn w_scaled_b(s: usize) -> i128 {
+    (s as i128) * w_scaled_a(s)
+}
+
+#[inline]
+fn lf_le_dlo(a1: i128, b1: i128, a2: i128, b2: i128, dn: i128, dd: i128) -> bool {
+    a1 <= a2 && a1 * dn + b1 * dd <= a2 * dn + b2 * dd
+}
+
+#[inline]
+fn lf_passes(a: i128, b: i128, dn: i128, dd: i128) -> bool {
+    a <= DP_SCALE && a * dn + b * dd <= DP_SCALE * dn
+}
+
+#[inline]
+fn count_le(seq: &[usize], w: usize) -> usize {
+    seq.iter().filter(|&&x| x <= w).count()
+}
+
+#[inline]
+fn count_le_take(seq: &[usize], k: usize, w: usize) -> usize {
+    seq.iter().take(k).filter(|&&x| x <= w).count()
+}
+
+fn build_n_odd(seq: &[usize], a_lim: usize) -> Vec<usize> {
+    let n_slots = if a_lim >= 3 { (a_lim - 3) / 2 + 1 } else { 0 };
+    let mut n_odd = Vec::with_capacity(n_slots);
+    let mut w = 3usize;
+    while w <= a_lim {
+        let kw = count_le(seq, w);
+        let nw = if kw == 0 {
+            0
+        } else if w <= 5 {
+            1usize << (kw - 1)
+        } else {
+            let mut s_prev = 0usize;
+            let u_max = w - 4;
+            let mut u = 3usize;
+            while u <= u_max {
+                s_prev += n_odd[(u - 3) / 2];
+                u += 2;
+            }
+            let cap = 1usize << (kw - 1);
+            cap * (1 + s_prev).min(cap)
+        };
+        n_odd.push(nw);
+        w += 2;
+    }
+    n_odd
+}
+
+#[inline]
+fn get_n_odd(n_odd: &[usize], u: usize) -> usize {
+    if u >= 3 && u % 2 == 1 {
+        let idx = (u - 3) / 2;
+        if idx < n_odd.len() {
+            return n_odd[idx];
+        }
+    }
+    0
+}
+
+fn sum_layers_go(seq: &[usize], k_lo: usize) -> (i128, i128) {
+    let mut aa = 0i128;
+    let mut ab = 0i128;
+    for (idx, &sk) in seq.iter().enumerate() {
+        let k = idx + 1;
+        if k >= k_lo + 1 {
+            let num_new = if k == 1 { 1i128 } else { 1i128 << (k - 2) };
+            aa += num_new * w_scaled_a(sk);
+            ab += num_new * w_scaled_b(sk);
+        }
+    }
+    (aa, ab)
+}
+
+fn a_coeff_gen(seq: &[usize], a_lim: usize, j: usize) -> (i128, i128) {
+    let s1 = seq[0];
+    let thresh = j + s1;
+    let k_lo = count_le(seq, thresh);
+    let (base_a, base_b) = if k_lo >= 1 && thresh <= a_lim {
+        let m35 = count_le_take(seq, k_lo, 5);
+        let avail_lo = ((1i128 << (k_lo - 1)) - (m35 as i128)).max(0);
+        (avail_lo * w_scaled_a(thresh), avail_lo * w_scaled_b(thresh))
+    } else {
+        (0, 0)
+    };
+    let (la, lb) = sum_layers_go(seq, k_lo);
+    (base_a + la, base_b + lb)
+}
+
+fn a_coeff_333(seq: &[usize], a_lim: usize, j: usize) -> (i128, i128) {
+    let thresh = j + 3;
+    let k_lo = 3usize.max(count_le(seq, thresh));
+    let (base_a, base_b) = if thresh <= a_lim {
+        let avail_lo = ((1i128 << (k_lo - 1)) - 4).max(0);
+        (avail_lo * w_scaled_a(thresh), avail_lo * w_scaled_b(thresh))
+    } else {
+        (0, 0)
+    };
+    let (la, lb) = sum_layers_go(seq, k_lo);
+    (base_a + la, base_b + lb)
+}
+
+fn build_coset_table(
+    seq: &[usize],
+    n_odd: &[usize],
+    a_lim: usize,
+    s1: usize,
+    g_set: &[usize],
+) -> Vec<(usize, i128, i128)> {
+    let mut tbl = Vec::new();
+    let mut s = 3usize;
+    while s <= a_lim {
+        let kw = count_le(seq, s);
+        if kw == 0 {
+            tbl.push((s, 0, 0));
+        } else {
+            let non_g: usize = if s >= s1 + 4 {
+                (4..=s - s1)
+                    .step_by(2)
+                    .filter(|j| !g_set.contains(j))
+                    .map(|j| get_n_odd(n_odd, s - j))
+                    .sum()
+            } else {
+                0
+            };
+            let mk = (1 + non_g).min(1usize << (kw - 1)) as i128;
+            tbl.push((s, mk * w_scaled_a(s), mk * w_scaled_b(s)));
+        }
+        s += 2;
+    }
+    tbl
+}
+
+#[inline]
+fn best_coset(tbl: &[(usize, i128, i128)], lo_s: usize) -> (i128, i128) {
+    let mut ma = 0i128;
+    let mut mb = 0i128;
+    for &(s, a, b) in tbl {
+        if s >= lo_s {
+            if a > ma {
+                ma = a;
+            }
+            if b > mb {
+                mb = b;
+            }
+        }
+    }
+    (ma, mb)
+}
+
+pub fn check_seq_333(a_lim: usize, seq: &[usize], dn: i128, dd: i128) -> bool {
+    let r = seq.len();
+    let base_a = 5 * w_scaled_a(4);
+    let base_b = 7 * w_scaled_a(3);
+    if r == 3 {
+        return lf_passes(base_a, base_b, dn, dd);
+    }
+    if seq[3] <= 9 {
+        return false;
+    }
+    let n_odd = build_n_odd(seq, a_lim);
+    let mut g_set = Vec::new();
+    if a_lim >= 7 {
+        for j in (4..=a_lim - 3).step_by(2) {
+            let (aa, ab) = a_coeff_333(seq, a_lim, j);
+            if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), dn, dd) {
+                g_set.push(j);
+            }
+        }
+    }
+    let tbl = build_coset_table(seq, &n_odd, a_lim, 3, &g_set);
+    let mut tot_a = base_a;
+    let mut tot_b = base_b;
+    for &(j, cap) in &[(4usize, 3i128), (6, 12), (8, 12)] {
+        if g_set.contains(&j) {
+            let (aa, ab) = a_coeff_333(seq, a_lim, j);
+            tot_a += cap * aa;
+            tot_b += cap * ab;
+        }
+    }
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let num_new = 1i128 << (idx - 1);
+        let (ba, bb) = best_coset(&tbl, sk);
+        tot_a += num_new * ba;
+        tot_b += num_new * bb;
+    }
+    lf_passes(tot_a, tot_b, dn, dd)
+}
+
+pub fn check_seq_335(a_lim: usize, seq: &[usize], dn: i128, dd: i128) -> bool {
+    let base_a = 37 * w_scaled_a(7);
+    let base_b = 125 * w_scaled_a(7);
+    if seq.len() == 3 {
+        return lf_passes(base_a, base_b, dn, dd);
+    }
+    if seq[3] <= 11 {
+        return false;
+    }
+    let n_odd = build_n_odd(seq, a_lim);
+    let mut g_set = Vec::new();
+    if a_lim >= 7 {
+        for j in (4..=a_lim - 3).step_by(2) {
+            let (aa, ab) = a_coeff_333(seq, a_lim, j);
+            if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), dn, dd) {
+                g_set.push(j);
+            }
+        }
+    }
+    if !g_set.contains(&4) {
+        return false;
+    }
+    let (a4, b4) = a_coeff_333(seq, a_lim, 4);
+    if !lf_le_dlo(a4, b4, 5 * w_scaled_a(7), 13 * w_scaled_a(7), dn, dd) {
+        return false;
+    }
+    let tbl = build_coset_table(seq, &n_odd, a_lim, 3, &g_set);
+    let mut tot_a = base_a;
+    let mut tot_b = base_b;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let num_new = 1i128 << (idx - 1);
+        let (ba, bb) = best_coset(&tbl, sk);
+        tot_a += num_new * ba;
+        tot_b += num_new * bb;
+    }
+    lf_passes(tot_a, tot_b, dn, dd)
+}
+
+fn schur_kills(seq: &[usize], t_cap: u128, s1: usize, w0: usize, k: usize, t: usize, kw0: usize) -> bool {
+    let r = seq.len();
+    let lo_r = k.max(kw0).max(3);
+    if lo_r > r {
+        return false;
+    }
+    let lhs_pow = match (s1 as u128 * w0 as u128).checked_sub(1).and_then(|v| v.checked_pow(t as u32)) {
+        Some(v) => v,
+        None => return false,
+    };
+    let rhs = t_cap.saturating_mul((s1 as u128).pow((t - 1) as u32));
+    for r_sub in lo_r..=r {
+        let mut lhs = lhs_pow;
+        let mut overflowed = false;
+        for &w in &seq[(t + 1).min(r_sub)..r_sub] {
+            match lhs.checked_mul(w as u128) {
+                Some(v) => lhs = v,
+                None => {
+                    overflowed = true;
+                    break;
+                }
+            }
+        }
+        if !overflowed && lhs <= rhs {
+            return true;
+        }
+    }
+    false
+}
+
+fn schur_cap_k(seq: &[usize], t_cap: Option<u128>, s1: usize, w0: usize, k: usize, kw0: usize) -> i128 {
+    let max_cap = (1i128 << (k - 1)) - 1;
+    let q_max = if k >= 2 {
+        if let Some(tc) = t_cap {
+            let mut found_t = None;
+            for t in 1..k {
+                if schur_kills(seq, tc, s1, w0, k, t, kw0) {
+                    found_t = Some(t);
+                    break;
+                }
+            }
+            match found_t {
+                Some(t) => (1i128 << (t - 1)) - 1,
+                None => max_cap,
+            }
+        } else {
+            max_cap
+        }
+    } else {
+        max_cap
+    };
+    max_cap.min((1i128 << (k - 2)) + q_max)
+}
+
+pub fn check_seq_gen(a_lim: usize, seq: &[usize], dn: i128, dd: i128, t_cap: Option<u128>) -> bool {
+    if seq.is_empty() {
+        return true;
+    }
+    let s1 = seq[0];
+    let n_odd = build_n_odd(seq, a_lim);
+    let mut g_set = Vec::new();
+    if a_lim >= s1 + 4 {
+        for j in (4..=a_lim - s1).step_by(2) {
+            let (aa, ab) = a_coeff_gen(seq, a_lim, j);
+            if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), dn, dd) {
+                g_set.push(j);
+            }
+        }
+    }
+    let tbl = build_coset_table(seq, &n_odd, a_lim, s1, &g_set);
+    let v_lo: Vec<(i128, i128)> = seq.iter().map(|&sk| best_coset(&tbl, sk)).collect();
+    let mut tot_a_base = 0i128;
+    let mut tot_b_base = 0i128;
+    for (idx, &(ba, bb)) in v_lo.iter().enumerate() {
+        let num_new = if idx == 0 { 1i128 } else { 1i128 << (idx - 1) };
+        tot_a_base += num_new * ba;
+        tot_b_base += num_new * bb;
+    }
+    if lf_passes(tot_a_base, tot_b_base, dn, dd) {
+        return true;
+    }
+    if seq.len() <= 1 {
+        return false;
+    }
+    let mut w0 = s1;
+    while w0 + 1 <= a_lim {
+        let kw0 = count_le(seq, w0);
+        let mut hi_a = 0i128;
+        let mut hi_b = 0i128;
+        let mut caps = Vec::with_capacity(seq.len() - 1);
+        let mut d_as = Vec::with_capacity(seq.len() - 1);
+        let mut d_bs = Vec::with_capacity(seq.len() - 1);
+        for idx in 1..seq.len() {
+            let k = idx + 1;
+            let sk = seq[idx];
+            let (la, lb) = v_lo[idx];
+            let num_new = 1i128 << (k - 2);
+            let forced_s = sk.max(w0 + 2);
+            let (ha, hb) = best_coset(&tbl, forced_s);
+            hi_a += num_new * ha;
+            hi_b += num_new * hb;
+            d_as.push(0.max(la - ha));
+            d_bs.push(0.max(lb - hb));
+            caps.push(schur_cap_k(seq, t_cap, s1, w0, k, kw0));
+        }
+        let abel = |caps_l: &[i128], diffs_l: &[i128]| -> i128 {
+            let mut smax = vec![0i128; diffs_l.len()];
+            let mut cur = 0i128;
+            for i in (0..diffs_l.len()).rev() {
+                cur = cur.max(diffs_l[i]);
+                smax[i] = cur;
+            }
+            let mut tot = 0i128;
+            for i in 0..caps_l.len() {
+                let nxt = if i + 1 < smax.len() { smax[i + 1] } else { 0 };
+                tot += caps_l[i] * (smax[i] - nxt);
+            }
+            tot
+        };
+        if lf_passes(
+            v_lo[0].0 + hi_a + abel(&caps, &d_as),
+            v_lo[0].1 + hi_b + abel(&caps, &d_bs),
+            dn,
+            dd,
+        ) {
+            return true;
+        }
+        w0 += 2;
+    }
+    false
+}
+
+pub fn check_seq_rr(n: usize, a: usize, s: &[usize], t_cap: Option<u128>) -> bool {
+    let (dn, dd) = riesz_delta_lo(n).expect("missing rieszDelta for n");
+    let (dn, dd) = (dn as i128, dd as i128);
+    if s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 3 {
+        check_seq_333(a, s, dn, dd)
+    } else if s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 5 {
+        check_seq_335(a, s, dn, dd) || check_seq_gen(a, s, dn, dd, t_cap)
+    } else {
+        check_seq_gen(a, s, dn, dd, t_cap)
+    }
+}
+
 pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, u64) {
     let n_odd = if a % 2 == 1 { a } else { a - 1 };
     let mut best_pure = 0u128;
@@ -244,7 +632,10 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
             if a % 2 == 1 && r >= 2 && s[r - 2] == a {
                 return;
             }
-            if !check_seq_scp(n, a, &mut s, 0, false) && prod_sf > *best_pure {
+            if !check_seq_scp(n, a, &mut s, 0, false)
+                && !check_seq_rr(n, a, &s, None)
+                && prod_sf > *best_pure
+            {
                 *best_pure = prod_sf;
             }
             return;
@@ -298,7 +689,7 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
             if a % 2 == 1 && r >= 2 && s[r - 2] == a {
                 return;
             }
-            if !check_seq_scp(n, a, &s, 0, false) {
+            if !check_seq_scp(n, a, &s, 0, false) && !check_seq_rr(n, a, &s, None) {
                 if prod_sf <= best_pure {
                     cands_set.insert(prod_sf);
                 }
@@ -330,7 +721,11 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
             if t * 4 < best_pure {
                 continue;
             }
-            if surv_ge.iter().filter(|(p, _)| *p > t).all(|(_, s)| check_seq_scp(n, a, s, t, true)) {
+            if surv_ge
+                .iter()
+                .filter(|(p, _)| *p > t)
+                .all(|(_, s)| check_seq_scp(n, a, s, t, true) || check_seq_rr(n, a, s, Some(t)))
+            {
                 best_sc = t;
                 break;
             }
@@ -341,7 +736,12 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         while lo < hi {
             let mid = (lo + hi) / 2;
             let t = cands[mid];
-            if t * 4 >= best_pure && surv_ge.iter().filter(|(p, _)| *p > t).all(|(_, s)| check_seq_scp(n, a, s, t, true)) {
+            if t * 4 >= best_pure
+                && surv_ge
+                    .iter()
+                    .filter(|(p, _)| *p > t)
+                    .all(|(_, s)| check_seq_scp(n, a, s, t, true) || check_seq_rr(n, a, s, Some(t)))
+            {
                 hi = mid;
             } else {
                 lo = mid + 1;
@@ -553,6 +953,7 @@ pub fn run_cli(args: &[String]) {
     let mut use_sc = true;
     let mut verify_against: Option<String> = None;
     let mut emit_lean_path: Option<String> = None;
+    let mut out_json_path: Option<String> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -583,6 +984,10 @@ pub fn run_cli(args: &[String]) {
             }
             "--emit-lean" => {
                 emit_lean_path = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--out-json" => {
+                out_json_path = Some(args[i + 1].clone());
                 i += 2;
             }
             other => panic!("Unknown arg for sc-caps: {}", other),
@@ -627,5 +1032,38 @@ pub fn run_cli(args: &[String]) {
         let lines = src.lines().count();
         fs::write(out_path, src).unwrap();
         eprintln!("[sc-caps] Wrote {} ({} lines)", out_path, lines);
+    }
+
+    if let Some(ref json_path) = out_json_path {
+        let mut by_n: BTreeMap<usize, Vec<JsonValue>> = BTreeMap::new();
+        for (&(n, r, a), &(pure_cap, sc_cap)) in &caps {
+            by_n.entry(n).or_default().push(JsonValue::Object(vec![
+                ("r".into(), JsonValue::Int(r as i128)),
+                ("a".into(), JsonValue::Int(a as i128)),
+                ("pure".into(), JsonValue::Int(pure_cap as i128)),
+                ("sc".into(), JsonValue::Int(sc_cap as i128)),
+            ]));
+        }
+        let caps_obj = JsonValue::Object(
+            by_n.into_iter()
+                .map(|(n, rows)| (n.to_string(), JsonValue::Array(rows)))
+                .collect(),
+        );
+        let root = JsonValue::Object(vec![
+            (
+                "algo".into(),
+                JsonValue::Str("RelationCaps SCP + RelationRank DP (333 + Gen + SchurCapK)".into()),
+            ),
+            ("caps".into(), caps_obj),
+        ]);
+        if let Some(parent) = Path::new(json_path).parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).unwrap();
+            }
+        }
+        let f = fs::File::create(json_path).unwrap();
+        let mut bw = BufWriter::new(f);
+        write_json_compact(&mut bw, &root).unwrap();
+        eprintln!("[sc-caps] Wrote {}", json_path);
     }
 }
