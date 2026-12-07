@@ -880,7 +880,7 @@ pub fn prime_cost_model(k: usize, p: u64) -> f64 {
 ///
 /// Always includes `extras` (verified prime, coprime to `d_val`, not in `exclude`),
 /// excludes `exclude` and any prime dividing `d_val`, and chooses a subset of primes
-/// `p >= p_min` minimizing `sum prime_cost_model(k, p)` subject to
+/// `p >= p_min` minimizing `sum cost(p)` subject to
 /// `ln(d_val) + sum ln(p) > b_rat + 5e-4`, verified with `verify_log_bound_cert_sub`.
 pub fn knapsack_prime_list(
     k: usize,
@@ -890,9 +890,32 @@ pub fn knapsack_prime_list(
     extras: &[u64],
     exclude: &[u64],
 ) -> (Vec<u64>, f64, f64, (u32, u32, u64, u64, BigUint)) {
+    knapsack_prime_list_with_costs(k, b_rat, d_val, p_min, extras, exclude, &HashMap::new(), 1.0)
+}
+
+/// Full U-curve `k`-aware 0-1 knapsack prime picker supporting measured/sampled
+/// per-prime costs (`measured_costs`) plus a calibrated `model_scale` for unmeasured
+/// primes (`model_scale * prime_cost_model(k, p)`).
+pub fn knapsack_prime_list_with_costs(
+    k: usize,
+    b_rat: &BigRat,
+    d_val: u128,
+    p_min: u64,
+    extras: &[u64],
+    exclude: &[u64],
+    measured_costs: &HashMap<u64, f64>,
+    model_scale: f64,
+) -> (Vec<u64>, f64, f64, (u32, u32, u64, u64, BigUint)) {
     let target_f = b_rat.to_f64();
     let req_log = target_f + 5e-4;
     let log_d = (d_val as f64).ln();
+
+    let cost_of = |p: u64| -> f64 {
+        measured_costs
+            .get(&p)
+            .copied()
+            .unwrap_or_else(|| model_scale * prime_cost_model(k, p))
+    };
 
     let mut clean_extras: Vec<u64> = extras.to_vec();
     clean_extras.sort_unstable();
@@ -926,11 +949,11 @@ pub fn knapsack_prime_list(
     }
     assert!(acc_cons > req_log, "insufficient primes up to 4000 to reach {}", target_f);
 
-    let p_ceil = (p_cons_max + 200).min(4000);
+    let p_ceil = (p_cons_max + 250).min(4000);
     let mut scored: Vec<(f64, f64, f64, u64)> = Vec::new();
     for p in p_min..=p_ceil {
         if is_prime(p) && d_val % (p as u128) != 0 && !exclude.contains(&p) && !clean_extras.contains(&p) {
-            let c = prime_cost_model(k, p);
+            let c = cost_of(p);
             let lp = (p as f64).ln();
             scored.push((c / lp, c, lp, p));
         }
@@ -1016,13 +1039,13 @@ pub fn knapsack_prime_list(
     }
 
     // Post-DP slack cleanup: if margin still exceeds a non-extra prime in best_set,
-    // drop the highest-cost removable non-extra prime (e.g. below the DP band).
+    // drop the highest-cost removable non-extra prime using exact cost_of(q).
     loop {
         let cur_log = log_d + best_set.iter().map(|&q| (q as f64).ln()).sum::<f64>();
         let mut best_drop: Option<(usize, f64)> = None;
         for (idx, &q) in best_set.iter().enumerate() {
             if !clean_extras.contains(&q) && cur_log - (q as f64).ln() > req_log {
-                let c = prime_cost_model(k, q);
+                let c = cost_of(q);
                 if best_drop.map_or(true, |(_, bc)| c > bc) {
                     best_drop = Some((idx, c));
                 }
@@ -3754,6 +3777,23 @@ fn parse_csv_u64(s: &str) -> Vec<u64> {
         .collect()
 }
 
+fn parse_costs_file(path: &str) -> HashMap<u64, f64> {
+    let txt = fs::read_to_string(path).unwrap_or_else(|e| panic!("failed to read --costs {}: {}", path, e));
+    let mut map = HashMap::new();
+    for line in txt.lines() {
+        let s = line.split('#').next().unwrap_or("").trim();
+        if s.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = s.split(|c: char| c.is_whitespace() || c == ',').filter(|x| !x.is_empty()).collect();
+        assert!(parts.len() >= 2, "invalid cost line in {}: '{}'", path, line);
+        let p: u64 = parts[0].parse().expect("invalid prime in --costs");
+        let c: f64 = parts[1].parse().expect("invalid cost in --costs");
+        map.insert(p, c);
+    }
+    map
+}
+
 pub fn run_cli_pick_primes(args: &[String]) {
     let mut k: Option<usize> = None;
     let mut bound: Option<f64> = None;
@@ -3762,6 +3802,8 @@ pub fn run_cli_pick_primes(args: &[String]) {
     let mut extras: Vec<u64> = Vec::new();
     let mut exclude: Vec<u64> = Vec::new();
     let mut pp_mult: u128 = 1;
+    let mut costs_path: Option<String> = None;
+    let mut model_scale_arg: Option<f64> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -3794,8 +3836,16 @@ pub fn run_cli_pick_primes(args: &[String]) {
                 i += 1;
                 pp_mult = args[i].parse().expect("invalid --pp-mult");
             }
+            "--costs" => {
+                i += 1;
+                costs_path = Some(args[i].clone());
+            }
+            "--model-scale" => {
+                i += 1;
+                model_scale_arg = Some(args[i].parse().expect("invalid --model-scale"));
+            }
             "--help" | "-h" => {
-                println!("Usage: lr-wbounds pick-primes --k <K> --bound <B> --d <D> --p-min <P> [--extras 31,53,71] [--exclude 181] [--pp-mult 17]");
+                println!("Usage: lr-wbounds pick-primes --k <K> --bound <B> --d <D> --p-min <P> [--extras 31,53,71] [--exclude 181] [--pp-mult 17] [--costs FILE] [--model-scale S]");
                 return;
             }
             other => {
@@ -3811,6 +3861,31 @@ pub fn run_cli_pick_primes(args: &[String]) {
     let d_base = d_val.expect("missing --d");
     let p_min = p_min.expect("missing --p-min");
     let d_eff = d_base.checked_mul(pp_mult).expect("d * pp_mult overflow");
+
+    let measured_costs = match &costs_path {
+        Some(path) => parse_costs_file(path),
+        None => HashMap::new(),
+    };
+    let model_scale = match model_scale_arg {
+        Some(s) => s,
+        None => {
+            if let Some((&p_max_m, &c_max_m)) = measured_costs.iter().max_by_key(|&(&p, _)| p) {
+                let mc = prime_cost_model(k, p_max_m);
+                if mc > 0.0 { c_max_m / mc } else { 1.0 }
+            } else {
+                1.0
+            }
+        }
+    };
+    let has_real_scale = costs_path.is_some() || model_scale_arg.is_some();
+    let cost_unit = if has_real_scale { "s" } else { "model" };
+
+    let cost_of = |p: u64| -> f64 {
+        measured_costs
+            .get(&p)
+            .copied()
+            .unwrap_or_else(|| model_scale * prime_cost_model(k, p))
+    };
 
     let b_num = (bound * 10000.0).ceil() as i128;
     let b_rat = BigRat::from_i128(b_num, 10000);
@@ -3835,41 +3910,51 @@ pub fn run_cli_pick_primes(args: &[String]) {
     }
     cons.sort_unstable();
 
-    let (opt, opt_log, opt_margin, cert) = knapsack_prime_list(k, &b_rat, d_eff, p_min, &extras, &exclude);
+    let (opt, opt_log, opt_margin, cert) =
+        knapsack_prime_list_with_costs(k, &b_rat, d_eff, p_min, &extras, &exclude, &measured_costs, model_scale);
     let d_big = BigUint::from_u128(d_eff);
     let cert_ok = verify_log_bound_cert_sub(&b_rat, &d_big, &opt, &cert);
 
-    // Compare modeled cost over main primes (excluding fixed extras)
-    let cons_cost: f64 = cons.iter().filter(|p| !extras.contains(p)).map(|&p| prime_cost_model(k, p)).sum();
-    let opt_cost: f64 = opt.iter().filter(|p| !extras.contains(p)).map(|&p| prime_cost_model(k, p)).sum();
+    let cons_cost: f64 = cons.iter().filter(|p| !extras.contains(p)).map(|&p| cost_of(p)).sum();
+    let opt_cost: f64 = opt.iter().filter(|p| !extras.contains(p)).map(|&p| cost_of(p)).sum();
     let save_pct = if cons_cost > 0.0 { (1.0 - opt_cost / cons_cost) * 100.0 } else { 0.0 };
 
-    let dropped: Vec<(u64, u64)> = cons.iter().filter(|p| !opt.contains(p)).map(|&p| (p, p % (k as u64))).collect();
-    let added: Vec<(u64, u64)> = opt.iter().filter(|p| !cons.contains(p)).map(|&p| (p, p % (k as u64))).collect();
+    let dropped: Vec<(u64, u64, f64)> = cons
+        .iter()
+        .filter(|p| !opt.contains(p))
+        .map(|&p| (p, p % (k as u64), (cost_of(p) * 1000.0).round() / 1000.0))
+        .collect();
+    let added: Vec<(u64, u64, f64)> = opt
+        .iter()
+        .filter(|p| !cons.contains(p))
+        .map(|&p| (p, p % (k as u64), (cost_of(p) * 1000.0).round() / 1000.0))
+        .collect();
 
     println!(
-        "pick-primes k={} B={:.4} D_eff={} (D={} * pp_mult={}) p_min={} extras={:?} exclude={:?}",
-        k, target_f, d_eff, d_base, pp_mult, p_min, extras, exclude
+        "pick-primes k={} B={:.4} D_eff={} (D={} * pp_mult={}) p_min={} extras={:?} exclude={:?} measured={} model_scale={:.3e}",
+        k, target_f, d_eff, d_base, pp_mult, p_min, extras, exclude, measured_costs.len(), model_scale
     );
     println!(
-        "  Consecutive: count={} p_max={} log_n={:.4} margin=+{:.4} model_cost={:.3e}",
+        "  Consecutive: count={} p_max={} log_n={:.4} margin=+{:.4} cost={:.3} {}",
         cons.len(),
         cons.last().copied().unwrap_or(0),
         acc,
         acc - target_f,
-        cons_cost
+        cons_cost,
+        cost_unit
     );
     println!(
-        "  Knapsack DP: count={} p_max={} log_n={:.4} margin=+{:.4} model_cost={:.3e} (saves {:.2}%)",
+        "  Knapsack DP: count={} p_max={} log_n={:.4} margin=+{:.4} cost={:.3} {} (saves {:.2}%)",
         opt.len(),
         opt.last().copied().unwrap_or(0),
         opt_log,
         opt_margin,
         opt_cost,
+        cost_unit,
         save_pct
     );
-    println!("  Dropped (p, p mod {}): {:?}", k, dropped);
-    println!("  Added   (p, p mod {}): {:?}", k, added);
+    println!("  Dropped (p, p mod {}, {}): {:?}", k, cost_unit, dropped);
+    println!("  Added   (p, p mod {}, {}): {:?}", k, cost_unit, added);
     println!("  verify_log_bound_cert_sub: {}", if cert_ok { "PASS" } else { "FAIL" });
     println!("  Primes: {:?}", opt);
 }
@@ -3967,6 +4052,39 @@ mod tests {
                 grd_c
             );
         }
+    }
+
+    #[test]
+    fn test_knapsack_k14_u_curve_measured_costs() {
+        let meas: &[(u64, f64)] = &[
+            (109, 9.587), (131, 1.583), (137, 8.261), (139, 0.643), (149, 1.545),
+            (151, 1.377), (157, 1.414), (163, 1.243), (167, 0.689), (173, 2.475),
+            (179, 1.119), (181, 0.945), (191, 1.035), (193, 0.999), (197, 2.576),
+            (199, 1.926), (211, 2.607), (223, 1.514), (227, 2.029), (229, 2.042),
+            (233, 1.939), (239, 2.528), (241, 2.032), (251, 1.281), (257, 2.738),
+            (263, 1.958), (269, 3.573), (271, 2.602), (277, 1.829), (281, 3.713),
+            (283, 3.490), (293, 2.641), (307, 2.900), (311, 3.851), (313, 3.570),
+            (317, 3.803), (331, 4.300), (337, 6.411), (347, 4.633), (349, 4.221),
+            (353, 7.354), (359, 5.762), (367, 8.838), (373, 6.766), (379, 11.762),
+            (383, 9.098), (389, 8.131), (397, 11.942), (401, 11.185), (419, 10.642),
+        ];
+        let map: HashMap<u64, f64> = meas.iter().copied().collect();
+        let scale = 10.642 / prime_cost_model(14, 419);
+        let b_rat = BigRat::from_i128(2_653_835, 10_000);
+        let d_val: u128 = 360_360;
+        let exclude = [113u64, 127];
+        let (opt, _log_n, margin, cert) =
+            knapsack_prime_list_with_costs(14, &b_rat, d_val, 109, &[], &exclude, &map, scale);
+        assert!(verify_log_bound_cert_sub(&b_rat, &BigUint::from_u128(d_val), &opt, &cert));
+        assert!(margin > 5e-4);
+        assert!(!opt.contains(&109), "expected slow small outlier 109 (9.587s) to be dropped");
+        assert!(opt.contains(&131), "expected cheap 131 (1.583s) to be kept");
+        assert!(opt.contains(&419), "expected 419 (10.642s) to be kept");
+        let tot: f64 = opt
+            .iter()
+            .map(|&p| map.get(&p).copied().unwrap_or_else(|| scale * prime_cost_model(14, p)))
+            .sum();
+        assert!(tot < 158.0, "expected U-curve knapsack cost < 158s, got {:.2}s", tot);
     }
 }
 
