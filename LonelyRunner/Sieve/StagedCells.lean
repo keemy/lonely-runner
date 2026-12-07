@@ -4128,9 +4128,9 @@ end TierBLogBridges
 
 section Stage1Cells
 
-def sharpUlo_15 : ℚ := (43 : ℚ) / 512
-def sharpUhi_15 : ℚ := (11 : ℚ) / 128
-def sharpM_15 : ℚ := (1 : ℚ) / 1267
+def sharpUlo_15 : ℚ := (88749 : ℚ) / 1048576
+def sharpUhi_15 : ℚ := (44375 : ℚ) / 524288
+def sharpM_15 : ℚ := (29 : ℚ) / 38546
 
 theorem sharpM_15_pos : (0 : ℝ) < (sharpM_15 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_15)
@@ -4630,9 +4630,9 @@ theorem allokCells_checkCellFinal_15 :
         (listToFin c.m c.Fs) (listToFin c.m c.ds) c.B' B_allok_15 c.cert = true :=
   forall_checkCellFinal_of_all allokCells_ok_15
 
-def sharpUlo_16 : ℚ := (39 : ℚ) / 512
-def sharpUhi_16 : ℚ := (5 : ℚ) / 64
-def sharpM_16 : ℚ := (1 : ℚ) / 1459
+def sharpUlo_16 : ℚ := (40861 : ℚ) / 524288
+def sharpUhi_16 : ℚ := (81723 : ℚ) / 1048576
+def sharpM_16 : ℚ := (17 : ℚ) / 26116
 
 theorem sharpM_16_pos : (0 : ℝ) < (sharpM_16 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_16)
@@ -5122,9 +5122,9 @@ theorem allokCells_checkCellFinal_16 :
         (listToFin c.m c.Fs) (listToFin c.m c.ds) c.B' B_allok_16 c.cert = true :=
   forall_checkCellFinal_of_all allokCells_ok_16
 
-def sharpUlo_17 : ℚ := (9 : ℚ) / 128
-def sharpUhi_17 : ℚ := (37 : ℚ) / 512
-def sharpM_17 : ℚ := (1 : ℚ) / 1662
+def sharpUlo_17 : ℚ := (18935 : ℚ) / 262144
+def sharpUhi_17 : ℚ := (75741 : ℚ) / 1048576
+def sharpM_17 : ℚ := (22 : ℚ) / 38677
 
 theorem sharpM_17_pos : (0 : ℝ) < (sharpM_17 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_17)
@@ -5466,9 +5466,9 @@ theorem allokCells_checkCellFinal_17 :
         (listToFin c.m c.Fs) (listToFin c.m c.ds) c.B' B_allok_17 c.cert = true :=
   forall_checkCellFinal_of_all allokCells_ok_17
 
-def sharpUlo_18 : ℚ := (17 : ℚ) / 256
-def sharpUhi_18 : ℚ := (35 : ℚ) / 512
-def sharpM_18 : ℚ := (1 : ℚ) / 1879
+def sharpUlo_18 : ℚ := (8823 : ℚ) / 131072
+def sharpUhi_18 : ℚ := (70585 : ℚ) / 1048576
+def sharpM_18 : ℚ := (31 : ℚ) / 61833
 
 theorem sharpM_18_pos : (0 : ℝ) < (sharpM_18 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_18)
@@ -5822,9 +5822,9 @@ theorem allokCells_checkCellFinal_18 :
         (listToFin c.m c.Fs) (listToFin c.m c.ds) c.B' B_allok_18 c.cert = true :=
   forall_checkCellFinal_of_all allokCells_ok_18
 
-def sharpUlo_19 : ℚ := (1 : ℚ) / 16
-def sharpUhi_19 : ℚ := (33 : ℚ) / 512
-def sharpM_19 : ℚ := (1 : ℚ) / 2108
+def sharpUlo_19 : ℚ := (66091 : ℚ) / 1048576
+def sharpUhi_19 : ℚ := (16523 : ℚ) / 262144
+def sharpM_19 : ℚ := (16 : ℚ) / 35935
 
 theorem sharpM_19_pos : (0 : ℝ) < (sharpM_19 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_19)
@@ -6193,9 +6193,9 @@ theorem allokCells_checkCellFinal_19 :
         (listToFin c.m c.Fs) (listToFin c.m c.ds) c.B' B_allok_19 c.cert = true :=
   forall_checkCellFinal_of_all allokCells_ok_19
 
-def sharpUlo_20 : ℚ := (15 : ℚ) / 256
-def sharpUhi_20 : ℚ := (31 : ℚ) / 512
-def sharpM_20 : ℚ := (1 : ℚ) / 2349
+def sharpUlo_20 : ℚ := (62141 : ℚ) / 1048576
+def sharpUhi_20 : ℚ := (31071 : ℚ) / 524288
+def sharpM_20 : ℚ := (37 : ℚ) / 92945
 
 theorem sharpM_20_pos : (0 : ℝ) < (sharpM_20 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_20)

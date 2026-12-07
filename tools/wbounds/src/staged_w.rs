@@ -359,18 +359,18 @@ pub fn sharp_m_bracket(n: usize) -> BigRat {
         6 => return BigRat::from_i128(1, 64),
         7 => return BigRat::from_i128(1, 128),
         8 => return BigRat::from_i128(1, 256),
-        9 => return BigRat::from_i128(2, 773),
-        10 => return BigRat::from_i128(1, 501),
-        11 => return BigRat::from_i128(1, 628),
-        12 => return BigRat::from_i128(1, 769),
-        13 => return BigRat::from_i128(1, 922),
-        14 => return BigRat::from_i128(1, 1088),
-        15 => return BigRat::from_i128(1, 1267),
-        16 => return BigRat::from_i128(1, 1459),
-        17 => return BigRat::from_i128(1, 1662),
-        18 => return BigRat::from_i128(1, 1879),
-        19 => return BigRat::from_i128(1, 2108),
-        20 => return BigRat::from_i128(1, 2349),
+        9 => return BigRat::from_i128(12, 4745),
+        10 => return BigRat::from_i128(128, 65861),
+        11 => return BigRat::from_i128(41, 26574),
+        12 => return BigRat::from_i128(107, 85211),
+        13 => return BigRat::from_i128(59, 56596),
+        14 => return BigRat::from_i128(20, 22737),
+        15 => return BigRat::from_i128(29, 38546),
+        16 => return BigRat::from_i128(17, 26116),
+        17 => return BigRat::from_i128(22, 38677),
+        18 => return BigRat::from_i128(31, 61833),
+        19 => return BigRat::from_i128(16, 35935),
+        20 => return BigRat::from_i128(37, 92945),
         _ => {}
     }
     if n <= 6 {
@@ -379,7 +379,7 @@ pub fn sharp_m_bracket(n: usize) -> BigRat {
     let nf = n as f64;
     let disc = nf * nf - 8.0 * nf + 8.0;
     let um = ((nf - 2.0) - disc.sqrt()) / (2.0 * (nf - 1.0));
-    let scale = 65536i128;
+    let scale = 1i128 << 20;
     let k_lo = (um * scale as f64).floor() as i128;
     let u_lo = BigRat::from_i128(k_lo, scale);
     let u_hi = BigRat::from_i128(k_lo + 1, scale);
@@ -392,7 +392,7 @@ pub fn sharp_m_bracket(n: usize) -> BigRat {
     if n <= 8 {
         m_raw
     } else {
-        BigRat::simplest_in_interval(&m_raw, &m_raw.mul(&BigRat::from_i128(1002, 1000)))
+        BigRat::simplest_in_interval(&m_raw, &m_raw.mul(&BigRat::from_i128(1000001, 1000000)))
     }
 }
 
@@ -1921,8 +1921,20 @@ fn make_cells_for_interval(
             }
         }
         cs.d_cell = cs.d_cell.min(cap);
+        let d_cell_unweighted = cs.d_cell;
         if cs.d_cell == 0 {
             continue;
+        }
+        // The final profile cap can newly satisfy the already-proved rank-4
+        // quarter-clearance determinant hypothesis. Apply this after taking
+        // the real unweighted cap, rather than losing the floor using only the
+        // pre-cap Dmax or spuriously gaining it from a weighted-only diagnostic.
+        if cs.r == 4 && cs.a_supp >= 8 && d_cell_unweighted <= 175 * (cs.a_supp - 5) {
+            let q14 = BigRat::from_i128(
+                ((n - 3) * (n - 3)) as i128,
+                (4 * (n + 1) * (n + 1)) as i128,
+            );
+            cs.last_f_floor = cs.last_f_floor.max(q14);
         }
         ext.push(cs);
     }

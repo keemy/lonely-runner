@@ -3030,8 +3030,8 @@ theorem allokPd_6_s0_cells_lam_ok :
     checkCellLambda allokPd_6_s0_lamList allokPd_6_s0_cells = true := by
   decide +kernel
 
-def sharpUlo_7 : ℚ := (85 : ℚ) / 256
-def sharpUhi_7 : ℚ := (171 : ℚ) / 512
+def sharpUlo_7 : ℚ := (349525 : ℚ) / 1048576
+def sharpUhi_7 : ℚ := (174763 : ℚ) / 524288
 def sharpM_7 : ℚ := (1 : ℚ) / 128
 
 theorem sharpM_7_pos : (0 : ℝ) < (sharpM_7 : ℝ) := by
@@ -3534,8 +3534,8 @@ theorem allokPd_7_s3_dmaxStage_closed :
   dmaxStage_closed_of_cell_table (by omega) (by omega) allokPd_7_s3_cells_ok allokPd_7_s3_cells_lam_ok
     sharpM_7_bound dmaxWitnesses_allokPd_7_s3_ok
 
-def sharpUlo_8 : ℚ := (115 : ℚ) / 512
-def sharpUhi_8 : ℚ := (29 : ℚ) / 128
+def sharpUlo_8 : ℚ := (237545 : ℚ) / 1048576
+def sharpUhi_8 : ℚ := (118773 : ℚ) / 524288
 def sharpM_8 : ℚ := (1 : ℚ) / 256
 
 theorem sharpM_8_pos : (0 : ℝ) < (sharpM_8 : ℝ) := by
@@ -4173,9 +4173,9 @@ theorem allokPd_8_s4_cells_lam_ok :
     checkCellLambda allokPd_8_s4_lamList allokPd_8_s4_cells = true := by
   decide +kernel
 
-def sharpUlo_9 : ℚ := (23 : ℚ) / 128
-def sharpUhi_9 : ℚ := (93 : ℚ) / 512
-def sharpM_9 : ℚ := (2 : ℚ) / 773
+def sharpUlo_9 : ℚ := (47135 : ℚ) / 262144
+def sharpUhi_9 : ℚ := (188541 : ℚ) / 1048576
+def sharpM_9 : ℚ := (12 : ℚ) / 4745
 
 theorem sharpM_9_pos : (0 : ℝ) < (sharpM_9 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_9)
@@ -4833,9 +4833,9 @@ theorem allokPd_9_s1_cells_lam_ok :
     checkCellLambda allokPd_9_s1_lamList allokPd_9_s1_cells = true := by
   decide +kernel
 
-def sharpUlo_10 : ℚ := (77 : ℚ) / 512
-def sharpUhi_10 : ℚ := (39 : ℚ) / 256
-def sharpM_10 : ℚ := (1 : ℚ) / 501
+def sharpUlo_10 : ℚ := (157781 : ℚ) / 1048576
+def sharpUhi_10 : ℚ := (78891 : ℚ) / 524288
+def sharpM_10 : ℚ := (128 : ℚ) / 65861
 
 theorem sharpM_10_pos : (0 : ℝ) < (sharpM_10 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_10)
@@ -5454,9 +5454,9 @@ theorem allokPd_10_s1_cells_lam_ok :
     checkCellLambda allokPd_10_s1_lamList allokPd_10_s1_cells = true := by
   decide +kernel
 
-def sharpUlo_11 : ℚ := (33 : ℚ) / 256
-def sharpUhi_11 : ℚ := (67 : ℚ) / 512
-def sharpM_11 : ℚ := (1 : ℚ) / 628
+def sharpUlo_11 : ℚ := (136151 : ℚ) / 1048576
+def sharpUhi_11 : ℚ := (17019 : ℚ) / 131072
+def sharpM_11 : ℚ := (41 : ℚ) / 26574
 
 theorem sharpM_11_pos : (0 : ℝ) < (sharpM_11 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_11)
@@ -6459,9 +6459,9 @@ theorem allokPd_11_s1_dmaxStage_closed :
   dmaxStage_closed_of_cell_table (by omega) (by omega) allokPd_11_s1_cells_ok allokPd_11_s1_cells_lam_ok
     sharpM_11_bound dmaxWitnesses_allokPd_11_s1_ok
 
-def sharpUlo_12 : ℚ := (29 : ℚ) / 256
-def sharpUhi_12 : ℚ := (59 : ℚ) / 512
-def sharpM_12 : ℚ := (1 : ℚ) / 769
+def sharpUlo_12 : ℚ := (119951 : ℚ) / 1048576
+def sharpUhi_12 : ℚ := (7497 : ℚ) / 65536
+def sharpM_12 : ℚ := (107 : ℚ) / 85211
 
 theorem sharpM_12_pos : (0 : ℝ) < (sharpM_12 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_12)
@@ -7550,9 +7550,9 @@ theorem allokPd_12_s1_cells_lam_ok :
     checkCellLambda allokPd_12_s1_lamList allokPd_12_s1_cells = true := by
   decide +kernel
 
-def sharpUlo_13 : ℚ := (13 : ℚ) / 128
-def sharpUhi_13 : ℚ := (53 : ℚ) / 512
-def sharpM_13 : ℚ := (1 : ℚ) / 922
+def sharpUlo_13 : ℚ := (13413 : ℚ) / 131072
+def sharpUhi_13 : ℚ := (107305 : ℚ) / 1048576
+def sharpM_13 : ℚ := (59 : ℚ) / 56596
 
 theorem sharpM_13_pos : (0 : ℝ) < (sharpM_13 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_13)
@@ -10502,9 +10502,9 @@ theorem allokPd_13_s1_dmaxStage_closed :
   dmaxStage_closed_of_cell_table (by omega) (by omega) allokPd_13_s1_cells_ok allokPd_13_s1_cells_lam_ok
     sharpM_13_bound dmaxWitnesses_allokPd_13_s1_ok
 
-def sharpUlo_14 : ℚ := (47 : ℚ) / 512
-def sharpUhi_14 : ℚ := (3 : ℚ) / 32
-def sharpM_14 : ℚ := (1 : ℚ) / 1088
+def sharpUlo_14 : ℚ := (97127 : ℚ) / 1048576
+def sharpUhi_14 : ℚ := (12141 : ℚ) / 131072
+def sharpM_14 : ℚ := (20 : ℚ) / 22737
 
 theorem sharpM_14_pos : (0 : ℝ) < (sharpM_14 : ℝ) := by
   exact_mod_cast (by decide +kernel : (0 : ℚ) < sharpM_14)

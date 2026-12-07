@@ -1777,7 +1777,7 @@ end Track_8_B_baseLcm
 section Track_9_P_baseLcm
 
 def B_scen_9_P_baseLcm : ℚ := (8797 : ℚ) / 90
-def B_target_9_P_baseLcm : ℚ := (496593 : ℚ) / 5000
+def B_target_9_P_baseLcm : ℚ := (248211 : ℚ) / 2500
 theorem B_scen_le_target_9_P_baseLcm : B_scen_9_P_baseLcm ≤ B_target_9_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_10` (`24` primes, `[11..107]`). -/
@@ -1791,12 +1791,12 @@ def modulus_9_P_baseLcm_p_gt_10 : ℕ := 307965134111399929737551737840808597807
 theorem primes_9_P_baseLcm_p_gt_10_prod_eq : (primes_9_P_baseLcm_p_gt_10.prod : ℕ) = NQ_9_P_baseLcm_p_gt_10 := by decide +kernel
 
 theorem primes_9_P_baseLcm_p_gt_10_primeCert_ok :
-    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_p_gt_10 100 1 68 100 modulus_9_P_baseLcm_p_gt_10 = true := by
+    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_p_gt_10 100 1 71 100 modulus_9_P_baseLcm_p_gt_10 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_9_P_baseLcm_p_gt_10 :
     (B_target_9_P_baseLcm : ℝ) < Real.log ((2520 * ∏ q ∈ primes_9_P_baseLcm_p_gt_10.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_p_gt_10 100 1 68 100 modulus_9_P_baseLcm_p_gt_10
+  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_p_gt_10 100 1 71 100 modulus_9_P_baseLcm_p_gt_10
     primes_9_P_baseLcm_p_gt_10_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B97` (`19` primes, `[97..191]`). -/
@@ -1810,12 +1810,12 @@ def modulus_9_P_baseLcm_B97 : ℕ := 1092969383479479548530419924097872565747258
 theorem primes_9_P_baseLcm_B97_prod_eq : (primes_9_P_baseLcm_B97.prod : ℕ) = NQ_9_P_baseLcm_B97 := by decide +kernel
 
 theorem primes_9_P_baseLcm_B97_primeCert_ok :
-    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B97 100 1 68 100 modulus_9_P_baseLcm_B97 = true := by
+    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B97 100 1 71 100 modulus_9_P_baseLcm_B97 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_9_P_baseLcm_B97 :
     (B_target_9_P_baseLcm : ℝ) < Real.log ((2520 * ∏ q ∈ primes_9_P_baseLcm_B97.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B97 100 1 68 100 modulus_9_P_baseLcm_B97
+  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B97 100 1 71 100 modulus_9_P_baseLcm_B97
     primes_9_P_baseLcm_B97_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B137` (`18` primes, `[137..229]`). -/
@@ -1829,12 +1829,12 @@ def modulus_9_P_baseLcm_B137 : ℕ := 914195749101619023094386635933488453218567
 theorem primes_9_P_baseLcm_B137_prod_eq : (primes_9_P_baseLcm_B137.prod : ℕ) = NQ_9_P_baseLcm_B137 := by decide +kernel
 
 theorem primes_9_P_baseLcm_B137_primeCert_ok :
-    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B137 100 1 68 100 modulus_9_P_baseLcm_B137 = true := by
+    checkPrimeCert 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B137 100 1 71 100 modulus_9_P_baseLcm_B137 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_9_P_baseLcm_B137 :
     (B_target_9_P_baseLcm : ℝ) < Real.log ((2520 * ∏ q ∈ primes_9_P_baseLcm_B137.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B137 100 1 68 100 modulus_9_P_baseLcm_B137
+  (checkPrimeCert_sound 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B137 100 1 71 100 modulus_9_P_baseLcm_B137
     primes_9_P_baseLcm_B137_primeCert_ok).2.2.2
 
 def cells_9_P_baseLcm_i0 : List CellRow := [
@@ -1861,7 +1861,7 @@ theorem lam_9_P_baseLcm_i0_s10_ok :
   decide +kernel
 
 def dmaxW_9_P_baseLcm_i0_s10 : List GcdShiftGen.DmaxWitness := [
-  ⟨2, 7, 270, 2, (69169 : ℚ) / 3553225, (1 : ℚ), ⟨188, 18, (14 : ℚ) / 27⟩⟩
+  ⟨2, 7, 270, 2, (69169 : ℚ) / 3553225, (1 : ℚ), ⟨188, 18, (52 : ℚ) / 105⟩⟩
 ]
 
 theorem dmaxW_9_P_baseLcm_i0_s10_ok :
@@ -1871,11 +1871,11 @@ theorem dmaxW_9_P_baseLcm_i0_s10_ok :
 def B_prior_9_P_baseLcm_i0_s10 : ℚ := (11052 : ℚ) / 107
 
 def pdW_9_P_baseLcm_i0_s10 : List PddWitness := [
-  ⟨2, 5, 270, (5 : ℚ), ⟨205, 18, (86 : ℚ) / 115⟩, 104, 1, 71, 100⟩,
-  ⟨2, 6, 270, (4 : ℚ), ⟨200, 18, (49 : ℚ) / 51⟩, 104, 1, 71, 100⟩,
-  ⟨6, 2, 71, (159 : ℚ), ⟨203, 18, (43 : ℚ) / 56⟩, 104, 4, 17, 100⟩,
-  ⟨6, 3, 71, (71 : ℚ), ⟨194, 18, (4 : ℚ) / 17⟩, 104, 1, 71, 100⟩,
-  ⟨7, 2, 23, (160 : ℚ), ⟨203, 18, (8 : ℚ) / 11⟩, 104, 4, 17, 100⟩
+  ⟨2, 5, 270, (5 : ℚ), ⟨205, 18, (53 : ℚ) / 78⟩, 104, 1, 71, 100⟩,
+  ⟨2, 6, 270, (4 : ℚ), ⟨200, 18, (43 : ℚ) / 47⟩, 104, 1, 71, 100⟩,
+  ⟨6, 2, 71, (160 : ℚ), ⟨203, 18, (21 : ℚ) / 32⟩, 104, 4, 17, 100⟩,
+  ⟨6, 3, 71, (72 : ℚ), ⟨194, 18, (8 : ℚ) / 39⟩, 104, 1, 71, 100⟩,
+  ⟨7, 2, 23, (161 : ℚ), ⟨203, 18, (8 : ℚ) / 13⟩, 104, 4, 17, 100⟩
 ]
 
 theorem pdW_9_P_baseLcm_i0_s10_ok :
@@ -1898,7 +1898,7 @@ theorem tables_9_P_baseLcm_all_ok :
   · exact cells_9_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 9` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_10`
-(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.3186`,
+(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.2844`,
 `24` primes in `[11..107]`). -/
 theorem lonelyRunnerPosInt_W_9_P_baseLcm_p_gt_10 {S₁ : ℕ}
     (hD : ∀ v : Fin 9 → ℕ,
@@ -1940,12 +1940,12 @@ theorem lonelyRunnerPosInt_W_9_P_baseLcm_p_gt_10 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_9 tables_9_P_baseLcm
     StagedCellsLow.strictDmaxBScen_9 B_target_9_P_baseLcm B_scen_9_P_baseLcm 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_p_gt_10
-    100 1 68 100 modulus_9_P_baseLcm_p_gt_10 primes_9_P_baseLcm_p_gt_10_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
+    100 1 71 100 modulus_9_P_baseLcm_p_gt_10 primes_9_P_baseLcm_p_gt_10_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_9 tables_9_P_baseLcm_cover tables_9_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 9` W-sliced `PB → PD` endpoint for `P/baseLcm/B97`
-(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.3186`,
+(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.2844`,
 `19` primes in `[97..191]`). -/
 theorem lonelyRunnerPosInt_W_9_P_baseLcm_B97 {S₁ : ℕ}
     (hD : ∀ v : Fin 9 → ℕ,
@@ -1987,12 +1987,12 @@ theorem lonelyRunnerPosInt_W_9_P_baseLcm_B97 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_9 tables_9_P_baseLcm
     StagedCellsLow.strictDmaxBScen_9 B_target_9_P_baseLcm B_scen_9_P_baseLcm 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B97
-    100 1 68 100 modulus_9_P_baseLcm_B97 primes_9_P_baseLcm_B97_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
+    100 1 71 100 modulus_9_P_baseLcm_B97 primes_9_P_baseLcm_B97_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_9 tables_9_P_baseLcm_cover tables_9_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 9` W-sliced `PB → PD` endpoint for `P/baseLcm/B137`
-(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.3186`,
+(`D = 2520`, `B_scen = 97.7444`, `B_target = 99.2844`,
 `18` primes in `[137..229]`). -/
 theorem lonelyRunnerPosInt_W_9_P_baseLcm_B137 {S₁ : ℕ}
     (hD : ∀ v : Fin 9 → ℕ,
@@ -2034,7 +2034,7 @@ theorem lonelyRunnerPosInt_W_9_P_baseLcm_B137 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_9 tables_9_P_baseLcm
     StagedCellsLow.strictDmaxBScen_9 B_target_9_P_baseLcm B_scen_9_P_baseLcm 2520 B_target_9_P_baseLcm primes_9_P_baseLcm_B137
-    100 1 68 100 modulus_9_P_baseLcm_B137 primes_9_P_baseLcm_B137_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
+    100 1 71 100 modulus_9_P_baseLcm_B137 primes_9_P_baseLcm_B137_primeCert_ok le_rfl B_scen_le_target_9_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_9 tables_9_P_baseLcm_cover tables_9_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
@@ -2330,8 +2330,8 @@ end Track_9_B_baseLcm
 
 section Track_10_P_baseLcm
 
-def B_scen_10_P_baseLcm : ℚ := (17327 : ℚ) / 134
-def B_target_10_P_baseLcm : ℚ := (83453 : ℚ) / 625
+def B_scen_10_P_baseLcm : ℚ := (22993 : ℚ) / 178
+def B_target_10_P_baseLcm : ℚ := (1334971 : ℚ) / 10000
 theorem B_scen_le_target_10_P_baseLcm : B_scen_10_P_baseLcm ≤ B_target_10_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_11` (`30` primes, `[13..149]`). -/
@@ -2345,12 +2345,12 @@ def modulus_10_P_baseLcm_p_gt_11 : ℕ := 17906188211271351840706508839390092822
 theorem primes_10_P_baseLcm_p_gt_11_prod_eq : (primes_10_P_baseLcm_p_gt_11.prod : ℕ) = NQ_10_P_baseLcm_p_gt_11 := by decide +kernel
 
 theorem primes_10_P_baseLcm_p_gt_11_primeCert_ok :
-    checkPrimeCert 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_p_gt_11 134 1 47 100 modulus_10_P_baseLcm_p_gt_11 = true := by
+    checkPrimeCert 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_p_gt_11 134 1 50 100 modulus_10_P_baseLcm_p_gt_11 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_10_P_baseLcm_p_gt_11 :
     (B_target_10_P_baseLcm : ℝ) < Real.log ((27720 * ∏ q ∈ primes_10_P_baseLcm_p_gt_11.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_p_gt_11 134 1 47 100 modulus_10_P_baseLcm_p_gt_11
+  (checkPrimeCert_sound 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_p_gt_11 134 1 50 100 modulus_10_P_baseLcm_p_gt_11
     primes_10_P_baseLcm_p_gt_11_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B113` (`24` primes, `[113..241]`). -/
@@ -2364,62 +2364,62 @@ def modulus_10_P_baseLcm_B113 : ℕ := 25372087901769601224084318861808294629965
 theorem primes_10_P_baseLcm_B113_prod_eq : (primes_10_P_baseLcm_B113.prod : ℕ) = NQ_10_P_baseLcm_B113 := by decide +kernel
 
 theorem primes_10_P_baseLcm_B113_primeCert_ok :
-    checkPrimeCert 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_B113 134 1 47 100 modulus_10_P_baseLcm_B113 = true := by
+    checkPrimeCert 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_B113 134 1 50 100 modulus_10_P_baseLcm_B113 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_10_P_baseLcm_B113 :
     (B_target_10_P_baseLcm : ℝ) < Real.log ((27720 * ∏ q ∈ primes_10_P_baseLcm_B113.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_B113 134 1 47 100 modulus_10_P_baseLcm_B113
+  (checkPrimeCert_sound 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_B113 134 1 50 100 modulus_10_P_baseLcm_B113
     primes_10_P_baseLcm_B113_primeCert_ok).2.2.2
 
 def cells_10_P_baseLcm_i0 : List CellRow := [
-  ⟨0, 9, 1, (25 : ℚ) / 26, [(16 : ℚ) / 9801, (1188100 : ℚ) / 90117049, (1779556 : ℚ) / 66438801, (2316484 : ℚ) / 50651689, (715716 : ℚ) / 9554281, (52900 : ℚ) / 450241, (31684 : ℚ) / 184041, (4418404 : ℚ) / 15421329, (81 : ℚ) / 121], [(3 : ℚ) / 1838, (4 : ℚ) / 373, (12 : ℚ) / 839, (16 : ℚ) / 839, (7 : ℚ) / 240, (1 : ℚ) / 24, (1 : ℚ) / 18, (47 : ℚ) / 411, (49 : ℚ) / 128], (17327 : ℚ) / 134, ⟨258, 18, (41 : ℚ) / 67⟩⟩
+  ⟨0, 9, 1, (25 : ℚ) / 26, [(16 : ℚ) / 9801, (1188100 : ℚ) / 90117049, (1779556 : ℚ) / 66438801, (2316484 : ℚ) / 50651689, (715716 : ℚ) / 9554281, (52900 : ℚ) / 450241, (240100 : ℚ) / 1385329, (276676 : ℚ) / 958441, (81 : ℚ) / 121], [(3 : ℚ) / 1838, (4 : ℚ) / 373, (12 : ℚ) / 839, (16 : ℚ) / 839, (7 : ℚ) / 240, (7 : ℚ) / 166, (14 : ℚ) / 249, (52 : ℚ) / 451, (51 : ℚ) / 134], (22993 : ℚ) / 178, ⟨258, 18, (31 : ℚ) / 89⟩⟩
 ]
 
-        /-- Kernel `checkCellFinal` check for interval `[1/2, 5/1]` (`B ≤ 129.306`). -/
+        /-- Kernel `checkCellFinal` check for interval `[1/2, 5/1]` (`B ≤ 129.1742`). -/
 theorem cells_10_P_baseLcm_i0_ok :
             cells_10_P_baseLcm_i0.all (checkCellRow 10 B_scen_10_P_baseLcm) = true := by
           decide +kernel
 
-def prevCells_10_P_baseLcm_i0_s12 : List CellRow := [
-  ⟨0, 9, 1, (25 : ℚ) / 26, [(16 : ℚ) / 9801, (264196 : ℚ) / 24176889, (417316 : ℚ) / 17564481, (2316484 : ℚ) / 50651689, (715716 : ℚ) / 9554281, (52900 : ℚ) / 450241, (52900 : ℚ) / 450241, (256 : ℚ) / 1089, (81 : ℚ) / 121], [(3 : ℚ) / 1838, (5 : ℚ) / 598, (10 : ℚ) / 897, (11 : ℚ) / 740, (11 : ℚ) / 555, (25 : ℚ) / 946, (50 : ℚ) / 1419, (59 : ℚ) / 502, (33 : ℚ) / 76], (21369 : ℚ) / 154, ⟨277, 18, (40 : ℚ) / 77⟩⟩
+def prevCells_10_P_baseLcm_i0_s11 : List CellRow := [
+  ⟨0, 9, 1, (25 : ℚ) / 26, [(16 : ℚ) / 9801, (272484 : ℚ) / 23746129, (1705636 : ℚ) / 68973025, (2316484 : ℚ) / 50651689, (715716 : ℚ) / 9554281, (52900 : ℚ) / 450241, (52900 : ℚ) / 450241, (256 : ℚ) / 1089, (81 : ℚ) / 121], [(3 : ℚ) / 1838, (5 : ℚ) / 598, (10 : ℚ) / 897, (11 : ℚ) / 740, (11 : ℚ) / 555, (25 : ℚ) / 946, (50 : ℚ) / 1419, (59 : ℚ) / 502, (33 : ℚ) / 76], (21369 : ℚ) / 154, ⟨277, 18, (40 : ℚ) / 77⟩⟩
 ]
 
-theorem prevCells_10_P_baseLcm_i0_s12_ok :
-    prevCells_10_P_baseLcm_i0_s12.all (checkCellRow 10 ((21369 : ℚ) / 154)) = true := by
+theorem prevCells_10_P_baseLcm_i0_s11_ok :
+    prevCells_10_P_baseLcm_i0_s11.all (checkCellRow 10 ((21369 : ℚ) / 154)) = true := by
   decide +kernel
 
-def lam_10_P_baseLcm_i0_s12 : List (ℕ × ℚ) := [(0, (469463772487206 : ℚ))]
+def lam_10_P_baseLcm_i0_s11 : List (ℕ × ℚ) := [(0, (469463772487206 : ℚ))]
 
-theorem lam_10_P_baseLcm_i0_s12_ok :
-    prevCells_10_P_baseLcm_i0_s12.all (checkCellLambdaRow lam_10_P_baseLcm_i0_s12) = true := by
+theorem lam_10_P_baseLcm_i0_s11_ok :
+    prevCells_10_P_baseLcm_i0_s11.all (checkCellLambdaRow lam_10_P_baseLcm_i0_s11) = true := by
   decide +kernel
 
-def dmaxW_10_P_baseLcm_i0_s12 : List GcdShiftGen.DmaxWitness := [
-  ⟨2, 8, 289, 2, (1188100 : ℚ) / 90117049, (1 : ℚ), ⟨251, 18, (9 : ℚ) / 34⟩⟩,
-  ⟨3, 7, 283, 12, (1779556 : ℚ) / 66438801, (1 : ℚ), ⟨257, 18, (19 : ℚ) / 105⟩⟩
+def dmaxW_10_P_baseLcm_i0_s11 : List GcdShiftGen.DmaxWitness := [
+  ⟨2, 8, 289, 2, (1188100 : ℚ) / 90117049, (1 : ℚ), ⟨251, 18, (5 : ℚ) / 21⟩⟩,
+  ⟨3, 7, 283, 12, (1779556 : ℚ) / 66438801, (1 : ℚ), ⟨257, 18, (6 : ℚ) / 47⟩⟩
 ]
 
-theorem dmaxW_10_P_baseLcm_i0_s12_ok :
-    dmaxW_10_P_baseLcm_i0_s12.all (checkDmaxWitnessCellRowQ 128 10 (GcdShiftGen.dmaxTable 10) StagedCellsLow.sharpM_10 B_target_10_P_baseLcm lam_10_P_baseLcm_i0_s12) = true := by
+theorem dmaxW_10_P_baseLcm_i0_s11_ok :
+    dmaxW_10_P_baseLcm_i0_s11.all (checkDmaxWitnessCellRowQ 128 10 (GcdShiftGen.dmaxTable 10) StagedCellsLow.sharpM_10 B_target_10_P_baseLcm lam_10_P_baseLcm_i0_s11) = true := by
   decide +kernel
 
-def B_prior_10_P_baseLcm_i0_s12 : ℚ := (21369 : ℚ) / 154
+def B_prior_10_P_baseLcm_i0_s11 : ℚ := (21369 : ℚ) / 154
 
-def pdW_10_P_baseLcm_i0_s12 : List PddWitness := [
-  ⟨2, 5, 289, (13 : ℚ) / 2, ⟨276, 18, (32 : ℚ) / 35⟩, 139, 1, 24, 100⟩,
-  ⟨2, 6, 289, (5 : ℚ), ⟨271, 18, (41 : ℚ) / 62⟩, 139, 1, 24, 100⟩,
-  ⟨2, 7, 289, (4 : ℚ), ⟨265, 18, (35 : ℚ) / 47⟩, 139, 1, 24, 100⟩,
-  ⟨3, 4, 283, (13 : ℚ), ⟨270, 18, (29 : ℚ) / 45⟩, 139, 1, 24, 100⟩,
-  ⟨3, 5, 283, (10 : ℚ), ⟨264, 18, (9 : ℚ) / 95⟩, 139, 1, 24, 100⟩,
-  ⟨3, 6, 283, (9 : ℚ), ⟨258, 18, (7 : ℚ) / 39⟩, 139, 1, 24, 100⟩,
-  ⟨7, 2, 83, (666 : ℚ), ⟨275, 18, (34 : ℚ) / 91⟩, 139, 1, 24, 100⟩,
-  ⟨7, 3, 83, (232 : ℚ), ⟨264, 18, (26 : ℚ) / 45⟩, 139, 1, 24, 100⟩,
-  ⟨8, 2, 27, (667 : ℚ), ⟨275, 18, (24 : ℚ) / 65⟩, 139, 1, 24, 100⟩
+def pdW_10_P_baseLcm_i0_s11 : List PddWitness := [
+  ⟨2, 5, 289, (13 : ℚ) / 2, ⟨276, 18, (21 : ℚ) / 26⟩, 139, 1, 24, 100⟩,
+  ⟨2, 6, 289, (5 : ℚ), ⟨271, 18, (25 : ℚ) / 43⟩, 139, 1, 24, 100⟩,
+  ⟨2, 7, 289, (4 : ℚ), ⟨265, 18, (56 : ℚ) / 81⟩, 139, 1, 24, 100⟩,
+  ⟨3, 4, 283, (13 : ℚ), ⟨270, 18, (23 : ℚ) / 45⟩, 139, 1, 24, 100⟩,
+  ⟨3, 5, 283, (10 : ℚ), ⟨263, 18, (83 : ℚ) / 84⟩, 139, 1, 24, 100⟩,
+  ⟨3, 6, 283, (9 : ℚ), ⟨258, 18, (18 : ℚ) / 181⟩, 139, 1, 24, 100⟩,
+  ⟨7, 2, 84, (669 : ℚ), ⟨275, 18, (26 : ℚ) / 87⟩, 139, 1, 24, 100⟩,
+  ⟨7, 3, 84, (233 : ℚ), ⟨264, 18, (38 : ℚ) / 65⟩, 139, 1, 24, 100⟩,
+  ⟨8, 2, 28, (669 : ℚ), ⟨275, 18, (17 : ℚ) / 54⟩, 139, 1, 24, 100⟩
 ]
 
-theorem pdW_10_P_baseLcm_i0_s12_ok :
-    pdW_10_P_baseLcm_i0_s12.all (checkPddWitnessRowQ 128 10 B_prior_10_P_baseLcm_i0_s12 StagedCellsLow.sharpM_10 lam_10_P_baseLcm_i0_s12 NQ_10_P_baseLcm_p_gt_11 facsBase_10) = true := by
+theorem pdW_10_P_baseLcm_i0_s11_ok :
+    pdW_10_P_baseLcm_i0_s11.all (checkPddWitnessRowQ 128 10 B_prior_10_P_baseLcm_i0_s11 StagedCellsLow.sharpM_10 lam_10_P_baseLcm_i0_s11 NQ_10_P_baseLcm_p_gt_11 facsBase_10) = true := by
   decide +kernel
 
 def tables_10_P_baseLcm : List WIntervalCells := [
@@ -2438,7 +2438,7 @@ theorem tables_10_P_baseLcm_all_ok :
   · exact cells_10_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 10` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_11`
-(`D = 27720`, `B_scen = 129.306`, `B_target = 133.5248`,
+(`D = 27720`, `B_scen = 129.1742`, `B_target = 133.4971`,
 `30` primes in `[13..149]`). -/
 theorem lonelyRunnerPosInt_W_10_P_baseLcm_p_gt_11 {S₁ : ℕ}
     (hD : ∀ v : Fin 10 → ℕ,
@@ -2480,12 +2480,12 @@ theorem lonelyRunnerPosInt_W_10_P_baseLcm_p_gt_11 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_10 tables_10_P_baseLcm
     StagedCellsLow.strictDmaxBScen_10 B_target_10_P_baseLcm B_scen_10_P_baseLcm 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_p_gt_11
-    134 1 47 100 modulus_10_P_baseLcm_p_gt_11 primes_10_P_baseLcm_p_gt_11_primeCert_ok le_rfl B_scen_le_target_10_P_baseLcm
+    134 1 50 100 modulus_10_P_baseLcm_p_gt_11 primes_10_P_baseLcm_p_gt_11_primeCert_ok le_rfl B_scen_le_target_10_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_10 tables_10_P_baseLcm_cover tables_10_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 10` W-sliced `PB → PD` endpoint for `P/baseLcm/B113`
-(`D = 27720`, `B_scen = 129.306`, `B_target = 133.5248`,
+(`D = 27720`, `B_scen = 129.1742`, `B_target = 133.4971`,
 `24` primes in `[113..241]`). -/
 theorem lonelyRunnerPosInt_W_10_P_baseLcm_B113 {S₁ : ℕ}
     (hD : ∀ v : Fin 10 → ℕ,
@@ -2527,7 +2527,7 @@ theorem lonelyRunnerPosInt_W_10_P_baseLcm_B113 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_10 tables_10_P_baseLcm
     StagedCellsLow.strictDmaxBScen_10 B_target_10_P_baseLcm B_scen_10_P_baseLcm 27720 B_target_10_P_baseLcm primes_10_P_baseLcm_B113
-    134 1 47 100 modulus_10_P_baseLcm_B113 primes_10_P_baseLcm_B113_primeCert_ok le_rfl B_scen_le_target_10_P_baseLcm
+    134 1 50 100 modulus_10_P_baseLcm_B113 primes_10_P_baseLcm_B113_primeCert_ok le_rfl B_scen_le_target_10_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_10 tables_10_P_baseLcm_cover tables_10_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
@@ -2774,7 +2774,7 @@ end Track_10_B_baseLcm
 section Track_11_P_baseLcm
 
 def B_scen_11_P_baseLcm : ℚ := (40319 : ℚ) / 242
-def B_target_11_P_baseLcm : ℚ := (109337 : ℚ) / 625
+def B_target_11_P_baseLcm : ℚ := (1748657 : ℚ) / 10000
 theorem B_scen_le_target_11_P_baseLcm : B_scen_11_P_baseLcm ≤ B_target_11_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_12` (`38` primes, `[13..191]`). -/
@@ -2789,12 +2789,12 @@ def modulus_11_P_baseLcm_p_gt_12 : ℕ := 12370717703110320101994730666028092451
 theorem primes_11_P_baseLcm_p_gt_12_prod_eq : (primes_11_P_baseLcm_p_gt_12.prod : ℕ) = NQ_11_P_baseLcm_p_gt_12 := by decide +kernel
 
 theorem primes_11_P_baseLcm_p_gt_12_primeCert_ok :
-    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_p_gt_12 175 1 6 100 modulus_11_P_baseLcm_p_gt_12 = true := by
+    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_p_gt_12 175 1 13 100 modulus_11_P_baseLcm_p_gt_12 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_11_P_baseLcm_p_gt_12 :
     (B_target_11_P_baseLcm : ℝ) < Real.log ((27720 * ∏ q ∈ primes_11_P_baseLcm_p_gt_12.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_p_gt_12 175 1 6 100 modulus_11_P_baseLcm_p_gt_12
+  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_p_gt_12 175 1 13 100 modulus_11_P_baseLcm_p_gt_12
     primes_11_P_baseLcm_p_gt_12_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B47` (`35` primes, `[47..227]`). -/
@@ -2809,12 +2809,12 @@ def modulus_11_P_baseLcm_B47 : ℕ := 176521351906736992435559024462700776214558
 theorem primes_11_P_baseLcm_B47_prod_eq : (primes_11_P_baseLcm_B47.prod : ℕ) = NQ_11_P_baseLcm_B47 := by decide +kernel
 
 theorem primes_11_P_baseLcm_B47_primeCert_ok :
-    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B47 175 1 6 100 modulus_11_P_baseLcm_B47 = true := by
+    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B47 175 1 13 100 modulus_11_P_baseLcm_B47 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_11_P_baseLcm_B47 :
     (B_target_11_P_baseLcm : ℝ) < Real.log ((27720 * ∏ q ∈ primes_11_P_baseLcm_B47.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B47 175 1 6 100 modulus_11_P_baseLcm_B47
+  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B47 175 1 13 100 modulus_11_P_baseLcm_B47
     primes_11_P_baseLcm_B47_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B137` (`31` primes, `[137..307]`). -/
@@ -2828,12 +2828,12 @@ def modulus_11_P_baseLcm_B137 : ℕ := 33072378661188298770328896608474351402908
 theorem primes_11_P_baseLcm_B137_prod_eq : (primes_11_P_baseLcm_B137.prod : ℕ) = NQ_11_P_baseLcm_B137 := by decide +kernel
 
 theorem primes_11_P_baseLcm_B137_primeCert_ok :
-    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B137 175 1 6 100 modulus_11_P_baseLcm_B137 = true := by
+    checkPrimeCert 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B137 175 1 13 100 modulus_11_P_baseLcm_B137 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_11_P_baseLcm_B137 :
     (B_target_11_P_baseLcm : ℝ) < Real.log ((27720 * ∏ q ∈ primes_11_P_baseLcm_B137.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B137 175 1 6 100 modulus_11_P_baseLcm_B137
+  (checkPrimeCert_sound 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B137 175 1 13 100 modulus_11_P_baseLcm_B137
     primes_11_P_baseLcm_B137_primeCert_ok).2.2.2
 
 def cells_11_P_baseLcm_i0 : List CellRow := [
@@ -2846,7 +2846,7 @@ theorem cells_11_P_baseLcm_i0_ok :
           decide +kernel
 
 def prevCells_11_P_baseLcm_i0_s8 : List CellRow := [
-  ⟨0, 10, 1, (242 : ℚ) / 265, [(1 : ℚ) / 900, (265225 : ℚ) / 37527876, (124609 : ℚ) / 6200100, (648025 : ℚ) / 19236996, (797449 : ℚ) / 14884164, (923521 : ℚ) / 11902500, (1087849 : ℚ) / 8749764, (1087849 : ℚ) / 8749764, (1 : ℚ) / 4, (25 : ℚ) / 36], [(1 : ℚ) / 900, (10 : ℚ) / 1679, (5 : ℚ) / 591, (8 : ℚ) / 709, (15 : ℚ) / 997, (20 : ℚ) / 997, (80 : ℚ) / 2991, (320 : ℚ) / 8973, (24 : ℚ) / 191, (4 : ℚ) / 9], (26383 : ℚ) / 146, ⟨361, 18, (30 : ℚ) / 73⟩⟩
+  ⟨0, 10, 1, (242 : ℚ) / 265, [(1 : ℚ) / 900, (265225 : ℚ) / 37527876, (55225 : ℚ) / 2762244, (648025 : ℚ) / 19236996, (797449 : ℚ) / 14884164, (923521 : ℚ) / 11902500, (1087849 : ℚ) / 8749764, (1087849 : ℚ) / 8749764, (1 : ℚ) / 4, (25 : ℚ) / 36], [(1 : ℚ) / 900, (10 : ℚ) / 1679, (5 : ℚ) / 591, (8 : ℚ) / 709, (15 : ℚ) / 997, (20 : ℚ) / 997, (80 : ℚ) / 2991, (320 : ℚ) / 8973, (24 : ℚ) / 191, (4 : ℚ) / 9], (26383 : ℚ) / 146, ⟨361, 18, (30 : ℚ) / 73⟩⟩
 ]
 
 theorem prevCells_11_P_baseLcm_i0_s8_ok :
@@ -2860,8 +2860,8 @@ theorem lam_11_P_baseLcm_i0_s8_ok :
   decide +kernel
 
 def dmaxW_11_P_baseLcm_i0_s8 : List GcdShiftGen.DmaxWitness := [
-  ⟨2, 9, 337, 2, (351649 : ℚ) / 32012964, (1 : ℚ), ⟨329, 18, (4 : ℚ) / 17⟩⟩,
-  ⟨3, 8, 323, 6, (499849 : ℚ) / 24740676, (1 : ℚ), ⟨320, 18, (39 : ℚ) / 61⟩⟩
+  ⟨2, 9, 337, 2, (351649 : ℚ) / 32012964, (1 : ℚ), ⟨329, 18, (11 : ℚ) / 54⟩⟩,
+  ⟨3, 8, 323, 6, (499849 : ℚ) / 24740676, (1 : ℚ), ⟨320, 18, (53 : ℚ) / 92⟩⟩
 ]
 
 theorem dmaxW_11_P_baseLcm_i0_s8_ok :
@@ -2871,21 +2871,21 @@ theorem dmaxW_11_P_baseLcm_i0_s8_ok :
 def B_prior_11_P_baseLcm_i0_s8 : ℚ := (26383 : ℚ) / 146
 
 def pdW_11_P_baseLcm_i0_s8 : List PddWitness := [
-  ⟨2, 6, 337, (6 : ℚ), ⟨357, 18, (29 : ℚ) / 231⟩, 181, 1, 29, 100⟩,
-  ⟨2, 7, 337, (5 : ℚ), ⟨352, 18, (1 : ℚ) / 131⟩, 181, 1, 29, 100⟩,
-  ⟨2, 8, 337, (4 : ℚ), ⟨345, 18, (37 : ℚ) / 102⟩, 181, 1, 29, 100⟩,
-  ⟨3, 5, 323, (12 : ℚ), ⟨346, 18, (64 : ℚ) / 69⟩, 181, 1, 29, 100⟩,
-  ⟨3, 6, 323, (11 : ℚ), ⟨340, 18, (43 : ℚ) / 44⟩, 181, 1, 29, 100⟩,
-  ⟨3, 7, 323, (11 : ℚ), ⟨335, 18, (27 : ℚ) / 37⟩, 181, 1, 29, 100⟩,
-  ⟨6, 3, 206, (261 : ℚ), ⟨348, 18, (71 : ℚ) / 84⟩, 181, 1, 29, 100⟩,
-  ⟨6, 4, 206, (309 : ℚ), ⟨343, 18, (47 : ℚ) / 142⟩, 181, 1, 29, 100⟩,
-  ⟨6, 5, 206, (377 : ℚ), ⟨338, 18, (20 : ℚ) / 37⟩, 181, 1, 29, 100⟩,
-  ⟨7, 2, 155, (1571 : ℚ), ⟨359, 18, (15 : ℚ) / 31⟩, 181, 1, 29, 100⟩,
-  ⟨7, 3, 155, (505 : ℚ), ⟨348, 18, (7 : ℚ) / 34⟩, 181, 1, 29, 100⟩,
-  ⟨7, 4, 155, (649 : ℚ), ⟨343, 18, (5 : ℚ) / 37⟩, 181, 1, 29, 100⟩,
-  ⟨8, 2, 103, (1646 : ℚ), ⟨358, 18, (9 : ℚ) / 14⟩, 181, 1, 29, 100⟩,
-  ⟨8, 3, 103, (638 : ℚ), ⟨348, 18, (7 : ℚ) / 104⟩, 181, 1, 29, 100⟩,
-  ⟨9, 2, 41, (1616 : ℚ), ⟨358, 18, (55 : ℚ) / 58⟩, 181, 1, 29, 100⟩
+  ⟨2, 6, 337, (6 : ℚ), ⟨356, 20, (812429 : ℚ) / 813056⟩, 181, 1, 29, 100⟩,
+  ⟨2, 7, 337, (5 : ℚ), ⟨351, 18, (73 : ℚ) / 80⟩, 181, 1, 29, 100⟩,
+  ⟨2, 8, 337, (4 : ℚ), ⟨345, 18, (3 : ℚ) / 10⟩, 181, 1, 29, 100⟩,
+  ⟨3, 5, 323, (12 : ℚ), ⟨346, 18, (87 : ℚ) / 113⟩, 181, 1, 29, 100⟩,
+  ⟨3, 6, 323, (11 : ℚ), ⟨340, 18, (40 : ℚ) / 47⟩, 181, 1, 29, 100⟩,
+  ⟨3, 7, 323, (11 : ℚ), ⟨335, 18, (40 : ℚ) / 63⟩, 181, 1, 29, 100⟩,
+  ⟨6, 3, 206, (269 : ℚ), ⟨348, 18, (29 : ℚ) / 36⟩, 181, 1, 29, 100⟩,
+  ⟨6, 4, 206, (316 : ℚ), ⟨343, 18, (17 : ℚ) / 53⟩, 181, 1, 29, 100⟩,
+  ⟨6, 5, 206, (383 : ℚ), ⟨338, 18, (20 : ℚ) / 37⟩, 181, 1, 29, 100⟩,
+  ⟨7, 2, 155, (1588 : ℚ), ⟨359, 18, (14 : ℚ) / 51⟩, 181, 1, 29, 100⟩,
+  ⟨7, 3, 155, (522 : ℚ), ⟨348, 18, (9 : ℚ) / 49⟩, 181, 1, 29, 100⟩,
+  ⟨7, 4, 155, (665 : ℚ), ⟨343, 18, (8 : ℚ) / 57⟩, 181, 1, 29, 100⟩,
+  ⟨8, 2, 103, (1667 : ℚ), ⟨358, 18, (26 : ℚ) / 59⟩, 181, 1, 29, 100⟩,
+  ⟨8, 3, 103, (660 : ℚ), ⟨348, 18, (4 : ℚ) / 81⟩, 181, 1, 29, 100⟩,
+  ⟨9, 2, 41, (1635 : ℚ), ⟨358, 18, (49 : ℚ) / 66⟩, 181, 1, 29, 100⟩
 ]
 
 theorem pdW_11_P_baseLcm_i0_s8_ok :
@@ -2908,7 +2908,7 @@ theorem tables_11_P_baseLcm_all_ok :
   · exact cells_11_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 11` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_12`
-(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.9392`,
+(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.8657`,
 `38` primes in `[13..191]`). -/
 theorem lonelyRunnerPosInt_W_11_P_baseLcm_p_gt_12 {S₁ : ℕ}
     (hD : ∀ v : Fin 11 → ℕ,
@@ -2950,12 +2950,12 @@ theorem lonelyRunnerPosInt_W_11_P_baseLcm_p_gt_12 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_11 tables_11_P_baseLcm
     StagedCellsLow.strictDmaxBScen_11 B_target_11_P_baseLcm B_scen_11_P_baseLcm 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_p_gt_12
-    175 1 6 100 modulus_11_P_baseLcm_p_gt_12 primes_11_P_baseLcm_p_gt_12_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
+    175 1 13 100 modulus_11_P_baseLcm_p_gt_12 primes_11_P_baseLcm_p_gt_12_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_11 tables_11_P_baseLcm_cover tables_11_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 11` W-sliced `PB → PD` endpoint for `P/baseLcm/B47`
-(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.9392`,
+(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.8657`,
 `35` primes in `[47..227]`). -/
 theorem lonelyRunnerPosInt_W_11_P_baseLcm_B47 {S₁ : ℕ}
     (hD : ∀ v : Fin 11 → ℕ,
@@ -2997,12 +2997,12 @@ theorem lonelyRunnerPosInt_W_11_P_baseLcm_B47 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_11 tables_11_P_baseLcm
     StagedCellsLow.strictDmaxBScen_11 B_target_11_P_baseLcm B_scen_11_P_baseLcm 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B47
-    175 1 6 100 modulus_11_P_baseLcm_B47 primes_11_P_baseLcm_B47_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
+    175 1 13 100 modulus_11_P_baseLcm_B47 primes_11_P_baseLcm_B47_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_11 tables_11_P_baseLcm_cover tables_11_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 11` W-sliced `PB → PD` endpoint for `P/baseLcm/B137`
-(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.9392`,
+(`D = 27720`, `B_scen = 166.6074`, `B_target = 174.8657`,
 `31` primes in `[137..307]`). -/
 theorem lonelyRunnerPosInt_W_11_P_baseLcm_B137 {S₁ : ℕ}
     (hD : ∀ v : Fin 11 → ℕ,
@@ -3044,7 +3044,7 @@ theorem lonelyRunnerPosInt_W_11_P_baseLcm_B137 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_11 tables_11_P_baseLcm
     StagedCellsLow.strictDmaxBScen_11 B_target_11_P_baseLcm B_scen_11_P_baseLcm 27720 B_target_11_P_baseLcm primes_11_P_baseLcm_B137
-    175 1 6 100 modulus_11_P_baseLcm_B137 primes_11_P_baseLcm_B137_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
+    175 1 13 100 modulus_11_P_baseLcm_B137 primes_11_P_baseLcm_B137_primeCert_ok le_rfl B_scen_le_target_11_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_11 tables_11_P_baseLcm_cover tables_11_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
@@ -3491,7 +3491,7 @@ end Track_11_B_baseLcm
 section Track_12_P_baseLcm
 
 def B_scen_12_P_baseLcm : ℚ := (22555 : ℚ) / 107
-def B_target_12_P_baseLcm : ℚ := (111187 : ℚ) / 500
+def B_target_12_P_baseLcm : ℚ := (2222809 : ℚ) / 10000
 theorem B_scen_le_target_12_P_baseLcm : B_scen_12_P_baseLcm ≤ B_target_12_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_13` (`46` primes, `[17..239]`). -/
@@ -3506,12 +3506,12 @@ def modulus_12_P_baseLcm_p_gt_13 : ℕ := 12748937379360627836669382598027484414
 theorem primes_12_P_baseLcm_p_gt_13_prod_eq : (primes_12_P_baseLcm_p_gt_13.prod : ℕ) = NQ_12_P_baseLcm_p_gt_13 := by decide +kernel
 
 theorem primes_12_P_baseLcm_p_gt_13_primeCert_ok :
-    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_p_gt_13 223 1 62 100 modulus_12_P_baseLcm_p_gt_13 = true := by
+    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_p_gt_13 223 1 71 100 modulus_12_P_baseLcm_p_gt_13 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_12_P_baseLcm_p_gt_13 :
     (B_target_12_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_12_P_baseLcm_p_gt_13.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_p_gt_13 223 1 62 100 modulus_12_P_baseLcm_p_gt_13
+  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_p_gt_13 223 1 71 100 modulus_12_P_baseLcm_p_gt_13
     primes_12_P_baseLcm_p_gt_13_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B157` (`38` primes, `[157..373]`). -/
@@ -3526,12 +3526,12 @@ def modulus_12_P_baseLcm_B157 : ℕ := 72565641042681538695025258261614473006890
 theorem primes_12_P_baseLcm_B157_prod_eq : (primes_12_P_baseLcm_B157.prod : ℕ) = NQ_12_P_baseLcm_B157 := by decide +kernel
 
 theorem primes_12_P_baseLcm_B157_primeCert_ok :
-    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B157 223 1 62 100 modulus_12_P_baseLcm_B157 = true := by
+    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B157 223 1 71 100 modulus_12_P_baseLcm_B157 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_12_P_baseLcm_B157 :
     (B_target_12_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_12_P_baseLcm_B157.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B157 223 1 62 100 modulus_12_P_baseLcm_B157
+  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B157 223 1 71 100 modulus_12_P_baseLcm_B157
     primes_12_P_baseLcm_B157_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B167` (`38` primes, `[167..383]`). -/
@@ -3546,12 +3546,12 @@ def modulus_12_P_baseLcm_B167 : ℕ := 41160606294527467126543634142789152664066
 theorem primes_12_P_baseLcm_B167_prod_eq : (primes_12_P_baseLcm_B167.prod : ℕ) = NQ_12_P_baseLcm_B167 := by decide +kernel
 
 theorem primes_12_P_baseLcm_B167_primeCert_ok :
-    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B167 223 1 62 100 modulus_12_P_baseLcm_B167 = true := by
+    checkPrimeCert 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B167 223 1 71 100 modulus_12_P_baseLcm_B167 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_12_P_baseLcm_B167 :
     (B_target_12_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_12_P_baseLcm_B167.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B167 223 1 62 100 modulus_12_P_baseLcm_B167
+  (checkPrimeCert_sound 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B167 223 1 71 100 modulus_12_P_baseLcm_B167
     primes_12_P_baseLcm_B167_primeCert_ok).2.2.2
 
 def cells_12_P_baseLcm_i0 : List CellRow := [
@@ -3588,13 +3588,13 @@ theorem dmaxW_12_P_baseLcm_i0_s8_ok :
 def B_prior_12_P_baseLcm_i0_s8 : ℚ := (40065 : ℚ) / 176
 
 def pdW_12_P_baseLcm_i0_s8 : List PddWitness := [
-  ⟨1, 10, 154, (5 : ℚ) / 2, ⟨452, 18, (67 : ℚ) / 92⟩, 228, 1, 35, 100⟩,
-  ⟨8, 2, 154, (1800 : ℚ), ⟨446, 18, (39 : ℚ) / 47⟩, 228, 1, 35, 100⟩,
-  ⟨8, 3, 154, (2743 : ℚ), ⟨441, 18, (29 : ℚ) / 56⟩, 228, 1, 35, 100⟩,
-  ⟨8, 4, 154, (3838 : ℚ), ⟨436, 18, (46 : ℚ) / 53⟩, 228, 1, 35, 100⟩,
-  ⟨9, 2, 101, (2033 : ℚ), ⟨446, 18, (36 : ℚ) / 49⟩, 228, 1, 35, 100⟩,
-  ⟨9, 3, 101, (3169 : ℚ), ⟨441, 18, (24 : ℚ) / 47⟩, 228, 1, 35, 100⟩,
-  ⟨10, 2, 40, (1633 : ℚ), ⟨446, 18, (109 : ℚ) / 119⟩, 228, 1, 35, 100⟩
+  ⟨1, 10, 154, (5 : ℚ) / 2, ⟨452, 18, (52 : ℚ) / 75⟩, 228, 1, 35, 100⟩,
+  ⟨8, 2, 154, (1921 : ℚ), ⟨446, 18, (38 : ℚ) / 49⟩, 228, 1, 35, 100⟩,
+  ⟨8, 3, 154, (2872 : ℚ), ⟨441, 18, (37 : ℚ) / 72⟩, 228, 1, 35, 100⟩,
+  ⟨8, 4, 154, (3957 : ℚ), ⟨436, 18, (59 : ℚ) / 68⟩, 228, 1, 35, 100⟩,
+  ⟨9, 2, 101, (2174 : ℚ), ⟨446, 18, (53 : ℚ) / 77⟩, 228, 1, 35, 100⟩,
+  ⟨9, 3, 101, (3319 : ℚ), ⟨441, 18, (30 : ℚ) / 59⟩, 228, 1, 35, 100⟩,
+  ⟨10, 2, 40, (1741 : ℚ), ⟨446, 18, (157 : ℚ) / 183⟩, 228, 1, 35, 100⟩
 ]
 
 theorem pdW_12_P_baseLcm_i0_s8_ok :
@@ -3617,7 +3617,7 @@ theorem tables_12_P_baseLcm_all_ok :
   · exact cells_12_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 12` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_13`
-(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.374`,
+(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.2809`,
 `46` primes in `[17..239]`). -/
 theorem lonelyRunnerPosInt_W_12_P_baseLcm_p_gt_13 {S₁ : ℕ}
     (hD : ∀ v : Fin 12 → ℕ,
@@ -3659,12 +3659,12 @@ theorem lonelyRunnerPosInt_W_12_P_baseLcm_p_gt_13 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_12 tables_12_P_baseLcm
     StagedCellsLow.strictDmaxBScen_12 B_target_12_P_baseLcm B_scen_12_P_baseLcm 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_p_gt_13
-    223 1 62 100 modulus_12_P_baseLcm_p_gt_13 primes_12_P_baseLcm_p_gt_13_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
+    223 1 71 100 modulus_12_P_baseLcm_p_gt_13 primes_12_P_baseLcm_p_gt_13_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_12 tables_12_P_baseLcm_cover tables_12_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 12` W-sliced `PB → PD` endpoint for `P/baseLcm/B157`
-(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.374`,
+(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.2809`,
 `38` primes in `[157..373]`). -/
 theorem lonelyRunnerPosInt_W_12_P_baseLcm_B157 {S₁ : ℕ}
     (hD : ∀ v : Fin 12 → ℕ,
@@ -3706,12 +3706,12 @@ theorem lonelyRunnerPosInt_W_12_P_baseLcm_B157 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_12 tables_12_P_baseLcm
     StagedCellsLow.strictDmaxBScen_12 B_target_12_P_baseLcm B_scen_12_P_baseLcm 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B157
-    223 1 62 100 modulus_12_P_baseLcm_B157 primes_12_P_baseLcm_B157_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
+    223 1 71 100 modulus_12_P_baseLcm_B157 primes_12_P_baseLcm_B157_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_12 tables_12_P_baseLcm_cover tables_12_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 12` W-sliced `PB → PD` endpoint for `P/baseLcm/B167`
-(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.374`,
+(`D = 360360`, `B_scen = 210.7944`, `B_target = 222.2809`,
 `38` primes in `[167..383]`). -/
 theorem lonelyRunnerPosInt_W_12_P_baseLcm_B167 {S₁ : ℕ}
     (hD : ∀ v : Fin 12 → ℕ,
@@ -3753,7 +3753,7 @@ theorem lonelyRunnerPosInt_W_12_P_baseLcm_B167 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_12 tables_12_P_baseLcm
     StagedCellsLow.strictDmaxBScen_12 B_target_12_P_baseLcm B_scen_12_P_baseLcm 360360 B_target_12_P_baseLcm primes_12_P_baseLcm_B167
-    223 1 62 100 modulus_12_P_baseLcm_B167 primes_12_P_baseLcm_B167_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
+    223 1 71 100 modulus_12_P_baseLcm_B167 primes_12_P_baseLcm_B167_primeCert_ok le_rfl B_scen_le_target_12_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_12 tables_12_P_baseLcm_cover tables_12_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
@@ -4275,8 +4275,8 @@ end Track_12_B_baseLcm
 
 section Track_13_P_baseLcm
 
-def B_scen_13_P_baseLcm : ℚ := (27605 : ℚ) / 106
-def B_target_13_P_baseLcm : ℚ := (2745503 : ℚ) / 10000
+def B_scen_13_P_baseLcm : ℚ := (12161 : ℚ) / 47
+def B_target_13_P_baseLcm : ℚ := (171583 : ℚ) / 625
 theorem B_scen_le_target_13_P_baseLcm : B_scen_13_P_baseLcm ≤ B_target_13_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_14` (`55` primes, `[17..293]`). -/
@@ -4292,12 +4292,12 @@ def modulus_13_P_baseLcm_p_gt_14 : ℕ := 17644141795727952364811983000513416312
 theorem primes_13_P_baseLcm_p_gt_14_prod_eq : (primes_13_P_baseLcm_p_gt_14.prod : ℕ) = NQ_13_P_baseLcm_p_gt_14 := by decide +kernel
 
 theorem primes_13_P_baseLcm_p_gt_14_primeCert_ok :
-    checkPrimeCert 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_p_gt_14 275 4 112 1000 modulus_13_P_baseLcm_p_gt_14 = true := by
+    checkPrimeCert 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_p_gt_14 275 4 116 1000 modulus_13_P_baseLcm_p_gt_14 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_13_P_baseLcm_p_gt_14 :
     (B_target_13_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_13_P_baseLcm_p_gt_14.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_p_gt_14 275 4 112 1000 modulus_13_P_baseLcm_p_gt_14
+  (checkPrimeCert_sound 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_p_gt_14 275 4 116 1000 modulus_13_P_baseLcm_p_gt_14
     primes_13_P_baseLcm_p_gt_14_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B191` (`46` primes, `[191..457]`). -/
@@ -4312,60 +4312,60 @@ def modulus_13_P_baseLcm_B191 : ℕ := 14631452600707484731451414392141159549420
 theorem primes_13_P_baseLcm_B191_prod_eq : (primes_13_P_baseLcm_B191.prod : ℕ) = NQ_13_P_baseLcm_B191 := by decide +kernel
 
 theorem primes_13_P_baseLcm_B191_primeCert_ok :
-    checkPrimeCert 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_B191 275 1 44 100 modulus_13_P_baseLcm_B191 = true := by
+    checkPrimeCert 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_B191 275 1 46 100 modulus_13_P_baseLcm_B191 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_13_P_baseLcm_B191 :
     (B_target_13_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_13_P_baseLcm_B191.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_B191 275 1 44 100 modulus_13_P_baseLcm_B191
+  (checkPrimeCert_sound 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_B191 275 1 46 100 modulus_13_P_baseLcm_B191
     primes_13_P_baseLcm_B191_primeCert_ok).2.2.2
 
 def cells_13_P_baseLcm_i0 : List CellRow := [
-  ⟨3, 9, 27, (18252 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (8 : ℚ) / 267, (32 : ℚ) / 801], (12341 : ℚ) / 48, ⟨514, 18, (5 : ℚ) / 24⟩⟩,
-  ⟨3, 9, 45, (30420 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (8 : ℚ) / 267, (32 : ℚ) / 801], (27605 : ℚ) / 106, ⟨520, 18, (45 : ℚ) / 53⟩⟩,
-  ⟨3, 9, 45, (30420 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353, (21 : ℚ) / 202], (21586 : ℚ) / 85, ⟨507, 18, (77 : ℚ) / 85⟩⟩,
-  ⟨3, 9, 63, (42588 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (15 : ℚ) / 259, (19 : ℚ) / 246], (17783 : ℚ) / 70, ⟨508, 18, (3 : ℚ) / 35⟩⟩,
-  ⟨3, 9, 63, (42588 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (10 : ℚ) / 263, (18 : ℚ) / 355, (19 : ℚ) / 281], (11591 : ℚ) / 46, ⟨503, 18, (22 : ℚ) / 23⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 271, (28 : ℚ) / 813, (31 : ℚ) / 675, (3 : ℚ) / 46], (44789 : ℚ) / 178, ⟨503, 18, (22 : ℚ) / 89⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959, (7 : ℚ) / 388, (7 : ℚ) / 291, (17 : ℚ) / 530, (21 : ℚ) / 491, (3 : ℚ) / 46], (9733 : ℚ) / 39, ⟨499, 18, (5 : ℚ) / 39⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (3 : ℚ) / 232, (1 : ℚ) / 58, (2 : ℚ) / 87, (8 : ℚ) / 261, (13 : ℚ) / 318, (3 : ℚ) / 46], (40049 : ℚ) / 162, ⟨494, 18, (35 : ℚ) / 81⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (8 : ℚ) / 267, (32 : ℚ) / 801, (3 : ℚ) / 46], (7098 : ℚ) / 29, ⟨489, 18, (15 : ℚ) / 29⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049, (7225 : ℚ) / 35721], [(2 : ℚ) / 2651, (5 : ℚ) / 727, (20 : ℚ) / 2181, (9 : ℚ) / 736, (3 : ℚ) / 184, (1 : ℚ) / 46, (8 : ℚ) / 267, (32 : ℚ) / 801, (3 : ℚ) / 46], (72315 : ℚ) / 296, ⟨488, 18, (91 : ℚ) / 148⟩⟩,
-  ⟨4, 8, 135, (304200 : ℚ) / 623, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353], (11159 : ℚ) / 45, ⟨495, 18, (43 : ℚ) / 45⟩⟩,
-  ⟨4, 8, 375, (845000 : ℚ) / 623, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353], (30045 : ℚ) / 118, ⟨509, 18, (14 : ℚ) / 59⟩⟩,
-  ⟨4, 8, 525, (169000 : ℚ) / 89, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330, (10 : ℚ) / 143], (7295 : ℚ) / 29, ⟨503, 18, (3 : ℚ) / 29⟩⟩,
-  ⟨4, 8, 441, (141960 : ℚ) / 89, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (5 : ℚ) / 128, (5 : ℚ) / 96], (18379 : ℚ) / 74, ⟨496, 18, (27 : ℚ) / 37⟩⟩,
-  ⟨4, 8, 567, (182520 : ℚ) / 89, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 271, (28 : ℚ) / 813, (31 : ℚ) / 675], (199989 : ℚ) / 806, ⟨496, 18, (101 : ℚ) / 403⟩⟩,
-  ⟨4, 8, 729, (1642680 : ℚ) / 623, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959, (7 : ℚ) / 388, (7 : ℚ) / 291, (17 : ℚ) / 530, (21 : ℚ) / 491], (27990 : ℚ) / 113, ⟨495, 18, (45 : ℚ) / 113⟩⟩,
-  ⟨4, 8, 891, (2007720 : ℚ) / 623, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (3 : ℚ) / 232, (1 : ℚ) / 58, (2 : ℚ) / 87, (8 : ℚ) / 261, (13 : ℚ) / 318], (22199 : ℚ) / 90, ⟨493, 18, (14 : ℚ) / 45⟩⟩,
-  ⟨4, 8, 1089, (2453880 : ℚ) / 623, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (8 : ℚ) / 267, (32 : ℚ) / 801], (95255 : ℚ) / 388, ⟨491, 18, (1 : ℚ) / 194⟩⟩,
-  ⟨4, 8, 1053, (2372760 : ℚ) / 623, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2651, (5 : ℚ) / 727, (20 : ℚ) / 2181, (9 : ℚ) / 736, (3 : ℚ) / 184, (1 : ℚ) / 46, (8 : ℚ) / 267, (32 : ℚ) / 801], (127313 : ℚ) / 520, ⟨489, 18, (173 : ℚ) / 260⟩⟩,
-  ⟨5, 7, 1875, (2112500 : ℚ) / 241, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330], (22955 : ℚ) / 94, ⟨488, 18, (19 : ℚ) / 47⟩⟩,
-  ⟨5, 7, 3125, (10562500 : ℚ) / 723, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (7 : ℚ) / 330], (44059 : ℚ) / 178, ⟨495, 18, (4 : ℚ) / 89⟩⟩,
-  ⟨5, 7, 4375, (14787500 : ℚ) / 723, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465, (11 : ℚ) / 210], (142399 : ℚ) / 584, ⟨487, 18, (195 : ℚ) / 292⟩⟩,
-  ⟨5, 7, 6125, (20702500 : ℚ) / 723, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (5 : ℚ) / 173, (19 : ℚ) / 493], (38029 : ℚ) / 156, ⟨487, 18, (43 : ℚ) / 78⟩⟩,
-  ⟨5, 7, 6561, (7392060 : ℚ) / 241, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959, (7 : ℚ) / 368, (7 : ℚ) / 276, (7 : ℚ) / 207], (24213 : ℚ) / 100, ⟨484, 18, (13 : ℚ) / 50⟩⟩,
-  ⟨5, 7, 8019, (9034740 : ℚ) / 241, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (5 : ℚ) / 377, (11 : ℚ) / 622, (22 : ℚ) / 933, (31 : ℚ) / 986], (16158 : ℚ) / 67, ⟨482, 18, (22 : ℚ) / 67⟩⟩,
-  ⟨5, 7, 11979, (13496340 : ℚ) / 241, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (11 : ℚ) / 353], (51213 : ℚ) / 212, ⟨483, 18, (15 : ℚ) / 106⟩⟩,
-  ⟨5, 7, 14157, (15950220 : ℚ) / 241, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(2 : ℚ) / 2651, (5 : ℚ) / 727, (20 : ℚ) / 2181, (9 : ℚ) / 736, (3 : ℚ) / 184, (1 : ℚ) / 46, (11 : ℚ) / 353], (17681 : ℚ) / 73, ⟨484, 18, (30 : ℚ) / 73⟩⟩,
-  ⟨6, 6, 21875, (147875000 : ℚ) / 1107, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465], (22265 : ℚ) / 94, ⟨473, 18, (34 : ℚ) / 47⟩⟩,
-  ⟨6, 6, 30625, (207025000 : ℚ) / 1107, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 465], (9801 : ℚ) / 41, ⟨478, 18, (4 : ℚ) / 41⟩⟩,
-  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001, (7 : ℚ) / 193], (33029 : ℚ) / 138, ⟨478, 18, (47 : ℚ) / 69⟩⟩,
-  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959, (5 : ℚ) / 248, (5 : ℚ) / 186], (34145 : ℚ) / 144, ⟨474, 18, (17 : ℚ) / 72⟩⟩,
-  ⟨6, 6, 101871, (25505480 : ℚ) / 41, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (20 : ℚ) / 1501, (7 : ℚ) / 394, (5 : ℚ) / 211], (16579 : ℚ) / 70, ⟨473, 18, (24 : ℚ) / 35⟩⟩,
-  ⟨6, 6, 131769, (98973160 : ℚ) / 123, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590], (5436 : ℚ) / 23, ⟨472, 18, (16 : ℚ) / 23⟩⟩,
-  ⟨6, 6, 155727, (116968280 : ℚ) / 123, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(2 : ℚ) / 2651, (5 : ℚ) / 727, (20 : ℚ) / 2181, (9 : ℚ) / 736, (3 : ℚ) / 184, (1 : ℚ) / 46], (40761 : ℚ) / 172, ⟨473, 18, (83 : ℚ) / 86⟩⟩,
-  ⟨7, 5, 214375, (1449175000 : ℚ) / 839, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001], (13121 : ℚ) / 58, ⟨452, 18, (13 : ℚ) / 29⟩⟩,
-  ⟨7, 5, 756315, (5112689400 : ℚ) / 839, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2651, (3 : ℚ) / 647, (4 : ℚ) / 647, (7 : ℚ) / 849, (22 : ℚ) / 2001], (17347 : ℚ) / 74, ⟨468, 18, (31 : ℚ) / 37⟩⟩,
-  ⟨7, 5, 694575, (4695327000 : ℚ) / 839, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959, (11 : ℚ) / 426], (28739 : ℚ) / 126, ⟨456, 18, (11 : ℚ) / 63⟩⟩,
-  ⟨7, 5, 2066715, (13970993400 : ℚ) / 839, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (2 : ℚ) / 139, (8 : ℚ) / 417], (22357 : ℚ) / 96, ⟨465, 18, (37 : ℚ) / 48⟩⟩,
-  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (3 : ℚ) / 316, (1 : ℚ) / 79, (4 : ℚ) / 237], (36729 : ℚ) / 158, ⟨464, 18, (73 : ℚ) / 79⟩⟩,
-  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2651, (3 : ℚ) / 431, (4 : ℚ) / 431, (16 : ℚ) / 1293, (23 : ℚ) / 1394], (24827 : ℚ) / 107, ⟨464, 18, (6 : ℚ) / 107⟩⟩,
-  ⟨8, 4, 5294205, (35788825800 : ℚ) / 629, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959], (22817 : ℚ) / 104, ⟨438, 18, (41 : ℚ) / 52⟩⟩,
-  ⟨8, 4, 6251175, (42257943000 : ℚ) / 629, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625], [(2 : ℚ) / 2651, (5 : ℚ) / 1066, (6 : ℚ) / 959, (8 : ℚ) / 959], (25575 : ℚ) / 116, ⟨440, 18, (55 : ℚ) / 58⟩⟩,
-  ⟨8, 4, 22733865, (153680927400 : ℚ) / 629, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2651, (3 : ℚ) / 607, (4 : ℚ) / 607, (36 : ℚ) / 1943], (103473 : ℚ) / 464, ⟨446, 18, (1 : ℚ) / 232⟩⟩,
-  ⟨8, 4, 33480783, (226330093080 : ℚ) / 629, [(83521 : ℚ) / 110691441, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2651, (5 : ℚ) / 822, (3 : ℚ) / 292, (1 : ℚ) / 73], (22771 : ℚ) / 102, ⟨446, 18, (25 : ℚ) / 51⟩⟩,
-  ⟨8, 4, 40920957, (276625669320 : ℚ) / 629, [(83521 : ℚ) / 110691441, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2651, (4 : ℚ) / 547, (16 : ℚ) / 1641, (38 : ℚ) / 2923], (13666 : ℚ) / 61, ⟨448, 18, (4 : ℚ) / 61⟩⟩
+  ⟨3, 9, 27, (18252 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353, (7 : ℚ) / 145], (43933 : ℚ) / 172, ⟨510, 18, (73 : ℚ) / 86⟩⟩,
+  ⟨3, 9, 45, (30420 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353, (7 : ℚ) / 145], (12161 : ℚ) / 47, ⟨517, 18, (23 : ℚ) / 47⟩⟩,
+  ⟨3, 9, 45, (30420 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353, (19 : ℚ) / 147], (16907 : ℚ) / 67, ⟨504, 18, (46 : ℚ) / 67⟩⟩,
+  ⟨3, 9, 63, (42588 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 160, (11 : ℚ) / 120], (27175 : ℚ) / 108, ⟨503, 18, (13 : ℚ) / 54⟩⟩,
+  ⟨3, 9, 63, (42588 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (11 : ℚ) / 255, (13 : ℚ) / 226, (17 : ℚ) / 210], (9461 : ℚ) / 38, ⟨497, 18, (18 : ℚ) / 19⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (13 : ℚ) / 462, (17 : ℚ) / 453, (58 : ℚ) / 1159, (17 : ℚ) / 210], (21855 : ℚ) / 88, ⟨496, 18, (31 : ℚ) / 44⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241, (7 : ℚ) / 368, (7 : ℚ) / 276, (7 : ℚ) / 207, (7 : ℚ) / 145, (17 : ℚ) / 210], (14523 : ℚ) / 59, ⟨492, 18, (18 : ℚ) / 59⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (5 : ℚ) / 377, (11 : ℚ) / 622, (22 : ℚ) / 933, (31 : ℚ) / 986, (7 : ℚ) / 145, (17 : ℚ) / 210], (23413 : ℚ) / 96, ⟨487, 18, (37 : ℚ) / 48⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (11 : ℚ) / 353, (7 : ℚ) / 145, (17 : ℚ) / 210], (13051 : ℚ) / 54, ⟨483, 18, (10 : ℚ) / 27⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281, (38809 : ℚ) / 170569], [(1 : ℚ) / 1283, (5 : ℚ) / 727, (20 : ℚ) / 2181, (14 : ℚ) / 1145, (56 : ℚ) / 3435, (224 : ℚ) / 10305, (11 : ℚ) / 353, (7 : ℚ) / 145, (17 : ℚ) / 210], (19779 : ℚ) / 82, ⟨482, 18, (17 : ℚ) / 41⟩⟩,
+  ⟨4, 8, 135, (304200 : ℚ) / 623, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353], (9168 : ℚ) / 37, ⟨495, 18, (21 : ℚ) / 37⟩⟩,
+  ⟨4, 8, 375, (845000 : ℚ) / 623, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (11 : ℚ) / 353], (26969 : ℚ) / 106, ⟨508, 18, (45 : ℚ) / 53⟩⟩,
+  ⟨4, 8, 525, (169000 : ℚ) / 89, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330, (17 : ℚ) / 214], (21796 : ℚ) / 87, ⟨501, 18, (5 : ℚ) / 87⟩⟩,
+  ⟨4, 8, 441, (141960 : ℚ) / 89, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (11 : ℚ) / 255, (13 : ℚ) / 226], (6172 : ℚ) / 25, ⟨493, 18, (19 : ℚ) / 25⟩⟩,
+  ⟨4, 8, 567, (182520 : ℚ) / 89, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (13 : ℚ) / 462, (17 : ℚ) / 453, (58 : ℚ) / 1159], (14283 : ℚ) / 58, ⟨492, 18, (15 : ℚ) / 29⟩⟩,
+  ⟨4, 8, 729, (1642680 : ℚ) / 623, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241, (7 : ℚ) / 368, (7 : ℚ) / 276, (7 : ℚ) / 207, (7 : ℚ) / 145], (3194 : ℚ) / 13, ⟨491, 18, (5 : ℚ) / 13⟩⟩,
+  ⟨4, 8, 891, (2007720 : ℚ) / 623, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (5 : ℚ) / 377, (11 : ℚ) / 622, (22 : ℚ) / 933, (31 : ℚ) / 986, (7 : ℚ) / 145], (9055 : ℚ) / 37, ⟨489, 18, (17 : ℚ) / 37⟩⟩,
+  ⟨4, 8, 1089, (2453880 : ℚ) / 623, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (11 : ℚ) / 353, (7 : ℚ) / 145], (74857 : ℚ) / 307, ⟨487, 18, (205 : ℚ) / 307⟩⟩,
+  ⟨4, 8, 1053, (2372760 : ℚ) / 623, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329, (1703025 : ℚ) / 11621281], [(1 : ℚ) / 1283, (5 : ℚ) / 727, (20 : ℚ) / 2181, (14 : ℚ) / 1145, (56 : ℚ) / 3435, (224 : ℚ) / 10305, (11 : ℚ) / 353, (7 : ℚ) / 145], (19451 : ℚ) / 80, ⟨486, 18, (11 : ℚ) / 40⟩⟩,
+  ⟨5, 7, 1875, (2112500 : ℚ) / 241, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330], (30257 : ℚ) / 124, ⟨488, 18, (1 : ℚ) / 62⟩⟩,
+  ⟨5, 7, 3125, (10562500 : ℚ) / 723, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (7 : ℚ) / 330], (16571 : ℚ) / 67, ⟨494, 18, (44 : ℚ) / 67⟩⟩,
+  ⟨5, 7, 4375, (14787500 : ℚ) / 723, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465, (11 : ℚ) / 210], (20953 : ℚ) / 86, ⟨487, 18, (12 : ℚ) / 43⟩⟩,
+  ⟨5, 7, 6125, (20702500 : ℚ) / 723, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (5 : ℚ) / 173, (19 : ℚ) / 493], (10474 : ℚ) / 43, ⟨487, 18, (7 : ℚ) / 43⟩⟩,
+  ⟨5, 7, 6561, (7392060 : ℚ) / 241, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241, (7 : ℚ) / 368, (7 : ℚ) / 276, (7 : ℚ) / 207], (20807 : ℚ) / 86, ⟨483, 18, (38 : ℚ) / 43⟩⟩,
+  ⟨5, 7, 8019, (9034740 : ℚ) / 241, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (5 : ℚ) / 377, (11 : ℚ) / 622, (22 : ℚ) / 933, (31 : ℚ) / 986], (11567 : ℚ) / 48, ⟨481, 18, (23 : ℚ) / 24⟩⟩,
+  ⟨5, 7, 11979, (13496340 : ℚ) / 241, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590, (11 : ℚ) / 353], (11828 : ℚ) / 49, ⟨482, 18, (38 : ℚ) / 49⟩⟩,
+  ⟨5, 7, 14157, (15950220 : ℚ) / 241, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769, (1515361 : ℚ) / 15421329], [(1 : ℚ) / 1283, (5 : ℚ) / 727, (20 : ℚ) / 2181, (14 : ℚ) / 1145, (56 : ℚ) / 3435, (224 : ℚ) / 10305, (11 : ℚ) / 353], (54207 : ℚ) / 224, ⟨483, 18, (111 : ℚ) / 112⟩⟩,
+  ⟨6, 6, 21875, (147875000 : ℚ) / 1107, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465], (81887 : ℚ) / 346, ⟨473, 18, (58 : ℚ) / 173⟩⟩,
+  ⟨6, 6, 30625, (207025000 : ℚ) / 1107, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 465], (13137 : ℚ) / 55, ⟨477, 18, (39 : ℚ) / 55⟩⟩,
+  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913, (7 : ℚ) / 193], (27741 : ℚ) / 116, ⟨478, 18, (17 : ℚ) / 58⟩⟩,
+  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241, (5 : ℚ) / 248, (5 : ℚ) / 186], (13505 : ℚ) / 57, ⟨473, 18, (49 : ℚ) / 57⟩⟩,
+  ⟨6, 6, 101871, (25505480 : ℚ) / 41, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (20 : ℚ) / 1501, (7 : ℚ) / 394, (5 : ℚ) / 211], (8993 : ℚ) / 38, ⟨473, 18, (6 : ℚ) / 19⟩⟩,
+  ⟨6, 6, 131769, (98973160 : ℚ) / 123, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (5 : ℚ) / 538, (10 : ℚ) / 807, (21 : ℚ) / 1271, (13 : ℚ) / 590], (38731 : ℚ) / 164, ⟨472, 18, (27 : ℚ) / 82⟩⟩,
+  ⟨6, 6, 155727, (116968280 : ℚ) / 123, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (27225 : ℚ) / 405769], [(1 : ℚ) / 1283, (5 : ℚ) / 727, (20 : ℚ) / 2181, (14 : ℚ) / 1145, (56 : ℚ) / 3435, (224 : ℚ) / 10305], (5209 : ℚ) / 22, ⟨473, 18, (6 : ℚ) / 11⟩⟩,
+  ⟨7, 5, 214375, (1449175000 : ℚ) / 839, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913], (22603 : ℚ) / 100, ⟨452, 18, (3 : ℚ) / 50⟩⟩,
+  ⟨7, 5, 756315, (5112689400 : ℚ) / 839, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(1 : ℚ) / 1283, (5 : ℚ) / 1079, (6 : ℚ) / 971, (8 : ℚ) / 971, (32 : ℚ) / 2913], (32323 : ℚ) / 138, ⟨468, 18, (31 : ℚ) / 69⟩⟩,
+  ⟨7, 5, 694575, (4695327000 : ℚ) / 839, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241, (11 : ℚ) / 426], (47403 : ℚ) / 208, ⟨455, 18, (83 : ℚ) / 104⟩⟩,
+  ⟨7, 5, 2066715, (13970993400 : ℚ) / 839, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (2 : ℚ) / 139, (8 : ℚ) / 417], (94011 : ℚ) / 404, ⟨465, 18, (81 : ℚ) / 202⟩⟩,
+  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (3 : ℚ) / 316, (1 : ℚ) / 79, (4 : ℚ) / 237], (14169 : ℚ) / 61, ⟨464, 18, (34 : ℚ) / 61⟩⟩,
+  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(1 : ℚ) / 1283, (4 : ℚ) / 575, (5 : ℚ) / 539, (13 : ℚ) / 1051, (52 : ℚ) / 3153], (31065 : ℚ) / 134, ⟨463, 18, (44 : ℚ) / 67⟩⟩,
+  ⟨8, 4, 5294205, (35788825800 : ℚ) / 629, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241], (49979 : ℚ) / 228, ⟨438, 18, (47 : ℚ) / 114⟩⟩,
+  ⟨8, 4, 6251175, (42257943000 : ℚ) / 629, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625], [(1 : ℚ) / 1283, (5 : ℚ) / 1067, (20 : ℚ) / 3201, (27 : ℚ) / 3241], (66967 : ℚ) / 304, ⟨440, 18, (87 : ℚ) / 152⟩⟩,
+  ⟨8, 4, 22733865, (153680927400 : ℚ) / 629, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (613089 : ℚ) / 49885969, (61009 : ℚ) / 1979649], [(1 : ℚ) / 1283, (4 : ℚ) / 811, (16 : ℚ) / 2433, (36 : ℚ) / 1943], (18271 : ℚ) / 82, ⟨445, 18, (26 : ℚ) / 41⟩⟩,
+  ⟨8, 4, 33480783, (226330093080 : ℚ) / 629, [(85849 : ℚ) / 110103049, (431649 : ℚ) / 63123025, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(1 : ℚ) / 1283, (8 : ℚ) / 1321, (3 : ℚ) / 292, (1 : ℚ) / 73], (39705 : ℚ) / 178, ⟨446, 18, (11 : ℚ) / 89⟩⟩,
+  ⟨8, 4, 40920957, (276625669320 : ℚ) / 629, [(85849 : ℚ) / 110103049, (613089 : ℚ) / 49885969, (49729 : ℚ) / 2480625, (61009 : ℚ) / 1979649], [(1 : ℚ) / 1283, (8 : ℚ) / 1095, (17 : ℚ) / 1745, (67 : ℚ) / 5158], (34471 : ℚ) / 154, ⟨447, 18, (52 : ℚ) / 77⟩⟩
 ]
 
 theorem cells_13_P_baseLcm_i0_ok_p1 :
@@ -4381,66 +4381,66 @@ theorem cells_13_P_baseLcm_i0_ok :
   StagedCells.list_all_of_split 22 cells_13_P_baseLcm_i0 (checkCellRow 13 B_scen_13_P_baseLcm) cells_13_P_baseLcm_i0_ok_p1 cells_13_P_baseLcm_i0_ok_p2
 
 def prevCells_13_P_baseLcm_i0_s13 : List CellRow := [
-  ⟨3, 9, 27, (18252 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 1139, (13 : ℚ) / 2221, (15 : ℚ) / 1922, (10 : ℚ) / 961, (27 : ℚ) / 1946, (18 : ℚ) / 973, (11 : ℚ) / 389], (29933 : ℚ) / 107, ⟨559, 18, (53 : ℚ) / 107⟩⟩,
-  ⟨3, 9, 45, (30420 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 1139, (13 : ℚ) / 2221, (15 : ℚ) / 1922, (10 : ℚ) / 961, (27 : ℚ) / 1946, (18 : ℚ) / 973, (11 : ℚ) / 389], (12455 : ℚ) / 44, ⟨566, 18, (3 : ℚ) / 22⟩⟩,
-  ⟨3, 9, 45, (30420 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 1139, (13 : ℚ) / 2221, (15 : ℚ) / 1922, (10 : ℚ) / 961, (27 : ℚ) / 1946, (18 : ℚ) / 973, (8 : ℚ) / 109], (27410 : ℚ) / 99, ⟨553, 18, (73 : ℚ) / 99⟩⟩,
-  ⟨3, 9, 63, (42588 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (14187 : ℚ) / 53, ⟨535, 18, (19 : ℚ) / 53⟩⟩,
-  ⟨3, 9, 63, (42588 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (14187 : ℚ) / 53, ⟨535, 18, (19 : ℚ) / 53⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (74869 : ℚ) / 278, ⟨538, 18, (87 : ℚ) / 139⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (74869 : ℚ) / 278, ⟨538, 18, (87 : ℚ) / 139⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (74869 : ℚ) / 278, ⟨538, 18, (87 : ℚ) / 139⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389, (6 : ℚ) / 133], (74869 : ℚ) / 278, ⟨538, 18, (87 : ℚ) / 139⟩⟩,
-  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (2 : ℚ) / 441, (3 : ℚ) / 496, (1 : ℚ) / 124, (1 : ℚ) / 93, (4 : ℚ) / 279, (16 : ℚ) / 837, (11 : ℚ) / 389, (6 : ℚ) / 133], (22829 : ℚ) / 86, ⟨530, 18, (39 : ℚ) / 43⟩⟩,
-  ⟨4, 8, 135, (304200 : ℚ) / 623, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 1139, (13 : ℚ) / 2221, (15 : ℚ) / 1922, (10 : ℚ) / 961, (27 : ℚ) / 1946, (18 : ℚ) / 973], (12357 : ℚ) / 46, ⟨537, 18, (6 : ℚ) / 23⟩⟩,
-  ⟨4, 8, 375, (845000 : ℚ) / 623, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 1139, (13 : ℚ) / 2221, (15 : ℚ) / 1922, (10 : ℚ) / 961, (27 : ℚ) / 1946, (18 : ℚ) / 973], (16241 : ℚ) / 59, ⟨550, 18, (32 : ℚ) / 59⟩⟩,
-  ⟨4, 8, 525, (169000 : ℚ) / 89, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (12883 : ℚ) / 49, ⟨525, 18, (41 : ℚ) / 49⟩⟩,
-  ⟨4, 8, 441, (141960 : ℚ) / 89, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (28011 : ℚ) / 107, ⟨523, 18, (61 : ℚ) / 107⟩⟩,
-  ⟨4, 8, 567, (182520 : ℚ) / 89, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (11327 : ℚ) / 43, ⟨526, 18, (36 : ℚ) / 43⟩⟩,
-  ⟨4, 8, 729, (1642680 : ℚ) / 623, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (35517 : ℚ) / 134, ⟨530, 18, (7 : ℚ) / 67⟩⟩,
-  ⟨4, 8, 891, (2007720 : ℚ) / 623, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (57533 : ℚ) / 216, ⟨532, 18, (77 : ℚ) / 108⟩⟩,
-  ⟨4, 8, 1089, (2453880 : ℚ) / 623, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652, (11 : ℚ) / 389], (15792 : ℚ) / 59, ⟨535, 18, (19 : ℚ) / 59⟩⟩,
-  ⟨4, 8, 1053, (2372760 : ℚ) / 623, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489, (7569 : ℚ) / 82369], [(2 : ℚ) / 2673, (2 : ℚ) / 441, (3 : ℚ) / 496, (1 : ℚ) / 124, (1 : ℚ) / 93, (4 : ℚ) / 279, (16 : ℚ) / 837, (11 : ℚ) / 389], (101743 : ℚ) / 386, ⟨527, 18, (32 : ℚ) / 193⟩⟩,
-  ⟨5, 7, 1875, (2112500 : ℚ) / 241, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (24469 : ℚ) / 98, ⟨499, 18, (18 : ℚ) / 49⟩⟩,
-  ⟨5, 7, 3125, (10562500 : ℚ) / 723, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (60721 : ℚ) / 240, ⟨506, 18, (1 : ℚ) / 120⟩⟩,
-  ⟨5, 7, 4375, (14787500 : ℚ) / 723, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (17353 : ℚ) / 68, ⟨510, 18, (13 : ℚ) / 34⟩⟩,
-  ⟨5, 7, 6125, (20702500 : ℚ) / 723, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (40151 : ℚ) / 156, ⟨514, 18, (59 : ℚ) / 78⟩⟩,
-  ⟨5, 7, 6561, (7392060 : ℚ) / 241, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (26556 : ℚ) / 103, ⟨515, 18, (67 : ℚ) / 103⟩⟩,
-  ⟨5, 7, 8019, (9034740 : ℚ) / 241, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (13993 : ℚ) / 54, ⟨518, 18, (7 : ℚ) / 27⟩⟩,
-  ⟨5, 7, 11979, (13496340 : ℚ) / 241, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (7 : ℚ) / 1110, (9 : ℚ) / 1070, (6 : ℚ) / 535, (8 : ℚ) / 535, (13 : ℚ) / 652], (45019 : ℚ) / 172, ⟨523, 18, (41 : ℚ) / 86⟩⟩,
-  ⟨5, 7, 14157, (15950220 : ℚ) / 241, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (2 : ℚ) / 441, (3 : ℚ) / 496, (1 : ℚ) / 124, (1 : ℚ) / 93, (4 : ℚ) / 279, (16 : ℚ) / 837], (22012 : ℚ) / 85, ⟨517, 18, (79 : ℚ) / 85⟩⟩,
-  ⟨6, 6, 21875, (147875000 : ℚ) / 1107, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (1 : ℚ) / 84, (1 : ℚ) / 63], (25509 : ℚ) / 106, ⟨481, 18, (16 : ℚ) / 53⟩⟩,
-  ⟨6, 6, 30625, (207025000 : ℚ) / 1107, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (1 : ℚ) / 84, (1 : ℚ) / 63], (34483 : ℚ) / 142, ⟨485, 18, (48 : ℚ) / 71⟩⟩,
-  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (5 : ℚ) / 393, (2 : ℚ) / 61], (17790 : ℚ) / 73, ⟨487, 18, (29 : ℚ) / 73⟩⟩,
-  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (7 : ℚ) / 359, (11 : ℚ) / 423], (27637 : ℚ) / 114, ⟨484, 18, (49 : ℚ) / 57⟩⟩,
-  ⟨6, 6, 101871, (25505480 : ℚ) / 41, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (11 : ℚ) / 1484, (1 : ℚ) / 77, (4 : ℚ) / 231, (10 : ℚ) / 433], (24969 : ℚ) / 103, ⟨484, 18, (86 : ℚ) / 103⟩⟩,
-  ⟨6, 6, 131769, (98973160 : ℚ) / 123, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 533, (12 : ℚ) / 959, (16 : ℚ) / 959, (21 : ℚ) / 944], (84177 : ℚ) / 346, ⟨486, 18, (99 : ℚ) / 173⟩⟩,
+  ⟨3, 9, 27, (18252 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1588, (7 : ℚ) / 1191, (5 : ℚ) / 638, (10 : ℚ) / 957, (22 : ℚ) / 1579, (88 : ℚ) / 4737, (10 : ℚ) / 199], (15937 : ℚ) / 58, ⟨549, 18, (16 : ℚ) / 29⟩⟩,
+  ⟨3, 9, 45, (30420 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1588, (7 : ℚ) / 1191, (5 : ℚ) / 638, (10 : ℚ) / 957, (22 : ℚ) / 1579, (88 : ℚ) / 4737, (10 : ℚ) / 199], (14461 : ℚ) / 52, ⟨556, 18, (5 : ℚ) / 26⟩⟩,
+  ⟨3, 9, 45, (30420 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1588, (7 : ℚ) / 1191, (5 : ℚ) / 638, (10 : ℚ) / 957, (22 : ℚ) / 1579, (88 : ℚ) / 4737, (19 : ℚ) / 261], (31704 : ℚ) / 115, ⟨551, 18, (43 : ℚ) / 115⟩⟩,
+  ⟨3, 9, 63, (42588 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (2 : ℚ) / 319, (5 : ℚ) / 598, (10 : ℚ) / 897, (40 : ℚ) / 2691, (57 : ℚ) / 2876, (14 : ℚ) / 445, (31 : ℚ) / 739], (18394 : ℚ) / 69, ⟨533, 18, (11 : ℚ) / 69⟩⟩,
+  ⟨3, 9, 63, (42588 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (15 : ℚ) / 481, (20 : ℚ) / 481], (21309 : ℚ) / 80, ⟨532, 18, (29 : ℚ) / 40⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (15 : ℚ) / 481, (20 : ℚ) / 481], (64319 : ℚ) / 240, ⟨535, 18, (119 : ℚ) / 120⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (15 : ℚ) / 481, (20 : ℚ) / 481], (64319 : ℚ) / 240, ⟨535, 18, (119 : ℚ) / 120⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (15 : ℚ) / 481, (20 : ℚ) / 481], (64319 : ℚ) / 240, ⟨535, 18, (119 : ℚ) / 120⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (15 : ℚ) / 481, (20 : ℚ) / 481], (64319 : ℚ) / 240, ⟨535, 18, (119 : ℚ) / 120⟩⟩,
+  ⟨3, 9, 81, (54756 : ℚ) / 239, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (2025 : ℚ) / 17689, (1671849 : ℚ) / 12201049], [(2 : ℚ) / 2673, (3 : ℚ) / 655, (4 : ℚ) / 655, (5 : ℚ) / 614, (10 : ℚ) / 921, (14 : ℚ) / 967, (5 : ℚ) / 259, (15 : ℚ) / 481, (20 : ℚ) / 481], (7949 : ℚ) / 30, ⟨529, 18, (14 : ℚ) / 15⟩⟩,
+  ⟨4, 8, 135, (304200 : ℚ) / 623, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1588, (7 : ℚ) / 1191, (5 : ℚ) / 638, (10 : ℚ) / 957, (22 : ℚ) / 1579, (88 : ℚ) / 4737], (12835 : ℚ) / 48, ⟨534, 18, (19 : ℚ) / 24⟩⟩,
+  ⟨4, 8, 375, (845000 : ℚ) / 623, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1588, (7 : ℚ) / 1191, (5 : ℚ) / 638, (10 : ℚ) / 957, (22 : ℚ) / 1579, (88 : ℚ) / 4737], (22471 : ℚ) / 82, ⟨548, 18, (3 : ℚ) / 41⟩⟩,
+  ⟨4, 8, 525, (169000 : ℚ) / 89, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (2025 : ℚ) / 17689], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (2 : ℚ) / 319, (5 : ℚ) / 598, (10 : ℚ) / 897, (40 : ℚ) / 2691, (57 : ℚ) / 2876, (3 : ℚ) / 59], (42349 : ℚ) / 164, ⟨516, 18, (37 : ℚ) / 82⟩⟩,
+  ⟨4, 8, 441, (141960 : ℚ) / 89, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (24 : ℚ) / 379], (101623 : ℚ) / 398, ⟨510, 18, (133 : ℚ) / 199⟩⟩,
+  ⟨4, 8, 567, (182520 : ℚ) / 89, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (24 : ℚ) / 379], (39573 : ℚ) / 154, ⟨513, 18, (72 : ℚ) / 77⟩⟩,
+  ⟨4, 8, 729, (1642680 : ℚ) / 623, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (24 : ℚ) / 379], (43445 : ℚ) / 168, ⟨517, 18, (17 : ℚ) / 84⟩⟩,
+  ⟨4, 8, 891, (2007720 : ℚ) / 623, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (24 : ℚ) / 379], (19233 : ℚ) / 74, ⟨519, 18, (30 : ℚ) / 37⟩⟩,
+  ⟨4, 8, 1089, (2453880 : ℚ) / 623, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646, (24 : ℚ) / 379], (21158 : ℚ) / 81, ⟨522, 18, (34 : ℚ) / 81⟩⟩,
+  ⟨4, 8, 1053, (2372760 : ℚ) / 623, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121, (25 : ℚ) / 196], [(2 : ℚ) / 2673, (3 : ℚ) / 655, (4 : ℚ) / 655, (5 : ℚ) / 614, (10 : ℚ) / 921, (14 : ℚ) / 967, (5 : ℚ) / 259, (24 : ℚ) / 379], (34051 : ℚ) / 132, ⟨515, 18, (61 : ℚ) / 66⟩⟩,
+  ⟨5, 7, 1875, (2112500 : ℚ) / 241, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (2 : ℚ) / 319, (5 : ℚ) / 598, (10 : ℚ) / 897, (40 : ℚ) / 2691, (57 : ℚ) / 2876], (10201 : ℚ) / 41, ⟨497, 18, (25 : ℚ) / 41⟩⟩,
+  ⟨5, 7, 3125, (10562500 : ℚ) / 723, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (2 : ℚ) / 319, (5 : ℚ) / 598, (10 : ℚ) / 897, (40 : ℚ) / 2691, (57 : ℚ) / 2876], (100598 : ℚ) / 399, ⟨504, 18, (100 : ℚ) / 399⟩⟩,
+  ⟨5, 7, 4375, (14787500 : ℚ) / 723, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646], (12953 : ℚ) / 51, ⟨507, 18, (49 : ℚ) / 51⟩⟩,
+  ⟨5, 7, 6125, (20702500 : ℚ) / 723, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646], (99393 : ℚ) / 388, ⟨512, 18, (65 : ℚ) / 194⟩⟩,
+  ⟨5, 7, 6561, (7392060 : ℚ) / 241, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646], (17963 : ℚ) / 70, ⟨513, 18, (8 : ℚ) / 35⟩⟩,
+  ⟨5, 7, 8019, (9034740 : ℚ) / 241, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646], (41267 : ℚ) / 160, ⟨515, 18, (67 : ℚ) / 80⟩⟩,
+  ⟨5, 7, 11979, (13496340 : ℚ) / 241, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (7 : ℚ) / 1105, (18 : ℚ) / 2131, (24 : ℚ) / 2131, (32 : ℚ) / 2131, (73 : ℚ) / 3646], (38037 : ℚ) / 146, ⟨521, 18, (4 : ℚ) / 73⟩⟩,
+  ⟨5, 7, 14157, (15950220 : ℚ) / 241, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489, (328329 : ℚ) / 5112121], [(2 : ℚ) / 2673, (3 : ℚ) / 655, (4 : ℚ) / 655, (5 : ℚ) / 614, (10 : ℚ) / 921, (14 : ℚ) / 967, (5 : ℚ) / 259], (29220 : ℚ) / 113, ⟨517, 18, (19 : ℚ) / 113⟩⟩,
+  ⟨6, 6, 21875, (147875000 : ℚ) / 1107, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (1 : ℚ) / 84, (1 : ℚ) / 63], (25429 : ℚ) / 106, ⟨479, 18, (42 : ℚ) / 53⟩⟩,
+  ⟨6, 6, 30625, (207025000 : ℚ) / 1107, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (1 : ℚ) / 84, (1 : ℚ) / 63], (2905 : ℚ) / 12, ⟨484, 18, (1 : ℚ) / 6⟩⟩,
+  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (5 : ℚ) / 393, (2 : ℚ) / 61], (21622 : ℚ) / 89, ⟨485, 18, (79 : ℚ) / 89⟩⟩,
+  ⟨6, 6, 77175, (57967000 : ℚ) / 123, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (7 : ℚ) / 359, (11 : ℚ) / 423], (9667 : ℚ) / 40, ⟨483, 18, (7 : ℚ) / 20⟩⟩,
+  ⟨6, 6, 101871, (25505480 : ℚ) / 41, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (8 : ℚ) / 1135, (1 : ℚ) / 77, (4 : ℚ) / 231, (10 : ℚ) / 433], (14017 : ℚ) / 58, ⟨483, 18, (10 : ℚ) / 29⟩⟩,
+  ⟨6, 6, 131769, (98973160 : ℚ) / 123, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (5 : ℚ) / 536, (5 : ℚ) / 402, (10 : ℚ) / 603, (40 : ℚ) / 1809], (25691 : ℚ) / 106, ⟨484, 18, (39 : ℚ) / 53⟩⟩,
   ⟨6, 6, 155727, (116968280 : ℚ) / 123, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361, (20449 : ℚ) / 321489], [(2 : ℚ) / 2673, (5 : ℚ) / 767, (20 : ℚ) / 2301, (7 : ℚ) / 604, (7 : ℚ) / 453, (28 : ℚ) / 1359], (20535 : ℚ) / 86, ⟨477, 18, (24 : ℚ) / 43⟩⟩,
-  ⟨7, 5, 214375, (1449175000 : ℚ) / 839, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (5 : ℚ) / 393], (6208 : ℚ) / 27, ⟨459, 18, (23 : ℚ) / 27⟩⟩,
-  ⟨7, 5, 756315, (5112689400 : ℚ) / 839, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (5 : ℚ) / 393], (13811 : ℚ) / 58, ⟨476, 18, (7 : ℚ) / 29⟩⟩,
-  ⟨7, 5, 694575, (4695327000 : ℚ) / 839, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143, (1 : ℚ) / 36], (13717 : ℚ) / 59, ⟨464, 18, (58 : ℚ) / 59⟩⟩,
-  ⟨7, 5, 2066715, (13970993400 : ℚ) / 839, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (11 : ℚ) / 1484, (5 : ℚ) / 327, (20 : ℚ) / 981], (19685 : ℚ) / 83, ⟨474, 18, (28 : ℚ) / 83⟩⟩,
-  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 477, (11 : ℚ) / 787, (38 : ℚ) / 2039], (12599 : ℚ) / 53, ⟨475, 18, (23 : ℚ) / 53⟩⟩,
+  ⟨7, 5, 214375, (1449175000 : ℚ) / 839, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (5 : ℚ) / 393], (33459 : ℚ) / 146, ⟨458, 18, (25 : ℚ) / 73⟩⟩,
+  ⟨7, 5, 756315, (5112689400 : ℚ) / 839, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (5 : ℚ) / 393], (9732 : ℚ) / 41, ⟨474, 18, (30 : ℚ) / 41⟩⟩,
+  ⟨7, 5, 694575, (4695327000 : ℚ) / 839, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937, (1 : ℚ) / 36], (4403 : ℚ) / 19, ⟨463, 18, (9 : ℚ) / 19⟩⟩,
+  ⟨7, 5, 2066715, (13970993400 : ℚ) / 839, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (8 : ℚ) / 1135, (5 : ℚ) / 327, (20 : ℚ) / 981], (13949 : ℚ) / 59, ⟨472, 18, (50 : ℚ) / 59⟩⟩,
+  ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (4 : ℚ) / 385, (6 : ℚ) / 433, (8 : ℚ) / 433], (21787 : ℚ) / 92, ⟨473, 18, (29 : ℚ) / 46⟩⟩,
   ⟨7, 5, 2657205, (17962705800 : ℚ) / 839, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649, (1155625 : ℚ) / 25190361], [(2 : ℚ) / 2673, (3 : ℚ) / 431, (4 : ℚ) / 431, (5 : ℚ) / 404, (5 : ℚ) / 303], (32027 : ℚ) / 138, ⟨464, 18, (11 : ℚ) / 69⟩⟩,
-  ⟨8, 4, 5294205, (35788825800 : ℚ) / 629, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143], (33641 : ℚ) / 150, ⟨448, 18, (41 : ℚ) / 75⟩⟩,
-  ⟨8, 4, 6251175, (42257943000 : ℚ) / 629, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (5 : ℚ) / 762, (10 : ℚ) / 1143], (33803 : ℚ) / 150, ⟨450, 18, (53 : ℚ) / 75⟩⟩,
-  ⟨8, 4, 22733865, (153680927400 : ℚ) / 629, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (11 : ℚ) / 1484, (2 : ℚ) / 97], (30469 : ℚ) / 134, ⟨454, 18, (51 : ℚ) / 67⟩⟩,
-  ⟨8, 4, 33480783, (226330093080 : ℚ) / 629, [(81 : ℚ) / 108241, (4761 : ℚ) / 1713481, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (3 : ℚ) / 1478, (4 : ℚ) / 333, (7 : ℚ) / 437], (1142 : ℚ) / 5, ⟨456, 18, (4 : ℚ) / 5⟩⟩,
+  ⟨8, 4, 5294205, (35788825800 : ℚ) / 629, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937], (6035 : ℚ) / 27, ⟨447, 18, (1 : ℚ) / 27⟩⟩,
+  ⟨8, 4, 6251175, (42257943000 : ℚ) / 629, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (6 : ℚ) / 937, (8 : ℚ) / 937], (27401 : ℚ) / 122, ⟨449, 18, (12 : ℚ) / 61⟩⟩,
+  ⟨8, 4, 22733865, (153680927400 : ℚ) / 629, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (2809 : ℚ) / 275625, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (8 : ℚ) / 1135, (2 : ℚ) / 97], (31729 : ℚ) / 140, ⟨453, 18, (19 : ℚ) / 70⟩⟩,
+  ⟨8, 4, 33480783, (226330093080 : ℚ) / 629, [(81 : ℚ) / 108241, (255025 : ℚ) / 81162081, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (4 : ℚ) / 1671, (3 : ℚ) / 253, (4 : ℚ) / 253], (35262 : ℚ) / 155, ⟨454, 18, (154 : ℚ) / 155⟩⟩,
   ⟨8, 4, 40920957, (276625669320 : ℚ) / 629, [(81 : ℚ) / 108241, (2809 : ℚ) / 275625, (755161 : ℚ) / 41744521, (61009 : ℚ) / 1979649], [(2 : ℚ) / 2673, (4 : ℚ) / 547, (9 : ℚ) / 923, (11 : ℚ) / 846], (10532 : ℚ) / 47, ⟨448, 18, (8 : ℚ) / 47⟩⟩
 ]
 
 theorem prevCells_13_P_baseLcm_i0_s13_ok_p1 :
-    (prevCells_13_P_baseLcm_i0_s13.take 22).all (checkCellRow 13 ((12455 : ℚ) / 44)) = true := by
+    (prevCells_13_P_baseLcm_i0_s13.take 22).all (checkCellRow 13 ((14461 : ℚ) / 52)) = true := by
   decide +kernel
 
 theorem prevCells_13_P_baseLcm_i0_s13_ok_p2 :
-    (prevCells_13_P_baseLcm_i0_s13.drop 22).all (checkCellRow 13 ((12455 : ℚ) / 44)) = true := by
+    (prevCells_13_P_baseLcm_i0_s13.drop 22).all (checkCellRow 13 ((14461 : ℚ) / 52)) = true := by
   decide +kernel
 
 theorem prevCells_13_P_baseLcm_i0_s13_ok :
-    prevCells_13_P_baseLcm_i0_s13.all (checkCellRow 13 ((12455 : ℚ) / 44)) = true :=
-  StagedCells.list_all_of_split 22 prevCells_13_P_baseLcm_i0_s13 (checkCellRow 13 ((12455 : ℚ) / 44)) prevCells_13_P_baseLcm_i0_s13_ok_p1 prevCells_13_P_baseLcm_i0_s13_ok_p2
+    prevCells_13_P_baseLcm_i0_s13.all (checkCellRow 13 ((14461 : ℚ) / 52)) = true :=
+  StagedCells.list_all_of_split 22 prevCells_13_P_baseLcm_i0_s13 (checkCellRow 13 ((14461 : ℚ) / 52)) prevCells_13_P_baseLcm_i0_s13_ok_p1 prevCells_13_P_baseLcm_i0_s13_ok_p2
 
-def lam_13_P_baseLcm_i0_s13 : List (ℕ × ℚ) := [(3, (1956389923261209898041 : ℚ)), (4, (461017334101827525246 : ℚ)), (5, (44471265120786999499 : ℚ)), (6, (2122034123745962742 : ℚ)), (7, (681833915170833931 : ℚ)), (8, (114573818557135551 : ℚ))]
+def lam_13_P_baseLcm_i0_s13 : List (ℕ × ℚ) := [(3, (910458102721299031215 : ℚ)), (4, (381263862111096746740 : ℚ)), (5, (36913111352165707489 : ℚ)), (6, (1889393381059085746 : ℚ)), (7, (607083774897673453 : ℚ)), (8, (99710483931592359 : ℚ))]
 
 theorem lam_13_P_baseLcm_i0_s13_ok_p1_p1 :
     ((prevCells_13_P_baseLcm_i0_s13.take 22).take 11).all (checkCellLambdaRow lam_13_P_baseLcm_i0_s13) = true := by
@@ -4471,44 +4471,46 @@ theorem lam_13_P_baseLcm_i0_s13_ok :
   StagedCells.list_all_of_split 22 prevCells_13_P_baseLcm_i0_s13 (checkCellLambdaRow lam_13_P_baseLcm_i0_s13) lam_13_P_baseLcm_i0_s13_ok_p1 lam_13_P_baseLcm_i0_s13_ok_p2
 
 def dmaxW_13_P_baseLcm_i0_s13 : List GcdShiftGen.DmaxWitness := [
-  ⟨1, 12, 161, 1, (83521 : ℚ) / 110691441, (1 : ℚ), ⟨531, 18, (17 : ℚ) / 26⟩⟩,
-  ⟨2, 11, 401, 2, (431649 : ℚ) / 63123025, (1 : ℚ), ⟨517, 18, (29 : ℚ) / 130⟩⟩,
-  ⟨3, 10, 399, 6, (613089 : ℚ) / 49885969, (1 : ℚ), ⟨504, 18, (64 : ℚ) / 81⟩⟩,
-  ⟨4, 9, 380, 48, (49729 : ℚ) / 2480625, (1 : ℚ), ⟨517, 18, (13 : ℚ) / 27⟩⟩
+  ⟨1, 11, 165, 2, (85849 : ℚ) / 110103049, (1 : ℚ), ⟨545, 18, (12 : ℚ) / 13⟩⟩,
+  ⟨1, 12, 165, 1, (85849 : ℚ) / 110103049, (1 : ℚ), ⟨522, 18, (7 : ℚ) / 67⟩⟩,
+  ⟨2, 10, 401, 6, (431649 : ℚ) / 63123025, (1 : ℚ), ⟨539, 18, (7 : ℚ) / 24⟩⟩,
+  ⟨2, 11, 401, 2, (431649 : ℚ) / 63123025, (1 : ℚ), ⟨507, 18, (12 : ℚ) / 43⟩⟩,
+  ⟨3, 9, 399, 48, (613089 : ℚ) / 49885969, (1 : ℚ), ⟨543, 18, (26 : ℚ) / 53⟩⟩,
+  ⟨3, 10, 399, 6, (613089 : ℚ) / 49885969, (1 : ℚ), ⟨494, 18, (11 : ℚ) / 13⟩⟩,
+  ⟨4, 9, 380, 48, (49729 : ℚ) / 2480625, (1 : ℚ), ⟨507, 18, (113 : ℚ) / 227⟩⟩
 ]
 
 theorem dmaxW_13_P_baseLcm_i0_s13_ok :
     dmaxW_13_P_baseLcm_i0_s13.all (checkDmaxWitnessCellRowQ 128 13 (GcdShiftGen.dmaxTable 13) StagedCellsLow.sharpM_13 B_target_13_P_baseLcm lam_13_P_baseLcm_i0_s13) = true := by
   decide +kernel
 
-def B_prior_13_P_baseLcm_i0_s13 : ℚ := (12455 : ℚ) / 44
+def B_prior_13_P_baseLcm_i0_s13 : ℚ := (14461 : ℚ) / 52
 
 def pdW_13_P_baseLcm_i0_s13 : List PddWitness := [
-  ⟨1, 11, 161, (16 : ℚ) / 5, ⟨565, 18, (55 : ℚ) / 58⟩, 284, 1, 93, 100⟩,
-  ⟨2, 7, 401, (7 : ℚ), ⟨564, 18, (35 : ℚ) / 41⟩, 284, 1, 93, 100⟩,
-  ⟨2, 8, 401, (6 : ℚ), ⟨559, 18, (20 : ℚ) / 47⟩, 284, 1, 93, 100⟩,
-  ⟨2, 9, 401, (5 : ℚ), ⟨552, 18, (71 : ℚ) / 95⟩, 284, 1, 93, 100⟩,
-  ⟨2, 10, 401, (5 : ℚ), ⟨545, 18, (59 : ℚ) / 101⟩, 284, 1, 93, 100⟩,
-  ⟨3, 6, 399, (14 : ℚ), ⟨549, 18, (17 : ℚ) / 54⟩, 284, 1, 93, 100⟩,
-  ⟨3, 7, 399, (13 : ℚ), ⟨542, 18, (17 : ℚ) / 42⟩, 284, 1, 93, 100⟩,
-  ⟨3, 8, 399, (13 : ℚ), ⟨536, 18, (13 : ℚ) / 54⟩, 284, 1, 93, 100⟩,
-  ⟨3, 9, 399, (14 : ℚ), ⟨531, 18, (51 : ℚ) / 179⟩, 284, 1, 93, 100⟩,
-  ⟨4, 5, 380, (46 : ℚ), ⟨546, 18, (62 : ℚ) / 67⟩, 284, 1, 93, 100⟩,
-  ⟨4, 6, 380, (51 : ℚ), ⟨540, 18, (21 : ℚ) / 25⟩, 284, 1, 93, 100⟩,
-  ⟨4, 7, 380, (58 : ℚ), ⟨535, 18, (16 : ℚ) / 45⟩, 284, 1, 93, 100⟩,
-  ⟨4, 8, 380, (67 : ℚ), ⟨530, 18, (32 : ℚ) / 65⟩, 284, 1, 93, 100⟩,
-  ⟨7, 3, 259, (1349 : ℚ), ⟨553, 18, (19 : ℚ) / 50⟩, 284, 1, 93, 100⟩,
-  ⟨7, 4, 259, (2182 : ℚ), ⟨547, 18, (38 : ℚ) / 45⟩, 284, 1, 93, 100⟩,
-  ⟨7, 5, 259, (3248 : ℚ), ⟨543, 18, (7 : ℚ) / 47⟩, 284, 1, 93, 100⟩,
-  ⟨7, 6, 259, (4329 : ℚ), ⟨538, 18, (44 : ℚ) / 85⟩, 284, 1, 93, 100⟩,
-  ⟨8, 3, 207, (3246 : ℚ), ⟨552, 18, (45 : ℚ) / 61⟩, 284, 1, 93, 100⟩,
-  ⟨8, 4, 207, (5785 : ℚ), ⟨547, 18, (42 : ℚ) / 55⟩, 284, 1, 93, 100⟩,
-  ⟨8, 5, 207, (8676 : ℚ), ⟨543, 18, (8 : ℚ) / 65⟩, 284, 1, 93, 100⟩,
-  ⟨9, 3, 141, (7569 : ℚ), ⟨552, 18, (58 : ℚ) / 117⟩, 284, 1, 93, 100⟩,
-  ⟨9, 4, 141, (13993 : ℚ), ⟨547, 18, (36 : ℚ) / 49⟩, 284, 1, 93, 100⟩,
-  ⟨10, 2, 80, (29422 : ℚ), ⟨565, 18, (25 : ℚ) / 26⟩, 284, 256, 363, 100000⟩,
-  ⟨10, 3, 80, (10399 : ℚ), ⟨552, 18, (43 : ℚ) / 96⟩, 284, 1, 93, 100⟩,
-  ⟨11, 2, 12, (29447 : ℚ), ⟨565, 18, (41 : ℚ) / 44⟩, 284, 256, 363, 100000⟩
+  ⟨1, 10, 165, (2 : ℚ), ⟨552, 18, (27 : ℚ) / 62⟩, 279, 4, 22, 100⟩,
+  ⟨2, 7, 401, (4 : ℚ), ⟨546, 18, (52 : ℚ) / 55⟩, 279, 1, 90, 100⟩,
+  ⟨2, 8, 401, (4 : ℚ), ⟨542, 18, (49 : ℚ) / 54⟩, 279, 1, 90, 100⟩,
+  ⟨2, 9, 401, (3 : ℚ), ⟨533, 18, (9 : ℚ) / 16⟩, 279, 1, 90, 100⟩,
+  ⟨3, 6, 399, (9 : ℚ), ⟨533, 18, (71 : ℚ) / 78⟩, 279, 1, 90, 100⟩,
+  ⟨3, 7, 399, (10 : ℚ), ⟨528, 18, (101 : ℚ) / 151⟩, 279, 1, 90, 100⟩,
+  ⟨3, 8, 399, (11 : ℚ), ⟨523, 18, (43 : ℚ) / 79⟩, 279, 1, 90, 100⟩,
+  ⟨4, 5, 380, (37 : ℚ), ⟨534, 18, (37 : ℚ) / 61⟩, 279, 1, 90, 100⟩,
+  ⟨4, 6, 380, (46 : ℚ), ⟨529, 18, (282 : ℚ) / 565⟩, 279, 1, 90, 100⟩,
+  ⟨4, 7, 380, (56 : ℚ), ⟨524, 18, (89 : ℚ) / 111⟩, 279, 1, 90, 100⟩,
+  ⟨4, 8, 380, (65 : ℚ), ⟨519, 18, (63 : ℚ) / 64⟩, 279, 1, 90, 100⟩,
+  ⟨7, 3, 259, (1203 : ℚ), ⟨542, 18, (25 : ℚ) / 53⟩, 279, 1, 90, 100⟩,
+  ⟨7, 4, 259, (2219 : ℚ), ⟨537, 18, (63 : ℚ) / 79⟩, 279, 1, 90, 100⟩,
+  ⟨7, 5, 259, (3303 : ℚ), ⟨533, 18, (7 : ℚ) / 40⟩, 279, 1, 90, 100⟩,
+  ⟨7, 6, 259, (4382 : ℚ), ⟨528, 18, (32 : ℚ) / 57⟩, 279, 1, 90, 100⟩,
+  ⟨8, 3, 207, (3190 : ℚ), ⟨542, 18, (33 : ℚ) / 80⟩, 279, 1, 90, 100⟩,
+  ⟨8, 4, 207, (5929 : ℚ), ⟨537, 18, (60 : ℚ) / 77⟩, 279, 1, 90, 100⟩,
+  ⟨8, 5, 207, (8838 : ℚ), ⟨533, 18, (40 : ℚ) / 241⟩, 279, 1, 90, 100⟩,
+  ⟨9, 2, 153, (1959 : ℚ), ⟨547, 18, (3 : ℚ) / 8⟩, 279, 1, 90, 100⟩,
+  ⟨9, 3, 153, (5709 : ℚ), ⟨542, 18, (19 : ℚ) / 48⟩, 279, 1, 90, 100⟩,
+  ⟨9, 4, 153, (10635 : ℚ), ⟨537, 18, (38 : ℚ) / 49⟩, 279, 1, 90, 100⟩,
+  ⟨10, 2, 99, (2030 : ℚ), ⟨547, 18, (9 : ℚ) / 25⟩, 279, 1, 90, 100⟩,
+  ⟨10, 3, 99, (5937 : ℚ), ⟨542, 18, (32 : ℚ) / 81⟩, 279, 1, 90, 100⟩,
+  ⟨11, 2, 39, (1373 : ℚ), ⟨547, 18, (26 : ℚ) / 47⟩, 279, 1, 90, 100⟩
 ]
 
 theorem pdW_13_P_baseLcm_i0_s13_ok_p1 :
@@ -4539,7 +4541,7 @@ theorem tables_13_P_baseLcm_all_ok :
   · exact cells_13_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 13` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_14`
-(`D = 360360`, `B_scen = 260.4245`, `B_target = 274.5503`,
+(`D = 360360`, `B_scen = 258.7447`, `B_target = 274.5328`,
 `55` primes in `[17..293]`). -/
 theorem lonelyRunnerPosInt_W_13_P_baseLcm_p_gt_14 {S₁ : ℕ}
     (hD : ∀ v : Fin 13 → ℕ,
@@ -4581,12 +4583,12 @@ theorem lonelyRunnerPosInt_W_13_P_baseLcm_p_gt_14 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_13 tables_13_P_baseLcm
     StagedCellsLow.strictDmaxBScen_13 B_target_13_P_baseLcm B_scen_13_P_baseLcm 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_p_gt_14
-    275 4 112 1000 modulus_13_P_baseLcm_p_gt_14 primes_13_P_baseLcm_p_gt_14_primeCert_ok le_rfl B_scen_le_target_13_P_baseLcm
+    275 4 116 1000 modulus_13_P_baseLcm_p_gt_14 primes_13_P_baseLcm_p_gt_14_primeCert_ok le_rfl B_scen_le_target_13_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_13 tables_13_P_baseLcm_cover tables_13_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 13` W-sliced `PB → PD` endpoint for `P/baseLcm/B191`
-(`D = 360360`, `B_scen = 260.4245`, `B_target = 274.5503`,
+(`D = 360360`, `B_scen = 258.7447`, `B_target = 274.5328`,
 `46` primes in `[191..457]`). -/
 theorem lonelyRunnerPosInt_W_13_P_baseLcm_B191 {S₁ : ℕ}
     (hD : ∀ v : Fin 13 → ℕ,
@@ -4628,7 +4630,7 @@ theorem lonelyRunnerPosInt_W_13_P_baseLcm_B191 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_13 tables_13_P_baseLcm
     StagedCellsLow.strictDmaxBScen_13 B_target_13_P_baseLcm B_scen_13_P_baseLcm 360360 B_target_13_P_baseLcm primes_13_P_baseLcm_B191
-    275 1 44 100 modulus_13_P_baseLcm_B191 primes_13_P_baseLcm_B191_primeCert_ok le_rfl B_scen_le_target_13_P_baseLcm
+    275 1 46 100 modulus_13_P_baseLcm_B191 primes_13_P_baseLcm_B191_primeCert_ok le_rfl B_scen_le_target_13_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_13 tables_13_P_baseLcm_cover tables_13_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
@@ -5223,30 +5225,30 @@ end Track_13_B_baseLcm
 
 section Track_14_P_baseLcm
 
-def B_scen_14_P_baseLcm : ℚ := (30085 : ℚ) / 93
-def B_target_14_P_baseLcm : ℚ := (666187 : ℚ) / 2000
+def B_scen_14_P_baseLcm : ℚ := (12089 : ℚ) / 38
+def B_target_14_P_baseLcm : ℚ := (666133 : ℚ) / 2000
 theorem B_scen_le_target_14_P_baseLcm : B_scen_14_P_baseLcm ≤ B_target_14_P_baseLcm := by decide +kernel
 
 /-- `P/baseLcm` prime list `p_gt_15` (`65` primes, `[17..359]`). -/
 def primes_14_P_baseLcm_p_gt_15 : List ℕ := [
   17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79,
-  89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
+  83, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
   173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257,
   263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353,
   359
 ]
-def NQ_14_P_baseLcm_p_gt_15 : ℕ := 13297958814646255165333295800987301364400277626810529267221351248731060536284499852863306111963495129503556167536222215261791126996424581851
-def modulus_14_P_baseLcm_p_gt_15 : ℕ := 4792052438445924511379506474843783919675284045597442326735886135992724974855482366977820990507165104867901500533353037491739050524431562315826360
+def NQ_14_P_baseLcm_p_gt_15 : ℕ := 12401467209164485154187230915527483294890146550845774485161484872412112634961949300984880980819888716278597324780971279401445657760710565097
+def modulus_14_P_baseLcm_p_gt_15 : ℕ := 4468992723494513870162910532719483880146613211062783293472792688622428909134888050102911710248255097798155331958070810245104957230649659238354920
 
 theorem primes_14_P_baseLcm_p_gt_15_prod_eq : (primes_14_P_baseLcm_p_gt_15.prod : ℕ) = NQ_14_P_baseLcm_p_gt_15 := by decide +kernel
 
 theorem primes_14_P_baseLcm_p_gt_15_primeCert_ok :
-    checkPrimeCert 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_p_gt_15 334 16 56 1000 modulus_14_P_baseLcm_p_gt_15 = true := by
+    checkPrimeCert 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_p_gt_15 334 256 1867 512000 modulus_14_P_baseLcm_p_gt_15 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_14_P_baseLcm_p_gt_15 :
     (B_target_14_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_14_P_baseLcm_p_gt_15.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_p_gt_15 334 16 56 1000 modulus_14_P_baseLcm_p_gt_15
+  (checkPrimeCert_sound 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_p_gt_15 334 256 1867 512000 modulus_14_P_baseLcm_p_gt_15
     primes_14_P_baseLcm_p_gt_15_primeCert_ok).2.2.2
 
 /-- `P/baseLcm` prime list `B211` (`55` primes, `[211..547]`). -/
@@ -5262,67 +5264,67 @@ def modulus_14_P_baseLcm_B211 : ℕ := 11907827816317248265764965593965647409420
 theorem primes_14_P_baseLcm_B211_prod_eq : (primes_14_P_baseLcm_B211.prod : ℕ) = NQ_14_P_baseLcm_B211 := by decide +kernel
 
 theorem primes_14_P_baseLcm_B211_primeCert_ok :
-    checkPrimeCert 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_B211 334 1 90 100 modulus_14_P_baseLcm_B211 = true := by
+    checkPrimeCert 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_B211 334 1 93 100 modulus_14_P_baseLcm_B211 = true := by
   decide +kernel
 
 theorem log_mul_prod_gt_14_P_baseLcm_B211 :
     (B_target_14_P_baseLcm : ℝ) < Real.log ((360360 * ∏ q ∈ primes_14_P_baseLcm_B211.toFinset, q : ℕ) : ℝ) :=
-  (checkPrimeCert_sound 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_B211 334 1 90 100 modulus_14_P_baseLcm_B211
+  (checkPrimeCert_sound 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_B211 334 1 93 100 modulus_14_P_baseLcm_B211
     primes_14_P_baseLcm_B211_primeCert_ok).2.2.2
 
 def cells_14_P_baseLcm_i0 : List CellRow := [
-  ⟨3, 10, 27, (30240 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (11 : ℚ) / 387, (23 : ℚ) / 495], (11837 : ℚ) / 37, ⟨639, 18, (31 : ℚ) / 37⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (11 : ℚ) / 387, (23 : ℚ) / 495], (30085 : ℚ) / 93, ⟨646, 18, (92 : ℚ) / 93⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (11 : ℚ) / 387, (23 : ℚ) / 495], (30085 : ℚ) / 93, ⟨646, 18, (92 : ℚ) / 93⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (2010724 : ℚ) / 14175225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (13 : ℚ) / 405, (11 : ℚ) / 257], (45897 : ℚ) / 142, ⟨646, 18, (31 : ℚ) / 71⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 596, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (7 : ℚ) / 440, (14 : ℚ) / 635, (56 : ℚ) / 1905, (39 : ℚ) / 995], (45547 : ℚ) / 142, ⟨641, 18, (36 : ℚ) / 71⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991, (30 : ℚ) / 1831, (13 : ℚ) / 595, (19 : ℚ) / 652, (19 : ℚ) / 489], (24995 : ℚ) / 78, ⟨640, 18, (35 : ℚ) / 39⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (4 : ℚ) / 775, (7 : ℚ) / 1017, (27 : ℚ) / 2942, (18 : ℚ) / 1471, (24 : ℚ) / 1471, (32 : ℚ) / 1471, (128 : ℚ) / 4413, (512 : ℚ) / 13239], (18889 : ℚ) / 59, ⟨640, 18, (18 : ℚ) / 59⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (4 : ℚ) / 775, (7 : ℚ) / 1017, (27 : ℚ) / 2942, (18 : ℚ) / 1471, (24 : ℚ) / 1471, (32 : ℚ) / 1471, (128 : ℚ) / 4413, (512 : ℚ) / 13239], (18889 : ℚ) / 59, ⟨640, 18, (18 : ℚ) / 59⟩⟩,
-  ⟨4, 9, 135, (1058400 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (11 : ℚ) / 387], (143544 : ℚ) / 461, ⟨622, 18, (346 : ℚ) / 461⟩⟩,
-  ⟨4, 9, 375, (2940000 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (11 : ℚ) / 387], (35675 : ℚ) / 112, ⟨637, 18, (3 : ℚ) / 56⟩⟩,
-  ⟨4, 9, 625, (4900000 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455, (17 : ℚ) / 227], (42253 : ℚ) / 134, ⟨630, 18, (43 : ℚ) / 67⟩⟩,
-  ⟨4, 9, 441, (3457440 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 596, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (7 : ℚ) / 440, (19 : ℚ) / 489, (43 : ℚ) / 830], (16621 : ℚ) / 54, ⟨615, 18, (16 : ℚ) / 27⟩⟩,
-  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991, (16 : ℚ) / 625, (7 : ℚ) / 205, (23 : ℚ) / 495], (49131 : ℚ) / 160, ⟨614, 18, (11 : ℚ) / 80⟩⟩,
-  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707, (8 : ℚ) / 463, (5 : ℚ) / 217, (20 : ℚ) / 651, (23 : ℚ) / 495], (16179 : ℚ) / 53, ⟨610, 18, (28 : ℚ) / 53⟩⟩,
-  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263, (8 : ℚ) / 653, (23 : ℚ) / 1408, (23 : ℚ) / 1056, (23 : ℚ) / 792, (23 : ℚ) / 495], (5152 : ℚ) / 17, ⟨606, 18, (2 : ℚ) / 17⟩⟩,
-  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522, (11 : ℚ) / 387, (23 : ℚ) / 495], (9655 : ℚ) / 32, ⟨603, 18, (7 : ℚ) / 16⟩⟩,
-  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522, (11 : ℚ) / 387, (23 : ℚ) / 495], (35135 : ℚ) / 116, ⟨605, 18, (45 : ℚ) / 58⟩⟩,
-  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (5 : ℚ) / 1044, (5 : ℚ) / 783, (7 : ℚ) / 822, (14 : ℚ) / 1233, (19 : ℚ) / 1255, (76 : ℚ) / 3765, (11 : ℚ) / 387, (23 : ℚ) / 495], (25677 : ℚ) / 86, ⟨597, 18, (6 : ℚ) / 43⟩⟩,
-  ⟨5, 8, 1875, (3675000 : ℚ) / 517, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455], (24222 : ℚ) / 79, ⟨613, 18, (17 : ℚ) / 79⟩⟩,
-  ⟨5, 8, 3125, (6125000 : ℚ) / 517, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 1078, (3 : ℚ) / 485, (4 : ℚ) / 485, (14 : ℚ) / 1273, (36 : ℚ) / 2455, (48 : ℚ) / 2455], (18611 : ℚ) / 60, ⟨620, 18, (11 : ℚ) / 30⟩⟩,
-  ⟨5, 8, 3675, (7203000 : ℚ) / 517, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 596, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (7 : ℚ) / 440, (11 : ℚ) / 249], (23615 : ℚ) / 78, ⟨605, 18, (20 : ℚ) / 39⟩⟩,
-  ⟨5, 8, 5145, (10084200 : ℚ) / 517, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991, (16 : ℚ) / 625, (7 : ℚ) / 205], (95843 : ℚ) / 316, ⟨606, 18, (95 : ℚ) / 158⟩⟩,
-  ⟨5, 8, 6075, (11907000 : ℚ) / 517, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707, (8 : ℚ) / 463, (5 : ℚ) / 217, (20 : ℚ) / 651], (13317 : ℚ) / 44, ⟨605, 18, (7 : ℚ) / 22⟩⟩,
-  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263, (8 : ℚ) / 653, (23 : ℚ) / 1408, (23 : ℚ) / 1056, (23 : ℚ) / 792], (13523 : ℚ) / 45, ⟨601, 18, (1 : ℚ) / 45⟩⟩,
-  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522, (11 : ℚ) / 387], (12266 : ℚ) / 41, ⟨598, 18, (14 : ℚ) / 41⟩⟩,
-  ⟨5, 8, 6435, (1146600 : ℚ) / 47, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522, (11 : ℚ) / 387], (58486 : ℚ) / 195, ⟨599, 18, (167 : ℚ) / 195⟩⟩,
-  ⟨5, 8, 7605, (14905800 : ℚ) / 517, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (88804 : ℚ) / 931225], [(1 : ℚ) / 1807, (5 : ℚ) / 1044, (5 : ℚ) / 783, (7 : ℚ) / 822, (14 : ℚ) / 1233, (19 : ℚ) / 1255, (76 : ℚ) / 3765, (11 : ℚ) / 387], (20181 : ℚ) / 68, ⟨593, 18, (19 : ℚ) / 34⟩⟩,
-  ⟨6, 7, 21875, (85750000 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 596, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (7 : ℚ) / 440], (37787 : ℚ) / 128, ⟨590, 18, (27 : ℚ) / 64⟩⟩,
-  ⟨6, 7, 25725, (100842000 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 596, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (7 : ℚ) / 440], (24004 : ℚ) / 81, ⟨592, 18, (56 : ℚ) / 81⟩⟩,
-  ⟨6, 7, 84035, (329417200 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991, (13 : ℚ) / 415], (11385 : ℚ) / 38, ⟨599, 18, (4 : ℚ) / 19⟩⟩,
-  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707, (9 : ℚ) / 493, (12 : ℚ) / 493], (13667 : ℚ) / 46, ⟨594, 18, (5 : ℚ) / 23⟩⟩,
-  ⟨6, 7, 76545, (300056400 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263, (3 : ℚ) / 242, (2 : ℚ) / 121, (8 : ℚ) / 363], (43717 : ℚ) / 148, ⟨590, 18, (57 : ℚ) / 74⟩⟩,
-  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522], (137097 : ℚ) / 466, ⟨588, 18, (93 : ℚ) / 233⟩⟩,
-  ⟨6, 7, 81081, (317837520 : ℚ) / 799, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (1 : ℚ) / 150, (2 : ℚ) / 225, (8 : ℚ) / 675, (11 : ℚ) / 696, (11 : ℚ) / 522], (97789 : ℚ) / 332, ⟨589, 18, (15 : ℚ) / 166⟩⟩,
-  ⟨6, 7, 98865, (387550800 : ℚ) / 799, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (5 : ℚ) / 1044, (5 : ℚ) / 783, (7 : ℚ) / 822, (14 : ℚ) / 1233, (19 : ℚ) / 1255, (76 : ℚ) / 3765], (58323 : ℚ) / 200, ⟨583, 18, (23 : ℚ) / 100⟩⟩,
-  ⟨7, 6, 180075, (705894000 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991], (24584 : ℚ) / 87, ⟨565, 18, (13 : ℚ) / 87⟩⟩,
-  ⟨7, 6, 756315, (2964754800 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 590, (2 : ℚ) / 295, (8 : ℚ) / 885, (24 : ℚ) / 1991], (31603 : ℚ) / 108, ⟨585, 18, (13 : ℚ) / 54⟩⟩,
-  ⟨7, 6, 694575, (2722734000 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707, (17 : ℚ) / 633], (25709 : ℚ) / 90, ⟨571, 18, (14 : ℚ) / 45⟩⟩,
-  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263, (4 : ℚ) / 265, (16 : ℚ) / 795], (668709 : ℚ) / 2330, ⟨573, 18, (1164 : ℚ) / 1165⟩⟩,
-  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (6 : ℚ) / 829, (5 : ℚ) / 498, (3 : ℚ) / 224, (1 : ℚ) / 56], (18529 : ℚ) / 65, ⟨570, 18, (8 : ℚ) / 65⟩⟩,
-  ⟨7, 6, 1240029, (4860913680 : ℚ) / 611, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (5 : ℚ) / 668, (5 : ℚ) / 501, (7 : ℚ) / 526, (14 : ℚ) / 789], (15689 : ℚ) / 55, ⟨570, 18, (28 : ℚ) / 55⟩⟩,
+  ⟨3, 10, 27, (30240 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (5 : ℚ) / 169, (20 : ℚ) / 507], (89963 : ℚ) / 286, ⟨629, 18, (16 : ℚ) / 143⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (5 : ℚ) / 169, (20 : ℚ) / 507], (12089 : ℚ) / 38, ⟨636, 18, (5 : ℚ) / 19⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (11 : ℚ) / 349, (3 : ℚ) / 31], (18373 : ℚ) / 59, ⟨622, 18, (48 : ℚ) / 59⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (2010724 : ℚ) / 14175225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (11 : ℚ) / 200, (11 : ℚ) / 150], (15782 : ℚ) / 51, ⟨618, 18, (46 : ℚ) / 51⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (12 : ℚ) / 329, (16 : ℚ) / 329, (19 : ℚ) / 293], (47357 : ℚ) / 154, ⟨615, 18, (2 : ℚ) / 77⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (6 : ℚ) / 235, (8 : ℚ) / 235, (32 : ℚ) / 705, (23 : ℚ) / 380], (504599117 : ℚ) / 1651712, ⟨610, 20, (826957 : ℚ) / 825856⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381, (6 : ℚ) / 331, (8 : ℚ) / 331, (32 : ℚ) / 993, (11 : ℚ) / 256, (15 : ℚ) / 253], (33369 : ℚ) / 110, ⟨606, 18, (39 : ℚ) / 55⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225, (5476 : ℚ) / 27225], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (5 : ℚ) / 383, (9 : ℚ) / 517, (12 : ℚ) / 517, (16 : ℚ) / 517, (30 : ℚ) / 727, (15 : ℚ) / 253], (17770 : ℚ) / 59, ⟨602, 18, (22 : ℚ) / 59⟩⟩,
+  ⟨4, 9, 135, (1058400 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (11 : ℚ) / 349], (7915 : ℚ) / 26, ⟨608, 18, (11 : ℚ) / 13⟩⟩,
+  ⟨4, 9, 375, (2940000 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (11 : ℚ) / 349], (41751 : ℚ) / 134, ⟨623, 18, (10 : ℚ) / 67⟩⟩,
+  ⟨4, 9, 625, (4900000 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185, (31 : ℚ) / 449], (19199 : ℚ) / 62, ⟨619, 18, (10 : ℚ) / 31⟩⟩,
+  ⟨4, 9, 441, (3457440 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (19 : ℚ) / 489, (43 : ℚ) / 830], (26241 : ℚ) / 86, ⟨610, 18, (11 : ℚ) / 43⟩⟩,
+  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (10 : ℚ) / 387, (40 : ℚ) / 1161, (30 : ℚ) / 653], (42019 : ℚ) / 138, ⟨608, 18, (67 : ℚ) / 69⟩⟩,
+  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381, (6 : ℚ) / 331, (8 : ℚ) / 331, (32 : ℚ) / 993, (11 : ℚ) / 256], (29035 : ℚ) / 96, ⟨604, 18, (43 : ℚ) / 48⟩⟩,
+  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (5 : ℚ) / 383, (9 : ℚ) / 517, (12 : ℚ) / 517, (16 : ℚ) / 517, (30 : ℚ) / 727], (15893 : ℚ) / 53, ⟨599, 18, (39 : ℚ) / 53⟩⟩,
+  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (1 : ℚ) / 105, (4 : ℚ) / 315, (16 : ℚ) / 945, (27 : ℚ) / 1196, (9 : ℚ) / 299, (12 : ℚ) / 299], (92203 : ℚ) / 310, ⟨594, 18, (133 : ℚ) / 155⟩⟩,
+  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (5 : ℚ) / 717, (11 : ℚ) / 1183, (14 : ℚ) / 1129, (27 : ℚ) / 1633, (36 : ℚ) / 1633, (5 : ℚ) / 169, (20 : ℚ) / 507], (18060 : ℚ) / 61, ⟨592, 18, (8 : ℚ) / 61⟩⟩,
+  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (5 : ℚ) / 959, (13 : ℚ) / 1870, (17 : ℚ) / 1834, (34 : ℚ) / 2751, (41 : ℚ) / 2488, (41 : ℚ) / 1866, (5 : ℚ) / 169, (20 : ℚ) / 507], (25445 : ℚ) / 86, ⟨591, 18, (32 : ℚ) / 43⟩⟩,
+  ⟨5, 8, 1875, (3675000 : ℚ) / 517, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185], (37247 : ℚ) / 124, ⟨600, 18, (47 : ℚ) / 62⟩⟩,
+  ⟨5, 8, 3125, (6125000 : ℚ) / 517, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (4 : ℚ) / 185], (100913 : ℚ) / 332, ⟨607, 18, (151 : ℚ) / 166⟩⟩,
+  ⟨5, 8, 3675, (7203000 : ℚ) / 517, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578, (11 : ℚ) / 207], (11653 : ℚ) / 39, ⟨597, 18, (23 : ℚ) / 39⟩⟩,
+  ⟨5, 8, 5145, (10084200 : ℚ) / 517, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (21 : ℚ) / 713, (28 : ℚ) / 713], (10757 : ℚ) / 36, ⟨597, 18, (11 : ℚ) / 18⟩⟩,
+  ⟨5, 8, 6075, (11907000 : ℚ) / 517, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381, (5 : ℚ) / 257, (11 : ℚ) / 424, (11 : ℚ) / 318], (35737 : ℚ) / 120, ⟨595, 18, (37 : ℚ) / 60⟩⟩,
+  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (8 : ℚ) / 587, (32 : ℚ) / 1761, (11 : ℚ) / 454, (17 : ℚ) / 526], (23918 : ℚ) / 81, ⟨590, 18, (46 : ℚ) / 81⟩⟩,
+  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (17 : ℚ) / 1752, (7 : ℚ) / 541, (18 : ℚ) / 1043, (24 : ℚ) / 1043, (11 : ℚ) / 349], (70907 : ℚ) / 242, ⟨586, 18, (1 : ℚ) / 121⟩⟩,
+  ⟨5, 8, 6435, (1146600 : ℚ) / 47, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (5 : ℚ) / 717, (11 : ℚ) / 1183, (14 : ℚ) / 1129, (27 : ℚ) / 1633, (36 : ℚ) / 1633, (11 : ℚ) / 349], (34399 : ℚ) / 118, ⟨583, 18, (2 : ℚ) / 59⟩⟩,
+  ⟨5, 8, 7605, (14905800 : ℚ) / 517, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025, (91204 : ℚ) / 874225], [(1 : ℚ) / 1807, (5 : ℚ) / 959, (13 : ℚ) / 1870, (17 : ℚ) / 1834, (34 : ℚ) / 2751, (41 : ℚ) / 2488, (41 : ℚ) / 1866, (11 : ℚ) / 349], (39779 : ℚ) / 136, ⟨584, 18, (67 : ℚ) / 68⟩⟩,
+  ⟨6, 7, 21875, (85750000 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578], (27499 : ℚ) / 94, ⟨585, 18, (4 : ℚ) / 47⟩⟩,
+  ⟨6, 7, 25725, (100842000 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 578], (46401 : ℚ) / 158, ⟨587, 18, (28 : ℚ) / 79⟩⟩,
+  ⟨6, 7, 84035, (329417200 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219, (9 : ℚ) / 242], (38463 : ℚ) / 130, ⟨591, 18, (48 : ℚ) / 65⟩⟩,
+  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381, (7 : ℚ) / 337, (10 : ℚ) / 361], (19627 : ℚ) / 67, ⟨585, 18, (59 : ℚ) / 67⟩⟩,
+  ⟨6, 7, 76545, (300056400 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (3 : ℚ) / 217, (4 : ℚ) / 217, (16 : ℚ) / 651], (45955 : ℚ) / 158, ⟨581, 18, (56 : ℚ) / 79⟩⟩,
+  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (17 : ℚ) / 1752, (7 : ℚ) / 541, (18 : ℚ) / 1043, (24 : ℚ) / 1043], (22523 : ℚ) / 78, ⟨577, 18, (20 : ℚ) / 39⟩⟩,
+  ⟨6, 7, 81081, (317837520 : ℚ) / 799, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (5 : ℚ) / 717, (11 : ℚ) / 1183, (14 : ℚ) / 1129, (27 : ℚ) / 1633, (36 : ℚ) / 1633], (158919 : ℚ) / 554, ⟨573, 18, (198 : ℚ) / 277⟩⟩,
+  ⟨6, 7, 98865, (387550800 : ℚ) / 799, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225, (264196 : ℚ) / 3629025], [(1 : ℚ) / 1807, (5 : ℚ) / 959, (13 : ℚ) / 1870, (17 : ℚ) / 1834, (34 : ℚ) / 2751, (41 : ℚ) / 2488, (41 : ℚ) / 1866], (22180 : ℚ) / 77, ⟨576, 18, (8 : ℚ) / 77⟩⟩,
+  ⟨7, 6, 180075, (705894000 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219], (7001 : ℚ) / 25, ⟨560, 18, (2 : ℚ) / 25⟩⟩,
+  ⟨7, 6, 756315, (2964754800 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (4 : ℚ) / 1101, (5 : ℚ) / 1032, (5 : ℚ) / 774, (10 : ℚ) / 1161, (14 : ℚ) / 1219], (10153 : ℚ) / 35, ⟨580, 18, (6 : ℚ) / 35⟩⟩,
+  ⟨7, 6, 694575, (2722734000 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381, (17 : ℚ) / 633], (7649 : ℚ) / 27, ⟨566, 18, (16 : ℚ) / 27⟩⟩,
+  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (4 : ℚ) / 265, (16 : ℚ) / 795], (31893 : ℚ) / 112, ⟨569, 18, (29 : ℚ) / 56⟩⟩,
+  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (5 : ℚ) / 498, (3 : ℚ) / 224, (1 : ℚ) / 56], (48051 : ℚ) / 170, ⟨565, 18, (26 : ℚ) / 85⟩⟩,
+  ⟨7, 6, 1240029, (4860913680 : ℚ) / 611, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (9 : ℚ) / 1279, (7 : ℚ) / 746, (10 : ℚ) / 799, (40 : ℚ) / 2397], (61791 : ℚ) / 220, ⟨561, 18, (81 : ℚ) / 110⟩⟩,
   ⟨7, 6, 1355211, (408648240 : ℚ) / 47, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (2 : ℚ) / 381, (7 : ℚ) / 1000, (7 : ℚ) / 750, (14 : ℚ) / 1125, (56 : ℚ) / 3375], (57383 : ℚ) / 204, ⟨562, 18, (59 : ℚ) / 102⟩⟩,
-  ⟨8, 5, 5294205, (494125800 : ℚ) / 11, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707], (15208 : ℚ) / 55, ⟨553, 18, (1 : ℚ) / 55⟩⟩,
-  ⟨8, 5, 6251175, (583443000 : ℚ) / 11, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 569, (4 : ℚ) / 569, (16 : ℚ) / 1707], (16938 : ℚ) / 61, ⟨555, 18, (21 : ℚ) / 61⟩⟩,
-  ⟨8, 5, 13640319, (115736040 : ℚ), [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263, (10 : ℚ) / 509], (11351 : ℚ) / 41, ⟨553, 18, (29 : ℚ) / 41⟩⟩,
-  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (6 : ℚ) / 829, (4 : ℚ) / 363, (16 : ℚ) / 1089], (3090 : ℚ) / 11, ⟨561, 18, (9 : ℚ) / 11⟩⟩,
-  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (4 : ℚ) / 499, (9 : ℚ) / 842, (6 : ℚ) / 421], (30307 : ℚ) / 108, ⟨561, 18, (13 : ℚ) / 54⟩⟩,
+  ⟨8, 5, 5294205, (494125800 : ℚ) / 11, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381], (53185 : ℚ) / 194, ⟨548, 18, (29 : ℚ) / 97⟩⟩,
+  ⟨8, 5, 6251175, (583443000 : ℚ) / 11, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (5 : ℚ) / 1364, (5 : ℚ) / 1023, (9 : ℚ) / 1381, (12 : ℚ) / 1381], (111777 : ℚ) / 406, ⟨550, 18, (127 : ℚ) / 203⟩⟩,
+  ⟨8, 5, 13640319, (115736040 : ℚ), [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652, (10 : ℚ) / 509], (38995 : ℚ) / 142, ⟨549, 18, (16 : ℚ) / 71⟩⟩,
+  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (4 : ℚ) / 363, (16 : ℚ) / 1089], (416637 : ℚ) / 1496, ⟨557, 18, (1 : ℚ) / 748⟩⟩,
+  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (5 : ℚ) / 684, (5 : ℚ) / 513, (17 : ℚ) / 1308], (47549 : ℚ) / 172, ⟨552, 18, (77 : ℚ) / 86⟩⟩,
   ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (100 : ℚ) / 2809], [(1 : ℚ) / 1807, (1 : ℚ) / 185, (4 : ℚ) / 555, (16 : ℚ) / 1665, (22 : ℚ) / 1717], (19333 : ℚ) / 70, ⟨552, 18, (13 : ℚ) / 35⟩⟩,
-  ⟨9, 4, 56260575, (110270727000 : ℚ) / 173, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263], (24561 : ℚ) / 94, ⟨522, 18, (27 : ℚ) / 47⟩⟩,
-  ⟨9, 4, 122762871, (240615227160 : ℚ) / 173, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 526, (2 : ℚ) / 263], (113635 : ℚ) / 426, ⟨533, 18, (106 : ℚ) / 213⟩⟩,
-  ⟨9, 4, 301327047, (590601012120 : ℚ) / 173, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (6 : ℚ) / 829, (7 : ℚ) / 485], (20283 : ℚ) / 76, ⟨533, 18, (29 : ℚ) / 38⟩⟩,
-  ⟨9, 4, 435250179, (853090350840 : ℚ) / 173, [(4 : ℚ) / 7225, (31684 : ℚ) / 12006225, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1439, (3 : ℚ) / 323, (4 : ℚ) / 323], (23384 : ℚ) / 87, ⟨537, 18, (49 : ℚ) / 87⟩⟩,
+  ⟨9, 4, 56260575, (110270727000 : ℚ) / 173, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652], (27977 : ℚ) / 108, ⟨518, 18, (5 : ℚ) / 54⟩⟩,
+  ⟨9, 4, 122762871, (240615227160 : ℚ) / 173, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (1 : ℚ) / 267, (4 : ℚ) / 801, (11 : ℚ) / 1652], (16135 : ℚ) / 61, ⟨529, 18, (1 : ℚ) / 61⟩⟩,
+  ⟨9, 4, 301327047, (590601012120 : ℚ) / 173, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (6724 : ℚ) / 680625, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 751, (3 : ℚ) / 563, (7 : ℚ) / 485], (19571 : ℚ) / 74, ⟨528, 18, (35 : ℚ) / 37⟩⟩,
+  ⟨9, 4, 435250179, (853090350840 : ℚ) / 173, [(4 : ℚ) / 7225, (7396 : ℚ) / 1334025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (5 : ℚ) / 1002, (3 : ℚ) / 373, (4 : ℚ) / 373], (30439 : ℚ) / 115, ⟨529, 18, (43 : ℚ) / 115⟩⟩,
   ⟨9, 4, 682050985, (1336819930600 : ℚ) / 173, [(4 : ℚ) / 7225, (6724 : ℚ) / 680625, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (10 : ℚ) / 1731, (5 : ℚ) / 649, (3 : ℚ) / 292], (7220 : ℚ) / 27, ⟨534, 18, (22 : ℚ) / 27⟩⟩
 ]
 
@@ -5338,157 +5340,154 @@ theorem cells_14_P_baseLcm_i0_ok :
     cells_14_P_baseLcm_i0.all (checkCellRow 14 B_scen_14_P_baseLcm) = true :=
   StagedCells.list_all_of_split 26 cells_14_P_baseLcm_i0 (checkCellRow 14 B_scen_14_P_baseLcm) cells_14_P_baseLcm_i0_ok_p1 cells_14_P_baseLcm_i0_ok_p2
 
-def prevCells_14_P_baseLcm_i0_s21 : List CellRow := [
-  ⟨3, 10, 27, (30240 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (3 : ℚ) / 1042, (2 : ℚ) / 521, (8 : ℚ) / 1563, (17 : ℚ) / 2491, (9 : ℚ) / 989, (12 : ℚ) / 989, (16 : ℚ) / 989, (39 : ℚ) / 1808], (47133 : ℚ) / 134, ⟨703, 18, (32 : ℚ) / 67⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (3 : ℚ) / 1042, (2 : ℚ) / 521, (8 : ℚ) / 1563, (17 : ℚ) / 2491, (9 : ℚ) / 989, (12 : ℚ) / 989, (16 : ℚ) / 989, (39 : ℚ) / 1808], (19187 : ℚ) / 54, ⟨710, 18, (17 : ℚ) / 27⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1801, (8 : ℚ) / 1801, (5 : ℚ) / 844, (5 : ℚ) / 633, (15 : ℚ) / 1424, (5 : ℚ) / 356, (5 : ℚ) / 267, (11 : ℚ) / 163], (58509 : ℚ) / 172, ⟨680, 18, (29 : ℚ) / 86⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116, (19 : ℚ) / 347], (36613 : ℚ) / 110, ⟨665, 18, (38 : ℚ) / 55⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116, (19 : ℚ) / 347], (36613 : ℚ) / 110, ⟨665, 18, (38 : ℚ) / 55⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116, (19 : ℚ) / 347], (36613 : ℚ) / 110, ⟨665, 18, (38 : ℚ) / 55⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116, (19 : ℚ) / 347], (36613 : ℚ) / 110, ⟨665, 18, (38 : ℚ) / 55⟩⟩,
-  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116, (19 : ℚ) / 347], (36613 : ℚ) / 110, ⟨665, 18, (38 : ℚ) / 55⟩⟩,
-  ⟨4, 9, 135, (1058400 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1801, (8 : ℚ) / 1801, (5 : ℚ) / 844, (5 : ℚ) / 633, (15 : ℚ) / 1424, (5 : ℚ) / 356, (5 : ℚ) / 267], (21493 : ℚ) / 65, ⟨661, 18, (21 : ℚ) / 65⟩⟩,
-  ⟨4, 9, 375, (2940000 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1801, (8 : ℚ) / 1801, (5 : ℚ) / 844, (5 : ℚ) / 633, (15 : ℚ) / 1424, (5 : ℚ) / 356, (5 : ℚ) / 267], (36146 : ℚ) / 107, ⟨675, 18, (67 : ℚ) / 107⟩⟩,
-  ⟨4, 9, 625, (4900000 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (25943 : ℚ) / 78, ⟨665, 18, (8 : ℚ) / 39⟩⟩,
-  ⟨4, 9, 441, (3457440 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (42921 : ℚ) / 130, ⟨660, 18, (21 : ℚ) / 65⟩⟩,
-  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (47719 : ℚ) / 144, ⟨662, 18, (55 : ℚ) / 72⟩⟩,
-  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (47719 : ℚ) / 144, ⟨662, 18, (55 : ℚ) / 72⟩⟩,
-  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (33097 : ℚ) / 100, ⟨661, 18, (47 : ℚ) / 50⟩⟩,
-  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (33097 : ℚ) / 100, ⟨661, 18, (47 : ℚ) / 50⟩⟩,
-  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (6 : ℚ) / 1505, (8 : ℚ) / 1505, (11 : ℚ) / 1552, (11 : ℚ) / 1164, (11 : ℚ) / 873, (23 : ℚ) / 1369, (25 : ℚ) / 1116], (14282 : ℚ) / 43, ⟨664, 18, (12 : ℚ) / 43⟩⟩,
-  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (106276 : ℚ) / 1334025], [(1 : ℚ) / 1807, (1 : ℚ) / 341, (3 : ℚ) / 767, (4 : ℚ) / 767, (16 : ℚ) / 2301, (7 : ℚ) / 755, (9 : ℚ) / 728, (3 : ℚ) / 182, (2 : ℚ) / 91], (10503 : ℚ) / 32, ⟨656, 18, (7 : ℚ) / 16⟩⟩,
-  ⟨5, 8, 1875, (3675000 : ℚ) / 517, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (23459 : ℚ) / 76, ⟨617, 18, (13 : ℚ) / 38⟩⟩,
-  ⟨5, 8, 3125, (6125000 : ℚ) / 517, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (46837 : ℚ) / 150, ⟨624, 18, (37 : ℚ) / 75⟩⟩,
-  ⟨5, 8, 3675, (7203000 : ℚ) / 517, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (23817 : ℚ) / 76, ⟨626, 18, (29 : ℚ) / 38⟩⟩,
-  ⟨5, 8, 5145, (10084200 : ℚ) / 517, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (5999 : ℚ) / 19, ⟨631, 18, (9 : ℚ) / 19⟩⟩,
-  ⟨5, 8, 6075, (11907000 : ℚ) / 517, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (3169 : ℚ) / 10, ⟨633, 18, (4 : ℚ) / 5⟩⟩,
-  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (3482 : ℚ) / 11, ⟨633, 18, (1 : ℚ) / 11⟩⟩,
-  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (3482 : ℚ) / 11, ⟨633, 18, (1 : ℚ) / 11⟩⟩,
-  ⟨5, 8, 6435, (1146600 : ℚ) / 47, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (2 : ℚ) / 427, (8 : ℚ) / 1281, (11 : ℚ) / 1321, (15 : ℚ) / 1351, (11 : ℚ) / 743, (38 : ℚ) / 1925], (10471 : ℚ) / 33, ⟨634, 18, (20 : ℚ) / 33⟩⟩,
-  ⟨5, 8, 7605, (14905800 : ℚ) / 517, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (2 : ℚ) / 587, (8 : ℚ) / 1761, (11 : ℚ) / 1816, (5 : ℚ) / 619, (13 : ℚ) / 1207, (19 : ℚ) / 1323, (9 : ℚ) / 470], (4080 : ℚ) / 13, ⟨627, 18, (9 : ℚ) / 13⟩⟩,
-  ⟨6, 7, 21875, (85750000 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (1 : ℚ) / 146, (2 : ℚ) / 219, (8 : ℚ) / 657, (27 : ℚ) / 1663], (80921 : ℚ) / 272, ⟨595, 18, (1 : ℚ) / 136⟩⟩,
-  ⟨6, 7, 25725, (100842000 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (1 : ℚ) / 146, (2 : ℚ) / 219, (8 : ℚ) / 657, (27 : ℚ) / 1663], (14036 : ℚ) / 47, ⟨597, 18, (13 : ℚ) / 47⟩⟩,
-  ⟨6, 7, 84035, (329417200 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (7 : ℚ) / 1004, (7 : ℚ) / 753, (3 : ℚ) / 242, (9 : ℚ) / 286], (33211 : ℚ) / 110, ⟨603, 18, (46 : ℚ) / 55⟩⟩,
-  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (4 : ℚ) / 545, (6 : ℚ) / 613, (4 : ℚ) / 217, (16 : ℚ) / 651], (43735 : ℚ) / 146, ⟨599, 18, (8 : ℚ) / 73⟩⟩,
-  ⟨6, 7, 76545, (300056400 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (3 : ℚ) / 347, (6 : ℚ) / 479, (8 : ℚ) / 479, (21 : ℚ) / 943], (55429 : ℚ) / 186, ⟨596, 18, (1 : ℚ) / 93⟩⟩,
-  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (5 : ℚ) / 539, (6 : ℚ) / 485, (8 : ℚ) / 485, (13 : ℚ) / 591], (15785 : ℚ) / 53, ⟨595, 18, (35 : ℚ) / 53⟩⟩,
-  ⟨6, 7, 81081, (317837520 : ℚ) / 799, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 743, (7 : ℚ) / 780, (7 : ℚ) / 585, (28 : ℚ) / 1755, (112 : ℚ) / 5265], (21361 : ℚ) / 72, ⟨593, 18, (13 : ℚ) / 36⟩⟩,
-  ⟨6, 7, 98865, (387550800 : ℚ) / 799, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (5 : ℚ) / 1044, (5 : ℚ) / 783, (7 : ℚ) / 822, (14 : ℚ) / 1233, (19 : ℚ) / 1255, (76 : ℚ) / 3765], (58323 : ℚ) / 200, ⟨583, 18, (23 : ℚ) / 100⟩⟩,
-  ⟨7, 6, 180075, (705894000 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (7 : ℚ) / 1004, (7 : ℚ) / 753, (3 : ℚ) / 242], (31911 : ℚ) / 112, ⟨569, 18, (47 : ℚ) / 56⟩⟩,
-  ⟨7, 6, 756315, (2964754800 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (7 : ℚ) / 1004, (7 : ℚ) / 753, (3 : ℚ) / 242], (25367 : ℚ) / 86, ⟨589, 18, (40 : ℚ) / 43⟩⟩,
-  ⟨7, 6, 694575, (2722734000 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (4 : ℚ) / 545, (6 : ℚ) / 613, (13 : ℚ) / 477], (14983 : ℚ) / 52, ⟨576, 18, (7 : ℚ) / 26⟩⟩,
-  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (3 : ℚ) / 347, (7 : ℚ) / 457, (24 : ℚ) / 1175], (30701 : ℚ) / 106, ⟨579, 18, (14 : ℚ) / 53⟩⟩,
-  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (8 : ℚ) / 741, (11 : ℚ) / 764, (11 : ℚ) / 573], (5201 : ℚ) / 18, ⟨577, 18, (8 : ℚ) / 9⟩⟩,
-  ⟨7, 6, 1240029, (4860913680 : ℚ) / 611, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (8 : ℚ) / 1055, (10 : ℚ) / 989, (23 : ℚ) / 1706, (27 : ℚ) / 1502], (4023 : ℚ) / 14, ⟨574, 18, (5 : ℚ) / 7⟩⟩,
-  ⟨7, 6, 1355211, (408648240 : ℚ) / 47, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (2 : ℚ) / 381, (7 : ℚ) / 1000, (7 : ℚ) / 750, (14 : ℚ) / 1125, (56 : ℚ) / 3375], (57383 : ℚ) / 204, ⟨562, 18, (59 : ℚ) / 102⟩⟩,
-  ⟨8, 5, 5294205, (494125800 : ℚ) / 11, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (4 : ℚ) / 545, (6 : ℚ) / 613], (3070 : ℚ) / 11, ⟨558, 18, (2 : ℚ) / 11⟩⟩,
-  ⟨8, 5, 6251175, (583443000 : ℚ) / 11, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (4 : ℚ) / 545, (6 : ℚ) / 613], (17656 : ℚ) / 63, ⟨560, 18, (32 : ℚ) / 63⟩⟩,
-  ⟨8, 5, 13640319, (115736040 : ℚ), [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (3 : ℚ) / 347, (22 : ℚ) / 1099], (41375 : ℚ) / 148, ⟨559, 18, (9 : ℚ) / 74⟩⟩,
-  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (5 : ℚ) / 407, (20 : ℚ) / 1221], (19081 : ℚ) / 67, ⟨569, 18, (39 : ℚ) / 67⟩⟩,
-  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (1 : ℚ) / 123, (4 : ℚ) / 369, (11 : ℚ) / 761], (44681 : ℚ) / 158, ⟨565, 18, (46 : ℚ) / 79⟩⟩,
-  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (4 : ℚ) / 743, (16 : ℚ) / 2229, (64 : ℚ) / 6687, (135 : ℚ) / 10579], (29564 : ℚ) / 107, ⟨552, 18, (64 : ℚ) / 107⟩⟩,
-  ⟨9, 4, 56260575, (110270727000 : ℚ) / 173, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (3 : ℚ) / 347], (86105 : ℚ) / 326, ⟨528, 18, (41 : ℚ) / 163⟩⟩,
-  ⟨9, 4, 122762871, (240615227160 : ℚ) / 173, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (3 : ℚ) / 347], (21567 : ℚ) / 80, ⟨539, 18, (7 : ℚ) / 40⟩⟩,
-  ⟨9, 4, 301327047, (590601012120 : ℚ) / 173, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (2149156 : ℚ) / 317018025, (4251844 : ℚ) / 177822225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 1051, (5 : ℚ) / 292], (15181 : ℚ) / 56, ⟨542, 18, (5 : ℚ) / 28⟩⟩,
-  ⟨9, 4, 435250179, (853090350840 : ℚ) / 173, [(4 : ℚ) / 7225, (58564 : ℚ) / 28998225, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225], [(1 : ℚ) / 1807, (3 : ℚ) / 2047, (5 : ℚ) / 533, (18 : ℚ) / 1439], (12471 : ℚ) / 46, ⟨542, 18, (5 : ℚ) / 23⟩⟩,
-  ⟨9, 4, 682050985, (1336819930600 : ℚ) / 173, [(4 : ℚ) / 7225, (2149156 : ℚ) / 317018025, (857476 : ℚ) / 55577025, (4251844 : ℚ) / 177822225], [(1 : ℚ) / 1807, (11 : ℚ) / 1937, (15 : ℚ) / 1981, (20 : ℚ) / 1981], (12853 : ℚ) / 48, ⟨535, 18, (13 : ℚ) / 24⟩⟩
+def prevCells_14_P_baseLcm_i0_s22 : List CellRow := [
+  ⟨3, 10, 27, (30240 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 301, (4 : ℚ) / 903, (7 : ℚ) / 1185, (27 : ℚ) / 3428, (9 : ℚ) / 857, (12 : ℚ) / 857, (16 : ℚ) / 857, (10 : ℚ) / 253], (105955 : ℚ) / 312, ⟨679, 18, (31 : ℚ) / 156⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 301, (4 : ℚ) / 903, (7 : ℚ) / 1185, (27 : ℚ) / 3428, (9 : ℚ) / 857, (12 : ℚ) / 857, (16 : ℚ) / 857, (10 : ℚ) / 253], (52849 : ℚ) / 154, ⟨686, 18, (27 : ℚ) / 77⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 301, (4 : ℚ) / 903, (7 : ℚ) / 1185, (27 : ℚ) / 3428, (9 : ℚ) / 857, (12 : ℚ) / 857, (16 : ℚ) / 857, (17 : ℚ) / 227], (19306 : ℚ) / 57, ⟨677, 18, (23 : ℚ) / 57⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (13 : ℚ) / 405, (11 : ℚ) / 257], (22717 : ℚ) / 70, ⟨649, 18, (2 : ℚ) / 35⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (13 : ℚ) / 405, (11 : ℚ) / 257], (22717 : ℚ) / 70, ⟨649, 18, (2 : ℚ) / 35⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (13 : ℚ) / 405, (11 : ℚ) / 257], (22717 : ℚ) / 70, ⟨649, 18, (2 : ℚ) / 35⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (13 : ℚ) / 405, (11 : ℚ) / 257], (22717 : ℚ) / 70, ⟨649, 18, (2 : ℚ) / 35⟩⟩,
+  ⟨3, 10, 45, (50400 : ℚ) / 481, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025, (2010724 : ℚ) / 14175225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (13 : ℚ) / 405, (11 : ℚ) / 257], (22717 : ℚ) / 70, ⟨649, 18, (2 : ℚ) / 35⟩⟩,
+  ⟨4, 9, 135, (1058400 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 301, (4 : ℚ) / 903, (7 : ℚ) / 1185, (27 : ℚ) / 3428, (9 : ℚ) / 857, (12 : ℚ) / 857, (16 : ℚ) / 857], (47509 : ℚ) / 144, ⟨659, 18, (61 : ℚ) / 72⟩⟩,
+  ⟨4, 9, 375, (2940000 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 301, (4 : ℚ) / 903, (7 : ℚ) / 1185, (27 : ℚ) / 3428, (9 : ℚ) / 857, (12 : ℚ) / 857, (16 : ℚ) / 857], (13483 : ℚ) / 40, ⟨674, 18, (3 : ℚ) / 20⟩⟩,
+  ⟨4, 9, 625, (4900000 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (7431076 : ℚ) / 69806025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (10 : ℚ) / 253], (27615 : ℚ) / 86, ⟨642, 18, (9 : ℚ) / 43⟩⟩,
+  ⟨4, 9, 441, (3457440 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (11652 : ℚ) / 37, ⟨629, 18, (31 : ℚ) / 37⟩⟩,
+  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (13594 : ℚ) / 43, ⟨632, 18, (12 : ℚ) / 43⟩⟩,
+  ⟨4, 9, 525, (4116000 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (13594 : ℚ) / 43, ⟨632, 18, (12 : ℚ) / 43⟩⟩,
+  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (70723 : ℚ) / 224, ⟨631, 18, (51 : ℚ) / 112⟩⟩,
+  ⟨4, 9, 495, (352800 : ℚ) / 241, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (70723 : ℚ) / 224, ⟨631, 18, (51 : ℚ) / 112⟩⟩,
+  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813, (11 : ℚ) / 163], (21549 : ℚ) / 68, ⟨633, 18, (27 : ℚ) / 34⟩⟩,
+  ⟨4, 9, 585, (4586400 : ℚ) / 2651, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025, (121 : ℚ) / 900], [(1 : ℚ) / 1807, (2 : ℚ) / 587, (8 : ℚ) / 1761, (11 : ℚ) / 1816, (5 : ℚ) / 619, (13 : ℚ) / 1207, (19 : ℚ) / 1323, (9 : ℚ) / 470, (11 : ℚ) / 163], (65109 : ℚ) / 208, ⟨626, 18, (5 : ℚ) / 104⟩⟩,
+  ⟨5, 8, 1875, (3675000 : ℚ) / 517, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (22478 : ℚ) / 73, ⟨615, 18, (61 : ℚ) / 73⟩⟩,
+  ⟨5, 8, 3125, (6125000 : ℚ) / 517, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (47347 : ℚ) / 152, ⟨622, 18, (75 : ℚ) / 76⟩⟩,
+  ⟨5, 8, 3675, (7203000 : ℚ) / 517, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (24385 : ℚ) / 78, ⟨625, 18, (10 : ℚ) / 39⟩⟩,
+  ⟨5, 8, 5145, (10084200 : ℚ) / 517, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (19214 : ℚ) / 61, ⟨629, 18, (59 : ℚ) / 61⟩⟩,
+  ⟨5, 8, 6075, (11907000 : ℚ) / 517, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (23711 : ℚ) / 75, ⟨632, 18, (22 : ℚ) / 75⟩⟩,
+  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (41053 : ℚ) / 130, ⟨631, 18, (38 : ℚ) / 65⟩⟩,
+  ⟨5, 8, 5775, (1029000 : ℚ) / 47, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (41053 : ℚ) / 130, ⟨631, 18, (38 : ℚ) / 65⟩⟩,
+  ⟨5, 8, 6435, (1146600 : ℚ) / 47, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 1071, (5 : ℚ) / 803, (9 : ℚ) / 1084, (3 : ℚ) / 271, (4 : ℚ) / 271, (16 : ℚ) / 813], (41468 : ℚ) / 131, ⟨633, 18, (13 : ℚ) / 131⟩⟩,
+  ⟨5, 8, 7605, (14905800 : ℚ) / 517, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (2 : ℚ) / 587, (8 : ℚ) / 1761, (11 : ℚ) / 1816, (5 : ℚ) / 619, (13 : ℚ) / 1207, (19 : ℚ) / 1323, (9 : ℚ) / 470], (4080 : ℚ) / 13, ⟨627, 18, (9 : ℚ) / 13⟩⟩,
+  ⟨6, 7, 21875, (85750000 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 197, (4 : ℚ) / 591, (5 : ℚ) / 554, (10 : ℚ) / 831, (19 : ℚ) / 1184], (332079 : ℚ) / 1120, ⟨592, 18, (559 : ℚ) / 560⟩⟩,
+  ⟨6, 7, 25725, (100842000 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 197, (4 : ℚ) / 591, (5 : ℚ) / 554, (10 : ℚ) / 831, (19 : ℚ) / 1184], (12203 : ℚ) / 41, ⟨595, 18, (11 : ℚ) / 41⟩⟩,
+  ⟨6, 7, 84035, (329417200 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (8 : ℚ) / 1561, (3 : ℚ) / 439, (4 : ℚ) / 439, (7 : ℚ) / 576, (9 : ℚ) / 286], (33103 : ℚ) / 110, ⟨601, 18, (48 : ℚ) / 55⟩⟩,
+  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (2 : ℚ) / 277, (8 : ℚ) / 831, (9 : ℚ) / 493, (12 : ℚ) / 493], (38189 : ℚ) / 128, ⟨596, 18, (45 : ℚ) / 64⟩⟩,
+  ⟨6, 7, 76545, (300056400 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (7 : ℚ) / 825, (3 : ℚ) / 242, (2 : ℚ) / 121, (8 : ℚ) / 363], (92597 : ℚ) / 312, ⟨593, 18, (89 : ℚ) / 156⟩⟩,
+  ⟨6, 7, 77175, (302526000 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (18 : ℚ) / 1963, (9 : ℚ) / 736, (3 : ℚ) / 184, (1 : ℚ) / 46], (22244 : ℚ) / 75, ⟨593, 18, (13 : ℚ) / 75⟩⟩,
+  ⟨6, 7, 81081, (317837520 : ℚ) / 799, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (1 : ℚ) / 149, (4 : ℚ) / 447, (16 : ℚ) / 1341, (64 : ℚ) / 4023, (90 : ℚ) / 4243], (38171 : ℚ) / 129, ⟨591, 18, (103 : ℚ) / 129⟩⟩,
+  ⟨6, 7, 98865, (387550800 : ℚ) / 799, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225, (6421156 : ℚ) / 95942025], [(1 : ℚ) / 1807, (5 : ℚ) / 1044, (5 : ℚ) / 783, (7 : ℚ) / 822, (14 : ℚ) / 1233, (19 : ℚ) / 1255, (76 : ℚ) / 3765], (58323 : ℚ) / 200, ⟨583, 18, (23 : ℚ) / 100⟩⟩,
+  ⟨7, 6, 180075, (705894000 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (8 : ℚ) / 1561, (3 : ℚ) / 439, (4 : ℚ) / 439, (7 : ℚ) / 576], (41171 : ℚ) / 145, ⟨567, 18, (127 : ℚ) / 145⟩⟩,
+  ⟨7, 6, 756315, (2964754800 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (8 : ℚ) / 1561, (3 : ℚ) / 439, (4 : ℚ) / 439, (7 : ℚ) / 576], (17639 : ℚ) / 60, ⟨587, 18, (29 : ℚ) / 30⟩⟩,
+  ⟨7, 6, 694575, (2722734000 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (2 : ℚ) / 277, (8 : ℚ) / 831, (17 : ℚ) / 633], (293785 : ℚ) / 1024, ⟨573, 20, (409 : ℚ) / 512⟩⟩,
+  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (7 : ℚ) / 825, (4 : ℚ) / 265, (16 : ℚ) / 795], (1442 : ℚ) / 5, ⟨576, 18, (4 : ℚ) / 5⟩⟩,
+  ⟨7, 6, 1188495, (4658900400 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (10 : ℚ) / 941, (7 : ℚ) / 494, (11 : ℚ) / 582], (36251 : ℚ) / 126, ⟨575, 18, (26 : ℚ) / 63⟩⟩,
+  ⟨7, 6, 1240029, (4860913680 : ℚ) / 611, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 662, (10 : ℚ) / 993, (17 : ℚ) / 1266, (27 : ℚ) / 1508], (55025 : ℚ) / 192, ⟨573, 18, (17 : ℚ) / 96⟩⟩,
+  ⟨7, 6, 1355211, (408648240 : ℚ) / 47, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225, (91204 : ℚ) / 1782225], [(1 : ℚ) / 1807, (2 : ℚ) / 381, (7 : ℚ) / 1000, (7 : ℚ) / 750, (14 : ℚ) / 1125, (56 : ℚ) / 3375], (57383 : ℚ) / 204, ⟨562, 18, (59 : ℚ) / 102⟩⟩,
+  ⟨8, 5, 5294205, (494125800 : ℚ) / 11, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (2 : ℚ) / 277, (8 : ℚ) / 831], (33608 : ℚ) / 121, ⟨555, 18, (61 : ℚ) / 121⟩⟩,
+  ⟨8, 5, 6251175, (583443000 : ℚ) / 11, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (2 : ℚ) / 277, (8 : ℚ) / 831], (29565 : ℚ) / 106, ⟨557, 18, (44 : ℚ) / 53⟩⟩,
+  ⟨8, 5, 13640319, (115736040 : ℚ), [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (7 : ℚ) / 825, (10 : ℚ) / 513], (26161 : ℚ) / 94, ⟨556, 18, (29 : ℚ) / 47⟩⟩,
+  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (5 : ℚ) / 417, (11 : ℚ) / 688], (11626 : ℚ) / 41, ⟨567, 18, (5 : ℚ) / 41⟩⟩,
+  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (4 : ℚ) / 495, (5 : ℚ) / 464, (5 : ℚ) / 348], (38357 : ℚ) / 136, ⟨564, 18, (5 : ℚ) / 68⟩⟩,
+  ⟨8, 5, 33480783, (3124873080 : ℚ) / 11, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025, (315844 : ℚ) / 8910225], [(1 : ℚ) / 1807, (4 : ℚ) / 743, (16 : ℚ) / 2229, (64 : ℚ) / 6687, (135 : ℚ) / 10579], (29564 : ℚ) / 107, ⟨552, 18, (64 : ℚ) / 107⟩⟩,
+  ⟨9, 4, 56260575, (110270727000 : ℚ) / 173, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (7 : ℚ) / 825], (4203 : ℚ) / 16, ⟨525, 18, (3 : ℚ) / 8⟩⟩,
+  ⟨9, 4, 122762871, (240615227160 : ℚ) / 173, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (7 : ℚ) / 825], (30569 : ℚ) / 114, ⟨536, 18, (17 : ℚ) / 57⟩⟩,
+  ⟨9, 4, 301327047, (590601012120 : ℚ) / 173, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (91204 : ℚ) / 12215025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (2 : ℚ) / 381, (8 : ℚ) / 475], (31817 : ℚ) / 118, ⟨539, 18, (16 : ℚ) / 59⟩⟩,
+  ⟨9, 4, 435250179, (853090350840 : ℚ) / 173, [(4 : ℚ) / 7225, (111556 : ℚ) / 50339025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (3 : ℚ) / 1805, (5 : ℚ) / 528, (5 : ℚ) / 396], (30791 : ℚ) / 114, ⟨540, 18, (11 : ℚ) / 57⟩⟩,
+  ⟨9, 4, 682050985, (1336819930600 : ℚ) / 173, [(4 : ℚ) / 7225, (91204 : ℚ) / 12215025, (872356 : ℚ) / 54686025, (2116 : ℚ) / 87025], [(1 : ℚ) / 1807, (10 : ℚ) / 1731, (5 : ℚ) / 649, (3 : ℚ) / 292], (7220 : ℚ) / 27, ⟨534, 18, (22 : ℚ) / 27⟩⟩
 ]
 
-theorem prevCells_14_P_baseLcm_i0_s21_ok_p1 :
-    (prevCells_14_P_baseLcm_i0_s21.take 26).all (checkCellRow 14 ((19187 : ℚ) / 54)) = true := by
+theorem prevCells_14_P_baseLcm_i0_s22_ok_p1 :
+    (prevCells_14_P_baseLcm_i0_s22.take 26).all (checkCellRow 14 ((52849 : ℚ) / 154)) = true := by
   decide +kernel
 
-theorem prevCells_14_P_baseLcm_i0_s21_ok_p2 :
-    (prevCells_14_P_baseLcm_i0_s21.drop 26).all (checkCellRow 14 ((19187 : ℚ) / 54)) = true := by
+theorem prevCells_14_P_baseLcm_i0_s22_ok_p2 :
+    (prevCells_14_P_baseLcm_i0_s22.drop 26).all (checkCellRow 14 ((52849 : ℚ) / 154)) = true := by
   decide +kernel
 
-theorem prevCells_14_P_baseLcm_i0_s21_ok :
-    prevCells_14_P_baseLcm_i0_s21.all (checkCellRow 14 ((19187 : ℚ) / 54)) = true :=
-  StagedCells.list_all_of_split 26 prevCells_14_P_baseLcm_i0_s21 (checkCellRow 14 ((19187 : ℚ) / 54)) prevCells_14_P_baseLcm_i0_s21_ok_p1 prevCells_14_P_baseLcm_i0_s21_ok_p2
+theorem prevCells_14_P_baseLcm_i0_s22_ok :
+    prevCells_14_P_baseLcm_i0_s22.all (checkCellRow 14 ((52849 : ℚ) / 154)) = true :=
+  StagedCells.list_all_of_split 26 prevCells_14_P_baseLcm_i0_s22 (checkCellRow 14 ((52849 : ℚ) / 154)) prevCells_14_P_baseLcm_i0_s22_ok_p1 prevCells_14_P_baseLcm_i0_s22_ok_p2
 
-def lam_14_P_baseLcm_i0_s21 : List (ℕ × ℚ) := [(3, (3729874327062101829909197 : ℚ)), (4, (241000711857198991374286 : ℚ)), (5, (10038707542226131041371 : ℚ)), (6, (861386181651981817536 : ℚ)), (7, (243959023474861983288 : ℚ)), (8, (43121427705652586877 : ℚ)), (9, (4573400052608101998 : ℚ))]
+def lam_14_P_baseLcm_i0_s22 : List (ℕ × ℚ) := [(3, (658472255239597242016396 : ℚ)), (4, (216888094611198037554808 : ℚ)), (5, (9014514344923749568845 : ℚ)), (6, (748657166297289593789 : ℚ)), (7, (212032274370910689150 : ℚ)), (8, (36171497914252255067 : ℚ)), (9, (3957693542265656794 : ℚ))]
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p1_p1 :
-    ((prevCells_14_P_baseLcm_i0_s21.take 26).take 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true := by
+theorem lam_14_P_baseLcm_i0_s22_ok_p1_p1 :
+    ((prevCells_14_P_baseLcm_i0_s22.take 26).take 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true := by
   decide +kernel
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p1_p2 :
-    ((prevCells_14_P_baseLcm_i0_s21.take 26).drop 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true := by
+theorem lam_14_P_baseLcm_i0_s22_ok_p1_p2 :
+    ((prevCells_14_P_baseLcm_i0_s22.take 26).drop 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true := by
   decide +kernel
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p1 :
-    (prevCells_14_P_baseLcm_i0_s21.take 26).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true :=
-  StagedCells.list_all_of_split 13 (prevCells_14_P_baseLcm_i0_s21.take 26) (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) lam_14_P_baseLcm_i0_s21_ok_p1_p1 lam_14_P_baseLcm_i0_s21_ok_p1_p2
+theorem lam_14_P_baseLcm_i0_s22_ok_p1 :
+    (prevCells_14_P_baseLcm_i0_s22.take 26).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true :=
+  StagedCells.list_all_of_split 13 (prevCells_14_P_baseLcm_i0_s22.take 26) (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) lam_14_P_baseLcm_i0_s22_ok_p1_p1 lam_14_P_baseLcm_i0_s22_ok_p1_p2
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p2_p1 :
-    ((prevCells_14_P_baseLcm_i0_s21.drop 26).take 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true := by
+theorem lam_14_P_baseLcm_i0_s22_ok_p2_p1 :
+    ((prevCells_14_P_baseLcm_i0_s22.drop 26).take 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true := by
   decide +kernel
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p2_p2 :
-    ((prevCells_14_P_baseLcm_i0_s21.drop 26).drop 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true := by
+theorem lam_14_P_baseLcm_i0_s22_ok_p2_p2 :
+    ((prevCells_14_P_baseLcm_i0_s22.drop 26).drop 13).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true := by
   decide +kernel
 
-theorem lam_14_P_baseLcm_i0_s21_ok_p2 :
-    (prevCells_14_P_baseLcm_i0_s21.drop 26).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true :=
-  StagedCells.list_all_of_split 13 (prevCells_14_P_baseLcm_i0_s21.drop 26) (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) lam_14_P_baseLcm_i0_s21_ok_p2_p1 lam_14_P_baseLcm_i0_s21_ok_p2_p2
+theorem lam_14_P_baseLcm_i0_s22_ok_p2 :
+    (prevCells_14_P_baseLcm_i0_s22.drop 26).all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true :=
+  StagedCells.list_all_of_split 13 (prevCells_14_P_baseLcm_i0_s22.drop 26) (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) lam_14_P_baseLcm_i0_s22_ok_p2_p1 lam_14_P_baseLcm_i0_s22_ok_p2_p2
 
-theorem lam_14_P_baseLcm_i0_s21_ok :
-    prevCells_14_P_baseLcm_i0_s21.all (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) = true :=
-  StagedCells.list_all_of_split 26 prevCells_14_P_baseLcm_i0_s21 (checkCellLambdaRow lam_14_P_baseLcm_i0_s21) lam_14_P_baseLcm_i0_s21_ok_p1 lam_14_P_baseLcm_i0_s21_ok_p2
+theorem lam_14_P_baseLcm_i0_s22_ok :
+    prevCells_14_P_baseLcm_i0_s22.all (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) = true :=
+  StagedCells.list_all_of_split 26 prevCells_14_P_baseLcm_i0_s22 (checkCellLambdaRow lam_14_P_baseLcm_i0_s22) lam_14_P_baseLcm_i0_s22_ok_p1 lam_14_P_baseLcm_i0_s22_ok_p2
 
-def dmaxW_14_P_baseLcm_i0_s21 : List GcdShiftGen.DmaxWitness := [
-  ⟨2, 12, 278, 2, (31684 : ℚ) / 12006225, (1 : ℚ), ⟨637, 18, (25 : ℚ) / 224⟩⟩,
-  ⟨3, 11, 436, 6, (6724 : ℚ) / 680625, (1 : ℚ), ⟨638, 18, (6 : ℚ) / 35⟩⟩,
-  ⟨4, 10, 422, 48, (872356 : ℚ) / 54686025, (1 : ℚ), ⟨649, 18, (1 : ℚ) / 41⟩⟩,
-  ⟨5, 9, 395, 480, (2116 : ℚ) / 87025, (1 : ℚ), ⟨664, 18, (9 : ℚ) / 20⟩⟩
+def dmaxW_14_P_baseLcm_i0_s22 : List GcdShiftGen.DmaxWitness := [
+  ⟨2, 11, 432, 6, (7396 : ℚ) / 1334025, (1 : ℚ), ⟨665, 18, (11 : ℚ) / 30⟩⟩,
+  ⟨2, 12, 432, 2, (7396 : ℚ) / 1334025, (1 : ℚ), ⟨630, 18, (13 : ℚ) / 20⟩⟩,
+  ⟨3, 11, 436, 6, (6724 : ℚ) / 680625, (1 : ℚ), ⟨613, 18, (83 : ℚ) / 93⟩⟩
 ]
 
-theorem dmaxW_14_P_baseLcm_i0_s21_ok :
-    dmaxW_14_P_baseLcm_i0_s21.all (checkDmaxWitnessCellRowQ 128 14 (GcdShiftGen.dmaxTable 14) StagedCellsLow.sharpM_14 B_target_14_P_baseLcm lam_14_P_baseLcm_i0_s21) = true := by
+theorem dmaxW_14_P_baseLcm_i0_s22_ok :
+    dmaxW_14_P_baseLcm_i0_s22.all (checkDmaxWitnessCellRowQ 128 14 (GcdShiftGen.dmaxTable 14) StagedCellsLow.sharpM_14 B_target_14_P_baseLcm lam_14_P_baseLcm_i0_s22) = true := by
   decide +kernel
 
-def B_prior_14_P_baseLcm_i0_s21 : ℚ := (19187 : ℚ) / 54
+def B_prior_14_P_baseLcm_i0_s22 : ℚ := (52849 : ℚ) / 154
 
-def pdW_14_P_baseLcm_i0_s21 : List PddWitness := [
-  ⟨2, 9, 278, (22 : ℚ), ⟨710, 18, (89 : ℚ) / 148⟩, 356, 4, 17, 100⟩,
-  ⟨2, 10, 278, (17 : ℚ), ⟨702, 18, (79 : ℚ) / 100⟩, 356, 1, 68, 100⟩,
-  ⟨2, 11, 278, (14 : ℚ), ⟨691, 18, (67 : ℚ) / 70⟩, 356, 1, 68, 100⟩,
-  ⟨3, 7, 436, (63 : ℚ), ⟨707, 18, (42 : ℚ) / 47⟩, 356, 1, 68, 100⟩,
-  ⟨3, 8, 436, (40 : ℚ), ⟨697, 18, (11 : ℚ) / 89⟩, 356, 1, 68, 100⟩,
-  ⟨3, 9, 436, (31 : ℚ), ⟨688, 18, (1 : ℚ) / 272⟩, 356, 1, 68, 100⟩,
-  ⟨3, 10, 436, (27 : ℚ), ⟨680, 18, (5 : ℚ) / 57⟩, 356, 1, 68, 100⟩,
-  ⟨4, 6, 422, (176 : ℚ), ⟨698, 18, (1 : ℚ) / 37⟩, 356, 1, 68, 100⟩,
-  ⟨4, 7, 422, (120 : ℚ), ⟨687, 18, (5 : ℚ) / 46⟩, 356, 1, 68, 100⟩,
-  ⟨4, 8, 422, (109 : ℚ), ⟨679, 18, (2 : ℚ) / 19⟩, 356, 1, 68, 100⟩,
-  ⟨4, 9, 422, (112 : ℚ), ⟨672, 18, (30 : ℚ) / 37⟩, 356, 1, 68, 100⟩,
-  ⟨5, 5, 395, (676 : ℚ), ⟨697, 18, (27 : ℚ) / 40⟩, 356, 1, 68, 100⟩,
-  ⟨5, 6, 395, (468 : ℚ), ⟨686, 18, (29 : ℚ) / 40⟩, 356, 1, 68, 100⟩,
-  ⟨5, 7, 395, (494 : ℚ), ⟨680, 18, (2 : ℚ) / 47⟩, 356, 1, 68, 100⟩,
-  ⟨5, 8, 395, (564 : ℚ), ⟨674, 18, (75 : ℚ) / 109⟩, 356, 1, 68, 100⟩,
-  ⟨6, 4, 357, (4207 : ℚ), ⟨704, 18, (51 : ℚ) / 58⟩, 356, 1, 68, 100⟩,
-  ⟨6, 5, 357, (1807 : ℚ), ⟨690, 18, (9 : ℚ) / 29⟩, 356, 1, 68, 100⟩,
-  ⟨6, 6, 357, (2040 : ℚ), ⟨683, 18, (65 : ℚ) / 86⟩, 356, 1, 68, 100⟩,
-  ⟨6, 7, 357, (2505 : ℚ), ⟨678, 18, (55 : ℚ) / 79⟩, 356, 1, 68, 100⟩,
-  ⟨6, 8, 357, (3004 : ℚ), ⟨673, 18, (29 : ℚ) / 31⟩, 356, 1, 68, 100⟩,
-  ⟨9, 3, 189, (227291 : ℚ), ⟨710, 18, (16 : ℚ) / 37⟩, 356, 64, 107, 10000⟩,
-  ⟨9, 4, 189, (52475 : ℚ), ⟨692, 18, (25 : ℚ) / 34⟩, 356, 1, 68, 100⟩,
-  ⟨9, 5, 189, (78872 : ℚ), ⟨687, 18, (40 : ℚ) / 61⟩, 356, 1, 68, 100⟩,
-  ⟨10, 3, 138, (241330 : ℚ), ⟨707, 18, (50 : ℚ) / 51⟩, 356, 4, 17, 100⟩,
-  ⟨10, 4, 138, (81838 : ℚ), ⟨692, 18, (32 : ℚ) / 59⟩, 356, 1, 68, 100⟩,
-  ⟨11, 3, 10, (580163 : ℚ), ⟨699, 18, (23 : ℚ) / 56⟩, 356, 1, 68, 100⟩
+def pdW_14_P_baseLcm_i0_s22 : List PddWitness := [
+  ⟨2, 8, 432, (7 : ℚ), ⟨682, 18, (6 : ℚ) / 23⟩, 344, 1, 82, 100⟩,
+  ⟨2, 9, 432, (6 : ℚ), ⟨676, 18, (7 : ℚ) / 37⟩, 344, 1, 82, 100⟩,
+  ⟨2, 10, 432, (5 : ℚ), ⟨668, 18, (19 : ℚ) / 23⟩, 344, 1, 82, 100⟩,
+  ⟨3, 7, 436, (16 : ℚ), ⟨664, 18, (10 : ℚ) / 41⟩, 344, 1, 82, 100⟩,
+  ⟨3, 8, 436, (15 : ℚ), ⟨657, 18, (1 : ℚ) / 59⟩, 344, 1, 82, 100⟩,
+  ⟨3, 9, 436, (16 : ℚ), ⟨651, 18, (27 : ℚ) / 37⟩, 344, 1, 82, 100⟩,
+  ⟨3, 10, 436, (17 : ℚ), ⟨646, 18, (23 : ℚ) / 45⟩, 344, 1, 82, 100⟩,
+  ⟨6, 4, 357, (957 : ℚ), ⟨668, 18, (17 : ℚ) / 38⟩, 344, 1, 82, 100⟩,
+  ⟨6, 5, 357, (1436 : ℚ), ⟨663, 18, (23 : ℚ) / 49⟩, 344, 1, 82, 100⟩,
+  ⟨6, 6, 357, (1961 : ℚ), ⟨658, 18, (47 : ℚ) / 60⟩, 344, 1, 82, 100⟩,
+  ⟨6, 7, 357, (2488 : ℚ), ⟨654, 18, (13 : ℚ) / 89⟩, 344, 1, 82, 100⟩,
+  ⟨6, 8, 357, (3003 : ℚ), ⟨649, 18, (27 : ℚ) / 52⟩, 344, 1, 82, 100⟩,
+  ⟨8, 3, 261, (7153 : ℚ), ⟨672, 18, (24 : ℚ) / 25⟩, 344, 1, 82, 100⟩,
+  ⟨8, 4, 261, (13721 : ℚ), ⟨667, 18, (27 : ℚ) / 28⟩, 344, 1, 82, 100⟩,
+  ⟨8, 5, 261, (21571 : ℚ), ⟨663, 18, (94 : ℚ) / 283⟩, 344, 1, 82, 100⟩,
+  ⟨8, 6, 261, (29703 : ℚ), ⟨658, 18, (51 : ℚ) / 71⟩, 344, 1, 82, 100⟩,
+  ⟨9, 3, 207, (17113 : ℚ), ⟨672, 18, (39 : ℚ) / 55⟩, 344, 1, 82, 100⟩,
+  ⟨9, 4, 207, (34139 : ℚ), ⟨667, 18, (50 : ℚ) / 53⟩, 344, 1, 82, 100⟩,
+  ⟨9, 5, 207, (53778 : ℚ), ⟨663, 18, (15 : ℚ) / 46⟩, 344, 1, 82, 100⟩,
+  ⟨10, 3, 138, (40281 : ℚ), ⟨672, 18, (14 : ℚ) / 23⟩, 344, 1, 82, 100⟩,
+  ⟨10, 4, 138, (81628 : ℚ), ⟨667, 18, (29 : ℚ) / 31⟩, 344, 1, 82, 100⟩,
+  ⟨11, 2, 72, (147375 : ℚ), ⟨686, 18, (8 : ℚ) / 33⟩, 344, 256, 322, 100000⟩,
+  ⟨11, 3, 72, (58944 : ℚ), ⟨672, 18, (31 : ℚ) / 53⟩, 344, 1, 82, 100⟩,
+  ⟨12, 2, 3, (147068 : ℚ), ⟨686, 18, (6 : ℚ) / 19⟩, 344, 1024, 805, 1000000⟩
 ]
 
-theorem pdW_14_P_baseLcm_i0_s21_ok_p1 :
-    (pdW_14_P_baseLcm_i0_s21.take 13).all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s21 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s21 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true := by
+theorem pdW_14_P_baseLcm_i0_s22_ok_p1 :
+    (pdW_14_P_baseLcm_i0_s22.take 12).all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s22 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s22 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true := by
   decide +kernel
 
-theorem pdW_14_P_baseLcm_i0_s21_ok_p2 :
-    (pdW_14_P_baseLcm_i0_s21.drop 13).all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s21 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s21 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true := by
+theorem pdW_14_P_baseLcm_i0_s22_ok_p2 :
+    (pdW_14_P_baseLcm_i0_s22.drop 12).all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s22 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s22 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true := by
   decide +kernel
 
-theorem pdW_14_P_baseLcm_i0_s21_ok :
-    pdW_14_P_baseLcm_i0_s21.all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s21 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s21 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true :=
-  StagedCells.list_all_of_split 13 pdW_14_P_baseLcm_i0_s21 (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s21 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s21 NQ_14_P_baseLcm_p_gt_15 facsBase_14) pdW_14_P_baseLcm_i0_s21_ok_p1 pdW_14_P_baseLcm_i0_s21_ok_p2
+theorem pdW_14_P_baseLcm_i0_s22_ok :
+    pdW_14_P_baseLcm_i0_s22.all (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s22 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s22 NQ_14_P_baseLcm_p_gt_15 facsBase_14) = true :=
+  StagedCells.list_all_of_split 12 pdW_14_P_baseLcm_i0_s22 (checkPddWitnessRowQ 128 14 B_prior_14_P_baseLcm_i0_s22 StagedCellsLow.sharpM_14 lam_14_P_baseLcm_i0_s22 NQ_14_P_baseLcm_p_gt_15 facsBase_14) pdW_14_P_baseLcm_i0_s22_ok_p1 pdW_14_P_baseLcm_i0_s22_ok_p2
 
 def tables_14_P_baseLcm : List WIntervalCells := [
   ⟨(1 : ℚ) / 2, (7 : ℚ), cells_14_P_baseLcm_i0⟩
@@ -5506,7 +5505,7 @@ theorem tables_14_P_baseLcm_all_ok :
   · exact cells_14_P_baseLcm_i0_ok
 
 /-- End-to-end `LonelyRunnerPosInt 14` W-sliced `PB → PD` endpoint for `P/baseLcm/p_gt_15`
-(`D = 360360`, `B_scen = 323.4946`, `B_target = 333.0935`,
+(`D = 360360`, `B_scen = 318.1316`, `B_target = 333.0665`,
 `65` primes in `[17..359]`). -/
 theorem lonelyRunnerPosInt_W_14_P_baseLcm_p_gt_15 {S₁ : ℕ}
     (hD : ∀ v : Fin 14 → ℕ,
@@ -5548,12 +5547,12 @@ theorem lonelyRunnerPosInt_W_14_P_baseLcm_p_gt_15 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_14 tables_14_P_baseLcm
     StagedCellsLow.strictDmaxBScen_14 B_target_14_P_baseLcm B_scen_14_P_baseLcm 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_p_gt_15
-    334 16 56 1000 modulus_14_P_baseLcm_p_gt_15 primes_14_P_baseLcm_p_gt_15_primeCert_ok le_rfl B_scen_le_target_14_P_baseLcm
+    334 256 1867 512000 modulus_14_P_baseLcm_p_gt_15 primes_14_P_baseLcm_p_gt_15_primeCert_ok le_rfl B_scen_le_target_14_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_14 tables_14_P_baseLcm_cover tables_14_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
 /-- End-to-end `LonelyRunnerPosInt 14` W-sliced `PB → PD` endpoint for `P/baseLcm/B211`
-(`D = 360360`, `B_scen = 323.4946`, `B_target = 333.0935`,
+(`D = 360360`, `B_scen = 318.1316`, `B_target = 333.0665`,
 `55` primes in `[211..547]`). -/
 theorem lonelyRunnerPosInt_W_14_P_baseLcm_B211 {S₁ : ℕ}
     (hD : ∀ v : Fin 14 → ℕ,
@@ -5595,7 +5594,7 @@ theorem lonelyRunnerPosInt_W_14_P_baseLcm_B211 {S₁ : ℕ}
   let _ := ();
   lonelyRunnerPosInt_of_w_sliced_tables (by omega) StagedCellsLow.strictDmaxCells_14 tables_14_P_baseLcm
     StagedCellsLow.strictDmaxBScen_14 B_target_14_P_baseLcm B_scen_14_P_baseLcm 360360 B_target_14_P_baseLcm primes_14_P_baseLcm_B211
-    334 1 90 100 modulus_14_P_baseLcm_B211 primes_14_P_baseLcm_B211_primeCert_ok le_rfl B_scen_le_target_14_P_baseLcm
+    334 1 93 100 modulus_14_P_baseLcm_B211 primes_14_P_baseLcm_B211_primeCert_ok le_rfl B_scen_le_target_14_P_baseLcm
     StagedCellsLow.strictDmaxCells_ok_14 tables_14_P_baseLcm_cover tables_14_P_baseLcm_all_ok hD hq
     F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
