@@ -2224,4 +2224,568 @@ theorem checkSliceFromCert_sound {ρmin M : ℕ} {W_hi : ℚ} (hW : 0 < W_hi)
 
 end FastKernelDecisionW
 
+/-! ## §5  General Shift Denominator (`Q ≥ 1`, `σ = a / Q`) Extension -/
+
+section GeneralShiftQ
+
+/-- Exact rational sliced Lemma R++ budget test for `(n, j, s)` at `σ = a / Q`, resolution `M`,
+non-coloop rank threshold `ρmin`, and total-weight upper bound `W_hi`. -/
+def RppAllOKWQ (Q ρmin n j s a M : ℕ) (W_hi : ℚ) : Prop :=
+  0 < M ∧
+  2 < Staged.denQ Q n j a ∧
+  (∀ ρ ∈ Finset.Icc ρmin (j - s + 1), ∀ k ∈ Finset.Icc 1 (n - j - 2 + ρ),
+      withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) k ρ M W_hi = true) ∧
+  withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) (n - s) (j - s + 1) M W_hi = true ∧
+  (1 ≤ s → 2 * (Staged.RqQ Q n j a) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2)
+
+instance (Q ρmin n j s a M : ℕ) (W_hi : ℚ) : Decidable (RppAllOKWQ Q ρmin n j s a M W_hi) := by
+  unfold RppAllOKWQ; infer_instance
+
+private theorem denQ_and_RqQ_mono_a {Q n j a₁ a₂ : ℕ} (ha : a₂ ≤ a₁)
+    (hden₁ : 2 < Staged.denQ Q n j a₁) :
+    2 < Staged.denQ Q n j a₂ ∧ 0 ≤ Staged.RqQ Q n j a₂ ∧
+      Staged.RqQ Q n j a₂ ≤ Staged.RqQ Q n j a₁ := by
+  have haq : (a₂ : ℚ) / (Q : ℚ) ≤ (a₁ : ℚ) / (Q : ℚ) :=
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr ha) (Nat.cast_nonneg Q)
+  have hden_le : Staged.denQ Q n j a₁ ≤ Staged.denQ Q n j a₂ := by
+    unfold Staged.denQ
+    linarith
+  have hden₂ : 2 < Staged.denQ Q n j a₂ := lt_of_lt_of_le hden₁ hden_le
+  have hpos₁ : 0 < Staged.denQ Q n j a₁ := by linarith
+  have hdelta_le : Staged.deltaqQ Q n j a₂ ≤ Staged.deltaqQ Q n j a₁ := by
+    unfold Staged.deltaqQ
+    exact one_div_le_one_div_of_le hpos₁ hden_le
+  have hRq_le : Staged.RqQ Q n j a₂ ≤ Staged.RqQ Q n j a₁ := by
+    unfold Staged.RqQ
+    linarith
+  exact ⟨hden₂, Staged.RqQ_nonneg hden₂, hRq_le⟩
+
+theorem rppAllOKWQ_mono_W_hi {Q ρmin n j s a M : ℕ} {W₁ W₂ : ℚ}
+    (hW1 : 0 < W₁) (hW12 : W₁ ≤ W₂) (hok : RppAllOKWQ Q ρmin n j s a M W₂) :
+    RppAllOKWQ Q ρmin n j s a M W₁ := by
+  rcases hok with ⟨hM, hden, hinter, hedge, hcol⟩
+  refine ⟨hM, hden, ?_, withinRppWQ_mono_W_hi hM hW1 hW12 hedge, hcol⟩
+  intro ρ hρ k hk
+  exact withinRppWQ_mono_W_hi hM hW1 hW12 (hinter ρ hρ k hk)
+
+theorem rppAllOKWQ_mono_s_a {Q ρmin n j s₁ s₂ a₁ a₂ M : ℕ} {W_hi : ℚ}
+    (hok : RppAllOKWQ Q ρmin n j s₁ a₁ M W_hi) (hs : s₁ ≤ s₂) (ha : a₂ ≤ a₁)
+    (hedge : withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a₂) (n - s₂) (j - s₂ + 1) M W_hi = true)
+    (hcol : 1 ≤ s₂ → 2 * (Staged.RqQ Q n j a₂) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2) :
+    RppAllOKWQ Q ρmin n j s₂ a₂ M W_hi := by
+  rcases hok with ⟨hM, hden₁, hinter, _, _⟩
+  rcases denQ_and_RqQ_mono_a ha hden₁ with ⟨hden₂, hR2_0, hR_le⟩
+  refine ⟨hM, hden₂, ?_, hedge, hcol⟩
+  intro ρ hρ k hk
+  rw [Finset.mem_Icc] at hρ
+  have hρ_sub : ρ ∈ Finset.Icc ρmin (j - s₁ + 1) :=
+    Finset.mem_Icc.mpr ⟨hρ.1, hρ.2.trans (by omega)⟩
+  exact withinRppWQ_mono_R hR2_0 hR_le (hinter ρ hρ_sub k hk)
+
+theorem flagMargin_indep_polytope_of_rppAllOKWQ {Q n j ρmin a M : ℕ} {W_hi : ℚ} (hn : 1 ≤ n)
+    (u : Fin n → ℝ) (hu : ∀ i, 0 < u i ∧ u i ≤ 1)
+    {M_scale : ℝ} (hM_scale : 0 < M_scale)
+    (V : Submodule ℝ (Fin n → ℝ)) (hvV : (M_scale • u) ∈ V)
+    (hV_dim : Module.finrank ℝ V = j + 1)
+    (hsj : (coloopSet V).card ≤ j)
+    (hmin_rk : ∀ F ⊆ (coloopSet V)ᶜ, F.Nonempty → ρmin ≤ matroidRank V F)
+    (hW_hi : ∑ i : Fin n, rppW (u i) ≤ (W_hi : ℝ))
+    (hok : RppAllOKWQ Q ρmin n j (coloopSet V).card a M W_hi) :
+    let q : Fin n → ℝ := fun i => speedWeight (u i)
+    let hq : ∀ i, 0 < q i := fun i => speedWeight_pos (hu i).1 (hu i).2
+    let L := V ⊓ wOrthogonal q (M_scale • u)
+    let S := coloopSet V
+    let g := ((Budget.gq n : ℚ) : ℝ)
+    let R_δ := ((Staged.RqQ Q n j a : ℚ) : ℝ)
+    ∃ ℓ' ∈ convexHull ℝ (matroidBases V),
+      ∀ i : Fin n, flagMargin q hq L S g R_δ i ≤ ℓ' i := by
+  intro q hq L S g R_δ
+  rcases hok with ⟨hM, hden, hinter, hedge, _⟩
+  have hRq_nonneg_q : 0 ≤ Staged.RqQ Q n j a := Staged.RqQ_nonneg hden
+  have hRq_nonneg : 0 ≤ R_δ := by
+    dsimp only [R_δ]
+    exact_mod_cast hRq_nonneg_q
+  have hg_nonneg : 0 ≤ g := by
+    dsimp only [g, Budget.gq]
+    positivity
+  have hmu0 : M_scale • u ≠ 0 := by
+    intro h0
+    have hi0 := congrFun h0 ⟨0, hn⟩
+    simp only [Pi.smul_apply, smul_eq_mul, Pi.zero_apply, mul_eq_zero] at hi0
+    rcases hi0 with hM0 | hu0
+    · exact hM_scale.ne' hM0
+    · exact (hu ⟨0, hn⟩).1.ne' hu0
+  have hL_dim : Module.finrank ℝ L ≤ j :=
+    finrank_inf_wOrthogonal_le q hq V hvV hmu0 hV_dim
+  have hj_le_n : j + 2 ≤ n := by
+    unfold Staged.denQ at hden
+    have ha0 : (0 : ℚ) ≤ (a : ℚ) / (Q : ℚ) := by positivity
+    have hqn : ((j + 1 : ℕ) : ℚ) < (n : ℚ) := by push_cast; linarith
+    have hjn : j + 1 < n := Nat.cast_lt.mp hqn
+    omega
+  refine indep_polytope_le_convex_bases V (flagMargin q hq L S g R_δ)
+    (fun k => flagMargin_nonneg q hq L S hg_nonneg hRq_nonneg k) ?_
+  intro E
+  set F : Finset (Fin n) := E \ S
+  set ρ : ℕ := matroidRank V F
+  have hFE : F ⊆ Sᶜ := fun i hi => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hi).2
+  have hrank_E : matroidRank V E = (E ∩ S).card + ρ := matroidRank_union_coloops V E
+  have hcr := matroidRank_compl_coloops V
+  have hcompl_rk : matroidRank V Sᶜ = j - S.card + 1 := by
+    dsimp only [S] at *
+    rw [hV_dim] at hcr
+    omega
+  have hρ_le : ρ ≤ j - S.card + 1 := by
+    rw [← hcompl_rk]
+    exact matroidRank_mono V hFE
+  by_cases hFne : F.Nonempty
+  · have hF_pos : 1 ≤ F.card := hFne.card_pos
+    have hw_F : withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) F.card ρ M W_hi = true := by
+      rcases lt_or_eq_of_le hρ_le with hlt | heq
+      · have ht7 := subspace_proper_flat_card_le V hV_dim rfl hsj hFE rfl hlt
+        exact hinter ρ (Finset.mem_Icc.mpr ⟨hmin_rk F hFE hFne, hlt.le⟩)
+          F.card (Finset.mem_Icc.mpr ⟨hF_pos, ht7.2⟩)
+      · have hcard_le : F.card ≤ n - S.card := by
+          calc
+            F.card ≤ Sᶜ.card := Finset.card_le_card hFE
+            _ = n - S.card := by rw [Finset.card_compl, Fintype.card_fin]
+        rcases eq_or_lt_of_le hcard_le with hcard_eq | hcard_lt
+        · rw [heq, hcard_eq]
+          exact hedge
+        · have hcard_sub : F.card ≤ n - j - 2 + ρ := by
+            rw [heq]
+            omega
+          exact hinter ρ (Finset.mem_Icc.mpr ⟨hmin_rk F hFE hFne, heq.le⟩)
+            F.card (Finset.mem_Icc.mpr ⟨hF_pos, hcard_sub⟩)
+    have hsum_le := margin_with_coloops_sum_le_of_withinRppWQ hM u hu hM_scale V hvV hL_dim S E
+      (le_of_eq rfl) hW_hi hRq_nonneg_q hw_F
+    have hsum_le' :
+        ∑ k ∈ E, flagMargin q hq L S g R_δ k ≤ (((E ∩ S).card + ρ : ℕ) : ℝ) := hsum_le
+    rwa [← hrank_E] at hsum_le'
+  · have hF_empty : F = ∅ := Finset.not_nonempty_iff_eq_empty.mp hFne
+    have hES_eq : E ∩ S = E := by
+      ext k
+      simp only [Finset.mem_inter, and_iff_left_iff_imp]
+      intro hkE
+      by_contra hkS
+      have hkF : k ∈ F := Finset.mem_sdiff.mpr ⟨hkE, hkS⟩
+      rw [hF_empty] at hkF
+      exact Finset.notMem_empty k hkF
+    have hρ0 : ρ = 0 := by
+      change matroidRank V F = 0
+      rw [hF_empty]
+      exact matroidRank_empty V
+    have hcongr : ∀ k ∈ E, flagMargin q hq L S g R_δ k = 1 := by
+      intro k hkE
+      have hkS : k ∈ S := (Finset.mem_inter.mp (hES_eq.symm ▸ hkE)).2
+      unfold flagMargin
+      simp [hkS]
+    rw [Finset.sum_congr rfl hcongr, Finset.sum_const, nsmul_eq_mul, mul_one,
+      hrank_E, hES_eq, hρ0, add_zero]
+
+private theorem denQ_gt_two_iff (Q n j a : ℕ) (hQ : 0 < Q) :
+    2 < Staged.denQ Q n j a ↔ Q * j + a + 2 * Q < Q * (n + 1) := by
+  have hQ_pos : (0 : ℚ) < (Q : ℚ) := Nat.cast_pos.mpr hQ
+  unfold Staged.denQ
+  have h1 : (2 : ℚ) < (n : ℚ) + 1 - (j : ℚ) - (a : ℚ) / (Q : ℚ) ↔
+      (2 : ℚ) * (Q : ℚ) < ((n : ℚ) + 1 - (j : ℚ)) * (Q : ℚ) - (a : ℚ) := by
+    have hmul : ((n : ℚ) + 1 - (j : ℚ) - (a : ℚ) / (Q : ℚ)) * (Q : ℚ) =
+        ((n : ℚ) + 1 - (j : ℚ)) * (Q : ℚ) - (a : ℚ) := by
+      field_simp [hQ_pos.ne']
+    rw [← mul_lt_mul_iff_left₀ hQ_pos, hmul]
+  rw [h1]
+  have h2 : (2 : ℚ) * (Q : ℚ) < ((n : ℚ) + 1 - (j : ℚ)) * (Q : ℚ) - (a : ℚ) ↔
+      ((Q * j + a + 2 * Q : ℕ) : ℚ) < ((Q * (n + 1) : ℕ) : ℚ) := by
+    push_cast
+    constructor <;> intro h <;> linarith
+  rw [h2, Nat.cast_lt]
+
+private theorem denQ_eq_of_gt_twoW {Q n j a : ℕ} (hQ : 0 < Q) (h : Q * j + a + 2 * Q < Q * (n + 1)) :
+    Staged.denQ Q n j a = ((Q * (n + 1) - (Q * j + a) : ℕ) : ℚ) / (Q : ℚ) := by
+  have hle : Q * j + a ≤ Q * (n + 1) := by omega
+  unfold Staged.denQ
+  rw [Nat.cast_sub hle]
+  have hQ_pos : (0 : ℚ) < (Q : ℚ) := Nat.cast_pos.mpr hQ
+  field_simp [hQ_pos.ne']
+  push_cast
+  ring
+
+private theorem RqQ_eq_of_gt_twoW {Q n j a : ℕ} (hQ : 0 < Q) (h : Q * j + a + 2 * Q < Q * (n + 1)) :
+    Staged.RqQ Q n j a =
+      ((Q * j + a : ℕ) : ℚ) /
+        (((n + 1 : ℕ) : ℚ) * ((Q * (n + 1) - (Q * j + a) : ℕ) : ℚ)) := by
+  have hle : Q * j + a ≤ Q * (n + 1) := by omega
+  have hdQ_pos : (0 : ℚ) < ((Q * (n + 1) - (Q * j + a) : ℕ) : ℚ) := by
+    exact_mod_cast (by omega : 0 < Q * (n + 1) - (Q * j + a))
+  have hn1_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) := by exact_mod_cast Nat.succ_pos n
+  unfold Staged.RqQ Staged.deltaqQ Staged.gq
+  rw [denQ_eq_of_gt_twoW hQ h]
+  have hd_cast : ((Q * (n + 1) - (Q * j + a) : ℕ) : ℚ) =
+      (Q : ℚ) * ((n + 1 : ℕ) : ℚ) - ((Q * j + a : ℕ) : ℚ) := by
+    rw [Nat.cast_sub hle]
+    push_cast
+    ring
+  field_simp [hdQ_pos.ne', hn1_pos.ne']
+  rw [hd_cast]
+  push_cast
+  ring
+
+private theorem coloop_iff_natWQ {Q n j a : ℕ} (hQ : 0 < Q) (h : Q * j + a + 2 * Q < Q * (n + 1)) :
+    2 * (Staged.RqQ Q n j a) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2 ↔
+      8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * (Q * (n + 1) - (Q * j + a)) ^ 2 := by
+  have hQn_gt : 2 * Q < Q * (n + 1) := by omega
+  have hn1 : 1 ≤ n := by nlinarith
+  set dQ : ℕ := Q * (n + 1) - (Q * j + a)
+  have hdQ_pos : (0 : ℚ) < (dQ : ℚ) := by exact_mod_cast (by omega : 0 < dQ)
+  have hn1_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) := by exact_mod_cast Nat.succ_pos n
+  have hden_pos : (0 : ℚ) < 4 * ((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2 := by positivity
+  have hhalf_sub : 1 / 2 - Budget.gq n = ((n - 1 : ℕ) : ℚ) / (2 * ((n + 1 : ℕ) : ℚ)) := by
+    unfold Budget.gq
+    rw [Nat.cast_sub hn1]
+    field_simp [hn1_pos.ne']
+    push_cast
+    ring
+  rw [RqQ_eq_of_gt_twoW hQ h, hhalf_sub]
+  change 2 * (((Q * j + a : ℕ) : ℚ) / (((n + 1 : ℕ) : ℚ) * (dQ : ℚ))) ^ 2 ≤
+      (((n - 1 : ℕ) : ℚ) / (2 * ((n + 1 : ℕ) : ℚ))) ^ 2 ↔ _
+  have h1 :
+      2 * (((Q * j + a : ℕ) : ℚ) / (((n + 1 : ℕ) : ℚ) * (dQ : ℚ))) ^ 2 =
+        ((8 * (Q * j + a) ^ 2 : ℕ) : ℚ) / (4 * ((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) := by
+    field_simp [hdQ_pos.ne', hn1_pos.ne']
+    push_cast; ring
+  have h2 :
+      (((n - 1 : ℕ) : ℚ) / (2 * ((n + 1 : ℕ) : ℚ))) ^ 2 =
+        (((n - 1) ^ 2 * dQ ^ 2 : ℕ) : ℚ) / (4 * ((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) := by
+    push_cast
+    field_simp [hdQ_pos.ne', hn1_pos.ne']
+    norm_num
+  rw [h1, h2, div_le_div_iff_of_pos_right hden_pos]
+  exact Nat.cast_le
+
+/-- Pure-`ℕ` evaluator for `withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) k ρ M (wp / wq)`. -/
+def withinRppWNatQ (Q n j a k ρ M wp wq : ℕ) : Bool :=
+  let n1 := n + 1
+  if ρ * n1 < 2 * k then false
+  else
+    let dQ := Q * n1 - (Q * j + a)
+    let rNum := Q * j + a
+    let lhsCoeff := 4 * rNum ^ 2
+    let rhsBase := (ρ * n1 - 2 * k) ^ 2 * dQ ^ 2
+    if lhsCoeff * (2 * k * min ρ j) ≤ rhsBase then true
+    else if n ≤ k then false
+    else
+      natAllLt M fun m =>
+        decide (lhsCoeff * phiCellWNum n j k ρ M m wp wq ≤
+          rhsBase * phiCellWDen n j k ρ M m wp wq)
+
+theorem withinRppWQ_eq_withinRppWNatQ {Q n j a : ℕ} (hQ : 0 < Q)
+    (h : Q * j + a + 2 * Q < Q * (n + 1))
+    {M wp wq : ℕ} (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq) (k ρ : ℕ) :
+    withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) k ρ M ((wp : ℚ) / (wq : ℚ)) =
+      withinRppWNatQ Q n j a k ρ M wp wq := by
+  apply Bool.eq_iff_iff.mpr
+  unfold withinRppWQ withinRppWNatQ
+  rw [decide_eq_true_eq]
+  dsimp only
+  set dQ : ℕ := Q * (n + 1) - (Q * j + a)
+  have hdQ_pos : (0 : ℚ) < (dQ : ℚ) := by exact_mod_cast (by omega : 0 < dQ)
+  have hn1_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) := by exact_mod_cast Nat.succ_pos n
+  have hcond1 :
+      (2 * Budget.gq n * (k : ℚ) ≤ (ρ : ℚ)) ↔ 2 * k ≤ ρ * (n + 1) := by
+    unfold Budget.gq
+    have h1 : 2 * (1 / ((n : ℚ) + 1)) * (k : ℚ) = ((2 * k : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ) := by
+      push_cast; ring
+    have h2 : (ρ : ℚ) = ((ρ * (n + 1) : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ) := by
+      push_cast; field_simp [hn1_pos.ne']
+    rw [h1, h2, div_le_div_iff_of_pos_right hn1_pos]
+    exact Nat.cast_le
+  by_cases hlt : ρ * (n + 1) < 2 * k
+  · simp only [hlt, ↓reduceIte, Bool.false_eq_true, iff_false]
+    intro ⟨h2k, _⟩
+    have h2k' := hcond1.mp h2k
+    omega
+  · have hk_le : 2 * k ≤ ρ * (n + 1) := Nat.le_of_not_lt hlt
+    have hcond1_true : 2 * Budget.gq n * (k : ℚ) ≤ (ρ : ℚ) := hcond1.mpr hk_le
+    simp only [hlt, ↓reduceIte, hcond1_true, true_and]
+    have hsub : (ρ : ℚ) - 2 * Budget.gq n * (k : ℚ) =
+        ((ρ * (n + 1) - 2 * k : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ) := by
+      unfold Budget.gq
+      rw [Nat.cast_sub hk_le]
+      field_simp [hn1_pos.ne']
+      push_cast; ring
+    have h1_old :
+        4 * (Staged.RqQ Q n j a) ^ 2 * (2 * (k : ℚ) * (min ρ j : ℚ)) =
+          ((4 * (Q * j + a) ^ 2 * (2 * k * min ρ j) : ℕ) : ℚ) /
+            (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) := by
+      rw [RqQ_eq_of_gt_twoW hQ h]
+      dsimp only [dQ]
+      field_simp [hn1_pos.ne', hdQ_pos.ne']
+      push_cast; ring
+    have h2_rhs :
+        ((ρ : ℚ) - 2 * Budget.gq n * (k : ℚ)) ^ 2 =
+          (((ρ * (n + 1) - 2 * k) ^ 2 * dQ ^ 2 : ℕ) : ℚ) /
+            (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) := by
+      rw [hsub]
+      push_cast; field_simp [hn1_pos.ne', hdQ_pos.ne']
+    have hden_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2 := by positivity
+    by_cases hfast : 4 * (Q * j + a) ^ 2 * (2 * k * min ρ j) ≤ (ρ * (n + 1) - 2 * k) ^ 2 * dQ ^ 2
+    · simp only [hfast, ↓reduceIte, iff_true]
+      have hrad_le : rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ 2 * (k : ℚ) * (min ρ j : ℚ) := by
+        unfold rppRadWQ
+        exact min_le_left _ _
+      have h4R2 : 0 ≤ 4 * (Staged.RqQ Q n j a) ^ 2 := by positivity
+      have hfast_q :
+          ((4 * (Q * j + a) ^ 2 * (2 * k * min ρ j) : ℕ) : ℚ) /
+              (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) ≤
+            (((ρ * (n + 1) - 2 * k) ^ 2 * dQ ^ 2 : ℕ) : ℚ) /
+              (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2) :=
+        div_le_div_of_nonneg_right (Nat.cast_le.mpr hfast) hden_pos.le
+      calc
+        4 * (Staged.RqQ Q n j a) ^ 2 * rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ))
+            ≤ 4 * (Staged.RqQ Q n j a) ^ 2 * (2 * (k : ℚ) * (min ρ j : ℚ)) :=
+              mul_le_mul_of_nonneg_left hrad_le h4R2
+        _ ≤ ((ρ : ℚ) - 2 * Budget.gq n * (k : ℚ)) ^ 2 := by
+              rw [h1_old, h2_rhs]; exact hfast_q
+    · have hnot_old :
+          ¬ (4 * (Staged.RqQ Q n j a) ^ 2 * (2 * (k : ℚ) * (min ρ j : ℚ)) ≤
+              ((ρ : ℚ) - 2 * Budget.gq n * (k : ℚ)) ^ 2) := by
+        rw [h1_old, h2_rhs, div_le_div_iff_of_pos_right hden_pos]
+        intro hle_q
+        exact hfast (Nat.cast_le.mp hle_q)
+      by_cases hnk : n ≤ k
+      · simp only [hfast, hnk, ↓reduceIte, Bool.false_eq_true, iff_false]
+        have hrad_eq : rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) = 2 * (k : ℚ) * (min ρ j : ℚ) := by
+          unfold rppRadWQ phiUpWQ
+          simp [hnk]
+        rwa [hrad_eq]
+      · have hkn : k < n := Nat.lt_of_not_le hnk
+        simp only [hfast, hnk, ↓reduceIte, natAllLt_eq_true, decide_eq_true_eq]
+        have h4R2_pos : 0 < 4 * (Staged.RqQ Q n j a) ^ 2 := by
+          by_contra hle0
+          have h0 : 4 * (Staged.RqQ Q n j a) ^ 2 = 0 :=
+            le_antisymm (le_of_not_gt hle0) (by positivity)
+          exact hnot_old (by rw [h0, zero_mul]; exact sq_nonneg _)
+        set B : ℚ := ((ρ : ℚ) - 2 * Budget.gq n * (k : ℚ)) ^ 2 / (4 * (Staged.RqQ Q n j a) ^ 2)
+        have hB_nonneg : 0 ≤ B := div_nonneg (sq_nonneg _) h4R2_pos.le
+        have hrad_iff_phi :
+            4 * (Staged.RqQ Q n j a) ^ 2 * rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤
+                ((ρ : ℚ) - 2 * Budget.gq n * (k : ℚ)) ^ 2 ↔
+              phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ B := by
+          rw [← le_div_iff₀' h4R2_pos]
+          change rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ B ↔ _
+          unfold rppRadWQ
+          constructor
+          · intro hmin
+            rcases min_choice (2 * (k : ℚ) * (min ρ j : ℚ))
+                (phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ))) with hL | hR
+            · rw [hL] at hmin
+              exfalso
+              exact hnot_old ((le_div_iff₀' h4R2_pos).mp hmin)
+            · rwa [← hR]
+          · intro hphi
+            exact (min_le_right _ _).trans hphi
+        have hphi_iff_all :
+            phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ B ↔
+              ∀ m < M,
+                max (0 : ℚ) (phiCellWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) m) ≤ B := by
+          unfold phiUpWQ
+          simp only [hnk, ↓reduceIte]
+          constructor
+          · intro hup m hm
+            refine max_le hB_nonneg ?_
+            exact (mem_le_foldl_maxW _ _ 0 (List.mem_range.mpr hm)).trans hup
+          · intro hall
+            refine foldl_max_le_of_allW _ _ 0 B hB_nonneg fun m hm => ?_
+            exact (le_max_right (0 : ℚ) _).trans (hall m (List.mem_range.mp hm))
+        rw [hrad_iff_phi, hphi_iff_all]
+        refine forall₂_congr fun m hm => ?_
+        have hm_eq := max_zero_phiCellWQ_eq (j := j) (ρ := ρ) hkn hM hm hwp hwq
+        have hcd_pos : (0 : ℚ) < ((phiCellWDen n j k ρ M m wp wq : ℕ) : ℚ) :=
+          Nat.cast_pos.mpr hm_eq.1
+        have hden_prod_pos :
+            (0 : ℚ) < ((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2 *
+              ((phiCellWDen n j k ρ M m wp wq : ℕ) : ℚ) := by positivity
+        rw [hm_eq.2]
+        dsimp only [B]
+        rw [le_div_iff₀' h4R2_pos, RqQ_eq_of_gt_twoW hQ h, hsub]
+        set cn := phiCellWNum n j k ρ M m wp wq
+        set cd := phiCellWDen n j k ρ M m wp wq
+        have h1 :
+            4 * (((Q * j + a : ℕ) : ℚ) / (((n + 1 : ℕ) : ℚ) * (dQ : ℚ))) ^ 2 *
+                ((cn : ℚ) / (cd : ℚ)) =
+              ((4 * (Q * j + a) ^ 2 * cn : ℕ) : ℚ) /
+                (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2 * (cd : ℚ)) := by
+          dsimp only [dQ]
+          field_simp [hn1_pos.ne', hdQ_pos.ne', hcd_pos.ne']
+          push_cast; ring
+        have h2 :
+            (((ρ * (n + 1) - 2 * k : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ)) ^ 2 =
+              (((ρ * (n + 1) - 2 * k) ^ 2 * dQ ^ 2 * cd : ℕ) : ℚ) /
+                (((n + 1 : ℕ) : ℚ) ^ 2 * (dQ : ℚ) ^ 2 * (cd : ℚ)) := by
+          push_cast; field_simp [hn1_pos.ne', hdQ_pos.ne', hcd_pos.ne']
+        change 4 * (((Q * j + a : ℕ) : ℚ) / (((n + 1 : ℕ) : ℚ) * (dQ : ℚ))) ^ 2 *
+            ((cn : ℚ) / (cd : ℚ)) ≤
+            (((ρ * (n + 1) - 2 * k : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ)) ^ 2 ↔ _
+        rw [h1, h2, div_le_div_iff_of_pos_right hden_prod_pos]
+        exact Nat.cast_le
+
+/-- Pure-`ℕ` evaluator for `RppAllOKWQ Q ρmin n j s a M (wp / wq)`. -/
+def rppAllOKWNatRatioQ (Q ρmin n j s a M wp wq : ℕ) : Bool :=
+  let n1 := n + 1
+  if Q * n1 ≤ Q * j + a + 2 * Q then false
+  else
+    let dQ := Q * n1 - (Q * j + a)
+    decide (0 < M) &&
+    ((List.range (j - s + 2 - ρmin)).all fun i =>
+      let ρ := ρmin + i
+      (List.range (n - j - 2 + ρ)).all fun k0 =>
+        withinRppWNatQ Q n j a (1 + k0) ρ M wp wq) &&
+    withinRppWNatQ Q n j a (n - s) (j - s + 1) M wp wq &&
+    (s == 0 || decide (8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * dQ ^ 2))
+
+theorem rppAllOKWQ_iff_rppAllOKWNatRatioQ (Q ρmin n j s a : ℕ) {M wp wq : ℕ}
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq) :
+    RppAllOKWQ Q ρmin n j s a M ((wp : ℚ) / (wq : ℚ)) ↔
+      rppAllOKWNatRatioQ Q ρmin n j s a M wp wq = true := by
+  unfold RppAllOKWQ rppAllOKWNatRatioQ
+  dsimp only
+  rw [denQ_gt_two_iff Q n j a hQ]
+  split_ifs with hlt
+  · constructor
+    · intro ⟨_, hgt, _⟩; omega
+    · intro hf; simp at hf
+  · have hgt : Q * j + a + 2 * Q < Q * (n + 1) := Nat.lt_of_not_le hlt
+    simp only [hM, hgt, true_and, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq,
+      decide_eq_true_eq]
+    have hloop :
+        (∀ ρ ∈ Finset.Icc ρmin (j - s + 1), ∀ k ∈ Finset.Icc 1 (n - j - 2 + ρ),
+          withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) k ρ M ((wp : ℚ) / (wq : ℚ)) = true) ↔
+        (∀ i ∈ List.range (j - s + 2 - ρmin),
+          ∀ k0 ∈ List.range (n - j - 2 + (ρmin + i)),
+            withinRppWNatQ Q n j a (1 + k0) (ρmin + i) M wp wq = true) := by
+      have h1 : (j - s + 1) + 1 - ρmin = j - s + 2 - ρmin := by omega
+      rw [ball_Icc_iff_range_ascW, h1]
+      refine forall₂_congr fun i _ => ?_
+      rw [ball_Icc_one_iff_range_ascW]
+      refine forall₂_congr fun k0 _ => ?_
+      rw [withinRppWQ_eq_withinRppWNatQ hQ hgt hM hwp hwq]
+    have hedge :
+        withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) (n - s) (j - s + 1) M
+            ((wp : ℚ) / (wq : ℚ)) = true ↔
+          withinRppWNatQ Q n j a (n - s) (j - s + 1) M wp wq = true := by
+      rw [withinRppWQ_eq_withinRppWNatQ hQ hgt hM hwp hwq]
+    have hcol :
+        (1 ≤ s → 2 * (Staged.RqQ Q n j a) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2) ↔
+          (s = 0 ∨ 8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * (Q * (n + 1) - (Q * j + a)) ^ 2) := by
+      rw [coloop_iff_natWQ hQ hgt]
+      constructor
+      · intro h
+        by_cases hs : s = 0
+        · exact Or.inl hs
+        · exact Or.inr (h (Nat.one_le_iff_ne_zero.mpr hs))
+      · rintro (rfl | h) hs
+        · omega
+        · exact h
+    rw [hloop, hedge, hcol, and_assoc]
+
+/-- `(s, a)`-compressed pure-`ℕ` checker for `RppAllOKWQ Q` pass lists at `W_hi = wp / wq`. -/
+def rppPassTableFastWQ (Q ρmin M wp wq : ℕ) :
+    Option (ℕ × ℕ × ℕ × ℕ) → List (ℕ × ℕ × ℕ × ℕ) → Bool
+  | _, [] => true
+  | none, (n, j, s, a) :: rest =>
+    rppAllOKWNatRatioQ Q ρmin n j s a M wp wq &&
+      rppPassTableFastWQ Q ρmin M wp wq (some (n, j, s, a)) rest
+  | some (pn, pj, ps, pa), (n, j, s, a) :: rest =>
+    if n == pn && j == pj && ps ≤ s && a ≤ pa then
+      let n1 := n + 1
+      let dQ := Q * n1 - (Q * j + a)
+      withinRppWNatQ Q n j a (n - s) (j - s + 1) M wp wq &&
+      (s == 0 || decide (8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * dQ ^ 2)) &&
+      rppPassTableFastWQ Q ρmin M wp wq (some (pn, pj, ps, pa)) rest
+    else
+      rppAllOKWNatRatioQ Q ρmin n j s a M wp wq &&
+        rppPassTableFastWQ Q ρmin M wp wq (some (n, j, s, a)) rest
+
+private theorem rppPassTableFastWQ_sound_aux (Q ρmin M wp wq : ℕ)
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq) :
+    ∀ (prev : Option (ℕ × ℕ × ℕ × ℕ)) (l : List (ℕ × ℕ × ℕ × ℕ)),
+      (∀ p, prev = some p → RppAllOKWQ Q ρmin p.1 p.2.1 p.2.2.1 p.2.2.2 M ((wp : ℚ) / (wq : ℚ))) →
+      rppPassTableFastWQ Q ρmin M wp wq prev l = true →
+      ∀ e ∈ l, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M ((wp : ℚ) / (wq : ℚ)) := by
+  intro prev l
+  induction l generalizing prev with
+  | nil =>
+    intro _ _ e he
+    cases he
+  | cons hd tl ih =>
+    rcases hd with ⟨n, j, s, a⟩
+    intro hprev hfast e he
+    rcases prev with _ | ⟨pn, pj, ps, pa⟩
+    · simp only [rppPassTableFastWQ, Bool.and_eq_true] at hfast
+      have hhd : RppAllOKWQ Q ρmin n j s a M ((wp : ℚ) / (wq : ℚ)) :=
+        (rppAllOKWQ_iff_rppAllOKWNatRatioQ Q ρmin n j s a hQ hM hwp hwq).mpr hfast.1
+      have htl := ih (some (n, j, s, a)) (fun p hp => by cases hp; exact hhd) hfast.2
+      rcases List.mem_cons.mp he with rfl | hmem
+      · exact hhd
+      · exact htl e hmem
+    · dsimp only [rppPassTableFastWQ] at hfast
+      split_ifs at hfast with hcond
+      · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond hfast
+        rcases hcond with ⟨⟨⟨rfl, rfl⟩, hps⟩, hpa⟩
+        have hprev_ok := hprev (n, j, ps, pa) rfl
+        have hgt : Q * j + a + 2 * Q < Q * (n + 1) := by
+          have hden_pa : Q * j + pa + 2 * Q < Q * (n + 1) :=
+            (denQ_gt_two_iff Q n j pa hQ).mp hprev_ok.2.1
+          omega
+        have hedge :
+            withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) (n - s) (j - s + 1) M
+              ((wp : ℚ) / (wq : ℚ)) = true := by
+          rw [withinRppWQ_eq_withinRppWNatQ hQ hgt hM hwp hwq]
+          exact hfast.1.1
+        have hcol : 1 ≤ s → 2 * (Staged.RqQ Q n j a) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2 := by
+          intro hs
+          rw [coloop_iff_natWQ hQ hgt]
+          have h1 := hfast.1.2
+          simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h1
+          rcases h1 with rfl | hle
+          · omega
+          · exact hle
+        have hhd := rppAllOKWQ_mono_s_a hprev_ok hps hpa hedge hcol
+        have htl := ih (some (n, j, ps, pa)) hprev hfast.2
+        rcases List.mem_cons.mp he with rfl | hmem
+        · exact hhd
+        · exact htl e hmem
+      · simp only [Bool.and_eq_true] at hfast
+        have hhd : RppAllOKWQ Q ρmin n j s a M ((wp : ℚ) / (wq : ℚ)) :=
+          (rppAllOKWQ_iff_rppAllOKWNatRatioQ Q ρmin n j s a hQ hM hwp hwq).mpr hfast.1
+        have htl := ih (some (n, j, s, a)) (fun p hp => by cases hp; exact hhd) hfast.2
+        rcases List.mem_cons.mp he with rfl | hmem
+        · exact hhd
+        · exact htl e hmem
+
+theorem rppPassTableFastWQ_sound (Q ρmin M wp wq : ℕ)
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (l : List (ℕ × ℕ × ℕ × ℕ))
+    (h : rppPassTableFastWQ Q ρmin M wp wq none l = true) :
+    ∀ e ∈ l, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M ((wp : ℚ) / (wq : ℚ)) :=
+  rppPassTableFastWQ_sound_aux Q ρmin M wp wq hQ hM hwp hwq none l (fun _ hp => by cases hp) h
+
+theorem checkSliceFromCert_soundQ {Q ρmin M : ℕ} {W_hi : ℚ} (hW : 0 < W_hi)
+    {slice : List (ℕ × ℕ × ℕ × ℕ)} {certs : List (ℚ × List (ℕ × ℕ × ℕ × ℕ))}
+    (hcerts : ∀ p ∈ certs, ∀ e ∈ p.2, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M p.1)
+    (hchk : checkSliceFromCert W_hi slice certs = true) :
+    ∀ e ∈ slice, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M W_hi := by
+  unfold checkSliceFromCert at hchk
+  dsimp only at hchk
+  rw [List.all_eq_true] at hchk
+  intro e he
+  have hany := hchk e he
+  rw [List.any_eq_true] at hany
+  rcases hany with ⟨p, hp_act, hp_mem⟩
+  rw [List.mem_filter, decide_eq_true_eq] at hp_act
+  have he_in : e ∈ p.2 := by simpa [List.contains_iff_mem] using hp_mem
+  exact rppAllOKWQ_mono_W_hi hW hp_act.2 (hcerts p hp_act.1 e he_in)
+
+end GeneralShiftQ
+
 end LonelyRunner.RppWSlice

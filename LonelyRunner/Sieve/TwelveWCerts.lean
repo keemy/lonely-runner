@@ -657,8 +657,16 @@ theorem shape_11_ok : ∀ idx ∈ allWIdx11,
   intro idx _ v hv k₀ hmax hW
   cases idx with
   | i0 => exact h0_shape_eleven_530 v hv k₀ hmax
-  | i1 => exact shape_of_directW_r0 (by omega) directW_11_r0_w1_1 v hv.1 k₀ hmax hW
-  | i2 => exact shape_of_directW_r0 (by omega) directW_11_r0_w7_4 v hv.1 k₀ hmax hW
+  | i1 =>
+    have h := shape_of_directW_r0 (by omega) directW_11_r0_w1_1 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of11]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
+  | i2 =>
+    have h := shape_of_directW_r0 (by omega) directW_11_r0_w7_4 v hv.1 k₀ hmax hW
+    exact le_trans (mul_le_mul_of_nonneg_right (by push_cast [H0Of11]; norm_num)
+      (Real.rpow_nonneg (Finset.prod_nonneg fun k _ =>
+        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) _)) h
 
 theorem caps_11_all_ok : ∀ idx ∈ allWIdx11, ∀ j : ℕ, 1 ≤ j → j ≤ 11 - 2 →
     ∀ R : ℚ, 0 ≤ R → R ≤ (capsOf11 idx).getD (j - 1) 0 → (capsOf11 idx).getD (j - 1) 0 ≠ 0 →

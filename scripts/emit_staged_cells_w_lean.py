@@ -186,7 +186,7 @@ def emit_module_header(k: int, n: int) -> str:
     open LonelyRunner.PddWaste
     open LonelyRunner.SchurShapeW
 
-    set_option exponentiation.threshold 4096
+    set_option exponentiation.threshold 8192
 
     /-! ## §1  Local W-Interval Table & PDD Witness Infrastructure -/
 
@@ -217,6 +217,58 @@ def emit_module_header(k: int, n: int) -> str:
         (N_Q : ℕ) (facs : List (ℕ × ℕ)) (w : PddWitness) : Bool :=
       PddWaste.checkPDWitnessCellSharpPdd n B0 Mn lamList N_Q facs
         w.j w.k w.a w.Gp w.uCert w.mPd w.kPd w.cPd w.dPd
+
+    /-- General-shift (`σ = a / Q`) `DmaxWitness` row checker. -/
+    def checkDmaxWitnessCellRowQ (Q_den n : ℕ) (tab : List ℕ) (Mn B_tgt : ℚ)
+        (lamList : List (ℕ × ℚ)) (w : GcdShiftGen.DmaxWitness) : Bool :=
+      decide (n - w.k < tab.length ∧ w.Dmax = tab.getD (n - w.k) 1 ∧
+        w.F = Staged.flagFdeltaQ Q_den n w.j w.a ∧ w.etaSq = 1) &&
+      GcdShiftGen.checkDmaxWitnessCellSharp n w.j w.k w.Dmax Mn w.F w.etaSq B_tgt lamList w.uCert
+
+    /-- General-shift (`σ = a / Q`) row checker wrapping `PddWaste.checkPDWitnessCellSharpPddQ`. -/
+    def checkPddWitnessRowQ (Q_den n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
+        (N_Q : ℕ) (facs : List (ℕ × ℕ)) (w : PddWitness) : Bool :=
+      PddWaste.checkPDWitnessCellSharpPddQ Q_den n B0 Mn lamList N_Q facs
+        w.j w.k w.a w.Gp w.uCert w.mPd w.kPd w.cPd w.dPd
+
+    /-- Cell-coupled general-shift PDD-sharp `PD` closure wrapper connecting verified `CellRow` + `PddWitness` tables
+    directly into `PddWaste.heavy_class_closed_PD_pdd_of_cell_tableQ`. -/
+    theorem heavy_class_closed_Pdd_of_cell_rowQ {{Q_den n : ℕ}}
+        (v : Fin n → ℕ) (hv : ∀ i, 0 < v i)
+        (k₀ : Fin n) (hmax : ∀ i, v i ≤ v k₀)
+        (z : Fin (n - 1) → (Fin n → ℤ)) (bStar : Fin (n - 1) → (Fin n → ℝ))
+        {{row : CellRow}} (hmr : row.m + row.r = n - 1)
+        (h : Fin row.r → (Fin n → ℤ))
+        (hcell : HasValidCellFlag hmr v k₀ z bStar (listToFin row.m row.Fs) h row.Dcell)
+        {{D N_Q : ℕ}} {{Q : Finset ℕ}} {{facs : List (ℕ × ℕ)}}
+        (hD : 1 ≤ D) (hQ : ∀ q ∈ Q, q.Prime ∧ ¬ q ∣ D) (hNQ : (∏ q ∈ Q, q) = N_Q)
+        (hfacs : PddWaste.checkDvdFacs D facs = true)
+        (hdvd : D * N_Q ∣ speedProd v)
+        {{B0 Mn : ℚ}} {{lamList : List (ℕ × ℚ)}} {{cells : List CellRow}} {{B_cell : ℚ}}
+        (hrows_ok : cells.all (checkCellRow n B_cell) = true)
+        (hrow : row ∈ cells)
+        (hlam_ok : checkCellLambda lamList cells = true)
+        (hMn_bound : ∀ x : ℝ, 0 < x → x ≤ 1 → x ^ 2 / (WeightedRounding.speedWeight x) ^ n ≤ (Mn : ℝ))
+        {{w : PddWitness}}
+        (hw : checkPddWitnessRowQ Q_den n B0 Mn lamList N_Q facs w = true)
+        (C : Finset (Fin n)) (hk_eq : C.card = w.k)
+        (d_div : ℕ) (hd : 1 ≤ d_div) (hdiv : ∀ i ∈ C, d_div ∣ v i)
+        (hprior : Real.log (speedProd v : ℝ) < (B0 : ℝ))
+        (t_sub : Fin w.j → ℝ) (ht_sub : ∀ i, 0 ≤ t_sub i)
+        (hsum_sub : ∑ i : Fin w.j, t_sub i ≤ (Staged.flagFdeltaQ Q_den n w.j w.a : ℝ))
+        (hprod_sub : (2 : ℝ) ^ (-(w.j : ℤ)) *
+            Staged.classWeightShare (fun i => (v i : ℝ) / (v k₀ : ℝ)) C / (d_div : ℝ) ^ 2 ≤
+          ∏ i : Fin w.j, t_sub i) :
+        False := by
+      have hpool : Staged.checkPool (listToFin row.m row.Fs) (listToFin row.m row.ds) = true :=
+        checkPool_of_checkCellRow_all hrows_ok hrow
+      rcases hcell with ⟨hdet, horth, hgs, ht_kz, hsat, hh_li, hh_v, hh_z, hD_pos, hD_zero, hD_le⟩
+      rcases mem_lamList_of_checkCellLambda hlam_ok hrow with ⟨_, _, _, lam, hlam_mem, hlam_le⟩
+      exact PddWaste.heavy_class_closed_PD_pdd_of_cell_tableQ v hv k₀ hmax z hdet bStar horth hgs
+        hmr ht_kz (listToFin row.m row.Fs) (listToFin row.m row.ds) hpool hsat
+        h hh_li hh_v hh_z hD_pos hD_zero hD_le hD hQ hNQ hfacs hdvd
+        hlam_mem hlam_le hMn_bound hw C hk_eq d_div hd hdiv hprior t_sub ht_sub hsum_sub
+        (by simpa using hprod_sub)
 
     /-- Cell-coupled PDD-sharp `PD` closure wrapper connecting verified `CellRow` + `PddWitness` tables
     directly into `PddWaste.heavy_class_closed_PD_pdd_of_cell_table`. -/
@@ -388,6 +440,7 @@ def emit_track_div(
     forced_dn: int,
     genum_key: Optional[str],
     max_witness_intervals: int = 1,
+    shift_den: int = 8,
 ) -> str:
     tag = f"{n}_{tname}_{div_label}"
     D_val = int(res["divisor_D"])
@@ -516,10 +569,13 @@ def emit_track_div(
                         dname = f"dmaxW_{spref}"
                         dw_s = ",\n".join(fmt_dmax_witness(w, indent="  ") for w in dwits)
                         out.append(f"def {dname} : List GcdShiftGen.DmaxWitness := [\n{dw_s}\n]\n")
+                        dmax_pred = (
+                            f"checkDmaxWitnessCellRow {n} (GcdShiftGen.dmaxTable {n}) sharpM_{n} B_target_{tag} {lam_name}"
+                            if shift_den == 8
+                            else f"checkDmaxWitnessCellRowQ {shift_den} {n} (GcdShiftGen.dmaxTable {n}) sharpM_{n} B_target_{tag} {lam_name}"
+                        )
                         out.append(emit_pred_list_check(
-                            f"{dname}_ok", dname,
-                            f"checkDmaxWitnessCellRow {n} (GcdShiftGen.dmaxTable {n}) sharpM_{n} B_target_{tag} {lam_name}",
-                            len(dwits), chunk=20,
+                            f"{dname}_ok", dname, dmax_pred, len(dwits), chunk=20,
                         ))
 
                     bp_s = fmt_rat_pair(st["B_prior"])
@@ -529,10 +585,13 @@ def emit_track_div(
                         pname_w = f"pdW_{spref}"
                         pw_s = ",\n".join(fmt_pd_witness(w, indent="  ") for w in pwits)
                         out.append(f"def {pname_w} : List PddWitness := [\n{pw_s}\n]\n")
+                        pdd_pred = (
+                            f"checkPddWitnessRow {n} B_prior_{spref} sharpM_{n} {lam_name} {N_Q_first_ref} {facs_ref}"
+                            if shift_den == 8
+                            else f"checkPddWitnessRowQ {shift_den} {n} B_prior_{spref} sharpM_{n} {lam_name} {N_Q_first_ref} {facs_ref}"
+                        )
                         out.append(emit_pred_list_check(
-                            f"{pname_w}_ok", pname_w,
-                            f"checkPddWitnessRow {n} B_prior_{spref} sharpM_{n} {lam_name} {N_Q_first_ref} {facs_ref}",
-                            len(pwits), chunk=15,
+                            f"{pname_w}_ok", pname_w, pdd_pred, len(pwits), chunk=15,
                         ))
                     if "Silver_Q18" in res["prime_lists"]:
                         sq18 = res["prime_lists"]["Silver_Q18"]
@@ -542,10 +601,13 @@ def emit_track_div(
                             sname_w = f"pdW_{spref}_Silver_Q18"
                             sw_s = ",\n".join(fmt_pd_witness(w, indent="  ") for w in swits)
                             out.append(f"def {sname_w} : List PddWitness := [\n{sw_s}\n]\n")
+                            spdd_pred = (
+                                f"checkPddWitnessRow {n} B_prior_{spref} sharpM_{n} {lam_name} NQ_{tag}_Silver_Q18 {facs_ref}"
+                                if shift_den == 8
+                                else f"checkPddWitnessRowQ {shift_den} {n} B_prior_{spref} sharpM_{n} {lam_name} NQ_{tag}_Silver_Q18 {facs_ref}"
+                            )
                             out.append(emit_pred_list_check(
-                                f"{sname_w}_ok", sname_w,
-                                f"checkPddWitnessRow {n} B_prior_{spref} sharpM_{n} {lam_name} NQ_{tag}_Silver_Q18 {facs_ref}",
-                                len(swits), chunk=15,
+                                f"{sname_w}_ok", sname_w, spdd_pred, len(swits), chunk=15,
                             ))
 
     # Interval cover & concrete LonelyRunnerPosInt endpoints for each prime list
@@ -724,7 +786,9 @@ def emit_thmk_audits(n: int, genum_data: Dict[str, Any], max_per_cell: int = 2) 
     return "\n".join(out)
 
 
-def emit_file_for_n(n: int, case: Dict[str, Any], genum_data: Dict[str, Any], max_witness_intervals: int = 1) -> str:
+def emit_file_for_n(
+    n: int, case: Dict[str, Any], genum_data: Dict[str, Any], max_witness_intervals: int = 1, shift_den: int = 8
+) -> str:
     k = n + 1
     base_lcm = case["stage2_W"]["P"]["baseLcm"]["divisor_D"]
     base_facs = case["stage2_W"]["P"]["baseLcm"]["facs"]
@@ -742,6 +806,7 @@ def emit_file_for_n(n: int, case: Dict[str, Any], genum_data: Dict[str, Any], ma
             parts.append(emit_track_div(
                 n, tname, div_label, res, base_lcm, forced_dn, gkey,
                 max_witness_intervals=max_witness_intervals,
+                shift_den=shift_den,
             ))
     parts.append(emit_thmk_audits(n, genum_data))
     parts.append(f"end LonelyRunner.StagedCellsW{k}\n")
@@ -758,10 +823,15 @@ def main() -> None:
 
     data = json.loads(Path(args.json).read_text(encoding="utf-8"))
     genum_data = json.loads(Path(args.genum_json).read_text(encoding="utf-8"))
+    shift_den = int(data.get("metadata", {}).get("shift_den", 8))
     for n in sorted(args.n):
         k = n + 1
         out_path = ROOT_DIR / "LonelyRunner" / "Sieve" / f"StagedCellsW{k}.lean"
-        text = emit_file_for_n(n, data["cases"][str(n)], genum_data, max_witness_intervals=args.max_witness_intervals)
+        text = emit_file_for_n(
+            n, data["cases"][str(n)], genum_data,
+            max_witness_intervals=args.max_witness_intervals,
+            shift_den=shift_den,
+        )
         out_path.write_text(text, encoding="utf-8")
         print(f"Wrote {out_path} ({len(text.splitlines())} lines)")
 

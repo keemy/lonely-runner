@@ -830,10 +830,18 @@ theorem log_speedProd_lt_thirteen_multirank_W
     · interval_cases k
       · rw [show chainOfThirteenW true ⟨0, hk⟩ = chain_13_i1_r3 from rfl]; dsimp only [chain_13_i1_r3]
         exact MultiRankShapeCert.directW (by omega) (10336 / 25) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using directW_13_r3_w2_1 u' hu0 hu hW)
+          (fun u' hu0 hu hW => by
+            have h := directW_13_r3_w2_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOfThirteenW true ⟨1, hk⟩ = chain_13_i1_r4 from rfl]; dsimp only [chain_13_i1_r4]
         exact MultiRankShapeCert.schurW (by omega) (11573 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using schurWJensen_13_r4_w2_1 u' hu0 hu hW)
+          (fun u' hu0 hu hW => by
+            have h := schurWJensen_13_r4_w2_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOfThirteenW true ⟨2, hk⟩ = chain_13_i1_r5 from rfl]; dsimp only [chain_13_i1_r5]
         exact MultiRankShapeCert.schurW (by omega) (7583 / 50) (by norm_num) (by norm_num)
           (fun u' hu0 hu _ => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using schur_H_thirteen_r5 u' hu0 hu)
@@ -1949,10 +1957,18 @@ theorem posInt_thirteen_multirank_W_of_primeDivs
     · interval_cases k
       · rw [show chainOfThirteenP52 true ⟨0, hk⟩ = chainP52_13_i1_r3 from rfl]; dsimp only [chainP52_13_i1_r3]
         exact MultiRankShapeCert.directW (by omega) (10336 / 25) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using directW_13_r3_w2_1 u' hu0 hu hW)
+          (fun u' hu0 hu hW => by
+            have h := directW_13_r3_w2_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOfThirteenP52 true ⟨1, hk⟩ = chainP52_13_i1_r4 from rfl]; dsimp only [chainP52_13_i1_r4]
         exact MultiRankShapeCert.schurW (by omega) (11573 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using schurWJensen_13_r4_w2_1 u' hu0 hu hW)
+          (fun u' hu0 hu hW => by
+            have h := schurWJensen_13_r4_w2_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOfThirteenP52 true ⟨2, hk⟩ = chainP52_13_i1_r5 from rfl]; dsimp only [chainP52_13_i1_r5]
         exact MultiRankShapeCert.schurW (by omega) (7583 / 50) (by norm_num) (by norm_num)
           (fun u' hu0 hu _ => by simpa [Staged.speedWeight, WeightedRounding.speedWeight, shapeQ] using schur_H_thirteen_r5 u' hu0 hu)

@@ -27,6 +27,10 @@ DEFAULT_JSON = SCRIPTS_DIR / "staged_cells_w_low_data.json"
 GENUM_JSON = ROOT_DIR / "tools" / "genum" / "genum_caps_k16_k17.json"
 
 GENUM_CAP_NAME = {
+    (11, "BG"): "GenumCapsLow.genumCaps11",
+    (12, "BG"): "GenumCapsLow.genumCaps12",
+    (13, "BG"): "GenumCapsLow.genumCaps13",
+    (14, "BG"): "GenumCapsLow.genumCaps14",
     (15, "G"): "GenumCapsLow.genumCaps15",
     (16, "G"): "GenumCapsLow.genumCaps16",
 }
@@ -158,7 +162,7 @@ def emit_module_header(ns_name: str, title: str, extra_imports: Sequence[str], l
     open LonelyRunner.PddWaste
     open LonelyRunner.SchurShapeW
 
-    set_option exponentiation.threshold 4096
+    set_option exponentiation.threshold 8192
 
     /-! ## §1  Local W-Interval Table & PDD Witness Infrastructure -/
 
@@ -189,6 +193,58 @@ def emit_module_header(ns_name: str, title: str, extra_imports: Sequence[str], l
         (N_Q : ℕ) (facs : List (ℕ × ℕ)) (w : PddWitness) : Bool :=
       PddWaste.checkPDWitnessCellSharpPdd n B0 Mn lamList N_Q facs
         w.j w.k w.a w.Gp w.uCert w.mPd w.kPd w.cPd w.dPd
+
+    /-- General-shift (`σ = a / Q`) `DmaxWitness` row checker. -/
+    def checkDmaxWitnessCellRowQ (Q_den n : ℕ) (tab : List ℕ) (Mn B_tgt : ℚ)
+        (lamList : List (ℕ × ℚ)) (w : GcdShiftGen.DmaxWitness) : Bool :=
+      decide (n - w.k < tab.length ∧ w.Dmax = tab.getD (n - w.k) 1 ∧
+        w.F = Staged.flagFdeltaQ Q_den n w.j w.a ∧ w.etaSq = 1) &&
+      GcdShiftGen.checkDmaxWitnessCellSharp n w.j w.k w.Dmax Mn w.F w.etaSq B_tgt lamList w.uCert
+
+    /-- General-shift (`σ = a / Q`) row checker wrapping `PddWaste.checkPDWitnessCellSharpPddQ`. -/
+    def checkPddWitnessRowQ (Q_den n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
+        (N_Q : ℕ) (facs : List (ℕ × ℕ)) (w : PddWitness) : Bool :=
+      PddWaste.checkPDWitnessCellSharpPddQ Q_den n B0 Mn lamList N_Q facs
+        w.j w.k w.a w.Gp w.uCert w.mPd w.kPd w.cPd w.dPd
+
+    /-- Cell-coupled general-shift PDD-sharp `PD` closure wrapper connecting verified `CellRow` + `PddWitness` tables
+    directly into `PddWaste.heavy_class_closed_PD_pdd_of_cell_tableQ`. -/
+    theorem heavy_class_closed_Pdd_of_cell_rowQ {{Q_den n : ℕ}}
+        (v : Fin n → ℕ) (hv : ∀ i, 0 < v i)
+        (k₀ : Fin n) (hmax : ∀ i, v i ≤ v k₀)
+        (z : Fin (n - 1) → (Fin n → ℤ)) (bStar : Fin (n - 1) → (Fin n → ℝ))
+        {{row : CellRow}} (hmr : row.m + row.r = n - 1)
+        (h : Fin row.r → (Fin n → ℤ))
+        (hcell : HasValidCellFlag hmr v k₀ z bStar (listToFin row.m row.Fs) h row.Dcell)
+        {{D N_Q : ℕ}} {{Q : Finset ℕ}} {{facs : List (ℕ × ℕ)}}
+        (hD : 1 ≤ D) (hQ : ∀ q ∈ Q, q.Prime ∧ ¬ q ∣ D) (hNQ : (∏ q ∈ Q, q) = N_Q)
+        (hfacs : PddWaste.checkDvdFacs D facs = true)
+        (hdvd : D * N_Q ∣ speedProd v)
+        {{B0 Mn : ℚ}} {{lamList : List (ℕ × ℚ)}} {{cells : List CellRow}} {{B_cell : ℚ}}
+        (hrows_ok : cells.all (checkCellRow n B_cell) = true)
+        (hrow : row ∈ cells)
+        (hlam_ok : checkCellLambda lamList cells = true)
+        (hMn_bound : ∀ x : ℝ, 0 < x → x ≤ 1 → x ^ 2 / (WeightedRounding.speedWeight x) ^ n ≤ (Mn : ℝ))
+        {{w : PddWitness}}
+        (hw : checkPddWitnessRowQ Q_den n B0 Mn lamList N_Q facs w = true)
+        (C : Finset (Fin n)) (hk_eq : C.card = w.k)
+        (d_div : ℕ) (hd : 1 ≤ d_div) (hdiv : ∀ i ∈ C, d_div ∣ v i)
+        (hprior : Real.log (speedProd v : ℝ) < (B0 : ℝ))
+        (t_sub : Fin w.j → ℝ) (ht_sub : ∀ i, 0 ≤ t_sub i)
+        (hsum_sub : ∑ i : Fin w.j, t_sub i ≤ (Staged.flagFdeltaQ Q_den n w.j w.a : ℝ))
+        (hprod_sub : (2 : ℝ) ^ (-(w.j : ℤ)) *
+            Staged.classWeightShare (fun i => (v i : ℝ) / (v k₀ : ℝ)) C / (d_div : ℝ) ^ 2 ≤
+          ∏ i : Fin w.j, t_sub i) :
+        False := by
+      have hpool : Staged.checkPool (listToFin row.m row.Fs) (listToFin row.m row.ds) = true :=
+        checkPool_of_checkCellRow_all hrows_ok hrow
+      rcases hcell with ⟨hdet, horth, hgs, ht_kz, hsat, hh_li, hh_v, hh_z, hD_pos, hD_zero, hD_le⟩
+      rcases mem_lamList_of_checkCellLambda hlam_ok hrow with ⟨_, _, _, lam, hlam_mem, hlam_le⟩
+      exact PddWaste.heavy_class_closed_PD_pdd_of_cell_tableQ v hv k₀ hmax z hdet bStar horth hgs
+        hmr ht_kz (listToFin row.m row.Fs) (listToFin row.m row.ds) hpool hsat
+        h hh_li hh_v hh_z hD_pos hD_zero hD_le hD hQ hNQ hfacs hdvd
+        hlam_mem hlam_le hMn_bound hw C hk_eq d_div hd hdiv hprior t_sub ht_sub hsum_sub
+        (by simpa using hprod_sub)
 
     /-- Cell-coupled PDD-sharp `PD` closure wrapper connecting verified `CellRow` + `PddWitness` tables
     directly into `PddWaste.heavy_class_closed_PD_pdd_of_cell_table`. -/
@@ -338,7 +394,7 @@ def emit_module_header(ns_name: str, title: str, extra_imports: Sequence[str], l
 def stage1_refs(n: int, tname: str):
     if n <= 14:
         sharp_m = f"StagedCellsLow.sharpM_{n}"
-        if tname == "B":
+        if tname in ("B", "BG"):
             return (
                 f"StagedCellsLow.allokCells_{n}",
                 f"StagedCellsLow.B_allok_{n}",
@@ -382,6 +438,7 @@ def emit_track_div(
     base_lcm: int,
     genum_key: Optional[str],
     max_witness_intervals: int = 1,
+    shift_den: int = 8,
 ) -> str:
     tag = f"{n}_{tname}_{div_label}"
     D_val = int(res["divisor_D"])
@@ -497,10 +554,13 @@ def emit_track_div(
                         dname = f"dmaxW_{spref}"
                         dw_s = ",\n".join(fmt_dmax_witness(w, indent="  ") for w in dwits)
                         out.append(f"def {dname} : List GcdShiftGen.DmaxWitness := [\n{dw_s}\n]\n")
+                        dmax_pred = (
+                            f"checkDmaxWitnessCellRow {n} (GcdShiftGen.dmaxTable {n}) {sharp_m} B_target_{tag} {lam_name}"
+                            if shift_den == 8
+                            else f"checkDmaxWitnessCellRowQ {shift_den} {n} (GcdShiftGen.dmaxTable {n}) {sharp_m} B_target_{tag} {lam_name}"
+                        )
                         out.append(emit_pred_list_check(
-                            f"{dname}_ok", dname,
-                            f"checkDmaxWitnessCellRow {n} (GcdShiftGen.dmaxTable {n}) {sharp_m} B_target_{tag} {lam_name}",
-                            len(dwits), chunk=20,
+                            f"{dname}_ok", dname, dmax_pred, len(dwits), chunk=20,
                         ))
 
                     bp_s = fmt_rat_pair(st["B_prior"])
@@ -510,10 +570,13 @@ def emit_track_div(
                         pname_w = f"pdW_{spref}"
                         pw_s = ",\n".join(fmt_pd_witness(w, indent="  ") for w in pwits)
                         out.append(f"def {pname_w} : List PddWitness := [\n{pw_s}\n]\n")
+                        pdd_pred = (
+                            f"checkPddWitnessRow {n} B_prior_{spref} {sharp_m} {lam_name} {N_Q_first_ref} {facs_ref}"
+                            if shift_den == 8
+                            else f"checkPddWitnessRowQ {shift_den} {n} B_prior_{spref} {sharp_m} {lam_name} {N_Q_first_ref} {facs_ref}"
+                        )
                         out.append(emit_pred_list_check(
-                            f"{pname_w}_ok", pname_w,
-                            f"checkPddWitnessRow {n} B_prior_{spref} {sharp_m} {lam_name} {N_Q_first_ref} {facs_ref}",
-                            len(pwits), chunk=15,
+                            f"{pname_w}_ok", pname_w, pdd_pred, len(pwits), chunk=15,
                         ))
 
     tlist_name = f"tables_{tag}"
@@ -638,7 +701,7 @@ def emit_track_div(
 
 def emit_thmk_audits(n: int, genum_data: Dict[str, Any], max_per_cell: int = 2) -> str:
     gkey = f"n{n}"
-    cap_ref = GENUM_CAP_NAME[(n, "G")]
+    cap_ref = GENUM_CAP_NAME.get((n, "G")) or GENUM_CAP_NAME[(n, "BG")]
     out = [
         f"/-! ## §4  Kernel-Verified Orbit Pivot-Inverse & `GenumCapsLow` Audits (`{gkey}`) -/\n",
         "section OrbitAudits\n",
@@ -672,7 +735,7 @@ def emit_thmk_audits(n: int, genum_data: Dict[str, Any], max_per_cell: int = 2) 
     return "\n".join(out)
 
 
-def emit_grouped_low(ns: Sequence[int], cases: Dict[str, Any], ns_name: str, title: str, max_witness_intervals: int = 1) -> str:
+def emit_grouped_low(ns: Sequence[int], cases: Dict[str, Any], ns_name: str, title: str, max_witness_intervals: int = 1, shift_den: int = 8) -> str:
     parts = [emit_module_header(ns_name, title, ["LonelyRunner.Sieve.StagedCellsLow"], low_stage1=True)]
     parts.append("/-! ## §2  Divisor Prime-Power Factorizations (`PddWaste.checkDvdFacs`) -/\n")
     for n in ns:
@@ -685,12 +748,33 @@ def emit_grouped_low(ns: Sequence[int], cases: Dict[str, Any], ns_name: str, tit
         base_lcm = c["stage2_W"]["P"]["baseLcm"]["divisor_D"]
         for tname in ["P", "B"]:
             res = c["stage2_W"][tname]["baseLcm"]
-            parts.append(emit_track_div(n, tname, "baseLcm", res, base_lcm, None, max_witness_intervals=max_witness_intervals))
+            parts.append(emit_track_div(n, tname, "baseLcm", res, base_lcm, None, max_witness_intervals=max_witness_intervals, shift_den=shift_den))
     parts.append(f"end {ns_name}\n")
     return "\n".join(parts)
 
 
-def emit_single_high(n: int, c: Dict[str, Any], genum_data: Dict[str, Any], max_witness_intervals: int = 1) -> str:
+def emit_grouped_low_bg(ns: Sequence[int], cases: Dict[str, Any], genum_data: Dict[str, Any], ns_name: str, title: str, max_witness_intervals: int = 1, shift_den: int = 8) -> str:
+    extra = ["LonelyRunner.Sieve.StagedCellsLow", "LonelyRunner.Sieve.GenumCaps", "LonelyRunner.Sieve.GenumCapsLow"]
+    parts = [emit_module_header(ns_name, title, extra, low_stage1=True)]
+    parts.append("/-! ## §2  Divisor Prime-Power Factorizations (`PddWaste.checkDvdFacs`) -/\n")
+    for n in ns:
+        c = cases[str(n)]
+        p_base = c["stage2_W"]["P"]["baseLcm"]
+        parts.append(emit_facs_section(n, p_base["divisor_D"], p_base["facs"], None, None))
+    parts.append("/-! ## §3  W-Sliced Track `BG` (`GenumCapsLow`) Stage-2 Tables, Witnesses & `LonelyRunnerPosInt` Endpoints -/\n")
+    for n in ns:
+        c = cases[str(n)]
+        base_lcm = c["stage2_W"]["P"]["baseLcm"]["divisor_D"]
+        res = c["stage2_W"]["BG"]["baseLcm"]
+        gkey = GENUM_CAP_NAME.get((n, "BG"))
+        parts.append(emit_track_div(n, "BG", "baseLcm", res, base_lcm, gkey, max_witness_intervals=max_witness_intervals, shift_den=shift_den))
+    for n in ns:
+        parts.append(emit_thmk_audits(n, genum_data))
+    parts.append(f"end {ns_name}\n")
+    return "\n".join(parts)
+
+
+def emit_single_high(n: int, c: Dict[str, Any], genum_data: Dict[str, Any], max_witness_intervals: int = 1, shift_den: int = 8) -> str:
     k = n + 1
     ns_name = f"LonelyRunner.StagedCellsW{k}"
     extra = ["LonelyRunner.Sieve.GenumCaps", "LonelyRunner.Sieve.GenumCapsLow"]
@@ -708,14 +792,14 @@ def emit_single_high(n: int, c: Dict[str, Any], genum_data: Dict[str, Any], max_
     for tname, divs in c["stage2_W"].items():
         gkey = GENUM_CAP_NAME.get((n, tname))
         for div_label, res in divs.items():
-            parts.append(emit_track_div(n, tname, div_label, res, base_lcm, gkey, max_witness_intervals=max_witness_intervals))
+            parts.append(emit_track_div(n, tname, div_label, res, base_lcm, gkey, max_witness_intervals=max_witness_intervals, shift_den=shift_den))
     parts.append(emit_thmk_audits(n, genum_data))
     parts.append(f"end {ns_name}\n")
     return "\n".join(parts)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Emit StagedCellsWLow/W16/W17 Lean modules.")
+    parser = argparse.ArgumentParser(description="Emit StagedCellsWLow/WLowBG/W16/W17 Lean modules.")
     parser.add_argument("--json", default=str(DEFAULT_JSON))
     parser.add_argument("--genum-json", default=str(GENUM_JSON))
     parser.add_argument("--max-witness-intervals", type=int, default=1)
@@ -723,6 +807,7 @@ def main() -> None:
 
     data = json.loads(Path(args.json).read_text(encoding="utf-8"))
     genum_data = json.loads(Path(args.genum_json).read_text(encoding="utf-8"))
+    shift_den = int(data.get("metadata", {}).get("shift_den", 8))
     cases = data["cases"]
 
     low_ns = [n for n in range(6, 15) if str(n) in cases]
@@ -732,41 +817,33 @@ def main() -> None:
         "LonelyRunner.StagedCellsWLow",
         "W-Sliced Staged Cell Certificates & PDD-Sharp PD Verification (`k = 7..15`, `n = 6..14`)",
         max_witness_intervals=args.max_witness_intervals,
+        shift_den=shift_den,
     )
     low_lines = len(low_txt.splitlines())
-    if low_lines > 12000:
-        low_a = [n for n in low_ns if n <= 12]
-        low_b = [n for n in low_ns if n >= 13]
-        txt_a = emit_grouped_low(
-            low_a,
+    p_a = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsWLow.lean"
+    p_a.write_text(low_txt, encoding="utf-8")
+    print(f"Wrote {p_a} ({low_lines} lines)")
+
+    bg_ns = [n for n in range(11, 15) if str(n) in cases and "BG" in cases[str(n)]["stage2_W"]]
+    if bg_ns:
+        bg_txt = emit_grouped_low_bg(
+            bg_ns,
             cases,
-            "LonelyRunner.StagedCellsWLow",
-            "W-Sliced Staged Cell Certificates & PDD-Sharp PD Verification (`k = 7..13`, `n = 6..12`)",
+            genum_data,
+            "LonelyRunner.StagedCellsWLowBG",
+            "W-Sliced Track BG Staged Cell Certificates & PDD-Sharp PD Verification (`k = 12..15`, `n = 11..14`)",
             max_witness_intervals=args.max_witness_intervals,
+            shift_den=shift_den,
         )
-        txt_b = emit_grouped_low(
-            low_b,
-            cases,
-            "LonelyRunner.StagedCellsW14_15",
-            "W-Sliced Staged Cell Certificates & PDD-Sharp PD Verification (`k = 14, 15`, `n = 13, 14`)",
-            max_witness_intervals=args.max_witness_intervals,
-        )
-        p_a = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsWLow.lean"
-        p_b = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsW14_15.lean"
-        p_a.write_text(txt_a, encoding="utf-8")
-        p_b.write_text(txt_b, encoding="utf-8")
-        print(f"Wrote {p_a} ({len(txt_a.splitlines())} lines)")
-        print(f"Wrote {p_b} ({len(txt_b.splitlines())} lines)")
-    else:
-        p_a = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsWLow.lean"
-        p_a.write_text(low_txt, encoding="utf-8")
-        print(f"Wrote {p_a} ({low_lines} lines)")
+        p_bg = ROOT_DIR / "LonelyRunner" / "Sieve" / "StagedCellsWLowBG.lean"
+        p_bg.write_text(bg_txt, encoding="utf-8")
+        print(f"Wrote {p_bg} ({len(bg_txt.splitlines())} lines)")
 
     for n in [15, 16]:
         if str(n) in cases:
             k = n + 1
             out_p = ROOT_DIR / "LonelyRunner" / "Sieve" / f"StagedCellsW{k}.lean"
-            txt = emit_single_high(n, cases[str(n)], genum_data, max_witness_intervals=args.max_witness_intervals)
+            txt = emit_single_high(n, cases[str(n)], genum_data, max_witness_intervals=args.max_witness_intervals, shift_den=shift_den)
             out_p.write_text(txt, encoding="utf-8")
             print(f"Wrote {out_p} ({len(txt.splitlines())} lines)")
 

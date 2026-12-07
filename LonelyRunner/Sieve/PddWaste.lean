@@ -771,12 +771,11 @@ private lemma half_mul_log_eq_U_bound_pdd {n k : ℕ} (hn : 0 < n) (hk : 0 < k) 
   rw [← hrpow, Real.log_rpow harg_pos, hfrac]
   ring
 
-/-- Cell-coupled sharp/AM-GM `PDWitness` verifier upgraded with Silver Lemma 3.1 (`pddBonusList`):
-uses `N_eff = N_Q * pddBonusList facs k` instead of squarefree `N_sqf`. -/
-def checkPDWitnessCellSharpPdd (n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
+/-- Cell-coupled sharp/AM-GM `PDWitness` verifier upgraded with Silver Lemma 3.1 (`pddBonusList`),
+parameterized by an arbitrary rational partial-sum threshold `Fj`. -/
+def checkPDWitnessCellSharpPddF (n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
     (N_Q : ℕ) (facs : List (ℕ × ℕ))
-    (j k a : ℕ) (Gp : ℚ) (uCert : Staged.RatLogCert) (mPd kPd cPd dPd : ℕ) : Bool :=
-  let Fj := Staged.flagFdelta n j a
+    (j k : ℕ) (Fj Gp : ℚ) (uCert : Staged.RatLogCert) (mPd kPd cPd dPd : ℕ) : Bool :=
   let th2 := (2 : ℚ) ^ j * (Fj / (j : ℚ)) ^ j
   let gp2th2 := Gp ^ 2 * th2
   let isSharp := decide (gp2th2 < 1 / (n : ℚ))
@@ -792,13 +791,24 @@ def checkPDWitnessCellSharpPdd (n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × �
         ((cPd + dPd : ℕ) : ℚ) ^ kPd) &&
   Staged.checkRatLogCert 1 Xu B0 uCert
 
-/-- **Cell-Coupled End-to-End PDD-Sharp PD Closure (`heavy_class_closed_PD_pdd_of_cell_table`):**
-Given any rank-`r` cell `(r, m, Dcell, Fs, ds)` with `m + r = n - 1`, `(r, lam) ∈ lamList`,
-`Dcell / (∏ ds) ≤ lam`, divisor data `D * (∏ q ∈ Q, q) ∣ speedProd v` (`Q` primes not dividing
-`D`, `∏ Q = N_Q`, `checkDvdFacs D facs = true`), and a certified `checkPDWitnessCellSharpPdd`
-witness, closes any heavy parallel class `C` (`C.card = k`) with `Real.log (speedProd v) < B0`
-to `False`. Matches `GcdShiftGen.heavy_class_closed_Dmax_of_cell_table` conventions. -/
-theorem heavy_class_closed_PD_pdd_of_cell_table {n : ℕ}
+/-- Cell-coupled sharp/AM-GM `PDWitness` verifier upgraded with Silver Lemma 3.1 (`pddBonusList`):
+uses `N_eff = N_Q * pddBonusList facs k` instead of squarefree `N_sqf`. -/
+def checkPDWitnessCellSharpPdd (n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
+    (N_Q : ℕ) (facs : List (ℕ × ℕ))
+    (j k a : ℕ) (Gp : ℚ) (uCert : Staged.RatLogCert) (mPd kPd cPd dPd : ℕ) : Bool :=
+  checkPDWitnessCellSharpPddF n B0 Mn lamList N_Q facs j k (Staged.flagFdelta n j a)
+    Gp uCert mPd kPd cPd dPd
+
+/-- General-shift (`σ = a / Q`) PDD-sharp `PDWitness` verifier. -/
+def checkPDWitnessCellSharpPddQ (Q n : ℕ) (B0 Mn : ℚ) (lamList : List (ℕ × ℚ))
+    (N_Q : ℕ) (facs : List (ℕ × ℕ))
+    (j k a : ℕ) (Gp : ℚ) (uCert : Staged.RatLogCert) (mPd kPd cPd dPd : ℕ) : Bool :=
+  checkPDWitnessCellSharpPddF n B0 Mn lamList N_Q facs j k (Staged.flagFdeltaQ Q n j a)
+    Gp uCert mPd kPd cPd dPd
+
+/-- **Cell-Coupled End-to-End PDD-Sharp PD Closure (`heavy_class_closed_PD_pdd_of_cell_tableF`):**
+Threshold-parameterized version over an arbitrary rational `Fj`. -/
+theorem heavy_class_closed_PD_pdd_of_cell_tableF {n : ℕ}
     (v : Fin n → ℕ) (hv : ∀ i, 0 < v i)
     (k₀ : Fin n) (hmax : ∀ i, v i ≤ v k₀)
     (z : Fin (n - 1) → (Fin n → ℤ))
@@ -847,24 +857,24 @@ theorem heavy_class_closed_PD_pdd_of_cell_table {n : ℕ}
     (hlam_mem : (r, lam) ∈ lamList)
     (hlam_le : (Dcell : ℚ) / (∏ i : Fin m, ds i) ≤ lam)
     (hMn_bound : ∀ x : ℝ, 0 < x → x ≤ 1 → x ^ 2 / (WeightedRounding.speedWeight x) ^ n ≤ (Mn : ℝ))
-    {j k a : ℕ} {Gp : ℚ} {uCert : Staged.RatLogCert} {mPd kPd cPd dPd : ℕ}
-    (hw : checkPDWitnessCellSharpPdd n B0 Mn lamList N_Q facs j k a Gp uCert mPd kPd cPd dPd = true)
+    {j k : ℕ} {Fj Gp : ℚ} {uCert : Staged.RatLogCert} {mPd kPd cPd dPd : ℕ}
+    (hw : checkPDWitnessCellSharpPddF n B0 Mn lamList N_Q facs j k Fj Gp uCert mPd kPd cPd dPd = true)
     (C : Finset (Fin n)) (hk_eq : C.card = k)
     (d_div : ℕ) (hd : 1 ≤ d_div) (hdiv : ∀ i ∈ C, d_div ∣ v i)
     (hprior : Real.log (speedProd v : ℝ) < (B0 : ℝ))
     (t_sub : Fin j → ℝ) (ht_sub : ∀ i, 0 ≤ t_sub i)
-    (hsum_sub : ∑ i : Fin j, t_sub i ≤ (Staged.flagFdelta n j a : ℝ))
+    (hsum_sub : ∑ i : Fin j, t_sub i ≤ (Fj : ℝ))
     (hprod_sub : (2 : ℝ) ^ (-(j : ℤ)) *
         Staged.classWeightShare (fun i => (v i : ℝ) / (v k₀ : ℝ)) C / (d_div : ℝ) ^ 2 ≤
       ∏ i : Fin j, t_sub i) :
     False := by
-  unfold checkPDWitnessCellSharpPdd at hw
+  unfold checkPDWitnessCellSharpPddF at hw
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
   rcases hw with ⟨⟨hGp, hMn, hMn2, hFj, hj1, hk2, hkn, hgp2, hinner, _hpref_posQ, hNeff, hdPd, hBpd, hpow⟩, hu⟩
   have hn_pos : 0 < n := by omega
   have hk1 : 0 < k := by omega
   set N_eff : ℕ := N_Q * pddBonusList facs k
-  set FjQ : ℚ := Staged.flagFdelta n j a
+  set FjQ : ℚ := Fj
   set th2Q : ℚ := (2 : ℚ) ^ j * (FjQ / (j : ℚ)) ^ j
   set gp2th2Q : ℚ := Gp ^ 2 * th2Q
   set isSharp : Bool := decide (gp2th2Q < 1 / (n : ℚ))
@@ -1013,6 +1023,138 @@ theorem heavy_class_closed_PD_pdd_of_cell_table {n : ℕ}
     have hstrict := Staged.U_sub_PD_strictMono hk2 hkn (Real.log (N_eff : ℝ))
       hprefR_val_pos zero_lt_one hth2_pos hd_pos hcmp hgp2_lt
     linarith
+
+/-- **Cell-Coupled End-to-End PDD-Sharp PD Closure (`heavy_class_closed_PD_pdd_of_cell_table`):**
+Specializes `heavy_class_closed_PD_pdd_of_cell_tableF` to `Fj := Staged.flagFdelta n j a`. -/
+theorem heavy_class_closed_PD_pdd_of_cell_table {n : ℕ}
+    (v : Fin n → ℕ) (hv : ∀ i, 0 < v i)
+    (k₀ : Fin n) (hmax : ∀ i, v i ≤ v k₀)
+    (z : Fin (n - 1) → (Fin n → ℤ))
+    (hdet : |(FlagGeometry.borderedBasis (fun i => (v i : ℝ))
+      (fun i s => (z i s : ℝ))).det| = 1)
+    (bStar : Fin (n - 1) → (Fin n → ℝ))
+    (horth : ∀ ⦃i l : Fin (n - 1)⦄, i < l →
+      WeightedRounding.wInner
+        (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+        (bStar i) (bStar l) = 0)
+    (hgs : ∀ l : Fin (n - 1),
+      WeightedRounding.wProjOff
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (fun s => (v s : ℝ)) (fun s => (z l s : ℝ)) - bStar l ∈
+        Submodule.span ℝ ((fun i =>
+          WeightedRounding.wProjOff
+            (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+            (fun s => (v s : ℝ)) (fun s => (z i s : ℝ))) '' {i : Fin (n - 1) | i < l}))
+    {r m : ℕ} (hmr : m + r = n - 1)
+    (ht_kz : ∀ (i : Fin m) (h : i.val + 1 < m),
+      3 * WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨i.1, by omega⟩) ≤
+        4 * WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨i.1 + 1, by omega⟩))
+    (Fs ds : Fin m → ℚ)
+    (hpool : Staged.checkPool Fs ds = true)
+    (hsat : ∀ i : Fin m,
+      (Fs i : ℝ) ≤ ∑ s ∈ Finset.Iic i,
+        WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨s.1, by omega⟩))
+    (h : Fin r → (Fin n → ℤ))
+    (hh_li : LinearIndependent ℝ (fun a : Fin r => fun s : Fin n => (h a s : ℝ)))
+    (hh_v : ∀ a : Fin r, ∑ s : Fin n, (h a s : ℝ) * (v s : ℝ) = 0)
+    (hh_z : ∀ (a : Fin r) (l : Fin m), ∑ s : Fin n, h a s * z ⟨l.1, by omega⟩ s = 0)
+    {Dcell : ℕ} (hD_pos : 0 < Dcell) (hD_zero : r = 0 → Dcell = 1)
+    (hD_le : ((Matrix.of fun a s => (h a s : ℝ)) *
+      (Matrix.of fun a s => (h a s : ℝ))ᵀ).det ≤ (Dcell : ℝ))
+    {D N_Q : ℕ} {Q : Finset ℕ} {facs : List (ℕ × ℕ)}
+    (hD : 1 ≤ D) (hQ : ∀ q ∈ Q, q.Prime ∧ ¬ q ∣ D) (hNQ : (∏ q ∈ Q, q) = N_Q)
+    (hfacs : checkDvdFacs D facs = true)
+    (hdvd : D * N_Q ∣ speedProd v)
+    {B0 Mn : ℚ} {lamList : List (ℕ × ℚ)} {lam : ℚ}
+    (hlam_mem : (r, lam) ∈ lamList)
+    (hlam_le : (Dcell : ℚ) / (∏ i : Fin m, ds i) ≤ lam)
+    (hMn_bound : ∀ x : ℝ, 0 < x → x ≤ 1 → x ^ 2 / (WeightedRounding.speedWeight x) ^ n ≤ (Mn : ℝ))
+    {j k a : ℕ} {Gp : ℚ} {uCert : Staged.RatLogCert} {mPd kPd cPd dPd : ℕ}
+    (hw : checkPDWitnessCellSharpPdd n B0 Mn lamList N_Q facs j k a Gp uCert mPd kPd cPd dPd = true)
+    (C : Finset (Fin n)) (hk_eq : C.card = k)
+    (d_div : ℕ) (hd : 1 ≤ d_div) (hdiv : ∀ i ∈ C, d_div ∣ v i)
+    (hprior : Real.log (speedProd v : ℝ) < (B0 : ℝ))
+    (t_sub : Fin j → ℝ) (ht_sub : ∀ i, 0 ≤ t_sub i)
+    (hsum_sub : ∑ i : Fin j, t_sub i ≤ (Staged.flagFdelta n j a : ℝ))
+    (hprod_sub : (2 : ℝ) ^ (-(j : ℤ)) *
+        Staged.classWeightShare (fun i => (v i : ℝ) / (v k₀ : ℝ)) C / (d_div : ℝ) ^ 2 ≤
+      ∏ i : Fin j, t_sub i) :
+    False :=
+  heavy_class_closed_PD_pdd_of_cell_tableF v hv k₀ hmax z hdet bStar horth hgs hmr ht_kz
+    Fs ds hpool hsat h hh_li hh_v hh_z hD_pos hD_zero hD_le hD hQ hNQ hfacs hdvd
+    hlam_mem hlam_le hMn_bound hw C hk_eq d_div hd hdiv hprior t_sub ht_sub hsum_sub hprod_sub
+
+/-- **General-Shift (`σ = a / Q`) Cell-Coupled PDD-Sharp PD Closure (`heavy_class_closed_PD_pdd_of_cell_tableQ`):**
+Specializes `heavy_class_closed_PD_pdd_of_cell_tableF` to `Fj := Staged.flagFdeltaQ Q_den n j a`. -/
+theorem heavy_class_closed_PD_pdd_of_cell_tableQ {Q_den n : ℕ}
+    (v : Fin n → ℕ) (hv : ∀ i, 0 < v i)
+    (k₀ : Fin n) (hmax : ∀ i, v i ≤ v k₀)
+    (z : Fin (n - 1) → (Fin n → ℤ))
+    (hdet : |(FlagGeometry.borderedBasis (fun i => (v i : ℝ))
+      (fun i s => (z i s : ℝ))).det| = 1)
+    (bStar : Fin (n - 1) → (Fin n → ℝ))
+    (horth : ∀ ⦃i l : Fin (n - 1)⦄, i < l →
+      WeightedRounding.wInner
+        (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+        (bStar i) (bStar l) = 0)
+    (hgs : ∀ l : Fin (n - 1),
+      WeightedRounding.wProjOff
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (fun s => (v s : ℝ)) (fun s => (z l s : ℝ)) - bStar l ∈
+        Submodule.span ℝ ((fun i =>
+          WeightedRounding.wProjOff
+            (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+            (fun s => (v s : ℝ)) (fun s => (z i s : ℝ))) '' {i : Fin (n - 1) | i < l}))
+    {r m : ℕ} (hmr : m + r = n - 1)
+    (ht_kz : ∀ (i : Fin m) (h : i.val + 1 < m),
+      3 * WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨i.1, by omega⟩) ≤
+        4 * WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨i.1 + 1, by omega⟩))
+    (Fs ds : Fin m → ℚ)
+    (hpool : Staged.checkPool Fs ds = true)
+    (hsat : ∀ i : Fin m,
+      (Fs i : ℝ) ≤ ∑ s ∈ Finset.Iic i,
+        WeightedRounding.wNormSq
+          (fun s => WeightedRounding.speedWeight ((v s : ℝ) / (v k₀ : ℝ)))
+          (bStar ⟨s.1, by omega⟩))
+    (h : Fin r → (Fin n → ℤ))
+    (hh_li : LinearIndependent ℝ (fun a : Fin r => fun s : Fin n => (h a s : ℝ)))
+    (hh_v : ∀ a : Fin r, ∑ s : Fin n, (h a s : ℝ) * (v s : ℝ) = 0)
+    (hh_z : ∀ (a : Fin r) (l : Fin m), ∑ s : Fin n, h a s * z ⟨l.1, by omega⟩ s = 0)
+    {Dcell : ℕ} (hD_pos : 0 < Dcell) (hD_zero : r = 0 → Dcell = 1)
+    (hD_le : ((Matrix.of fun a s => (h a s : ℝ)) *
+      (Matrix.of fun a s => (h a s : ℝ))ᵀ).det ≤ (Dcell : ℝ))
+    {D N_Q : ℕ} {Q : Finset ℕ} {facs : List (ℕ × ℕ)}
+    (hD : 1 ≤ D) (hQ : ∀ q ∈ Q, q.Prime ∧ ¬ q ∣ D) (hNQ : (∏ q ∈ Q, q) = N_Q)
+    (hfacs : checkDvdFacs D facs = true)
+    (hdvd : D * N_Q ∣ speedProd v)
+    {B0 Mn : ℚ} {lamList : List (ℕ × ℚ)} {lam : ℚ}
+    (hlam_mem : (r, lam) ∈ lamList)
+    (hlam_le : (Dcell : ℚ) / (∏ i : Fin m, ds i) ≤ lam)
+    (hMn_bound : ∀ x : ℝ, 0 < x → x ≤ 1 → x ^ 2 / (WeightedRounding.speedWeight x) ^ n ≤ (Mn : ℝ))
+    {j k a : ℕ} {Gp : ℚ} {uCert : Staged.RatLogCert} {mPd kPd cPd dPd : ℕ}
+    (hw : checkPDWitnessCellSharpPddQ Q_den n B0 Mn lamList N_Q facs j k a Gp uCert mPd kPd cPd dPd = true)
+    (C : Finset (Fin n)) (hk_eq : C.card = k)
+    (d_div : ℕ) (hd : 1 ≤ d_div) (hdiv : ∀ i ∈ C, d_div ∣ v i)
+    (hprior : Real.log (speedProd v : ℝ) < (B0 : ℝ))
+    (t_sub : Fin j → ℝ) (ht_sub : ∀ i, 0 ≤ t_sub i)
+    (hsum_sub : ∑ i : Fin j, t_sub i ≤ (Staged.flagFdeltaQ Q_den n j a : ℝ))
+    (hprod_sub : (2 : ℝ) ^ (-(j : ℤ)) *
+        Staged.classWeightShare (fun i => (v i : ℝ) / (v k₀ : ℝ)) C / (d_div : ℝ) ^ 2 ≤
+      ∏ i : Fin j, t_sub i) :
+    False :=
+  heavy_class_closed_PD_pdd_of_cell_tableF v hv k₀ hmax z hdet bStar horth hgs hmr ht_kz
+    Fs ds hpool hsat h hh_li hh_v hh_z hD_pos hD_zero hD_le hD hQ hNQ hfacs hdvd
+    hlam_mem hlam_le hMn_bound hw C hk_eq d_div hd hdiv hprior t_sub ht_sub hsum_sub hprod_sub
 
 end CellSharpPdd
 

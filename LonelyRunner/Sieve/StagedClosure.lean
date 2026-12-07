@@ -1649,6 +1649,35 @@ def flagB (n j : ℕ) : ℚ :=
 def flagFdelta (n j a : ℕ) : ℚ :=
   4 * (Rq n j a) ^ 2
 
+/-- Denominator `n + 1 - j - σ` of `δ` at general shift denominator `σ = a / Q` in `ℚ`. -/
+def denQ (Q n j a : ℕ) : ℚ := (n : ℚ) + 1 - (j : ℚ) - (a : ℚ) / (Q : ℚ)
+
+/-- `δ = 1 / (n + 1 - j - σ)` at `σ = a / Q` in `ℚ`. -/
+def deltaqQ (Q n j a : ℕ) : ℚ := 1 / denQ Q n j a
+
+/-- `R_δ = δ - g` at `σ = a / Q` in `ℚ`. -/
+def RqQ (Q n j a : ℕ) : ℚ := deltaqQ Q n j a - gq n
+
+/-- Strengthened partial-sum threshold `F_δ = 4 R_δ²` at `σ = a / Q` in `ℚ`. -/
+def flagFdeltaQ (Q n j a : ℕ) : ℚ :=
+  4 * (RqQ Q n j a) ^ 2
+
+/-- `RqQ ≥ 0` whenever `2 < denQ Q n j a`. -/
+theorem RqQ_nonneg {Q n j a : ℕ} (hden : 2 < denQ Q n j a) : 0 ≤ RqQ Q n j a := by
+  unfold RqQ deltaqQ gq
+  have hpos : (0 : ℚ) < denQ Q n j a := by linarith
+  have hle : denQ Q n j a ≤ (n : ℚ) + 1 := by
+    unfold denQ
+    have h1 : (0 : ℚ) ≤ (j : ℚ) := Nat.cast_nonneg j
+    have h2 : (0 : ℚ) ≤ (a : ℚ) / (Q : ℚ) := by positivity
+    linarith
+  have h3 := one_div_le_one_div_of_le hpos hle
+  linarith
+
+/-- At `Q = 8`, `flagFdeltaQ 8` coincides with `flagFdelta`. -/
+theorem flagFdeltaQ_eight (n j a : ℕ) : flagFdeltaQ 8 n j a = flagFdelta n j a := by
+  rfl
+
 /-- At shift `a = 0` (`σ = 0`), `flagFdelta n j 0` coincides with `flagB n j` for `j ≤ n`. -/
 theorem flagFdelta_zero_of_le {n j : ℕ} (hjn : j ≤ n) :
     flagFdelta n j 0 = flagB n j := by
