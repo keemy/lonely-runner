@@ -26,9 +26,11 @@ use crate::math::{compute_fix0_schedule, is_prime};
 use crate::solver::{CertGenConfig, SolveConfig, generate_cert, solve_crt, solve_prime};
 
 fn default_threads() -> usize {
-    std::thread::available_parallelism()
+    let cores = std::thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(4)
+        .unwrap_or(4);
+    let pct = solver::CPU_UTIL.load(std::sync::atomic::Ordering::Relaxed);
+    solver::threads_for_cpu_util(cores, pct)
 }
 
 fn parse_steps(s: &str) -> Vec<u32> {
@@ -82,7 +84,7 @@ fn print_usage() {
         "lr-solver — Multithreaded Lonely Runner sieve solver & Lean certificate generator
 
 USAGE:
-  lr-solver solve     <n> <p> <steps> [--no-ext] [--threads T] [--max-survivors M] [--timeout-ms MS]
+  lr-solver solve     <n> <p> <steps> [--no-ext] [--threads T] [--util-pct P] [--cpu-pct P] [--gpu-pct P] [--max-survivors M] [--timeout-ms MS]
   lr-solver crt       <n> <p> <steps1> <steps2> [--no-ext] [--threads T]
   lr-solver orbit-crt <n> <p> <steps1> <q2> [--no-ext] [--threads T] [--timeout-ms MS]
   lr-solver survey    <n> [--min-p P1] [--max-p P2] [--chains \"2,2,2;3,3;...\"] [--no-ext] [--timeout-ms MS] [--threads T]
@@ -103,6 +105,7 @@ ENV:
   LR_NOGOOD=0|1 (default 0; TranslateNogood orbit cache)   LR_NOGOOD_MAX_DEPTH=4
   LR_GPU=0|1 (default 0)     LR_GPU_REM=0|R (0=auto)       LR_GPU_BATCH=16384
   LR_GPU_STEPS=1024          LR_GPU_CPU_STEAL=0|1 (def 1)  LR_GPU_PREPRUNE=0|1 (def 0)
+  LR_UTIL=0..100             LR_CPU_UTIL=0..100 (def 85)   LR_GPU_UTIL=0..100 (def 85)
   LR_GPU_WGAIN=0..4          LR_GPU_WGAIN_ROUNDS=0|1..32   LR_GPU_WGAIN_MIN_REM=0|R
   LR_GPU_HW=0..2             LR_GPU_BRANCH4=0|1            LR_GPU_UNIT_PROP=0|1
   LR_GPU_FLAGS (def 259269: argmax|UP|casc-warm|O4|warm-stack|warm-first|skip-hw1|w0-64|skip-cap|step1|branch4-cpu)
@@ -132,7 +135,10 @@ fn cmd_solve(args: &[String]) {
     let p: u32 = args[1].parse().expect("invalid p");
     let steps = parse_steps(&args[2]);
     let mut use_ext = true;
-    let mut threads = default_threads();
+    let mut threads_override: Option<usize> = None;
+    let mut cli_util_pct: Option<usize> = None;
+    let mut cli_cpu_pct: Option<usize> = None;
+    let mut cli_gpu_pct: Option<usize> = None;
     let mut max_survivors = 1usize;
     let mut timeout: Option<Duration> = None;
 
@@ -142,7 +148,23 @@ fn cmd_solve(args: &[String]) {
             "--no-ext" => use_ext = false,
             "--threads" => {
                 i += 1;
-                threads = args[i].parse().expect("invalid --threads");
+                let t: usize = args[i].parse().expect("invalid --threads");
+                threads_override = if t == 0 { None } else { Some(t) };
+            }
+            "--util-pct" => {
+                i += 1;
+                let pct: usize = args[i].parse::<usize>().expect("invalid --util-pct").min(100);
+                cli_util_pct = Some(pct);
+            }
+            "--cpu-pct" => {
+                i += 1;
+                let pct: usize = args[i].parse::<usize>().expect("invalid --cpu-pct").min(100);
+                cli_cpu_pct = Some(pct);
+            }
+            "--gpu-pct" => {
+                i += 1;
+                let pct: usize = args[i].parse::<usize>().expect("invalid --gpu-pct").min(100);
+                cli_gpu_pct = Some(pct);
             }
             "--max-survivors" => {
                 i += 1;
@@ -156,6 +178,21 @@ fn cmd_solve(args: &[String]) {
         }
         i += 1;
     }
+    if let Some(pct) = cli_cpu_pct.or(cli_util_pct) {
+        solver::CPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+    }
+    if let Some(pct) = cli_gpu_pct.or(cli_util_pct) {
+        solver::GPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+    }
+    let gpu_cpu_steal_env_set = env::var("LR_GPU_CPU_STEAL")
+        .ok()
+        .is_some_and(|x| !x.trim().is_empty());
+    if !gpu_cpu_steal_env_set {
+        let eff_cpu_pct = solver::CPU_UTIL.load(std::sync::atomic::Ordering::Relaxed);
+        let steal = if eff_cpu_pct == 0 && threads_override.is_none() { 0 } else { 1 };
+        solver::GPU_CPU_STEAL.store(steal, std::sync::atomic::Ordering::Relaxed);
+    }
+    let threads = threads_override.unwrap_or_else(default_threads);
 
     let st = solve_prime(&SolveConfig {
         n,
@@ -232,10 +269,21 @@ fn cmd_solve(args: &[String]) {
             st.nogood_hits, st.nogood_learns
         );
     }
-    if st.gpu_items > 0 || st.gpu_batches > 0 || solver::GPU_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+    if st.gpu_items > 0
+        || st.gpu_batches > 0
+        || (solver::GPU_MODE.load(std::sync::atomic::Ordering::Relaxed) > 0
+            && solver::GPU_UTIL.load(std::sync::atomic::Ordering::Relaxed) > 0)
+    {
         println!(
-            "GPUSTATS dev=\"{}\" items={} batches={} nodes={} prunes={}",
-            st.gpu_device, st.gpu_items, st.gpu_batches, st.gpu_nodes, st.gpu_prunes
+            "GPUSTATS dev=\"{}\" items={} batches={} nodes={} prunes={} steal_items={} steal_cnt={} gpu_util={}",
+            st.gpu_device,
+            st.gpu_items,
+            st.gpu_batches,
+            st.gpu_nodes,
+            st.gpu_prunes,
+            st.gpu_cpu_steal_items,
+            st.gpu_cpu_steal_nodes,
+            st.gpu_util,
         );
     }
     if st.lp_calls > 0 || solver::LPCUT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
@@ -1006,11 +1054,37 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    let mut gpu_cpu_steal_explicit = false;
     if let Ok(x) = env::var("LR_GPU_CPU_STEAL") {
-        solver::GPU_CPU_STEAL.store(
-            x.parse().expect("invalid LR_GPU_CPU_STEAL"),
-            std::sync::atomic::Ordering::Relaxed,
-        );
+        if !x.trim().is_empty() {
+            solver::GPU_CPU_STEAL.store(
+                x.trim().parse().expect("invalid LR_GPU_CPU_STEAL"),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            gpu_cpu_steal_explicit = true;
+        }
+    }
+    if let Ok(x) = env::var("LR_UTIL") {
+        if !x.trim().is_empty() {
+            let pct = x.trim().parse::<usize>().expect("invalid LR_UTIL").min(100);
+            solver::CPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+            solver::GPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    if let Ok(x) = env::var("LR_CPU_UTIL") {
+        if !x.trim().is_empty() {
+            let pct = x.trim().parse::<usize>().expect("invalid LR_CPU_UTIL").min(100);
+            solver::CPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    if let Ok(x) = env::var("LR_GPU_UTIL") {
+        if !x.trim().is_empty() {
+            let pct = x.trim().parse::<usize>().expect("invalid LR_GPU_UTIL").min(100);
+            solver::GPU_UTIL.store(pct, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    if !gpu_cpu_steal_explicit && solver::CPU_UTIL.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        solver::GPU_CPU_STEAL.store(0, std::sync::atomic::Ordering::Relaxed);
     }
     if let Ok(x) = env::var("LR_U19_LIFT5") {
         solver::U19_LIFT5.store(
@@ -2053,7 +2127,9 @@ mod tests {
     fn test_metal_gpu_cover_equivalence() {
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 // Metal GPU unavailable inside strict sandbox; verified outside sandbox.
                 return;
             }
@@ -2180,7 +2256,9 @@ mod tests {
     fn test_metal_gpu_hw_equivalence() {
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -2247,7 +2325,12 @@ mod tests {
         let ct = CoverTables::new(7, 43);
         let gctx = match crate::metal_gpu::MetalDfsContext::new(&ct) {
             Ok(g) => g,
-            Err(err) if err.contains("MTLCreateSystemDefaultDevice") => return,
+            Err(err)
+                if err.contains("MTLCreateSystemDefaultDevice")
+                    || err.contains("requires macOS (Metal) or --features cuda") =>
+            {
+                return;
+            }
             Err(err) => panic!("Metal init failed: {err}"),
         };
         let mut items = Vec::new();
@@ -2312,7 +2395,9 @@ mod tests {
         use std::collections::HashSet;
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -2687,7 +2772,9 @@ mod tests {
         use std::collections::HashSet;
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -2852,7 +2939,9 @@ mod tests {
         use std::collections::HashSet;
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");

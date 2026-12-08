@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "Multithreaded Lonely Runner modular sieve solver & Lean certificate generator"
 
+[features]
+default = []
+cuda = []
+
 [profile.release]
 opt-level = 3
 lto = "fat"

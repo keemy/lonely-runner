@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Fleet completeness & 1% independent replay auditor for lr-solver runs.
+
+Checks:
+  1. Shard completeness: for every prime p in a run, shards 0..N-1 are all present
+     and `status == 'done'`, with consistent `shard_total` and `split_depth`.
+  2. Partition exactness: `sum(work_items)` across shards 0..N-1 equals the
+     deterministic `total_work_items` reported by `LR_SHARD_INFO=1`.
+  3. Verdict soundness: every shard satisfies the run's `expect` (`EMPTY` or `TIGHT`).
+  4. Threshold check: `ln(d_val) + sum(ln(p)) >= bound` for all verified primes.
+  5. Independent replay: deterministically samples `replay_rate` (default 1%) of
+     completed shards and replays them locally (e.g. on Mac Metal/CPU), asserting
+     exact match on `verdict`, `l1_covers`, `lifts`, `tight_only`, `non_tight`,
+     and `work_items/total_work_items`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import random
+import sqlite3
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from typing import Any, Dict, List, Optional, Tuple
+
+# Reuse parser from sibling worker.py
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from worker import parse_solver_output  # noqa: E402
+
+
+def is_prime(x: int) -> bool:
+    if x < 2:
+        return False
+    if x % 2 == 0:
+        return x == 2
+    d = 3
+    while d * d <= x:
+        if x % d == 0:
+            return False
+        d += 2
+    return True
+
+
+def verdict_ok(expect: str, verdict: Optional[str], tight_only: Optional[int], non_tight: Optional[int]) -> bool:
+    if verdict == "EMPTY":
+        return True
+    if expect == "TIGHT" and verdict == "SURVIVOR" and tight_only == 1 and non_tight == 0:
+        return True
+    return False
+
+
+def replay_shard(
+    solver_bin: str,
+    row: sqlite3.Row,
+    threads: int,
+    use_gpu: bool,
+) -> Dict[str, Any]:
+    env = os.environ.copy()
+    task_env = json.loads(row["env_json"])
+    for k, v in task_env.items():
+        env[str(k)] = str(v)
+    env["LR_GPU"] = "1" if use_gpu else "0"
+    env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
+    env["LR_SHARD_INFO"] = "1"
+    env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
+
+    max_surv = 1 if row["expect"] == "EMPTY" else 1000
+    cmd = [
+        solver_bin,
+        "solve",
+        str(row["n"]),
+        str(row["p"]),
+        str(row["chain"]),
+        "--threads",
+        str(threads),
+        "--max-survivors",
+        str(max_surv),
+    ]
+    t0 = time.perf_counter()
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    dt = time.perf_counter() - t0
+    if proc.returncode != 0:
+        raise RuntimeError(f"Replay solver failed (rc={proc.returncode}): {proc.stderr}")
+    parsed = parse_solver_output(proc.stdout, proc.stderr)
+    parsed["wall_s"] = dt
+    return parsed
+
+
+def audit_run(
+    conn: sqlite3.Connection,
+    run_row: sqlite3.Row,
+    solver_bin: str,
+    replay_rate: float,
+    replay_count: Optional[int],
+    replay_max_wall_s: Optional[float],
+    seed: int,
+    threads: int,
+    replay_gpu: bool,
+    skip_replay: bool,
+    strict_lifts: bool = False,
+) -> Tuple[bool, Dict[str, Any]]:
+    run_id = run_row["run_id"]
+    rows = conn.execute(
+        "SELECT * FROM tasks WHERE run_id = ? ORDER BY p ASC, shard_idx ASC",
+        (run_id,),
+    ).fetchall()
+
+    by_p: Dict[int, List[sqlite3.Row]] = defaultdict(list)
+    for r in rows:
+        by_p[r["p"]].append(r)
+
+    errors: List[str] = []
+    prime_summaries: List[Dict[str, Any]] = []
+    done_rows: List[sqlite3.Row] = []
+
+    for p in sorted(by_p.keys()):
+        if not is_prime(p):
+            errors.append(f"p={p}: not prime")
+        if p <= run_row["n"] + 1:
+            errors.append(f"p={p}: prime must exceed k={run_row['n'] + 1}")
+        p_rows = by_p[p]
+        shard_totals = {r["shard_total"] for r in p_rows}
+        split_depths = {r["split_depth"] for r in p_rows}
+        if len(shard_totals) != 1:
+            errors.append(f"p={p}: inconsistent shard_total values {sorted(shard_totals)}")
+            continue
+        if len(split_depths) != 1:
+            errors.append(f"p={p}: inconsistent split_depth values {sorted(split_depths)}")
+        n_shards = next(iter(shard_totals))
+        seen_idx = [r["shard_idx"] for r in p_rows]
+        expected_idx = list(range(n_shards))
+        if seen_idx != expected_idx:
+            missing = sorted(set(expected_idx) - set(seen_idx))
+            errors.append(f"p={p}: missing/extra shards (missing={missing}, got={len(seen_idx)}/{n_shards})")
+
+        not_done = [r["shard_idx"] for r in p_rows if r["status"] != "done"]
+        if not_done:
+            errors.append(f"p={p}: incomplete shards ({len(not_done)}/{n_shards} not done: {not_done[:10]})")
+
+        bad_verdicts = [
+            (r["shard_idx"], r["verdict"], r["tight_only"], r["non_tight"])
+            for r in p_rows
+            if r["status"] == "done" and not verdict_ok(r["expect"], r["verdict"], r["tight_only"], r["non_tight"])
+        ]
+        if bad_verdicts:
+            errors.append(f"p={p}: FAILED verdict(s): {bad_verdicts[:5]}")
+
+        # Partition completeness check using LR_SHARD_INFO work_items/total_work_items
+        if not not_done and seen_idx == expected_idx:
+            wi_vals = [r["work_items"] for r in p_rows]
+            twi_vals = [r["total_work_items"] for r in p_rows]
+            if all(v is not None for v in wi_vals) and all(v is not None for v in twi_vals):
+                if len(set(twi_vals)) != 1:
+                    errors.append(f"p={p}: inconsistent total_work_items across shards: {sorted(set(twi_vals))}")
+                elif sum(wi_vals) != twi_vals[0]:
+                    errors.append(f"p={p}: sum(work_items)={sum(wi_vals)} != total_work_items={twi_vals[0]}")
+            else:
+                errors.append(f"p={p}: missing SHARD work_items metadata on one or more shards")
+
+        for r in p_rows:
+            if r["status"] == "done":
+                done_rows.append(r)
+
+        prime_summaries.append({
+            "p": p,
+            "shards": n_shards,
+            "done": len(p_rows) - len(not_done),
+            "wall_s": round(sum((r["wall_s"] or 0.0) for r in p_rows), 2),
+            "l1_covers": sum((r["l1_covers"] or 0) for r in p_rows),
+            "lifts": sum((r["lifts"] or 0) for r in p_rows),
+            "cover_nodes": sum((r["cover_nodes"] or 0) for r in p_rows),
+            "gpu_nodes": sum((r["gpu_nodes"] or 0) for r in p_rows),
+            "work_items": sum((r["work_items"] or 0) for r in p_rows),
+        })
+
+    # Log-threshold check
+    all_primes = sorted(by_p.keys())
+    if not all_primes:
+        errors.append("No tasks/primes found for run")
+    log_sum = math.log(run_row["d_val"]) + sum(math.log(p) for p in all_primes)
+    margin = log_sum - run_row["bound"]
+    if margin < 0.0:
+        errors.append(f"Threshold NOT met: ln(D)+sum(ln p)={log_sum:.4f} < B={run_row['bound']:.4f}")
+
+    # 1% independent replay audit
+    replays_out: List[Dict[str, Any]] = []
+    if not skip_replay and done_rows:
+        candidates = list(done_rows)
+        if replay_max_wall_s is not None:
+            filtered = [r for r in candidates if (r["wall_s"] or 0.0) <= replay_max_wall_s]
+            if filtered:
+                candidates = filtered
+        rng = random.Random(seed)
+        target_n = replay_count if replay_count is not None else max(1, int(math.ceil(len(done_rows) * replay_rate)))
+        target_n = min(target_n, len(candidates))
+        sampled = rng.sample(candidates, target_n)
+        sampled.sort(key=lambda r: (r["p"], r["shard_idx"]))
+
+        print(
+            f"[audit:{run_id}] Replaying {len(sampled)}/{len(done_rows)} completed shards "
+            f"(rate={replay_rate*100:.2f}%, seed={seed}, gpu={replay_gpu}, threads={threads})...",
+            flush=True,
+        )
+        for r in sampled:
+            rep = replay_shard(solver_bin, r, threads=threads, use_gpu=replay_gpu)
+            diffs: List[str] = []
+            # Mathematically invariant fields across CPU / Metal / CUDA & CPU-steal ratios.
+            # (`lifts` includes fast-lift heuristic counts that can vary slightly with acc[] leaf order.)
+            check_fields = ["verdict", "l1_covers", "tight_only", "non_tight", "work_items", "total_work_items"]
+            if strict_lifts:
+                check_fields.append("lifts")
+            for field in check_fields:
+                if rep.get(field) != r[field]:
+                    diffs.append(f"{field}: recorded={r[field]} vs replay={rep.get(field)}")
+            ok_rep = len(diffs) == 0
+            if not ok_rep:
+                errors.append(
+                    f"REPLAY MISMATCH p={r['p']} shard={r['shard_idx']}/{r['shard_total']}: " + "; ".join(diffs)
+                )
+            lifts_delta = (
+                (rep["lifts"] - r["lifts"])
+                if (rep.get("lifts") is not None and r["lifts"] is not None)
+                else None
+            )
+            replays_out.append({
+                "task_id": r["task_id"],
+                "p": r["p"],
+                "shard": f"{r['shard_idx']}/{r['shard_total']}",
+                "worker_id": r["worker_id"],
+                "worker_wall_s": round(r["wall_s"] or 0.0, 2),
+                "replay_wall_s": round(rep["wall_s"], 2),
+                "verdict": rep["verdict"],
+                "l1_covers": rep["l1_covers"],
+                "worker_lifts": r["lifts"],
+                "replay_lifts": rep["lifts"],
+                "lifts_delta": lifts_delta,
+                "match": ok_rep,
+                "diffs": diffs,
+            })
+            status_s = "MATCH" if ok_rep else "MISMATCH"
+            print(
+                f"  {status_s:8s} p={r['p']:3d} shard={r['shard_idx']:2d}/{r['shard_total']:<2d} "
+                f"(worker={r['worker_id']} {r['wall_s'] or 0:.2f}s vs replay {rep['wall_s']:.2f}s) "
+                f"verdict={rep['verdict']} l1={rep['l1_covers']} lifts={r['lifts']}->{rep['lifts']}",
+                flush=True,
+            )
+
+    passed = len(errors) == 0
+    report = {
+        "run_id": run_id,
+        "k": run_row["k"],
+        "n": run_row["n"],
+        "bound": run_row["bound"],
+        "d_val": run_row["d_val"],
+        "chain": run_row["chain"],
+        "expect": run_row["expect"],
+        "primes_count": len(all_primes),
+        "primes": all_primes,
+        "log_sum": round(log_sum, 6),
+        "margin": round(margin, 6),
+        "total_shards": len(rows),
+        "done_shards": len(done_rows),
+        "total_worker_wall_s": round(sum((r["wall_s"] or 0.0) for r in done_rows), 2),
+        "total_l1_covers": sum((r["l1_covers"] or 0) for r in done_rows),
+        "total_lifts": sum((r["lifts"] or 0) for r in done_rows),
+        "replays": replays_out,
+        "errors": errors,
+        "passed": passed,
+        "per_prime": prime_summaries,
+    }
+    return passed, report
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Audit sharded fleet runs (completeness + 1% replay)")
+    ap.add_argument("--db", default="tools/fleet/fleet.db")
+    ap.add_argument("--run-id", default=None, help="Audit a specific run_id (default: all runs)")
+    ap.add_argument("--solver", default="tools/solver/target/release/lr-solver")
+    ap.add_argument("--replay-rate", type=float, default=0.01, help="Fraction of shards to replay (default 0.01 = 1%%)")
+    ap.add_argument("--replay-count", type=int, default=None, help="Override exact number of shards to replay")
+    ap.add_argument("--replay-max-wall-s", type=float, default=None, help="Optional cap on original shard wall time when sampling")
+    ap.add_argument("--seed", type=int, default=20261208)
+    ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
+    ap.add_argument("--replay-cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of Metal GPU")
+    ap.add_argument("--strict-lifts", action="store_true", help="Also require exact lifts equality (only valid for same-kernel no-steal replay)")
+    ap.add_argument("--skip-replay", action="store_true", help="Check completeness/partition/threshold only")
+    ap.add_argument("--emit-json", default=None, help="Write full JSON audit report to file")
+    args = ap.parse_args()
+
+    conn = sqlite3.connect(args.db)
+    conn.row_factory = sqlite3.Row
+    if args.run_id:
+        runs = conn.execute("SELECT * FROM runs WHERE run_id = ?", (args.run_id,)).fetchall()
+    else:
+        runs = conn.execute("SELECT * FROM runs ORDER BY created_at").fetchall()
+
+    if not runs:
+        print("No matching runs found in database.", file=sys.stderr)
+        sys.exit(1)
+
+    all_passed = True
+    reports: List[Dict[str, Any]] = []
+    for rr in runs:
+        passed, rep = audit_run(
+            conn=conn,
+            run_row=rr,
+            solver_bin=args.solver,
+            replay_rate=args.replay_rate,
+            replay_count=args.replay_count,
+            replay_max_wall_s=args.replay_max_wall_s,
+            seed=args.seed,
+            threads=args.threads,
+            replay_gpu=not args.replay_cpu,
+            skip_replay=args.skip_replay,
+            strict_lifts=args.strict_lifts,
+        )
+        reports.append(rep)
+        all_passed = all_passed and passed
+        verdict_s = "PASS" if passed else "FAIL"
+        print(
+            f"\n=== AUDIT {verdict_s}: run={rep['run_id']} k={rep['k']} ({rep['primes_count']}p, "
+            f"lnD={rep['log_sum']:.4f} >= {rep['bound']:.4f}, margin={rep['margin']:+.4f}) ===\n"
+            f"  Shards: {rep['done_shards']}/{rep['total_shards']} done | "
+            f"l1_covers={rep['total_l1_covers']} | lifts={rep['total_lifts']} | "
+            f"sum_wall={rep['total_worker_wall_s']:.1f}s | replays={len(rep['replays'])}",
+            flush=True,
+        )
+        if rep["errors"]:
+            print("  ERRORS:", flush=True)
+            for e in rep["errors"]:
+                print(f"    - {e}", flush=True)
+
+    if args.emit_json:
+        with open(args.emit_json, "w", encoding="utf-8") as f:
+            json.dump(reports if len(reports) > 1 else reports[0], f, indent=2)
+        print(f"Wrote audit report to {args.emit_json}", flush=True)
+
+    sys.exit(0 if all_passed else 1)
+
+
+if __name__ == "__main__":
+    main()

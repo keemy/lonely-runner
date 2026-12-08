@@ -1,13 +1,20 @@
-//! Zero-copy double-buffered Metal GPU bridge (`LR_GPU=1`) for M5 Max / Apple Silicon
-//! SIMD-group-cooperative level-1 cover DFS (`p ≤ 1280`, up to `20 × u32` bitsets).
+//! Double-buffered GPU bridge (`LR_GPU=1`) for Metal (macOS / Apple Silicon)
+//! and CUDA (`--features cuda`, Windows/Linux NVIDIA)
+//! warp/SIMD-group-cooperative level-1 cover DFS (`p ≤ 1280`, up to `20 × u32` bitsets).
 
+#[cfg(any(target_os = "macos", feature = "cuda"))]
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_int, c_void};
+#[cfg(any(target_os = "macos", feature = "cuda"))]
+use std::os::raw::{c_char, c_int};
+use std::os::raw::c_void;
 
 use crate::bitset::BitSet;
 use crate::math::{CoverTables, MAX_N};
 
+#[cfg(all(target_os = "macos", not(feature = "cuda")))]
 const MSL_SOURCE: &str = include_str!("../metal/cover_dfs.metal");
+#[cfg(feature = "cuda")]
+const MSL_SOURCE: &str = "";
 pub const ITEM_WORDS: usize = 20;
 pub const DEFAULT_MAX_LEAVES: u32 = 524_288;
 const HARD_MAX_BUF: u32 = 4_194_304;
@@ -160,7 +167,7 @@ pub struct GpuLeaf {
     pub acc: [u16; 24],
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", feature = "cuda"))]
 unsafe extern "C" {
     fn lr_metal_init(
         msl_source: *const c_char,
@@ -192,6 +199,7 @@ unsafe extern "C" {
         err_len: usize,
         dev_name_out: *mut c_char,
         dev_name_len: usize,
+        gpu_util: u32,
     ) -> *mut c_void;
 
     fn lr_metal_slot_prepare(
@@ -252,7 +260,7 @@ unsafe impl Sync for MetalDfsContext {}
 
 impl Drop for MetalDfsContext {
     fn drop(&mut self) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", feature = "cuda"))]
         if !self.raw.is_null() {
             unsafe { lr_metal_destroy(self.raw) };
             self.raw = std::ptr::null_mut();
@@ -292,6 +300,7 @@ pub struct GpuLaunchConfig {
     pub gpu_flags: u32,
 }
 
+#[cfg(any(target_os = "macos", feature = "cuda"))]
 fn bitset_to_u32_20(bs: &BitSet) -> [u32; ITEM_WORDS] {
     let mut out = [0u32; ITEM_WORDS];
     for i in 0..10 {
@@ -328,12 +337,35 @@ impl MetalDfsContext {
         rank1_stride: usize,
         num_rho: usize,
     ) -> Result<Self, String> {
-        #[cfg(not(target_os = "macos"))]
+        let gpu_util = crate::solver::GPU_UTIL.load(std::sync::atomic::Ordering::Relaxed);
+        Self::new_with_orderly_util(
+            ct,
+            o3_rfwd,
+            o3_rinv,
+            inv_mod_p,
+            rank1_flat,
+            rank1_stride,
+            num_rho,
+            gpu_util,
+        )
+    }
+
+    pub fn new_with_orderly_util(
+        ct: &CoverTables,
+        o3_rfwd: &[u16],
+        o3_rinv: &[u16],
+        inv_mod_p: &[u16],
+        rank1_flat: &[u16],
+        rank1_stride: usize,
+        num_rho: usize,
+        gpu_util: usize,
+    ) -> Result<Self, String> {
+        #[cfg(not(any(target_os = "macos", feature = "cuda")))]
         {
-            let _ = (ct, o3_rfwd, o3_rinv, inv_mod_p, rank1_flat, rank1_stride, num_rho);
-            Err("Metal GPU DFS is only supported on macOS".to_string())
+            let _ = (ct, o3_rfwd, o3_rinv, inv_mod_p, rank1_flat, rank1_stride, num_rho, gpu_util);
+            Err("GPU DFS requires macOS (Metal) or --features cuda".to_string())
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", feature = "cuda"))]
         {
             debug_assert_eq!(o3_rfwd.len(), o3_rinv.len());
             let nw32 = ((ct.half + 31) / 32).max(1) as u32;
@@ -430,6 +462,7 @@ impl MetalDfsContext {
                     err_buf.len(),
                     dev_buf.as_mut_ptr(),
                     dev_buf.len(),
+                    gpu_util.min(100) as u32,
                 )
             };
             if raw.is_null() {
@@ -468,12 +501,12 @@ impl MetalDfsContext {
         max_leaves: u32,
         max_overflow: u32,
     ) -> Result<SlotTicket, String> {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", feature = "cuda")))]
         {
             let _ = (slot, items, cfg, max_leaves, max_overflow);
-            Err("Metal GPU DFS is only supported on macOS".to_string())
+            Err("GPU DFS requires macOS (Metal) or --features cuda".to_string())
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", feature = "cuda"))]
         {
             let num_items = items.len() as u32;
             if num_items == 0 {
@@ -595,12 +628,12 @@ impl MetalDfsContext {
         leaves_out: &mut Vec<GpuLeaf>,
         ov_out: &mut Vec<GpuWorkItem>,
     ) -> Result<SlotCollectStatus, String> {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", feature = "cuda")))]
         {
             let _ = (ticket, leaves_out, ov_out);
-            Err("Metal GPU DFS is only supported on macOS".to_string())
+            Err("GPU DFS requires macOS (Metal) or --features cuda".to_string())
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", feature = "cuda"))]
         {
             if ticket.num_items == 0 {
                 return Ok(SlotCollectStatus::Ok {

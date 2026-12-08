@@ -5,3 +5,5 @@
 .tmp.driveupload/
 tools/*/target/
 scripts/staged_cells_w*_data.json
+*.db-shm
+*.db-wal

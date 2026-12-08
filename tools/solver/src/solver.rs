@@ -95,6 +95,30 @@ pub static GPU_BATCH: AtomicUsize = AtomicUsize::new(32_768);
 pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(1_024);
 /// Allow idle CPU threads to steal fresh frontier items concurrently with GPU (`env LR_GPU_CPU_STEAL`, default `1`).
 pub static GPU_CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
+/// Target CPU utilization percentage (`0..=100`, default `85`; env `LR_CPU_UTIL` / `LR_UTIL`).
+pub static CPU_UTIL: AtomicUsize = AtomicUsize::new(85);
+/// Target GPU utilization percentage (`0..=100`, default `85`; `0` disables GPU, `100` = unthrottled double-buffered; env `LR_GPU_UTIL` / `LR_UTIL`).
+pub static GPU_UTIL: AtomicUsize = AtomicUsize::new(85);
+
+/// Computes the worker thread count for a target CPU utilization percentage (`0..=100`).
+/// Leaves at least 1 core free whenever `cpu_util_pct < 100` and `logical_cores > 1`
+/// so the host OS / desktop / remote management stays responsive.
+pub fn threads_for_cpu_util(logical_cores: usize, cpu_util_pct: usize) -> usize {
+    let cores = logical_cores.max(1);
+    let pct = cpu_util_pct.min(100);
+    if pct == 0 {
+        return 1;
+    }
+    if pct >= 100 {
+        return cores;
+    }
+    let rounded = (cores * pct + 50) / 100;
+    if cores > 1 {
+        rounded.clamp(1, cores - 1)
+    } else {
+        1
+    }
+}
 /// Targeted x5 follow-up lift check on `n == 19` `u* = (1..17, 19, 36)` survivors when `5 ∤ ell` (`env LR_U19_LIFT5`, default `0`).
 pub static U19_LIFT5: AtomicUsize = AtomicUsize::new(0);
 /// Exact witness-MRV domain partitioning (`dom_dfs`) for final prime-step lifts `5 <= c <= 7` (`env LR_DOM_LIFT`, default `1`).
@@ -221,6 +245,7 @@ pub struct SolverOpts {
     pub gpu_mode: Option<usize>,
     pub gpu_rem: Option<usize>,
     pub gpu_cpu_steal: Option<usize>,
+    pub gpu_util: Option<usize>,
     pub u19_lift5: Option<bool>,
     pub dom_lift: Option<bool>,
     pub dom_mid: Option<bool>,
@@ -287,6 +312,9 @@ pub struct SolveStats {
     pub gpu_prunes: u64,
     pub gpu_batches: u64,
     pub gpu_items: u64,
+    pub gpu_cpu_steal_items: u64,
+    pub gpu_cpu_steal_nodes: u64,
+    pub gpu_util: usize,
     pub gpu_device: String,
 }
 
@@ -354,6 +382,8 @@ struct LocalStats {
     gpu_prunes: u64,
     gpu_batches: u64,
     gpu_items: u64,
+    gpu_cpu_steal_items: u64,
+    gpu_cpu_steal_nodes: u64,
     in_gpu_steal: bool,
     steal_dualinh_rem: usize,
     tmp_y: Vec<f64>,
@@ -488,6 +518,120 @@ impl GpuWorkHub {
     }
 }
 
+const MIN_GPU_PACE_SLEEP_NS: i64 = 20_000_000;
+const MAX_GPU_PACE_DEBT_NS: i64 = 10_000_000_000;
+const MAX_GPU_SLEEP_CREDIT_NS: i64 = 50_000_000;
+const GPU_PACE_SLEEP_CHUNK_NS: u64 = 20_000_000;
+
+/// Debt-accumulator duty-cycle pacer that throttles GPU utilization to `util_pct` (1..=99%)
+/// accurately even on Windows's coarse 15.625ms timer tick, while crediting natural idle gaps
+/// and OS sleep overshoot. Disabled (`util_pct == 100`) has zero overhead.
+#[derive(Debug, Clone)]
+pub(crate) struct GpuDutyPacer {
+    util_pct: usize,
+    idle_debt_ns: i64,
+    last_busy_end: Option<Instant>,
+    total_sleep_ns: u64,
+    total_busy_ns: u64,
+}
+
+impl GpuDutyPacer {
+    pub(crate) fn new(util_pct: usize) -> Self {
+        Self {
+            util_pct: util_pct.clamp(1, 100),
+            idle_debt_ns: 0,
+            last_busy_end: None,
+            total_sleep_ns: 0,
+            total_busy_ns: 0,
+        }
+    }
+
+    pub(crate) fn record_busy_at(&mut self, busy_dur: Duration, end_time: Instant) {
+        let busy_ns = busy_dur.as_nanos().min(i64::MAX as u128) as i64;
+        self.total_busy_ns = self.total_busy_ns.saturating_add(busy_ns as u64);
+        self.last_busy_end = Some(end_time);
+        if self.util_pct < 100 && busy_ns > 0 {
+            let owed_ns = ((busy_ns as i128) * ((100 - self.util_pct) as i128)
+                / (self.util_pct as i128))
+                .min(MAX_GPU_PACE_DEBT_NS as i128) as i64;
+            self.idle_debt_ns = self.idle_debt_ns.saturating_add(owed_ns).min(MAX_GPU_PACE_DEBT_NS);
+        }
+    }
+
+    pub(crate) fn has_pending_debt(&self) -> bool {
+        self.util_pct < 100 && self.idle_debt_ns > 0
+    }
+
+    pub(crate) fn compute_sleep_ns_at(&mut self, now: Instant) -> u64 {
+        if self.util_pct >= 100 {
+            return 0;
+        }
+        if let Some(prev_end) = self.last_busy_end {
+            let nat_ns = now
+                .saturating_duration_since(prev_end)
+                .as_nanos()
+                .min(i64::MAX as u128) as i64;
+            if self.idle_debt_ns > 0 {
+                self.idle_debt_ns = (self.idle_debt_ns - nat_ns).max(0);
+            }
+        }
+        self.last_busy_end = Some(now);
+        if self.idle_debt_ns >= MIN_GPU_PACE_SLEEP_NS {
+            self.idle_debt_ns as u64
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn record_slept(&mut self, actual_slept: Duration) {
+        let slept_ns = actual_slept.as_nanos().min(i64::MAX as u128) as i64;
+        self.total_sleep_ns = self.total_sleep_ns.saturating_add(slept_ns as u64);
+        self.idle_debt_ns = (self.idle_debt_ns - slept_ns).max(-MAX_GPU_SLEEP_CREDIT_NS);
+    }
+
+    pub(crate) fn pace_before_launch(
+        &mut self,
+        stop: &AtomicBool,
+        deadline: Option<Instant>,
+        frontier_len: &AtomicUsize,
+    ) {
+        let target_ns = self.compute_sleep_ns_at(Instant::now());
+        if target_ns == 0 {
+            return;
+        }
+        let sleep_start = Instant::now();
+        let sleep_until = sleep_start + Duration::from_nanos(target_ns);
+        loop {
+            let now = Instant::now();
+            if now >= sleep_until
+                || stop.load(Ordering::Relaxed)
+                || frontier_len.load(Ordering::Relaxed) == 0
+            {
+                break;
+            }
+            if let Some(dl) = deadline {
+                if now >= dl {
+                    stop.store(true, Ordering::Relaxed);
+                    break;
+                }
+            }
+            let mut rem = sleep_until
+                .saturating_duration_since(now)
+                .min(Duration::from_nanos(GPU_PACE_SLEEP_CHUNK_NS));
+            if let Some(dl) = deadline {
+                rem = rem.min(dl.saturating_duration_since(now));
+            }
+            if rem.is_zero() {
+                break;
+            }
+            std::thread::sleep(rem);
+        }
+        let wake_time = Instant::now();
+        self.record_slept(wake_time.saturating_duration_since(sleep_start));
+        self.last_busy_end = Some(wake_time);
+    }
+}
+
 struct ChainContext {
     ct: CoverTables,
     allowed_full: BitSet,
@@ -528,6 +672,7 @@ struct ChainContext {
     gpu_batch: usize,
     gpu_steps: u32,
     gpu_cpu_steal: usize,
+    gpu_util: usize,
     gpu_ctx: Option<crate::metal_gpu::MetalDfsContext>,
     gpu_hub: Option<Arc<GpuWorkHub>>,
     cpu_steal: Option<Arc<CpuStealHub>>,
@@ -706,6 +851,10 @@ impl ChainContext {
         let gpu_cpu_steal = opts
             .gpu_cpu_steal
             .unwrap_or_else(|| GPU_CPU_STEAL.load(Ordering::Relaxed));
+        let gpu_util = opts
+            .gpu_util
+            .unwrap_or_else(|| GPU_UTIL.load(Ordering::Relaxed))
+            .min(100);
         let u19_lift5 = n == 19
             && use_ext
             && !steps.iter().product::<u32>().is_multiple_of(5)
@@ -821,10 +970,20 @@ impl ChainContext {
         let hp1 = half + 1;
         let mut gpu_rem = 0usize;
         let mut gpu_ctx = None;
-        if gpu_mode > 0 && n >= 5 && !irred {
+        let eff_gpu_mode = if gpu_util == 0 { 0 } else { gpu_mode };
+        if eff_gpu_mode > 0 && n >= 5 && !irred {
             let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
             let target_rem = if raw_rem == 0 {
-                n.saturating_sub(9).clamp(5, 8)
+                #[cfg(feature = "cuda")]
+                {
+                    // Scalar x86_64/Linux CPU is ~4-5x slower than ARM64 NEON; hand off to CUDA
+                    // earlier so the GPU stays saturated (11.7x faster at k=15 on RTX 5060 Ti).
+                    (n / 2).clamp(5, 8)
+                }
+                #[cfg(not(feature = "cuda"))]
+                {
+                    n.saturating_sub(9).clamp(5, 8)
+                }
             } else {
                 raw_rem.clamp(2, 9)
             };
@@ -846,7 +1005,7 @@ impl ChainContext {
             } else {
                 (Vec::new(), 0, 0)
             };
-            match crate::metal_gpu::MetalDfsContext::new_with_orderly(
+            match crate::metal_gpu::MetalDfsContext::new_with_orderly_util(
                 &ct,
                 &o3_rfwd,
                 &o3_rinv,
@@ -854,12 +1013,16 @@ impl ChainContext {
                 &rank1_flat,
                 rank1_stride,
                 num_rho,
+                gpu_util,
             ) {
                 Ok(gctx) => {
                     gpu_rem = target_rem;
                     gpu_ctx = Some(gctx);
                 }
                 Err(err) => {
+                    #[cfg(feature = "cuda")]
+                    eprintln!("LR_GPU warning: CUDA init failed ({err}); running on CPU");
+                    #[cfg(not(feature = "cuda"))]
                     eprintln!("LR_GPU warning: Metal init failed ({err}); running on CPU");
                 }
             }
@@ -931,6 +1094,7 @@ impl ChainContext {
             gpu_batch,
             gpu_steps,
             gpu_cpu_steal,
+            gpu_util,
             gpu_ctx,
             gpu_hub,
             cpu_steal: None,
@@ -8060,7 +8224,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let start = if sample_mode { Instant::now() } else { start };
     let deadline = if sample_mode { cfg.timeout.map(|d| start + d) } else { deadline };
 
-    let threads = cfg.threads.max(1).min(work.len().max(1));
+    let threads = if ctx.gpu_ctx.is_some() && !work.is_empty() {
+        cfg.threads.max(1)
+    } else {
+        cfg.threads.max(1).min(work.len().max(1))
+    };
     if let Some(hub) = ctx.gpu_hub.as_ref() {
         hub.reset(threads);
     }
@@ -8099,6 +8267,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_gpu_prunes = AtomicU64::new(0);
     let total_gpu_batches = AtomicU64::new(0);
     let total_gpu_items = AtomicU64::new(0);
+    let total_gpu_cpu_steal_items = AtomicU64::new(0);
+    let total_gpu_cpu_steal_nodes = AtomicU64::new(0);
 
     if ctx.gpu_ctx.is_none() && threads > 1 && CPU_STEAL.load(Ordering::Relaxed) > 0 {
         ctx.cpu_steal = Some(Arc::new(CpuStealHub::new(threads)));
@@ -8125,10 +8295,19 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             };
             gpu_coord_handle = Some(s.spawn(move || {
                 use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
+                let max_in_flight: usize = if ctx_ref.gpu_util < 100 { 1 } else { 2 };
+                let effective_batch_cap: usize = if ctx_ref.gpu_util < 100 {
+                    (ctx_ref.gpu_batch * ctx_ref.gpu_util / 100)
+                        .max(2048usize.min(ctx_ref.gpu_batch))
+                } else {
+                    ctx_ref.gpu_batch
+                };
+                let mut pacer = GpuDutyPacer::new(ctx_ref.gpu_util);
                 let mut in_flight: [Option<(
                     SlotTicket,
                     Vec<crate::metal_gpu::GpuWorkItem>,
                     crate::metal_gpu::GpuLaunchConfig,
+                    Instant,
                 )>; 2] = [None, None];
                 let mut next_collect_slot: usize = 0;
                 let mut tmp_leaves = Vec::with_capacity(65_536);
@@ -8147,53 +8326,105 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         }
                     }
 
+                    let should_skip_launch =
+                        |st: &GpuHubState, flen: usize, has_other_in_flight: bool| -> bool {
+                            if flen == 0 {
+                                true
+                            } else if ctx_ref.gpu_cpu_steal > 0 {
+                                if st.gpu_batches_launched == 0 && !st.top_done && flen < 2048 {
+                                    true
+                                } else if st.gpu_batches_launched > 0 && st.top_done {
+                                    #[cfg(feature = "cuda")]
+                                    {
+                                        // Keep CUDA GPU engaged down to the tail (scalar x86_64
+                                        // CPU is much slower than GPU); only skip an overlapping
+                                        // second slot when the frontier is small.
+                                        has_other_in_flight && flen < 8192
+                                    }
+                                    #[cfg(not(feature = "cuda"))]
+                                    {
+                                        (flen < 2048
+                                            && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF))
+                                            || (has_other_in_flight && flen < 8192)
+                                    }
+                                } else {
+                                    false
+                                }
+                            } else {
+                                st.gpu_batches_launched == 0 && !st.top_done && flen < 2048
+                            }
+                        };
+
                     // Fill any idle GPU slots directly from the front of hub.frontier
                     if !stop_ref.load(Ordering::Relaxed) {
-                        for slot in 0..2usize {
+                        for slot in 0..max_in_flight {
                             if in_flight[slot].is_some() || stop_ref.load(Ordering::Relaxed) {
                                 continue;
                             }
                             let has_other_in_flight = in_flight[1 - slot].is_some();
+                            if max_in_flight == 1 && pacer.has_pending_debt() {
+                                let ready_to_launch = {
+                                    let st = hub.mu.lock().unwrap();
+                                    !should_skip_launch(&st, st.frontier.len(), has_other_in_flight)
+                                };
+                                if ready_to_launch {
+                                    pacer.pace_before_launch(stop_ref, deadline, &hub.frontier_len);
+                                    if stop_ref.load(Ordering::Relaxed) {
+                                        continue;
+                                    }
+                                }
+                            }
                             let (batch, batch_cfg): (
                                 Vec<crate::metal_gpu::GpuWorkItem>,
                                 crate::metal_gpu::GpuLaunchConfig,
                             ) = {
                                 let mut st = hub.mu.lock().unwrap();
                                 let flen = st.frontier.len();
-                                let skip_launch = if flen == 0 {
-                                    true
-                                } else if ctx_ref.gpu_cpu_steal > 0 {
-                                    if st.gpu_batches_launched == 0 && !st.top_done && flen < 2048 {
-                                        true
-                                    } else if st.gpu_batches_launched > 0 && st.top_done {
-                                        (flen < 2048
-                                            && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF))
-                                            || (has_other_in_flight && flen < 8192)
-                                    } else {
-                                        false
-                                    }
-                                } else {
-                                    st.gpu_batches_launched == 0 && !st.top_done && flen < 2048
-                                };
+                                let skip_launch =
+                                    should_skip_launch(&st, flen, has_other_in_flight);
                                 if skip_launch {
                                     (Vec::new(), launch_cfg)
                                 } else {
-                                    let cap = ctx_ref.gpu_batch;
+                                    let cap = effective_batch_cap;
                                     let mut bcfg = launch_cfg;
                                     let take_n = if ctx_ref.gpu_cpu_steal > 0 {
-                                        if st.top_done {
-                                            if flen < 32_768 {
-                                                bcfg.step_budget = launch_cfg.step_budget.min(384);
-                                            }
-                                            if st.gpu_batches_launched == 0 && flen < 2048 {
-                                                flen.min(cap)
+                                        #[cfg(feature = "cuda")]
+                                        {
+                                            if st.top_done {
+                                                if flen < 32_768 {
+                                                    bcfg.step_budget = launch_cfg.step_budget.min(384);
+                                                }
+                                                if flen <= 4 {
+                                                    flen.min(cap)
+                                                } else {
+                                                    let lo = if flen >= 4096 {
+                                                        2048usize.min(cap)
+                                                    } else {
+                                                        1
+                                                    };
+                                                    (flen * 3 / 4).clamp(lo, cap).min(flen)
+                                                }
                                             } else {
                                                 let lo = 2048usize.min(cap);
-                                                (flen / 3).clamp(lo, cap).min(flen)
+                                                (flen * 3 / 4).clamp(lo, cap).min(flen)
                                             }
-                                        } else {
-                                            let lo = 2048usize.min(cap);
-                                            (flen / 2).clamp(lo, cap).min(flen)
+                                        }
+                                        #[cfg(not(feature = "cuda"))]
+                                        {
+                                            if st.top_done {
+                                                if flen < 32_768 {
+                                                    bcfg.step_budget = launch_cfg.step_budget.min(384);
+                                                }
+                                                if st.gpu_batches_launched == 0 && flen < 2048 {
+                                                    flen.min(cap)
+                                                } else {
+                                                    let lo = 2048usize.min(cap);
+                                                    (flen / 3).clamp(lo, cap).min(flen)
+                                                }
+                                            } else {
+                                                let lo = 2048usize.min(cap);
+                                                (flen / 2).clamp(lo, cap).min(flen)
+                                            }
                                         }
                                     } else {
                                         flen.min(cap)
@@ -8213,6 +8444,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             };
                             if !batch.is_empty() {
                                 let max_ov = (batch.len() * 16 + 8192).min(4_194_304) as u32;
+                                let t_launch = Instant::now();
                                 let ticket = gctx
                                     .launch_slot(
                                         slot,
@@ -8221,13 +8453,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         DEFAULT_MAX_LEAVES,
                                         max_ov,
                                     )
-                                    .expect("Metal GPU launch_slot failed");
-                                in_flight[slot] = Some((ticket, batch, batch_cfg));
+                                    .expect("GPU launch_slot failed");
+                                in_flight[slot] = Some((ticket, batch, batch_cfg, t_launch));
                             }
                         }
                     }
 
-                    // Collect one in-flight slot (while the other slot continues running on Metal)
+                    // Collect one in-flight slot (while the other slot continues running in 100% mode)
                     let collect_slot = if in_flight[next_collect_slot].is_some() {
                         Some(next_collect_slot)
                     } else if in_flight[1 - next_collect_slot].is_some() {
@@ -8237,13 +8469,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     };
 
                     if let Some(cs) = collect_slot {
-                        next_collect_slot = 1 - cs;
-                        let (ticket, batch, batch_cfg) = in_flight[cs].take().unwrap();
+                        next_collect_slot = if max_in_flight == 1 { 0 } else { 1 - cs };
+                        let (ticket, batch, batch_cfg, t_launch) = in_flight[cs].take().unwrap();
                         tmp_leaves.clear();
                         tmp_ov.clear();
                         let (bnodes, bprunes) = match gctx
                             .collect_slot(ticket, &mut tmp_leaves, &mut tmp_ov)
-                            .expect("Metal GPU collect_slot failed")
+                            .expect("GPU collect_slot failed")
                         {
                             SlotCollectStatus::Ok { nodes, prunes } => (nodes, prunes),
                             SlotCollectStatus::Truncated { raw_leaves, raw_ov } => gctx
@@ -8258,8 +8490,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     &mut tmp_leaves,
                                     &mut tmp_ov,
                                 )
-                                .expect("Metal GPU recover_truncated_batch failed"),
+                                .expect("GPU recover_truncated_batch failed"),
                         };
+                        let t_done = Instant::now();
                         tgb.fetch_add(1, Ordering::Relaxed);
                         tgn.fetch_add(bnodes, Ordering::Relaxed);
                         tgp.fetch_add(bprunes, Ordering::Relaxed);
@@ -8281,6 +8514,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
                             hub.cv.notify_all();
                         }
+                        if max_in_flight == 1 {
+                            pacer.record_busy_at(t_done.saturating_duration_since(t_launch), t_done);
+                        }
                         continue;
                     }
 
@@ -8301,9 +8537,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     let _ = hub.cv.wait_timeout(st, Duration::from_millis(2)).unwrap();
                 }
 
-                // Ensure no Metal slot remains in flight if aborted early via stop/deadline
+                // Ensure no GPU slot remains in flight if aborted early via stop/deadline
                 for slot in 0..2usize {
-                    if let Some((ticket, _, _)) = in_flight[slot].take() {
+                    if let Some((ticket, _, _, _)) = in_flight[slot].take() {
                         tmp_leaves.clear();
                         tmp_ov.clear();
                         let _ = gctx.collect_slot(ticket, &mut tmp_leaves, &mut tmp_ov);
@@ -8353,6 +8589,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let tngh = &total_nogood_hits;
             let tngl = &total_nogood_learns;
             let tgi = &total_gpu_items;
+            let tgcsi = &total_gpu_cpu_steal_items;
+            let tgcsn = &total_gpu_cpu_steal_nodes;
             let hub_opt = ctx_ref.gpu_hub.as_ref().map(Arc::clone);
             let max_s = cfg.max_survivors;
             let use_fast = ctx_ref.wgain_mode == 0
@@ -8791,16 +9029,38 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 } else {
                                     64
                                 };
+                                let base_take = {
+                                    #[cfg(feature = "cuda")]
+                                    {
+                                        // Smaller steal chunks prevent scalar x86_64 CPU threads from
+                                        // holding a long straggler tail after the CUDA GPU finishes.
+                                        if back_rem >= 8 {
+                                            1
+                                        } else if back_rem == 7 {
+                                            2
+                                        } else if back_rem == 6 {
+                                            8
+                                        } else {
+                                            24
+                                        }
+                                    }
+                                    #[cfg(not(feature = "cuda"))]
+                                    {
+                                        if back_rem >= 8 {
+                                            8
+                                        } else if back_rem == 7 {
+                                            32
+                                        } else if back_rem == 6 {
+                                            64
+                                        } else {
+                                            128
+                                        }
+                                    }
+                                };
                                 let max_take = if st.top_done && st.frontier.len() < 256 {
-                                    (st.frontier.len() / 18).max(1)
-                                } else if back_rem >= 8 {
-                                    8
-                                } else if back_rem == 7 {
-                                    32
-                                } else if back_rem == 6 {
-                                    64
+                                    (st.frontier.len() / threads.max(1)).max(1).min(base_take)
                                 } else {
-                                    128
+                                    base_take
                                 };
                                 if ctx_ref.gpu_cpu_steal > 0
                                     && (st.gpu_batches_launched > 0 || st.frontier.len() >= 128)
@@ -8848,10 +9108,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         }
                         if !stolen_batch.is_empty() {
                             ls.in_gpu_steal = true;
+                            let nodes_before = ls.cover_nodes;
+                            let mut stolen_done = 0u64;
                             for gitem in &stolen_batch {
                                 if stop_ref.load(Ordering::Relaxed) {
                                     break;
                                 }
+                                stolen_done += 1;
                                 if ctx_ref.orderly_lvl >= 3 && gitem.depth >= 2 {
                                     ensure_of(ctx_ref, ctx_ref.root_rank[gitem.acc[1] as usize], &mut ls);
                                 }
@@ -8876,6 +9139,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     gitem.depth as usize
                                 );
                             }
+                            ls.gpu_cpu_steal_items += stolen_done;
+                            ls.gpu_cpu_steal_nodes += ls.cover_nodes.saturating_sub(nodes_before);
                             ls.steal_dualinh_rem = 0;
                             ls.in_gpu_steal = false;
                             {
@@ -8923,6 +9188,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 tngh.fetch_add(ls.nogood_hits, Ordering::Relaxed);
                 tngl.fetch_add(ls.nogood_learns, Ordering::Relaxed);
                 tgi.fetch_add(ls.gpu_items, Ordering::Relaxed);
+                tgcsi.fetch_add(ls.gpu_cpu_steal_items, Ordering::Relaxed);
+                tgcsn.fetch_add(ls.gpu_cpu_steal_nodes, Ordering::Relaxed);
                 ls.survivors
             }));
         }
@@ -8999,6 +9266,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         gpu_prunes: total_gpu_prunes.load(Ordering::Relaxed),
         gpu_batches: total_gpu_batches.load(Ordering::Relaxed),
         gpu_items: total_gpu_items.load(Ordering::Relaxed),
+        gpu_cpu_steal_items: total_gpu_cpu_steal_items.load(Ordering::Relaxed),
+        gpu_cpu_steal_nodes: total_gpu_cpu_steal_nodes.load(Ordering::Relaxed),
+        gpu_util: if ctx.gpu_ctx.is_some() { ctx.gpu_util } else { 0 },
         gpu_device: ctx.gpu_ctx.as_ref().map(|g| g.device_name.clone()).unwrap_or_default(),
     }
 }
@@ -11061,6 +11331,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             gpu_mode: Some(0),
             gpu_rem: Some(0),
             gpu_cpu_steal: Some(0),
+            gpu_util: Some(0),
             u19_lift5: Some(false),
             dom_lift: Some(false),
             dom_mid: Some(false),
@@ -11478,7 +11749,9 @@ mod tests {
     fn test_metal_gpu_o3_equivalence() {
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -11551,7 +11824,9 @@ mod tests {
     fn test_metal_gpu_subgrad_step4_equivalence() {
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -11640,7 +11915,9 @@ mod tests {
     fn test_metal_gpu_fast_kernel_equivalence() {
         let probe_ct = CoverTables::new(7, 43);
         if let Err(err) = crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
-            if err.contains("MTLCreateSystemDefaultDevice") {
+            if err.contains("MTLCreateSystemDefaultDevice")
+                || err.contains("requires macOS (Metal) or --features cuda")
+            {
                 return;
             }
             panic!("Metal init failed unexpectedly: {err}");
@@ -12064,6 +12341,213 @@ mod tests {
                 vs.sort_unstable();
                 assert_eq!(vs, vd, "sat_lift={sat_mode} survivor mismatch n={n} p={p} steps={steps:?} ext={use_ext}");
             }
+        }
+    }
+
+    #[test]
+    fn test_threads_for_cpu_util_scaling_and_headroom() {
+        // 20-core Intel Core Ultra 7 265K target fleet machines
+        assert_eq!(threads_for_cpu_util(20, 0), 1);
+        assert_eq!(threads_for_cpu_util(20, 50), 10);
+        assert_eq!(threads_for_cpu_util(20, 80), 16);
+        assert_eq!(threads_for_cpu_util(20, 85), 17);
+        assert_eq!(threads_for_cpu_util(20, 90), 18);
+        assert_eq!(threads_for_cpu_util(20, 99), 19);
+        assert_eq!(threads_for_cpu_util(20, 100), 20);
+        assert_eq!(threads_for_cpu_util(20, 150), 20);
+
+        // Other core counts: <100% always leaves at least 1 core free when cores > 1
+        assert_eq!(threads_for_cpu_util(16, 85), 14);
+        assert_eq!(threads_for_cpu_util(12, 85), 10);
+        assert_eq!(threads_for_cpu_util(8, 85), 7);
+        assert_eq!(threads_for_cpu_util(4, 85), 3);
+        assert_eq!(threads_for_cpu_util(2, 85), 1);
+        assert_eq!(threads_for_cpu_util(2, 99), 1);
+        assert_eq!(threads_for_cpu_util(2, 100), 2);
+        assert_eq!(threads_for_cpu_util(1, 85), 1);
+        assert_eq!(threads_for_cpu_util(0, 85), 1);
+    }
+
+    #[test]
+    fn test_gpu_duty_pacer_accuracy_and_windows_tick_compensation() {
+        // 100% utilization never sleeps
+        let mut p100 = GpuDutyPacer::new(100);
+        let t0 = Instant::now();
+        p100.record_busy_at(Duration::from_millis(200), t0);
+        assert_eq!(p100.compute_sleep_ns_at(t0), 0);
+
+        // Simulate 100 batches of 50ms each with coarse 15.625ms Windows sleep ticks
+        let tick_ns: u64 = 15_625_000;
+        for &target_pct in &[85usize, 80, 90, 50] {
+            let mut pacer = GpuDutyPacer::new(target_pct);
+            let mut now = Instant::now();
+            for _ in 0..100 {
+                let sleep_ns = pacer.compute_sleep_ns_at(now);
+                if sleep_ns > 0 {
+                    // Round up to next Windows 15.625ms timer tick
+                    let actual_ns = ((sleep_ns + tick_ns - 1) / tick_ns) * tick_ns;
+                    now += Duration::from_nanos(actual_ns);
+                    pacer.record_slept(Duration::from_nanos(actual_ns));
+                    pacer.last_busy_end = Some(now);
+                }
+                let batch = Duration::from_millis(50);
+                now += batch;
+                pacer.record_busy_at(batch, now);
+            }
+            let denom = (pacer.total_busy_ns + pacer.total_sleep_ns) as f64;
+            let achieved_pct = 100.0 * (pacer.total_busy_ns as f64) / denom;
+            assert!(
+                (achieved_pct - target_pct as f64).abs() < 2.0,
+                "pacer target={target_pct}% achieved={achieved_pct:.2}%"
+            );
+        }
+
+        // Natural idle gap reduces positive debt to 0 without banking negative credit,
+        // including across repeated zero-sleep checks (e.g., skip_launch / waiting for frontier).
+        let mut p85 = GpuDutyPacer::new(85);
+        let base = Instant::now();
+        p85.record_busy_at(Duration::from_millis(100), base); // owes ~17.65ms (< 20ms min sleep)
+        assert_eq!(p85.compute_sleep_ns_at(base + Duration::from_millis(1)), 0);
+        assert!(p85.idle_debt_ns > 0);
+        assert_eq!(p85.compute_sleep_ns_at(base + Duration::from_millis(500)), 0);
+        assert_eq!(p85.idle_debt_ns, 0, "natural idle after zero-sleep check must still clear debt");
+
+        // Low utilization (5%) with 150ms batches stays accurate without premature debt capping
+        let mut p5 = GpuDutyPacer::new(5);
+        let mut now5 = Instant::now();
+        for _ in 0..20 {
+            let sleep_ns = p5.compute_sleep_ns_at(now5);
+            if sleep_ns > 0 {
+                let actual_ns = ((sleep_ns + tick_ns - 1) / tick_ns) * tick_ns;
+                now5 += Duration::from_nanos(actual_ns);
+                p5.record_slept(Duration::from_nanos(actual_ns));
+                p5.last_busy_end = Some(now5);
+            }
+            let batch = Duration::from_millis(150);
+            now5 += batch;
+            p5.record_busy_at(batch, now5);
+        }
+        let achieved5 = 100.0 * (p5.total_busy_ns as f64) / ((p5.total_busy_ns + p5.total_sleep_ns) as f64);
+        assert!(
+            (achieved5 - 5.0).abs() < 1.0,
+            "pacer target=5% achieved={achieved5:.2}%"
+        );
+
+        // Interruptible pacing exits promptly when stop is set or frontier is empty
+        let mut p50 = GpuDutyPacer::new(50);
+        p50.record_busy_at(Duration::from_millis(200), Instant::now());
+        let stop = AtomicBool::new(true);
+        let flen = AtomicUsize::new(100);
+        let t_before = Instant::now();
+        p50.pace_before_launch(&stop, None, &flen);
+        assert!(t_before.elapsed() < Duration::from_millis(100));
+
+        let mut p50_empty = GpuDutyPacer::new(50);
+        p50_empty.record_busy_at(Duration::from_millis(200), Instant::now());
+        let stop2 = AtomicBool::new(false);
+        let flen0 = AtomicUsize::new(0);
+        let t_before2 = Instant::now();
+        p50_empty.pace_before_launch(&stop2, None, &flen0);
+        assert!(t_before2.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn test_gpu_util_and_cpu_steal_equivalence() {
+        let probe_ct = CoverTables::new(7, 43);
+        let gpu_available = match crate::metal_gpu::MetalDfsContext::new(&probe_ct) {
+            Ok(_) => true,
+            Err(err)
+                if err.contains("MTLCreateSystemDefaultDevice")
+                    || err.contains("requires macOS (Metal) or --features cuda") =>
+            {
+                false
+            }
+            Err(err) => panic!("GPU init failed unexpectedly: {err}"),
+        };
+
+        let cfg = SolveConfig {
+            n: 8,
+            p: 53,
+            steps: vec![2],
+            use_ext: true,
+            threads: 4,
+            max_survivors: 5000,
+            timeout: None,
+            split_depth: 2,
+        };
+        let cpu_ref = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                wshift: Some(true),
+                branch_mode: Some(4),
+                wgain_mode: Some(4),
+                wgain_rounds: Some(9),
+                wgain_min_rem: Some(2),
+                wgain_pattab: Some(2),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+
+        // gpu_util = 0 must cleanly disable GPU even when gpu_mode = 1
+        let disabled = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                wshift: Some(true),
+                branch_mode: Some(4),
+                wgain_mode: Some(4),
+                wgain_rounds: Some(9),
+                wgain_min_rem: Some(2),
+                wgain_pattab: Some(2),
+                gpu_mode: Some(1),
+                gpu_util: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        assert_eq!(disabled.gpu_batches, 0);
+        assert_eq!(disabled.gpu_util, 0);
+        assert_eq!(disabled.empty, cpu_ref.empty);
+        assert_eq!(disabled.level1_covers, cpu_ref.level1_covers);
+        assert_eq!(disabled.survivors.len(), cpu_ref.survivors.len());
+
+        if !gpu_available {
+            return;
+        }
+
+        for &(gutil, steal) in &[(100usize, 1usize), (85, 1), (50, 1), (85, 0)] {
+            let st = solve_prime_with_full_opts(
+                &cfg,
+                SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wshift: Some(true),
+                    branch_mode: Some(4),
+                    wgain_mode: Some(4),
+                    wgain_rounds: Some(9),
+                    wgain_min_rem: Some(2),
+                    wgain_pattab: Some(2),
+                    gpu_mode: Some(1),
+                    gpu_rem: Some(5),
+                    gpu_cpu_steal: Some(steal),
+                    gpu_util: Some(gutil),
+                    ..SolverOpts::default()
+                },
+            );
+            assert_eq!(st.gpu_util, gutil, "reported gpu_util mismatch");
+            assert_eq!(st.empty, cpu_ref.empty, "empty mismatch gutil={gutil} steal={steal}");
+            assert_eq!(
+                st.level1_covers, cpu_ref.level1_covers,
+                "l1 mismatch gutil={gutil} steal={steal}"
+            );
+            assert_eq!(
+                st.survivors.len(),
+                cpu_ref.survivors.len(),
+                "survivor count mismatch gutil={gutil} steal={steal}"
+            );
         }
     }
 }

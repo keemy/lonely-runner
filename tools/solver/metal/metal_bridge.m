@@ -82,6 +82,7 @@ typedef struct {
     id<MTLBuffer> masks_soa_buf;
     id<MTLBuffer> coverers_soa_buf;
     int debug;
+    int gpu_util;
     double total_gpu_ms;
     LrMetalSlot slots[2];
     char dev_name[128];
@@ -182,7 +183,8 @@ void *lr_metal_init(
     char *err_buf,
     size_t err_len,
     char *dev_name_out,
-    size_t dev_name_len
+    size_t dev_name_len,
+    uint32_t gpu_util
 ) {
     @autoreleasepool {
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
@@ -301,14 +303,15 @@ void *lr_metal_init(
             if (fast_pipeline) {
                 fprintf(
                     stderr,
-                    "GPUDBG kernel=%s maxThreadsPerTG=%lu simdWidth=%lu staticTGMem=%lu sgsPerTG=%u enabled=%d maxSgs=%u\n",
+                    "GPUDBG kernel=%s maxThreadsPerTG=%lu simdWidth=%lu staticTGMem=%lu sgsPerTG=%u enabled=%d maxSgs=%u gpuUtil=%u\n",
                     fast_kernel_name,
                     (unsigned long)fast_pipeline.maxTotalThreadsPerThreadgroup,
                     (unsigned long)fast_pipeline.threadExecutionWidth,
                     (unsigned long)fast_pipeline.staticThreadgroupMemoryLength,
                     fast_sgs_per_tg,
                     use_fast_kernel,
-                    max_sgs
+                    max_sgs,
+                    gpu_util > 100u ? 100u : gpu_util
                 );
             }
         }
@@ -384,6 +387,7 @@ void *lr_metal_init(
         ctx->masks_soa_buf = masks_soa_buf;
         ctx->coverers_soa_buf = coverers_soa_buf;
         ctx->debug = (getenv("LR_GPU_DEBUG") != NULL) ? 1 : 0;
+        ctx->gpu_util = (int)(gpu_util > 100u ? 100u : gpu_util);
         ctx->total_gpu_ms = 0.0;
         for (int s = 0; s < 2; s++) {
             ctx->slots[s].params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
