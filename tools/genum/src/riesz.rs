@@ -189,75 +189,156 @@ pub fn check_seq_333(a_lim: usize, seq: &[usize], d_num: i128, d_den: i128) -> b
     lf_passes(tot_a, tot_b, d_num, d_den)
 }
 
-pub fn check_seq_gen(a_lim: usize, seq: &[usize], d_num: i128, d_den: i128) -> bool {
-    let s1 = seq[0];
-    let n_odd = build_n_odd(seq, a_lim);
-    for w0 in (s1..=a_lim).step_by(2) {
-        let mut g_set: Vec<usize> = Vec::new();
-        if a_lim >= s1 + 4 {
-            for j in (4..=a_lim - s1).step_by(2) {
-                let (aa, ab) = a_coeff_gen(seq, a_lim, j);
-                if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), d_num, d_den) {
-                    g_set.push(j);
+fn schur_kills(
+    seq: &[usize],
+    t_cap: u128,
+    s1: usize,
+    w0: usize,
+    k: usize,
+    t: usize,
+    kw0: usize,
+) -> bool {
+    let r = seq.len();
+    let lo_r = k.max(kw0).max(3);
+    if lo_r > r {
+        return false;
+    }
+    let lhs_pow = match (s1 as u128)
+        .checked_mul(w0 as u128)
+        .and_then(|v| v.checked_sub(1))
+        .and_then(|v| v.checked_pow(t as u32))
+    {
+        Some(v) => v,
+        None => return false,
+    };
+    let rhs = match (s1 as u128)
+        .checked_pow((t - 1) as u32)
+        .and_then(|p| t_cap.checked_mul(p))
+    {
+        Some(v) => v,
+        None => return false,
+    };
+    let mut lhs = lhs_pow;
+    for &w in &seq[(t + 1).min(r)..r] {
+        match lhs.checked_mul(w as u128) {
+            Some(v) => lhs = v,
+            None => return false,
+        }
+    }
+    lhs <= rhs
+}
+
+fn schur_cap_k(
+    seq: &[usize],
+    t_cap: Option<u128>,
+    s1: usize,
+    w0: usize,
+    k: usize,
+    kw0: usize,
+) -> i128 {
+    let max_cap = (1i128 << (k - 1)) - 1;
+    let q_max = if k >= 2 {
+        if let Some(tc) = t_cap {
+            let mut found_t = None;
+            for t in 1..k {
+                if schur_kills(seq, tc, s1, w0, k, t, kw0) {
+                    found_t = Some(t);
+                    break;
                 }
             }
+            match found_t {
+                Some(t) => (1i128 << (t - 1)) - 1,
+                None => max_cap,
+            }
+        } else {
+            max_cap
         }
-        let mut tbl: Vec<(usize, i128, i128)> = Vec::new();
-        for s in (3..=a_lim).step_by(2) {
-            let kw = count_le(seq, s);
-            if kw == 0 {
-                tbl.push((s, 0, 0));
-            } else {
-                let non_g: usize = if s >= s1 + 4 {
-                    (4..=s - s1)
-                        .step_by(2)
-                        .filter(|j| !g_set.contains(j))
-                        .map(|j| get_n_odd(&n_odd, s - j))
-                        .sum()
-                } else {
-                    0
-                };
-                let mk = (1 + non_g).min(1usize << (kw - 1)) as i128;
-                tbl.push((s, mk * w_scaled_a(s), mk * w_scaled_b(s)));
+    } else {
+        max_cap
+    };
+    max_cap.min((1i128 << (k - 2)) + q_max)
+}
+
+pub fn check_seq_gen(
+    a_lim: usize,
+    seq: &[usize],
+    d_num: i128,
+    d_den: i128,
+    t_cap: Option<u128>,
+) -> bool {
+    if seq.is_empty() {
+        return true;
+    }
+    let s1 = seq[0];
+    let n_odd = build_n_odd(seq, a_lim);
+    let mut g_set: Vec<usize> = Vec::new();
+    if a_lim >= s1 + 4 {
+        for j in (4..=a_lim - s1).step_by(2) {
+            let (aa, ab) = a_coeff_gen(seq, a_lim, j);
+            if lf_le_dlo(aa, ab, w_scaled_a(j), w_scaled_b(j), d_num, d_den) {
+                g_set.push(j);
             }
         }
-        let v_lo: Vec<(i128, i128)> = seq
-            .iter()
-            .map(|&sk| {
-                let ba = tbl
-                    .iter()
-                    .filter(|&&(s, _, _)| s >= sk)
-                    .map(|&(_, a, _)| a)
-                    .max()
-                    .unwrap_or(0);
-                let bb = tbl
-                    .iter()
-                    .filter(|&&(s, _, _)| s >= sk)
-                    .map(|&(_, _, b)| b)
-                    .max()
-                    .unwrap_or(0);
-                (ba, bb)
-            })
-            .collect();
-        let mut tot_a_base = 0i128;
-        let mut tot_b_base = 0i128;
-        for (idx, &(ba, bb)) in v_lo.iter().enumerate() {
-            let k = idx + 1;
-            let num_new = if k == 1 { 1i128 } else { 1i128 << (k - 2) };
-            tot_a_base += num_new * ba;
-            tot_b_base += num_new * bb;
+    }
+    let mut tbl: Vec<(usize, i128, i128)> = Vec::new();
+    for s in (3..=a_lim).step_by(2) {
+        let kw = count_le(seq, s);
+        if kw == 0 {
+            tbl.push((s, 0, 0));
+        } else {
+            let non_g: usize = if s >= s1 + 4 {
+                (4..=s - s1)
+                    .step_by(2)
+                    .filter(|j| !g_set.contains(j))
+                    .map(|j| get_n_odd(&n_odd, s - j))
+                    .sum()
+            } else {
+                0
+            };
+            let mk = (1 + non_g).min(1usize << (kw - 1)) as i128;
+            tbl.push((s, mk * w_scaled_a(s), mk * w_scaled_b(s)));
         }
-        if lf_passes(tot_a_base, tot_b_base, d_num, d_den) {
-            return true;
-        }
-        if seq.len() <= 1 {
-            continue;
-        }
+    }
+    let v_lo: Vec<(i128, i128)> = seq
+        .iter()
+        .map(|&sk| {
+            let ba = tbl
+                .iter()
+                .filter(|&&(s, _, _)| s >= sk)
+                .map(|&(_, a, _)| a)
+                .max()
+                .unwrap_or(0);
+            let bb = tbl
+                .iter()
+                .filter(|&&(s, _, _)| s >= sk)
+                .map(|&(_, _, b)| b)
+                .max()
+                .unwrap_or(0);
+            (ba, bb)
+        })
+        .collect();
+    let mut tot_a_base = 0i128;
+    let mut tot_b_base = 0i128;
+    for (idx, &(ba, bb)) in v_lo.iter().enumerate() {
+        let k = idx + 1;
+        let num_new = if k == 1 { 1i128 } else { 1i128 << (k - 2) };
+        tot_a_base += num_new * ba;
+        tot_b_base += num_new * bb;
+    }
+    if lf_passes(tot_a_base, tot_b_base, d_num, d_den) {
+        return true;
+    }
+    if seq.len() <= 1 {
+        return false;
+    }
+    let mut w0 = s1;
+    while w0 + 1 <= a_lim {
+        let kw0 = count_le(seq, w0);
         let mut hi_a = 0i128;
         let mut hi_b = 0i128;
-        let mut caps: Vec<i128> = Vec::new();
-        let mut d_as: Vec<i128> = Vec::new();
-        let mut d_bs: Vec<i128> = Vec::new();
+        let mut caps: Vec<i128> = Vec::with_capacity(seq.len() - 1);
+        let mut d_as: Vec<i128> = Vec::with_capacity(seq.len() - 1);
+        let mut d_bs: Vec<i128> = Vec::with_capacity(seq.len() - 1);
         for idx in 1..seq.len() {
             let k = idx + 1;
             let sk = seq[idx];
@@ -280,7 +361,7 @@ pub fn check_seq_gen(a_lim: usize, seq: &[usize], d_num: i128, d_den: i128) -> b
             hi_b += num_new * hb;
             d_as.push(0.max(la - ha));
             d_bs.push(0.max(lb - hb));
-            caps.push((1i128 << (k - 1)) - 1);
+            caps.push(schur_cap_k(seq, t_cap, s1, w0, k, kw0));
         }
         let abel = |caps_l: &[i128], diffs_l: &[i128]| -> i128 {
             let mut smax = vec![0i128; diffs_l.len()];
@@ -304,6 +385,7 @@ pub fn check_seq_gen(a_lim: usize, seq: &[usize], d_num: i128, d_den: i128) -> b
         ) {
             return true;
         }
+        w0 += 2;
     }
     false
 }
@@ -320,6 +402,216 @@ fn comb_u128(n: usize, k: usize) -> u128 {
     num
 }
 
+fn max_wt_codim1(a: usize, w: usize) -> u128 {
+    if w > a || a <= 1 {
+        return 0;
+    }
+    let mut best = 0u128;
+    for k in 1..a {
+        let mut s = 0u128;
+        let lim = k.min(w);
+        let mut t = 0usize;
+        while t <= lim {
+            if w - t <= a - k {
+                s += comb_u128(k, t) * comb_u128(a - k, w - t);
+            }
+            t += 2;
+        }
+        if s > best {
+            best = s;
+        }
+    }
+    best
+}
+
+fn max_wt_codim2(a: usize, w: usize) -> u128 {
+    if w > a || a <= 2 {
+        return 0;
+    }
+    let mut ctab = [[0u128; 25]; 25];
+    for n in 0..=a {
+        for k in 0..=n {
+            ctab[n][k] = comb_u128(n, k);
+        }
+    }
+    let mut best = 0u128;
+    for c00 in 0..=a {
+        for c01 in 0..=(a - c00) {
+            for c10 in 0..=(a - c00 - c01) {
+                let c11 = a - c00 - c01 - c10;
+                let nz = (c00 > 0) as usize
+                    + (c01 > 0) as usize
+                    + (c10 > 0) as usize
+                    + (c11 > 0) as usize;
+                if nz < 3 {
+                    continue;
+                }
+                let mut tot = 0u128;
+                for par in 0..=1 {
+                    let mut t01 = par;
+                    while t01 <= c01.min(w) {
+                        let w1 = w - t01;
+                        let mut t10 = par;
+                        while t10 <= c10.min(w1) {
+                            let w2 = w1 - t10;
+                            let mut t11 = par;
+                            while t11 <= c11.min(w2) {
+                                let t00 = w2 - t11;
+                                if t00 <= c00 {
+                                    tot += ctab[c00][t00]
+                                        * ctab[c01][t01]
+                                        * ctab[c10][t10]
+                                        * ctab[c11][t11];
+                                }
+                                t11 += 2;
+                            }
+                            t10 += 2;
+                        }
+                        t01 += 2;
+                    }
+                }
+                if tot > best {
+                    best = tot;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn aff_rank_f2_3(mask8: u8) -> usize {
+    let mut basis = [0u8; 4];
+    let mut nb = 0usize;
+    for p in 0..8u8 {
+        if (mask8 & (1u8 << p)) == 0 {
+            continue;
+        }
+        let mut v = (p << 1) | 1;
+        for i in 0..nb {
+            let b = basis[i];
+            if (v ^ b) < v {
+                v ^= b;
+            }
+        }
+        if v != 0 {
+            basis[nb] = v;
+            nb += 1;
+            // keep descending
+            let mut j = nb - 1;
+            while j > 0 && basis[j] > basis[j - 1] {
+                basis.swap(j, j - 1);
+                j -= 1;
+            }
+        }
+    }
+    nb
+}
+
+fn max_wt_codim3(a: usize, w: usize) -> u128 {
+    if w > a || a <= 3 {
+        return 0;
+    }
+    if a > 10 {
+        return max_wt_codim2(a, w);
+    }
+    let mut ctab = [[0u128; 11]; 11];
+    for n in 0..=a {
+        for k in 0..=n {
+            ctab[n][k] = comb_u128(n, k);
+        }
+    }
+    let mut best = 0u128;
+    let mut cs = [0usize; 8];
+    fn rec(
+        idx: usize,
+        rem: usize,
+        mask: u8,
+        w: usize,
+        cs: &mut [usize; 8],
+        ctab: &[[u128; 11]; 11],
+        best: &mut u128,
+    ) {
+        if idx == 7 {
+            cs[7] = rem;
+            let m = mask | if rem > 0 { 1u8 << 7 } else { 0 };
+            if aff_rank_f2_3(m) < 4 {
+                return;
+            }
+            let mut dp = [[0u128; 11]; 8];
+            dp[0][0] = 1;
+            for p in 0..8 {
+                let cp = cs[p];
+                if cp == 0 {
+                    continue;
+                }
+                let mut ndp = [[0u128; 11]; 8];
+                for x in 0..8 {
+                    let xp = x ^ p;
+                    for u in 0..=w {
+                        let val = dp[x][u];
+                        if val == 0 {
+                            continue;
+                        }
+                        let lim = cp.min(w - u);
+                        let mut t = 0;
+                        while t <= lim {
+                            ndp[x][u + t] += val * ctab[cp][t];
+                            t += 2;
+                        }
+                        let mut t = 1;
+                        while t <= lim {
+                            ndp[xp][u + t] += val * ctab[cp][t];
+                            t += 2;
+                        }
+                    }
+                }
+                dp = ndp;
+            }
+            if dp[0][w] > *best {
+                *best = dp[0][w];
+            }
+            return;
+        }
+        for c in 0..=rem {
+            cs[idx] = c;
+            let nm = mask | if c > 0 { 1u8 << idx } else { 0 };
+            rec(idx + 1, rem - c, nm, w, cs, ctab, best);
+        }
+    }
+    rec(0, a, 0, w, &mut cs, &ctab, &mut best);
+    best
+}
+
+/// Exact upper bound on `#{x in S : popcount(x) = w}` for any F2-subspace `S <= F2^a`
+/// of codimension `codim` (`dim(S^perp) >= codim`) containing an odd-weight vector (`1 not in S^perp`).
+pub fn subspace_odd_wt_cap(a: usize, codim: usize, w: usize) -> u128 {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Vec<u128>> = OnceLock::new();
+    let table = CACHE.get_or_init(|| {
+        // Indexed by ((a * 4 + c) * 25 + w) for a <= 24, c in 0..=3, w <= 24
+        let mut t = vec![0u128; 25 * 4 * 25];
+        for aa in 1..=24 {
+            for ww in (1..=aa).step_by(2) {
+                let b0 = comb_u128(aa, ww);
+                let b1 = if aa >= 2 { max_wt_codim1(aa, ww).min(b0) } else { 0 };
+                let b2 = if aa >= 3 && aa <= 20 { max_wt_codim2(aa, ww).min(b1) } else { b1 };
+                let b3 = if aa >= 4 && aa <= 10 { max_wt_codim3(aa, ww).min(b2) } else { b2 };
+                t[(aa * 4 + 0) * 25 + ww] = b0;
+                t[(aa * 4 + 1) * 25 + ww] = b1;
+                t[(aa * 4 + 2) * 25 + ww] = b2;
+                t[(aa * 4 + 3) * 25 + ww] = b3;
+            }
+        }
+        t
+    });
+    if a <= 24 && w <= a && w % 2 == 1 {
+        let c = codim.min(3);
+        table[(a * 4 + c) * 25 + w]
+    } else {
+        comb_u128(a, w)
+    }
+}
+
 fn r6_eig_ok(j: usize, prod_all: u128, t_cap: u128, l_val: u128) -> bool {
     if l_val > 1000 {
         return false;
@@ -328,8 +620,22 @@ fn r6_eig_ok(j: usize, prod_all: u128, t_cap: u128, l_val: u128) -> bool {
         return true;
     }
     let jm1 = (j - 1) as u32;
-    let lhs = l_val * (1000 * (j as u128) - l_val).pow(jm1) * prod_all;
-    let rhs = t_cap * 1000u128.pow(j as u32) * ((j as u128 - 1).pow(jm1));
+    let lhs = match (1000 * (j as u128) - l_val)
+        .checked_pow(jm1)
+        .and_then(|p| l_val.checked_mul(p))
+        .and_then(|p| p.checked_mul(prod_all))
+    {
+        Some(v) => v,
+        None => return false,
+    };
+    let rhs = match 1000u128
+        .checked_pow(j as u32)
+        .and_then(|p| t_cap.checked_mul(p))
+        .and_then(|p| (j as u128 - 1).checked_pow(jm1).and_then(|q| p.checked_mul(q)))
+    {
+        Some(v) => v,
+        None => return false,
+    };
     lhs <= rhs
 }
 
@@ -413,7 +719,8 @@ fn cum_k_bounds(a: usize, s: &[usize]) -> Vec<u128> {
             continue;
         }
         let pow2 = 1u128 << (jw as u32);
-        let c_u = pow2.min(2 * comb_u128(a, w));
+        let codim = a.saturating_sub(jw);
+        let c_u = pow2.min(2 * subspace_odd_wt_cap(a, codim, w));
         sup_acc += c_u;
         out.push(pow2.min(sup_acc));
     }
@@ -465,6 +772,75 @@ pub fn check_seq_scp(n: usize, a: usize, s: &[usize], t_cap: u128) -> bool {
     r6_abel_sum(n_odd, d_num, d_den, &md1) <= rhs
 }
 
+const DP30_SHIFT: u32 = 30;
+const DP30_SCALE: i128 = 1i128 << (DP30_SHIFT - 1);
+
+#[inline]
+fn w30_a(s: usize) -> i128 {
+    if s <= DP30_SHIFT as usize {
+        1i128 << (DP30_SHIFT - s as u32)
+    } else {
+        0
+    }
+}
+
+#[inline]
+fn w30_b(s: usize) -> i128 {
+    (s as i128) * w30_a(s)
+}
+
+#[inline]
+fn lf30_passes(a: i128, b: i128, dn: i128, dd: i128) -> bool {
+    a <= DP30_SCALE && a * dn + b * dd <= DP30_SCALE * dn
+}
+
+pub fn check_seq_333_dedup(seq: &[usize], dn: i128, dd: i128) -> bool {
+    if seq.len() < 4 || seq[0] != 3 || seq[1] != 3 || seq[2] != 3 || seq[3] < 9 {
+        return false;
+    }
+    let mut ta_a = 5i128 << 26;
+    let mut tb_a = 7i128 << 27;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let cnt = 1i128 << (idx - 1);
+        ta_a += cnt * w30_a(sk);
+        tb_a += cnt * w30_b(sk);
+        for &(we, ecap) in &[(4usize, 3i128), (6, 12), (8, 12)] {
+            ta_a += ecap * cnt * w30_a(we + sk);
+            tb_a += ecap * cnt * w30_b(we + sk);
+        }
+    }
+    if !lf30_passes(ta_a, tb_a, dn, dd) {
+        return false;
+    }
+    if seq[3] >= 11 {
+        return true;
+    }
+    let mut ta_b = 37i128 << 23;
+    let mut tb_b = 87i128 << 23;
+    ta_b += w30_a(9) + 6 * w30_a(15);
+    tb_b += w30_b(9) + 6 * w30_b(15);
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let cnt = 1i128 << (idx - 1);
+        ta_b += cnt * w30_a(sk) + 6 * cnt * w30_a(6 + sk);
+        tb_b += cnt * w30_b(sk) + 6 * cnt * w30_b(6 + sk);
+    }
+    lf30_passes(ta_b, tb_b, dn, dd)
+}
+
+pub fn check_seq_335_dedup(seq: &[usize], dn: i128, dd: i128) -> bool {
+    if seq.len() < 4 || seq[0] != 3 || seq[1] != 3 || seq[2] != 5 || seq[3] < 13 {
+        return false;
+    }
+    let mut ta = 37i128 << 23;
+    let mut tb = 125i128 << 23;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let cnt = 1i128 << (idx - 1);
+        ta += cnt * (w30_a(sk) + w30_a(4 + sk));
+        tb += cnt * (w30_b(sk) + w30_b(4 + sk));
+    }
+    lf30_passes(ta, tb, dn, dd)
+}
+
 /// Returns true if the weight profile `seq` is killed purely by `RelationRank` DP
 /// or `RelationCaps` SCP/SC profile check (for `D_sat >= g_min`).
 pub fn is_profile_killed(n: usize, a: usize, seq: &[usize], g_min: u64) -> bool {
@@ -477,12 +853,15 @@ pub fn is_profile_killed(n: usize, a: usize, seq: &[usize], g_min: u64) -> bool 
         return true;
     }
     let (d_num, d_den) = riesz_delta_thresh(n).expect("unsupported n");
+    let t_opt = if t_cap > 0 { Some(t_cap) } else { None };
     if r >= 3 && seq[0] == 3 && seq[1] == 3 && seq[2] == 3 {
-        check_seq_333(a, seq, d_num, d_den)
+        check_seq_333(a, seq, d_num, d_den) || check_seq_333_dedup(seq, d_num, d_den)
     } else if r >= 3 && seq[0] == 3 && seq[1] == 3 && seq[2] == 5 && a >= 7 {
-        check_seq_335(a, seq, d_num, d_den) || check_seq_gen(a, seq, d_num, d_den)
+        check_seq_335(a, seq, d_num, d_den)
+            || check_seq_335_dedup(seq, d_num, d_den)
+            || check_seq_gen(a, seq, d_num, d_den, t_opt)
     } else {
-        check_seq_gen(a, seq, d_num, d_den)
+        check_seq_gen(a, seq, d_num, d_den, t_opt)
     }
 }
 

@@ -3,6 +3,11 @@ module
 public import LonelyRunner.Sieve.RustTightLiftLog
 public import LonelyRunner.Sieve.CompositeTightLow
 public import LonelyRunner.Sieve.CompositeTightOrbit
+public import LonelyRunner.Sieve.CompositeTightK14
+public import LonelyRunner.Sieve.CompositeTightK15
+public import LonelyRunner.Sieve.CompositeTightK18
+public import LonelyRunner.Sieve.CompositeTightK20
+public import LonelyRunner.Sieve.CompositeTightK21
 public import LonelyRunner.Sieve.CompositeElim
 
 @[expose] public section
@@ -12,9 +17,12 @@ public import LonelyRunner.Sieve.CompositeElim
 
 Connects tight-only rust searches recorded in `rustTightLiftLog` (`tools/emit_rust_trust.py
 --mode tight-lift`) to the composite-`K` pure-kernel tight-lift theorems in
-`CompositeTightLow` and `CompositeTightOrbit` (`hasLR_tightLift11_ge505`,
-`hasLR_tightLift15_ge881`, `hasLR_tightLift17_ge5000`), avoiding the `[2, 2, ...]`-times-`K`
-lift explosion for composite `K = n + 1` (`k = 12, 16, 18`).
+`CompositeTightLow`, `CompositeTightOrbit`, `CompositeTightK14`, `CompositeTightK15`,
+`CompositeTightK18`, `CompositeTightK20`, and `CompositeTightK21`
+(`hasLR_tightLift11_ge505`, `hasLR_tightLift13_ge771`, `hasLR_tightLift14_ge901`,
+`hasLR_tightLift15_ge881`, `hasLR_tightLift17_ge1621` / `hasLR_tightLift17_ge5000`,
+`hasLR_tightLift19_ge1901`, `hasLR_tightLift20_ge7141`), avoiding the `[2, 2, ...]`-times-`K`
+lift explosion across all composite `k = n + 1 ∈ {12, 14, 15, 16, 18, 20, 21}`.
 
 `rustTightLiftLog_sound` is the single trusted axiom for this path: it asserts that
 every `(n, ell, p)` in `rustTightLiftLog` has all `I_ext(n, ell, p)` survivors satisfying
@@ -131,6 +139,32 @@ theorem dvd_speedProd_twelve_of_rustTightLift {ell p : ℕ}
     (fun _ hgcd htl => CompositeTight.hasLR_tightLift11_ge505 hQ hgcd htl)
     hinj hpos hce
 
+/-- `k = 14` (`n = 13`, `K = 14` composite) prime gate from a tight-only rust lift entry
+when `771 ≤ ell * p` (exact minimal `Q₀ = 771`). -/
+theorem dvd_speedProd_fourteen_of_rustTightLift {ell p : ℕ}
+    (hlog : (13, ell, p) ∈ rustTightLiftLog)
+    (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 771 ≤ ell * p)
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 13 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
+    (fun _ hgcd htl => CompositeTight.hasLR_tightLift13_ge771 hQ hgcd htl)
+    hinj hpos hce
+
+/-- `k = 15` (`n = 14`, `K = 15` composite) prime gate from a tight-only rust lift entry
+when `901 ≤ ell * p` (exact minimal `Q₀ = 901`). -/
+theorem dvd_speedProd_fifteen_of_rustTightLift {ell p : ℕ}
+    (hlog : (14, ell, p) ∈ rustTightLiftLog)
+    (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 901 ≤ ell * p)
+    (hprev : ∀ m < 14, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 14 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
+    (fun _ hgcd htl => CompositeTight.hasLR_tightLift14_ge901 hQ hgcd htl)
+    hinj hpos hce
+
 /-- `k = 16` (`n = 15`, `K = 16` composite) prime gate from a tight-only rust lift entry
 when `881 ≤ ell * p`. -/
 theorem dvd_speedProd_sixteen_of_rustTightLift {ell p : ℕ}
@@ -145,7 +179,8 @@ theorem dvd_speedProd_sixteen_of_rustTightLift {ell p : ℕ}
     hinj hpos hce
 
 /-- `k = 18` (`n = 17`, `K = 18` composite) prime gate from a tight-only rust lift entry
-when `5000 ≤ ell * p`. -/
+when `5000 ≤ ell * p` (legacy signature preserved; see `dvd_speedProd_eighteen_ge1621_of_rustTightLift`
+for the exact minimal `Q₀ = 1621` version). -/
 theorem dvd_speedProd_eighteen_of_rustTightLift {ell p : ℕ}
     (hlog : (17, ell, p) ∈ rustTightLiftLog)
     (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 5000 ≤ ell * p)
@@ -155,6 +190,45 @@ theorem dvd_speedProd_eighteen_of_rustTightLift {ell p : ℕ}
     p ∣ speedProd v :=
   dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
     (fun _ hgcd htl => CompositeTight.hasLR_tightLift17_ge5000 hQ hgcd htl)
+    hinj hpos hce
+
+/-- `k = 18` (`n = 17`, `K = 18` composite) prime gate from a tight-only rust lift entry
+sharpened to the exact minimal threshold `1621 ≤ ell * p`. -/
+theorem dvd_speedProd_eighteen_ge1621_of_rustTightLift {ell p : ℕ}
+    (hlog : (17, ell, p) ∈ rustTightLiftLog)
+    (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 1621 ≤ ell * p)
+    (hprev : ∀ m < 17, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 17 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
+    (fun _ hgcd htl => CompositeTight.hasLR_tightLift17_ge1621 hQ hgcd htl)
+    hinj hpos hce
+
+/-- `k = 20` (`n = 19`, `K = 20` composite) prime gate from a tight-only rust lift entry
+when `1901 ≤ ell * p`. -/
+theorem dvd_speedProd_twenty_of_rustTightLift {ell p : ℕ}
+    (hlog : (19, ell, p) ∈ rustTightLiftLog)
+    (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 1901 ≤ ell * p)
+    (hprev : ∀ m < 19, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 19 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
+    (fun _ hgcd htl => CompositeTight.hasLR_tightLift19_ge1901 hQ hgcd htl)
+    hinj hpos hce
+
+/-- `k = 21` (`n = 20`, `K = 21` composite) prime gate from a tight-only rust lift entry
+when `7141 ≤ ell * p`. -/
+theorem dvd_speedProd_twentyOne_of_rustTightLift {ell p : ℕ}
+    (hlog : (20, ell, p) ∈ rustTightLiftLog)
+    (hell : 0 < ell) (hp : Nat.Prime p) (hQ : 7141 ≤ ell * p)
+    (hprev : ∀ m < 20, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin 20 → ℕ} (hinj : Function.Injective v)
+    (hpos : ∀ i, 0 < v i) (hce : ¬ HasLR v) :
+    p ∣ speedProd v :=
+  dvd_speedProd_of_composite_tight_lift hlog (by omega) hell hp hprev
+    (fun _ hgcd htl => CompositeTight.hasLR_tightLift20_ge7141 hQ hgcd htl)
     hinj hpos hce
 
 end LonelyRunner

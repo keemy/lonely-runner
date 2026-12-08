@@ -18,7 +18,7 @@ use enum_search::{run_cell, AdmittedLattice, EnumConfig};
 use sha256::sha256_hex;
 use thmk::{find_thmk_cert, Ratio, ThmKCert};
 
-const ALGO_VERSION: &str = "lr-genum-v1.0.0";
+const ALGO_VERSION: &str = "lr-genum-v2.0.0";
 
 struct CellJob {
     r: usize,
@@ -331,17 +331,19 @@ fn jobs_for_n19() -> Vec<CellJob> {
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 8, g_min: 500, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 9, g_min: 1000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 10, g_min: 1500, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 11, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 12, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
-    for a in 13..=19 {
-        jobs.push(CellJob { r: 5, a, g_min: 2000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 313, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 700, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 900, run_thmk: false, sc_cap_fallback: None });
+    for a in 12..=19 {
+        jobs.push(CellJob { r: 5, a, g_min: 850, run_thmk: false, sc_cap_fallback: None });
     }
-    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 10000, run_thmk: false, sc_cap_fallback: Some(15435) });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 32000, run_thmk: false, sc_cap_fallback: Some(39375) });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 3500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 5750, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 14800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 10, g_min: 23500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 11, g_min: 31800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 7, a: 9, g_min: 180076, run_thmk: false, sc_cap_fallback: None });
     jobs
 }
 
@@ -358,17 +360,21 @@ fn jobs_for_n20() -> Vec<CellJob> {
     }
     jobs.push(CellJob { r: 5, a: 6, g_min: 1, run_thmk: true, sc_cap_fallback: None });
     jobs.push(CellJob { r: 5, a: 7, g_min: 1, run_thmk: true, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 8, g_min: 300, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 9, g_min: 900, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 10, g_min: 1300, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 11, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 5, a: 12, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
-    for a in 13..=20 {
-        jobs.push(CellJob { r: 5, a, g_min: 1800, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 8, g_min: 140, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 9, g_min: 320, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 10, g_min: 550, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 5, a: 11, g_min: 700, run_thmk: false, sc_cap_fallback: None });
+    for a in 12..=20 {
+        jobs.push(CellJob { r: 5, a, g_min: 700, run_thmk: false, sc_cap_fallback: None });
     }
-    jobs.push(CellJob { r: 6, a: 7, g_min: 5000, run_thmk: false, sc_cap_fallback: None });
-    jobs.push(CellJob { r: 6, a: 8, g_min: 8500, run_thmk: false, sc_cap_fallback: Some(15435) });
-    jobs.push(CellJob { r: 6, a: 9, g_min: 29000, run_thmk: false, sc_cap_fallback: Some(42875) });
+    jobs.push(CellJob { r: 6, a: 7, g_min: 3197, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 8, g_min: 5050, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 9, g_min: 14500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 10, g_min: 22000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 11, g_min: 33000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 16, g_min: 36500, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 6, a: 17, g_min: 40000, run_thmk: false, sc_cap_fallback: None });
+    jobs.push(CellJob { r: 7, a: 9, g_min: 180076, run_thmk: false, sc_cap_fallback: None });
     jobs
 }
 
@@ -388,6 +394,8 @@ fn main() {
             let mut no_sym = false;
             let mut run_thmk = false;
             let mut sc_fallback: Option<u64> = None;
+            let mut explicit_profiles: Option<Vec<Vec<usize>>> = None;
+            let mut json_out: Option<String> = None;
             let mut i = 2;
             while i < args.len() {
                 match args[i].as_str() {
@@ -399,8 +407,32 @@ fn main() {
                     "--no-sym" => { no_sym = true; i += 1; }
                     "--thmk" => { run_thmk = true; i += 1; }
                     "--sc-fallback" => { sc_fallback = Some(args[i + 1].parse().unwrap()); i += 2; }
+                    "--profile" => {
+                        let p: Vec<usize> = args[i + 1]
+                            .split(',')
+                            .map(|s| s.trim().parse().unwrap())
+                            .collect();
+                        explicit_profiles.get_or_insert_with(Vec::new).push(p);
+                        i += 2;
+                    }
+                    "--json-out" => { json_out = Some(args[i + 1].clone()); i += 2; }
                     other => { eprintln!("Unknown arg: {}", other); std::process::exit(1); }
                 }
+            }
+            if let Some(ref out_path) = json_out {
+                assert!(!no_sym && explicit_profiles.is_none(), "--json-out requires full canonical run");
+                let job = CellJob {
+                    r,
+                    a,
+                    g_min,
+                    run_thmk,
+                    sc_cap_fallback: sc_fallback,
+                };
+                let (cj, maxg) = run_and_serialize_cell(n, &job, threads);
+                let mut f = File::create(out_path).expect("failed to create cell json");
+                f.write_all(cj.as_bytes()).expect("failed to write cell json");
+                println!("cell ({}, {}) n={} gmin={} -> MAXG_FINAL={} (wrote {})", r, a, n, g_min, maxg, out_path);
+                return;
             }
             let t0 = Instant::now();
             let res = run_cell(&EnumConfig {
@@ -411,7 +443,7 @@ fn main() {
                 threads,
                 use_g_rowsym: !no_sym,
                 use_b0_sym: !no_sym,
-                explicit_profiles: None,
+                explicit_profiles,
             });
             let dt = t0.elapsed().as_secs_f64();
             println!(
@@ -676,9 +708,18 @@ mod tests {
 
     #[test]
     fn test_symmetry_equivalence_4_6_5_6_5_7() {
-        for &(r, a, gmin) in &[(4, 6, 1u64), (4, 7, 1u64), (5, 6, 1u64), (5, 7, 420u64)] {
+        for &(n, r, a, gmin) in &[
+            (18usize, 4usize, 6usize, 1u64),
+            (18, 4, 7, 1u64),
+            (18, 5, 6, 1u64),
+            (18, 5, 7, 420u64),
+            (19, 5, 6, 1u64),
+            (19, 5, 7, 400u64),
+            (20, 5, 6, 1u64),
+            (20, 5, 7, 400u64),
+        ] {
             let res_nosym = run_cell(&EnumConfig {
-                n: 18,
+                n,
                 r,
                 a,
                 g_min: gmin,
@@ -688,7 +729,7 @@ mod tests {
                 explicit_profiles: None,
             });
             let res_sym = run_cell(&EnumConfig {
-                n: 18,
+                n,
                 r,
                 a,
                 g_min: gmin,
@@ -699,11 +740,11 @@ mod tests {
             });
             assert_eq!(
                 res_nosym.num_orbits, res_sym.num_orbits,
-                "orbit mismatch for ({},{})", r, a
+                "orbit mismatch for n={} ({},{})", n, r, a
             );
             assert_eq!(
                 res_nosym.max_g_found, res_sym.max_g_found,
-                "maxg mismatch for ({},{})", r, a
+                "maxg mismatch for n={} ({},{})", n, r, a
             );
             let sigs_nosym: BTreeSet<_> = res_nosym
                 .distinct_lattices
@@ -715,7 +756,7 @@ mod tests {
                 .iter()
                 .map(|l| l.orbit_sig.clone())
                 .collect();
-            assert_eq!(sigs_nosym, sigs_sym, "orbit sig set mismatch for ({},{})", r, a);
+            assert_eq!(sigs_nosym, sigs_sym, "orbit sig set mismatch for n={} ({},{})", n, r, a);
         }
     }
 

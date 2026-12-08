@@ -231,10 +231,13 @@ def check_interval_witness_exact(
 
 
 def verify_tree(
-    tree: TightTree, K: int, d_prev: int, p: int, j0: int, Q0: int
+    tree: TightTree, K: int, d_prev: int, p: int, j0: int, Q0: int,
+    init_allowed: Optional[Sequence[int]] = None,
 ) -> bool:
     """Verify any `TightCertTree`, `TightStepTree`, or `TightMaskTree`."""
     full = (1 << p) - 1
+    start = list(init_allowed) if init_allowed is not None else [full] * K
+    assert len(start) == K
 
     def rec(node: TightTree, allowed: List[int]) -> bool:
         if isinstance(node, DiagNode):
@@ -274,7 +277,27 @@ def verify_tree(
             return rec(node.out_mask, nxt_out)
         return False
 
-    return rec(tree, [full] * K)
+    return rec(tree, start)
+
+
+def verify_zero0_mask_tree(tree: TightTree, K: int, d: int, Q0: int) -> bool:
+    """Verify a `×d`-normalized `TightMaskTree` matching `checkZero0MaskTree` (`m[0] = 0`)."""
+    full = (1 << d) - 1
+    init = [1 if i == 0 else full for i in range(K)]
+    return verify_tree(tree, K, 1, d, 0, Q0, init_allowed=init)
+
+
+def verify_norm_mask_trees(trees: Sequence[TightTree], K: int, d: int, Q0: int) -> bool:
+    """Verify a `d(d-1)`-normalized `TightMaskTree` family matching `checkNormMaskTrees`."""
+    if len(trees) != K - 1:
+        return False
+    full = (1 << d) - 1
+    for idx, t in enumerate(trees):
+        r = idx + 1
+        init = [1 if i < r else (2 if i == r else full) for i in range(K)]
+        if not verify_tree(t, K, 1, d, 0, Q0, init_allowed=init):
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -455,10 +478,17 @@ def build_tight_mask_tree(
     Q0: int,
     ivs: Sequence[Tuple[Fraction, Fraction, int, List[int]]],
     node_limit: int = 30000,
+    init_allowed: Optional[Sequence[int]] = None,
+    rules: Optional[Sequence[IntervalRule]] = None,
 ) -> Tuple[Optional[TightTree], int, bool]:
-    """Build a binary `TightMaskTree` for `(K, d, Q0)`."""
-    rules = make_rules(K, 1, d, 0, Q0, ivs)
+    """Build a binary `TightMaskTree` for `(K, d, Q0)`, optionally restricted to `init_allowed`."""
+    all_rules = list(rules) if rules is not None else make_rules(K, 1, d, 0, Q0, ivs)
     full = (1 << d) - 1
+    start = tuple(init_allowed) if init_allowed is not None else (full,) * K
+    assert len(start) == K
+    compat_init = [
+        r for r in all_rules if all((start[i] & r.good_masks[i]) != 0 for i in range(K))
+    ]
     diags = [tuple(1 << ((j * (i + 1)) % d) for i in range(K)) for j in range(d)]
     nodes = [0]
     aborted = [False]
@@ -515,8 +545,91 @@ def build_tight_mask_tree(
 
         return SplitMaskNode(c, m_good, left, right)
 
-    tree = rec((full,) * K, rules)
+    tree = rec(start, compat_init)
     return tree, nodes[0], aborted[0]
+
+
+def build_zero0_mask_tree(
+    K: int,
+    d: int,
+    Q0: int,
+    ivs: Sequence[Tuple[Fraction, Fraction, int, List[int]]],
+    node_limit: int = 30000,
+) -> Tuple[Optional[TightTree], int, bool]:
+    """Build a `×d`-normalized `TightMaskTree` (`m[0] = 0`, matching `checkZero0MaskTree`)."""
+    full = (1 << d) - 1
+    init = [1 if i == 0 else full for i in range(K)]
+    return build_tight_mask_tree(K, d, Q0, ivs, node_limit=node_limit, init_allowed=init)
+
+
+def build_norm_mask_trees(
+    K: int,
+    d: int,
+    Q0: int,
+    ivs: Sequence[Tuple[Fraction, Fraction, int, List[int]]],
+    node_limit: int = 50000,
+) -> Tuple[Optional[List[TightTree]], int, bool]:
+    """Build a `d(d-1)`-normalized `TightMaskTree` family for prime `d` (`checkNormMaskTrees`)."""
+    rules = make_rules(K, 1, d, 0, Q0, ivs)
+    full = (1 << d) - 1
+    trees: List[TightTree] = []
+    tot_nodes = 0
+    for idx in range(K - 1):
+        r = idx + 1
+        init = [1 if i < r else (2 if i == r else full) for i in range(K)]
+        t, n, ab = build_tight_mask_tree(
+            K, d, Q0, ivs, node_limit=node_limit, init_allowed=init, rules=rules
+        )
+        tot_nodes += n
+        if t is None:
+            return None, tot_nodes, ab
+        trees.append(t)
+    return trees, tot_nodes, False
+
+
+def export_sym_cnf(
+    K: int,
+    d: int,
+    Q0: int,
+    ivs: Sequence[Tuple[Fraction, Fraction, int, List[int]]],
+    path: str,
+    sym: bool = True,
+) -> Tuple[int, int]:
+    """Export one-hot DIMACS CNF matching `structClauses K d` + interval-box clauses."""
+    rules = make_rules(K, 1, d, 0, Q0, ivs)
+
+    def var(i: int, v: int) -> int:
+        return i * d + v + 1
+
+    clauses: List[List[int]] = []
+    for i in range(K):
+        clauses.append([var(i, v) for v in range(d)])
+        for v1 in range(d):
+            for v2 in range(v1 + 1, d):
+                clauses.append([-var(i, v1), -var(i, v2)])
+    if sym:
+        clauses.append([var(0, 0)])
+        clauses.append([-var(i, 0) for i in range(1, K)])
+        for i in range(1, K):
+            prefix = [-var(j, 0) for j in range(1, i)]
+            for v in range(2, d):
+                clauses.append(prefix + [-var(i, v)])
+    else:
+        for j in range(d):
+            clauses.append([-var(i, (j * (i + 1)) % d) for i in range(K)])
+    for r in rules:
+        cl: List[int] = []
+        for i in range(K):
+            gm = r.good_masks[i]
+            for v in range(d):
+                if not ((gm >> v) & 1):
+                    cl.append(var(i, v))
+        clauses.append(cl)
+    with open(path, "w") as f:
+        f.write(f"p cnf {K * d} {len(clauses)}\n")
+        for cl in clauses:
+            f.write(" ".join(map(str, cl)) + " 0\n")
+    return len(rules), len(clauses)
 
 
 def min_fail_probe(
@@ -679,6 +792,40 @@ def run_suite() -> None:
     )
 
 
+    # 5. Symmetry-reduced `TightMaskTree` benchmark (`×d` and `d(d-1)`)
+    print("\n[5] Symmetry-reduced TightMaskTree (`checkZero0MaskTree` / `checkNormMaskTrees`)")
+    for label, K, d, Q0, is_prime in [
+        ("K=5 d=3", 5, 3, 91, True),
+        ("K=9 d=5", 9, 5, 500, True),
+        ("K=11 d=3", 11, 3, 505, True),
+        ("K=14 d=3", 14, 3, 901, True),
+        ("K=14 d=5", 14, 5, 3000, True),
+        ("K=17 d=3", 17, 3, 1621, True),
+        ("K=19 d=4", 19, 4, 2000, False),
+        ("K=19 d=5", 19, 5, 10000, True),
+        ("K=20 d=3", 20, 3, 4000, True),
+    ]:
+        t0 = time.time()
+        ivs_cur = get_intervals(K)
+        t_raw, n_raw, ab_raw = build_tight_mask_tree(K, d, Q0, ivs_cur, node_limit=10000)
+        raw_str = f"{n_raw}" if t_raw is not None else f">{n_raw} (aborted={ab_raw})"
+        t_z0, n_z0, ab_z0 = build_zero0_mask_tree(K, d, Q0, ivs_cur, node_limit=20000)
+        if t_z0 is not None:
+            assert verify_zero0_mask_tree(t_z0, K, d, Q0)
+        z0_str = f"{n_z0}" if t_z0 is not None else f">{n_z0} (aborted={ab_z0})"
+        if is_prime:
+            ts_nm, n_nm, ab_nm = build_norm_mask_trees(K, d, Q0, ivs_cur, node_limit=50000)
+            if ts_nm is not None:
+                assert verify_norm_mask_trees(ts_nm, K, d, Q0)
+            nm_str = f"{n_nm}" if ts_nm is not None else f">{n_nm} (aborted={ab_nm})"
+        else:
+            nm_str = "n/a (composite d)"
+        print(
+            f"  {label} (Q0={Q0}): unreduced={raw_str}, zero0(x{d})={z0_str}, "
+            f"norm(x{d*(d-1)})={nm_str} ({time.time() - t0:.2f}s)"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build TightCertTree / TightMaskTree certificates.")
     parser.add_argument("--K", type=int, help="Number of moving runners K (modulus N = K + 1).")
@@ -687,6 +834,9 @@ def main() -> None:
     parser.add_argument("--step-prev", type=int, default=1, help="Previous prime-power d_prev (default 1).")
     parser.add_argument("--j0", type=int, default=0, help="Diagonal branch j0 < step-prev (default 0).")
     parser.add_argument("--mask", action="store_true", help="Build TightMaskTree instead of TightCertTree.")
+    parser.add_argument("--zero0", action="store_true", help="Build ×d-normalized TightMaskTree (m[0]=0).")
+    parser.add_argument("--sym", action="store_true", help="Build d(d-1)-normalized TightMaskTree family (prime d).")
+    parser.add_argument("--export-cnf", type=str, default=None, help="Export symmetry-broken DIMACS CNF to path.")
     parser.add_argument("--node-limit", type=int, default=30000, help="Node budget for tree builder.")
     parser.add_argument("--emit-lean", type=str, default=None, help="Emit Lean def with given name.")
     parser.add_argument("--min-q0", action="store_true", help="Search minimal Q0 for (K, d).")
@@ -698,6 +848,12 @@ def main() -> None:
 
     assert args.d is not None, "--d is required when --K is specified"
     ivs = get_intervals(args.K)
+    if args.export_cnf is not None:
+        assert args.Q0 is not None, "--Q0 is required with --export-cnf"
+        nr, nc = export_sym_cnf(args.K, args.d, args.Q0, ivs, args.export_cnf, sym=not args.zero0)
+        print(f"Exported CNF to {args.export_cnf}: {nr} rules, {nc} clauses")
+        return
+
     if args.min_q0:
         if args.step_prev == 1 and (args.d ** args.K) <= 600000:
             q0, surv, nd = analyze_small_exhaustive(args.K, args.d, args.Q0 or 0, ivs)
@@ -710,6 +866,34 @@ def main() -> None:
 
     assert args.Q0 is not None, "--Q0 is required unless --min-q0 is used alone"
     t0 = time.time()
+    if args.sym:
+        assert args.step_prev == 1
+        trees, nodes, ab = build_norm_mask_trees(args.K, args.d, args.Q0, ivs, node_limit=args.node_limit)
+        dt = time.time() - t0
+        if trees is None:
+            print(f"FAILED (aborted={ab}) after {nodes} nodes in {dt:.2f}s")
+            return
+        ok = verify_norm_mask_trees(trees, args.K, args.d, args.Q0)
+        tot = sum(t.size() for t in trees)
+        print(f"OK sym verified={ok} total_nodes={tot} (visited={nodes}) across {len(trees)} branches in {dt:.3f}s")
+        if args.emit_lean:
+            print(f"def {args.emit_lean} : Fin {args.K - 1} → TightMaskTree {args.K}")
+            for idx, t in enumerate(trees):
+                print(f"  | ⟨{idx}, _⟩ =>\n    {t.to_lean(4)}")
+        return
+    if args.zero0:
+        assert args.step_prev == 1
+        tree, nodes, ab = build_zero0_mask_tree(args.K, args.d, args.Q0, ivs, node_limit=args.node_limit)
+        dt = time.time() - t0
+        if tree is None:
+            print(f"FAILED (aborted={ab}) after {nodes} nodes in {dt:.2f}s")
+            return
+        ok = verify_zero0_mask_tree(tree, args.K, args.d, args.Q0)
+        print(f"OK zero0 verified={ok} nodes={tree.size()} (visited={nodes}) in {dt:.3f}s")
+        if args.emit_lean:
+            print(f"def {args.emit_lean} : TightMaskTree {args.K} :=")
+            print(tree.to_lean(0))
+        return
     if args.mask:
         assert args.step_prev == 1
         tree, nodes, ab = build_tight_mask_tree(args.K, args.d, args.Q0, ivs, node_limit=args.node_limit)

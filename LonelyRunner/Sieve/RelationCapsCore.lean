@@ -2081,6 +2081,77 @@ def checkSeq335_20 (n : ℕ) (seq : List ℕ) (d_num d_den : ℕ) : Bool :=
         else false
       else false
 
+/-- Scaling denominator `2^29` for `DP30_SHIFT = 30` support-deduplicated `[3,3,3,...]` / `[3,3,5,...]` checks. -/
+def dpScale30 : ℕ := 536870912
+
+/-- Scaled linear-form coefficient `2^(30 - s)` for `s ≤ 30` (`2 * δ / 2^s` scaled by `2^29`). -/
+def wScaledA30 (s : ℕ) : ℕ :=
+  if Nat.ble s 30 then 2 ^ (30 - s) else 0
+
+/-- Scaled constant term `s * 2^(30 - s)`. -/
+def wScaledB30 (s : ℕ) : ℕ := s * wScaledA30 s
+
+/-- Rational linear-form pass check `a * δ + b ≤ dpScale30 * δ` at `δ ≥ d_num / d_den`. -/
+def lfPasses30 (a b d_num d_den : ℕ) : Bool :=
+  Nat.ble a dpScale30 && Nat.ble (a * d_num + b * d_den) (dpScale30 * d_num)
+
+def sumDedup333Aux (a w3 : ℕ) : List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → (ℕ × ℕ × ℕ × ℕ)
+  | [], _, ra, rb, sa, sb => (ra, rb, sa, sb)
+  | sk :: xs, idx, ra, rb, sa, sb =>
+    if Nat.ble 3 idx then
+      let cnt := if Nat.beq idx 3 && Nat.ble w3 10 then 5 else 2 ^ (idx - 1)
+      let ra' := ra + cnt * wScaledA30 sk
+      let rb' := rb + cnt * wScaledB30 sk
+      let addSh := fun (ta tb we ecap : ℕ) =>
+        if Nat.ble (we + sk) a then
+          (ta + ecap * cnt * wScaledA30 (we + sk), tb + ecap * cnt * wScaledB30 (we + sk))
+        else (ta, tb)
+      let (s1a, s1b) := addSh sa sb 4 3
+      let (s2a, s2b) := addSh s1a s1b 6 12
+      let (s3a, s3b) := addSh s2a s2b 8 12
+      sumDedup333Aux a w3 xs (idx + 1) ra' rb' s3a s3b
+    else
+      sumDedup333Aux a w3 xs (idx + 1) ra rb sa sb
+
+/-- Support-deduplicated `[3, 3, 3, w_3 ≥ 5, ...]` Riesz check matching `sc_caps.rs::check_seq_333_dedup`. -/
+def checkSeq333_dedup_20 (a : ℕ) (seq : List ℕ) (d_num d_den : ℕ) : Bool :=
+  if Nat.ble 4 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) &&
+     (listGetD seq 2 0 == 3) && Nat.ble 5 (listGetD seq 3 0) then
+    let w3 := listGetD seq 3 0
+    let (ra, rb, sa, sb) := sumDedup333Aux a w3 seq 0 0 0 0 0
+    lfPasses30 ra (rb + 3 * dpScale30) d_num d_den &&
+    lfPasses30 (5 * 67108864 + ra + sa) (7 * 134217728 + rb + sb) d_num d_den
+  else false
+
+def sumDedup335Aux (a w3 : ℕ) : List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → (ℕ × ℕ × ℕ × ℕ)
+  | [], _, ra, rb, sa, sb => (ra, rb, sa, sb)
+  | sk :: xs, idx, ra, rb, sa, sb =>
+    if Nat.ble 3 idx then
+      let cntK := if Nat.beq idx 3 && Nat.ble w3 12 then 5 else 2 ^ (idx - 1)
+      let cntO := if Nat.beq idx 3 then (if Nat.ble 13 w3 then 4 else if Nat.ble 7 w3 then 5 else 6) else 2 ^ (idx - 1)
+      let ra' := ra + cntK * wScaledA30 sk
+      let rb' := rb + cntK * wScaledB30 sk
+      let (sa', sb') :=
+        if Nat.ble (4 + sk) a then
+          (sa + cntO * wScaledA30 (4 + sk), sb + cntO * wScaledB30 (4 + sk))
+        else (sa, sb)
+      sumDedup335Aux a w3 xs (idx + 1) ra' rb' sa' sb'
+    else
+      sumDedup335Aux a w3 xs (idx + 1) ra rb sa sb
+
+/-- Support-deduplicated `[3, 3, 5, w_3 ≥ 5, ...]` Riesz check matching `sc_caps.rs::check_seq_335_dedup`. -/
+def checkSeq335_dedup_20 (a : ℕ) (seq : List ℕ) (d_num d_den : ℕ) : Bool :=
+  if Nat.ble 4 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) &&
+     (listGetD seq 2 0 == 5) && Nat.ble 5 (listGetD seq 3 0) then
+    let w3 := listGetD seq 3 0
+    let (ra, rb, sa, sb) := sumDedup335Aux a w3 seq 0 0 0 0 0
+    let ka := 5 * 67108864 + ra
+    let kb := 9 * 134217728 + rb
+    Nat.ble ka (2 * dpScale30) && Nat.ble (ka * d_num + kb * d_den) (2 * dpScale30 * d_num) &&
+    lfPasses30 (37 * 8388608 + ra) (125 * 8388608 + rb) d_num d_den &&
+    lfPasses30 (268435456 + ra + sa) (7 * 134217728 + rb + sb) d_num d_den
+  else false
+
 /-- Full-rank Schur killing predicate (`r = seq.length` only, matching fixed `sc_caps.rs`). -/
 def schurKillsFull (seq : List ℕ) (T s1 W0 k t kw0 : ℕ) : Bool :=
   let R := seq.length
@@ -2154,9 +2225,9 @@ def checkSeqGen_20 (n : ℕ) (seq : List ℕ) (T d_num d_den : ℕ) : Bool :=
 def checkSeqRR_20 (a T d_num d_den : ℕ) (s : List ℕ) : Bool :=
   if Nat.ble 3 a && Nat.ble a 20 then
     if Nat.ble 3 s.length && (listGetD s 0 0 == 3) && (listGetD s 1 0 == 3) && (listGetD s 2 0 == 3) then
-      checkSeq333_20 a s d_num d_den
+      checkSeq333_20 a s d_num d_den || checkSeq333_dedup_20 a s d_num d_den
     else if Nat.ble 7 a && Nat.ble 3 s.length && (listGetD s 0 0 == 3) && (listGetD s 1 0 == 3) && (listGetD s 2 0 == 5) then
-      checkSeq335_20 a s d_num d_den || checkSeqGen_20 a s T d_num d_den
+      checkSeq335_20 a s d_num d_den || checkSeq335_dedup_20 a s d_num d_den || checkSeqGen_20 a s T d_num d_den
     else
       checkSeqGen_20 a s T d_num d_den
   else false
@@ -4189,6 +4260,7 @@ private lemma checkSeq335_20_sound {R n : ℕ} (hn3 : 3 ≤ n) (hn20 : n ≤ 20)
   let wfn : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
   have hwfn_nn : ∀ k, 0 ≤ wfn k := fun k => by dsimp only [wfn]; positivity
   let h3 : Fin 3 → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+  have hh3_wt : l1Weight (h3 0) = 3 ∧ l1Weight (h3 1) = 3 ∧ l1Weight (h3 2) = 5 := h335
   have hh3_rels : ∀ a : Fin 3, h3 a ∈ ternaryRels v := fun a => (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1
   have hh3_li : LinearIndependent ℚ (fun a : Fin 3 => vecQ (h3 a)) :=
     hh_li.comp (fun a : Fin 3 => (⟨a.1, by omega⟩ : Fin R))
@@ -4608,6 +4680,1762 @@ private lemma checkSeq335_20_sound {R n : ℕ} (hn3 : 3 ≤ n) (hn20 : n ≤ 20)
             linarith only [hO_split, hE_split, hOrem_part, hOrem_le, hE_ge_split, hV3_net, hcoset_tail, hsplit_e3, hid, hpass]
       · rw [hble11] at hchk; cases hchk
   · rw [hn6] at hchk; cases hchk
+
+private lemma wScaled30_eq {s : ℕ} (hs30 : s ≤ 30) (δ : ℝ) :
+    ((wScaledA30 s : ℝ) * δ + (wScaledB30 s : ℝ)) / (dpScale30 : ℝ) =
+      2 * ((δ + (s : ℝ)) / (2 : ℝ) ^ s) := by
+  have hble : Nat.ble s 30 = true := (ble_iff s 30).mpr hs30
+  have hA : wScaledA30 s = 2 ^ (30 - s) := by unfold wScaledA30; simp [hble]
+  have hB : wScaledB30 s = s * 2 ^ (30 - s) := by unfold wScaledB30; rw [hA]
+  rw [hA, hB]
+  have h2pow : (2 : ℝ) ^ (30 - s) * (2 : ℝ) ^ s = 2 * (dpScale30 : ℝ) := by
+    rw [← pow_add, Nat.sub_add_cancel hs30]; norm_num [dpScale30]
+  have hpos1 : (0 : ℝ) < (dpScale30 : ℝ) := by norm_num [dpScale30]
+  have hpos2 : (0 : ℝ) < (2 : ℝ) ^ s := by positivity
+  rw [div_eq_iff hpos1.ne']
+  push_cast
+  have h1 : (2 : ℝ) * ((δ + (s : ℝ)) / (2 : ℝ) ^ s) * (dpScale30 : ℝ) =
+      (δ + (s : ℝ)) * (2 * (dpScale30 : ℝ)) / (2 : ℝ) ^ s := by ring
+  rw [h1, ← h2pow]
+  field_simp [hpos2.ne']
+
+private lemma lfPasses30_sound {a b d_num d_den : ℕ} {δ : ℝ}
+    (hden : 0 < d_den) (hδ : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : lfPasses30 a b d_num d_den = true) :
+    ((a : ℝ) * δ + (b : ℝ)) / (dpScale30 : ℝ) ≤ δ := by
+  unfold lfPasses30 at hchk
+  rw [Bool.and_eq_true, ble_iff, ble_iff] at hchk
+  have h1 : (a : ℝ) ≤ (dpScale30 : ℝ) := by exact_mod_cast hchk.1
+  have h2 : (a : ℝ) * (d_num : ℝ) + (b : ℝ) * (d_den : ℝ) ≤ (dpScale30 : ℝ) * (d_num : ℝ) := by
+    exact_mod_cast hchk.2
+  have hdenR : (0 : ℝ) < (d_den : ℝ) := Nat.cast_pos.mpr hden
+  have hδ' : (d_num : ℝ) ≤ δ * (d_den : ℝ) := (div_le_iff₀ hdenR).mp hδ
+  have hmul : ((dpScale30 : ℝ) - (a : ℝ)) * (d_num : ℝ) ≤ ((dpScale30 : ℝ) - (a : ℝ)) * (δ * (d_den : ℝ)) :=
+    mul_le_mul_of_nonneg_left hδ' (by linarith)
+  have hlin : ((a : ℝ) * δ + (b : ℝ)) * (d_den : ℝ) ≤ (dpScale30 : ℝ) * δ * (d_den : ℝ) := by linarith
+  have hlin' : (a : ℝ) * δ + (b : ℝ) ≤ (dpScale30 : ℝ) * δ := le_of_mul_le_mul_right hlin hdenR
+  rw [div_le_iff₀ (by norm_num [dpScale30] : (0 : ℝ) < (dpScale30 : ℝ))]
+  linarith
+
+private lemma lf2Scale30_sound {a b d_num d_den : ℕ} {δ : ℝ}
+    (hden : 0 < d_den) (hδ : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (h1 : a ≤ 2 * dpScale30) (h2 : a * d_num + b * d_den ≤ 2 * dpScale30 * d_num) :
+    ((a : ℝ) * δ + (b : ℝ)) / (dpScale30 : ℝ) ≤ 2 * δ := by
+  have h1R : (a : ℝ) ≤ 2 * (dpScale30 : ℝ) := by exact_mod_cast h1
+  have h2R : (a : ℝ) * (d_num : ℝ) + (b : ℝ) * (d_den : ℝ) ≤ 2 * (dpScale30 : ℝ) * (d_num : ℝ) := by
+    exact_mod_cast h2
+  have hdenR : (0 : ℝ) < (d_den : ℝ) := Nat.cast_pos.mpr hden
+  have hδ' : (d_num : ℝ) ≤ δ * (d_den : ℝ) := (div_le_iff₀ hdenR).mp hδ
+  have hmul : (2 * (dpScale30 : ℝ) - (a : ℝ)) * (d_num : ℝ) ≤
+      (2 * (dpScale30 : ℝ) - (a : ℝ)) * (δ * (d_den : ℝ)) :=
+    mul_le_mul_of_nonneg_left hδ' (by linarith)
+  have hlin : ((a : ℝ) * δ + (b : ℝ)) * (d_den : ℝ) ≤ 2 * (dpScale30 : ℝ) * δ * (d_den : ℝ) := by linarith
+  have hlin' : (a : ℝ) * δ + (b : ℝ) ≤ 2 * (dpScale30 : ℝ) * δ := le_of_mul_le_mul_right hlin hdenR
+  rw [div_le_iff₀ (by norm_num [dpScale30] : (0 : ℝ) < (dpScale30 : ℝ))]
+  linarith
+
+private lemma wfn_anti_ge_one {δ : ℝ} (hδ : 0 ≤ δ) {w1 w2 : ℕ} (hw1 : 1 ≤ w1) (hle : w1 ≤ w2) :
+    (δ + (w2 : ℝ)) / (2 : ℝ) ^ w2 ≤ (δ + (w1 : ℝ)) / (2 : ℝ) ^ w1 := by
+  induction w2, hle using Nat.le_induction with
+  | base => exact le_rfl
+  | succ k hk ih =>
+    refine le_trans ?_ ih
+    have hk1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast (le_trans hw1 hk)
+    have hpow : (0 : ℝ) < (2 : ℝ) ^ k := by positivity
+    rw [pow_succ, div_le_div_iff₀ (by positivity) hpow]
+    push_cast; nlinarith
+
+open Classical in
+/-- Shared support-deduplication split relative to a subspace `V3` and a negation-invariant
+spent subset `E3_spent ⊆ E ∩ V3`: if `rep` chooses representatives inside `O3` whenever available
+and `∑_{x ∈ K} wR(x) ≤ 2δ`, then every `e ∈ E \ E3_spent` cancels its entire fiber in `O \ O3`,
+leaving only `K \ O3` plus shifts of `supp(O \ O3)` by positive pairs in `E3_spent`. -/
+private lemma support_dedup_split_V3 {n : ℕ} {v : Fin n → ℕ}
+    (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {δ : ℝ} (hδ0 : 0 ≤ δ)
+    (V3 : Submodule ℚ (Fin n → ℚ))
+    (E3_spent : Finset (Fin n → ℤ))
+    (hE3_sub_E : E3_spent ⊆ (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z)))
+    (hE3_in_V3 : ∀ e ∈ E3_spent, vecQ e ∈ V3)
+    (hE3_neg : ∀ e ∈ E3_spent, -e ∈ E3_spent) :
+    let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+    let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+    let O3 := O.filter (fun z => vecQ z ∈ V3)
+    let Orem := O \ O3
+    let Erem := E \ E3_spent
+    let wR : ℕ → ℝ := fun w => (δ + (w : ℝ)) / (2 : ℝ) ^ w
+    ∃ (K K3 Krem : Finset (Fin n → ℤ)) (E3pos : Finset (Fin n → ℤ)),
+      K = K3 ∪ Krem ∧ Disjoint K3 Krem ∧ K3 ⊆ O3 ∧ Krem ⊆ Orem ∧
+      (∀ x ∈ K, ∀ y ∈ K, suppVec x = suppVec y → y = x ∨ y = -x) ∧
+      (∀ S ∈ Krem.image supp, S ∉ O3.image supp) ∧
+      (∀ S ∈ O3.image supp, ∃ x ∈ K3, supp x = S) ∧
+      (∀ g : ℕ → ℝ, ∑ x ∈ Krem, g (l1Weight x) = ∑ S ∈ Krem.image supp, 2 * g S.card) ∧
+      (∀ j, 2 * (E3pos.filter fun e => l1Weight e = j).card = (E3_spent.filter fun e => l1Weight e = j).card) ∧
+      (E3pos ⊆ E3_spent) ∧
+      ((∑ x ∈ K, wR (l1Weight x) ≤ 2 * δ) →
+        (∑ x ∈ Orem, wR (l1Weight x)) - (∑ e ∈ Erem, wR (l1Weight e)) ≤
+          (∑ x ∈ Krem, wR (l1Weight x)) +
+          ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n),
+            2 * wR (l1Weight e + S.card)) := by
+  classical
+  intro O E O3 Orem Erem wR
+  have hwR_nn : ∀ w, 0 ≤ wR w := fun w => by dsimp only [wR]; positivity
+  have hO3_sub : O3 ⊆ O := Finset.filter_subset _ _
+  have hneg_rel : ∀ {z : Fin n → ℤ}, z ∈ ternaryRels v → -z ∈ ternaryRels v := fun {z} hz => by
+    refine mem_ternaryRels.mpr ⟨fun i => ?_, ?_⟩
+    · rcases (mem_ternaryRels.mp hz).1 i with h | h | h <;> simp [h]
+    · have ho := (mem_ternaryRels.mp hz).2
+      have hsum : ∑ i : Fin n, (-z) i * (v i : ℤ) = -(∑ i : Fin n, z i * (v i : ℤ)) := by
+        rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun i _ => by simp
+      rw [hsum, ho, neg_zero]
+  have hwt_neg : ∀ z : Fin n → ℤ, l1Weight (-z) = l1Weight z := fun z => by
+    unfold l1Weight; simp [Int.natAbs_neg]
+  have hsupp_neg : ∀ z : Fin n → ℤ, supp (-z) = supp z := fun z => by ext i; simp [supp]
+  have hvecQ_neg : ∀ z : Fin n → ℤ, vecQ (-z) = -vecQ z := fun z => by
+    funext i; simp [vecQ]
+  have hO_neg : ∀ x ∈ O, -x ∈ O := fun x hx =>
+    Finset.mem_filter.mpr ⟨hneg_rel (Finset.mem_filter.mp hx).1, hwt_neg x ▸ (Finset.mem_filter.mp hx).2⟩
+  have hO3_neg : ∀ x ∈ O3, -x ∈ O3 := fun x hx =>
+    Finset.mem_filter.mpr ⟨hO_neg x (Finset.mem_filter.mp hx).1, by
+      rw [hvecQ_neg]; exact V3.neg_mem (Finset.mem_filter.mp hx).2⟩
+  have hE_neg : ∀ e ∈ E, -e ∈ E := fun e he => by
+    obtain ⟨hr, hne, hev⟩ := Finset.mem_filter.mp he
+    exact Finset.mem_filter.mpr ⟨hneg_rel hr, neg_ne_zero.mpr hne, hwt_neg e ▸ hev⟩
+  let supps : Finset (Finset (Fin n)) := O.image supp
+  let supps3 : Finset (Finset (Fin n)) := O3.image supp
+  have hrep3_ex : ∀ S ∈ supps3, ∃ x ∈ O3, supp x = S := fun S hS => Finset.mem_image.mp hS
+  have hrep_ex : ∀ S ∈ supps, ∃ x ∈ O, supp x = S := fun S hS => Finset.mem_image.mp hS
+  let rep : Finset (Fin n) → (Fin n → ℤ) := fun S =>
+    if h3 : S ∈ supps3 then (hrep3_ex S h3).choose
+    else if hS : S ∈ supps then (hrep_ex S hS).choose
+    else 0
+  have hrep_spec3 : ∀ {S}, S ∈ supps3 → rep S ∈ O3 ∧ supp (rep S) = S := fun {S} h3 => by
+    simp only [rep, h3, ↓reduceDIte]; exact (hrep3_ex S h3).choose_spec
+  have hrep_spec : ∀ {S}, S ∈ supps → rep S ∈ O ∧ supp (rep S) = S := fun {S} hS => by
+    by_cases h3 : S ∈ supps3
+    · obtain ⟨h1, h2⟩ := hrep_spec3 h3; exact ⟨hO3_sub h1, h2⟩
+    · simp only [rep, h3, hS, ↓reduceDIte]; exact (hrep_ex S hS).choose_spec
+  have hrep_not3 : ∀ {S}, S ∈ supps → S ∉ supps3 → rep S ∈ Orem := fun {S} hS hn3 => by
+    obtain ⟨hO, hsupp⟩ := hrep_spec hS
+    refine Finset.mem_sdiff.mpr ⟨hO, fun h3 => hn3 (Finset.mem_image.mpr ⟨rep S, h3, hsupp⟩)⟩
+  let K : Finset (Fin n → ℤ) := O.filter fun x => x = rep (supp x) ∨ x = -rep (supp x)
+  let K3 : Finset (Fin n → ℤ) := K.filter fun x => x ∈ O3
+  let Krem : Finset (Fin n → ℤ) := K \ K3
+  have hK_sub : K ⊆ O := Finset.filter_subset _ _
+  have hK3_sub_K : K3 ⊆ K := Finset.filter_subset _ _
+  have hK3_sub_O3 : K3 ⊆ O3 := fun x hx => (Finset.mem_filter.mp hx).2
+  have hKrem_sub_Orem : Krem ⊆ Orem := fun x hx =>
+    Finset.mem_sdiff.mpr ⟨hK_sub (Finset.mem_sdiff.mp hx).1, fun hx3 =>
+      (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp hx).1, hx3⟩)⟩
+  have hK_eq_union : K = K3 ∪ Krem := (Finset.union_sdiff_of_subset hK3_sub_K).symm
+  have hK_disj : Disjoint K3 Krem := disjoint_sdiff_self_right
+  have hternary_suppVec_scalar : ∀ a b : ℤ, (a = -1 ∨ a = 0 ∨ a = 1) → (b = -1 ∨ b = 0 ∨ b = 1) →
+      ((a : ZMod 2) = (b : ZMod 2) ↔ (a ≠ 0 ↔ b ≠ 0)) := by
+    intro a b ha hb; rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;> decide
+  have hsupp_iff_suppVec : ∀ {x y : Fin n → ℤ},
+      (∀ i, x i = -1 ∨ x i = 0 ∨ x i = 1) → (∀ i, y i = -1 ∨ y i = 0 ∨ y i = 1) →
+      (suppVec x = suppVec y ↔ supp x = supp y) := fun {x y} hx hy => by
+    constructor
+    · intro h; ext i; have hi : ((x i : ℤ) : ZMod 2) = ((y i : ℤ) : ZMod 2) := congrFun h i
+      simp only [supp, Finset.mem_filter, Finset.mem_univ, true_and]
+      exact (hternary_suppVec_scalar (x i) (y i) (hx i) (hy i)).mp hi
+    · intro h; funext i; have hi : i ∈ supp x ↔ i ∈ supp y := by rw [h]
+      simp only [supp, Finset.mem_filter, Finset.mem_univ, true_and] at hi
+      exact (hternary_suppVec_scalar (x i) (y i) (hx i) (hy i)).mpr hi
+  have hK_uniq : ∀ x ∈ K, ∀ y ∈ K, suppVec x = suppVec y → y = x ∨ y = -x := by
+    intro x hx y hy hsv
+    have hs : supp x = supp y := (hsupp_iff_suppVec (mem_ternaryRels.mp (Finset.mem_filter.mp (hK_sub hx)).1).1
+      (mem_ternaryRels.mp (Finset.mem_filter.mp (hK_sub hy)).1).1).mp hsv
+    have hrx := (Finset.mem_filter.mp hx).2; have hry := (Finset.mem_filter.mp hy).2
+    rw [← hs] at hry
+    rcases hrx with h1 | h1 <;> rcases hry with h2 | h2
+    · exact Or.inl (h2.trans h1.symm)
+    · exact Or.inr (h2.trans (congrArg Neg.neg h1).symm)
+    · exact Or.inr (by rw [h2, ← neg_neg (rep (supp x)), ← h1])
+    · exact Or.inl (h2.trans h1.symm)
+  have hKrem_supp_not3 : ∀ S ∈ Krem.image supp, S ∉ supps3 := by
+    intro S hS h3
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS
+    have hxK := (Finset.mem_sdiff.mp hx).1
+    have hx_not3 : x ∉ O3 := (Finset.mem_sdiff.mp (hKrem_sub_Orem hx)).2
+    have hrx := (Finset.mem_filter.mp hxK).2
+    obtain ⟨hro3, _⟩ := hrep_spec3 h3
+    rcases hrx with h1 | h1
+    · rw [h1] at hx_not3; exact hx_not3 hro3
+    · rw [h1] at hx_not3; exact hx_not3 (hO3_neg _ hro3)
+  have hK3_covers : ∀ S ∈ supps3, ∃ x ∈ K3, supp x = S := by
+    intro S hS
+    obtain ⟨hro3, hrs⟩ := hrep_spec3 hS
+    refine ⟨rep S, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hO3_sub hro3, Or.inl (congrArg rep hrs).symm⟩, hro3⟩, hrs⟩
+  have hKrem_sum_double : ∀ g : ℕ → ℝ, ∑ x ∈ Krem, g (l1Weight x) = ∑ S ∈ Krem.image supp, 2 * g S.card := by
+    intro g
+    have hpart : Krem = (Krem.image supp).biUnion fun S => Krem.filter fun x => supp x = S := by
+      ext x; simp only [Finset.mem_biUnion, Finset.mem_image, Finset.mem_filter]
+      exact ⟨fun hx => ⟨supp x, ⟨x, hx, rfl⟩, hx, rfl⟩, fun ⟨_, _, hx, _⟩ => hx⟩
+    have hdisj : Set.PairwiseDisjoint (Krem.image supp : Set (Finset (Fin n))) fun S => Krem.filter fun x => supp x = S := by
+      intro S1 _ S2 _ hne; change Disjoint _ _; rw [Finset.disjoint_left]; intro x h1 h2
+      exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+    conv_lhs => rw [hpart, Finset.sum_biUnion hdisj]
+    refine Finset.sum_congr rfl fun S hS => ?_
+    have hn3 := hKrem_supp_not3 S hS
+    obtain ⟨x0, hx0, rfl⟩ := Finset.mem_image.mp hS
+    have hSs : supp x0 ∈ supps := Finset.mem_image.mpr ⟨x0, hK_sub (Finset.mem_sdiff.mp hx0).1, rfl⟩
+    obtain ⟨hro, hrs⟩ := hrep_spec hSs
+    have hr_rem : rep (supp x0) ∈ Orem := hrep_not3 hSs hn3
+    have hr_ne0 : rep (supp x0) ≠ 0 := fun h0 => by
+      have ho := (Finset.mem_filter.mp hro).2; rw [h0, l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+    have hr_neg : rep (supp x0) ≠ -rep (supp x0) := fun h => hr_ne0 (funext fun i => by
+      have hi := congrFun h i; simp only [Pi.neg_apply] at hi; rw [Pi.zero_apply]; omega)
+    have hfib : Krem.filter (fun x => supp x = supp x0) = {rep (supp x0), -rep (supp x0)} := by
+      ext x; simp only [Krem, K3, K, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
+      constructor
+      · rintro ⟨⟨⟨_, hxr⟩, _⟩, hxs⟩
+        rcases hxr with h1 | h1 <;> [left; right] <;> rw [h1, hxs]
+      · rintro (rfl | rfl)
+        · exact ⟨⟨⟨hro, Or.inl (congrArg rep hrs).symm⟩, fun h => (Finset.mem_sdiff.mp hr_rem).2 h.2⟩, hrs⟩
+        · have hnO : -rep (supp x0) ∈ O := hO_neg _ hro
+          have hnO3 : -rep (supp x0) ∉ O3 := fun h => (Finset.mem_sdiff.mp hr_rem).2 (by simpa using hO3_neg _ h)
+          exact ⟨⟨⟨hnO, Or.inr (by rw [hsupp_neg, hrs])⟩, fun h => hnO3 h.2⟩, by rw [hsupp_neg, hrs]⟩
+    rw [hfib, Finset.sum_pair hr_neg]
+    have hwt1 : l1Weight (rep (supp x0)) = (supp x0).card := by
+      conv_rhs => rw [← hrs]
+      exact (supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hro).1).1)).symm
+    rw [hwt_neg, hwt1]; ring
+  let isPos : (Fin n → ℤ) → Prop := fun z => ∃ i0 : Fin n, (∀ t < i0, z t = 0) ∧ 0 < z i0
+  let Epos : Finset (Fin n → ℤ) := E.filter isPos
+  let E3pos : Finset (Fin n → ℤ) := E3_spent.filter isPos
+  let EremPos : Finset (Fin n → ℤ) := Erem.filter isPos
+  have hE_split : ∀ e ∈ E, (e ∈ Epos ∧ -e ∉ Epos) ∨ (-e ∈ Epos ∧ e ∉ Epos) := by
+    intro e he
+    have hne : e ≠ 0 := (Finset.mem_filter.mp he).2.1
+    have hex : ∃ i, e i ≠ 0 := by by_contra hall; push Not at hall; exact hne (funext hall)
+    let S := Finset.univ.filter fun i : Fin n => e i ≠ 0
+    have hSne : S.Nonempty := by obtain ⟨i, hi⟩ := hex; exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
+    let i0 := S.min' hSne
+    have hi0 : e i0 ≠ 0 := (Finset.mem_filter.mp (Finset.min'_mem S hSne)).2
+    have hlt0 : ∀ t < i0, e t = 0 := fun t ht => by
+      by_contra hnt; exact not_le_of_gt ht (Finset.min'_le S t (Finset.mem_filter.mpr ⟨Finset.mem_univ t, hnt⟩))
+    have hneg_not : ∀ z : Fin n → ℤ, isPos z → ¬ isPos (-z) := by
+      rintro z ⟨j1, hj1, hp1⟩ ⟨j2, hj2, hp2⟩
+      rcases lt_trichotomy j1 j2 with h | rfl | h
+      · have := hj2 j1 h; simp only [Pi.neg_apply] at this; linarith
+      · simp only [Pi.neg_apply] at hp2; linarith
+      · have := hj1 j2 h; simp only [Pi.neg_apply] at hp2; linarith
+    rcases lt_trichotomy (e i0) 0 with hneg | h0 | hpos
+    · right
+      have hpe : isPos (-e) := ⟨i0, fun t ht => by simp [hlt0 t ht], by simp; omega⟩
+      exact ⟨Finset.mem_filter.mpr ⟨hE_neg e he, hpe⟩, fun hm => hneg_not (-e) hpe (by rw [neg_neg]; exact (Finset.mem_filter.mp hm).2)⟩
+    · exact absurd h0 hi0
+    · left
+      have hpe : isPos e := ⟨i0, hlt0, hpos⟩
+      exact ⟨Finset.mem_filter.mpr ⟨he, hpe⟩, fun hm => hneg_not e hpe (Finset.mem_filter.mp hm).2⟩
+  have hE3pos_card : ∀ j, 2 * (E3pos.filter fun e => l1Weight e = j).card =
+      (E3_spent.filter fun e => l1Weight e = j).card := by
+    intro j
+    let A := E3pos.filter fun e => l1Weight e = j
+    let B := A.image (- ·)
+    have hdisj : Disjoint A B := Finset.disjoint_left.mpr fun z h1 h2 => by
+      obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp h2
+      have he3 := (Finset.mem_filter.mp (Finset.mem_filter.mp he).1).1
+      rcases hE_split e (hE3_sub_E he3) with ⟨_, hn⟩ | ⟨_, hn⟩
+      · exact hn (Finset.mem_filter.mpr ⟨hE3_sub_E (hE3_neg e he3), (Finset.mem_filter.mp (Finset.mem_filter.mp h1).1).2⟩)
+      · exact hn (Finset.mem_filter.mpr ⟨hE3_sub_E he3, (Finset.mem_filter.mp (Finset.mem_filter.mp he).1).2⟩)
+    have hunion : E3_spent.filter (fun e => l1Weight e = j) = A ∪ B := by
+      ext z; simp only [A, B, E3pos, Finset.mem_union, Finset.mem_image, Finset.mem_filter]
+      constructor
+      · rintro ⟨hz3, hzj⟩
+        rcases hE_split z (hE3_sub_E hz3) with ⟨hp, _⟩ | ⟨hn, _⟩
+        · exact Or.inl ⟨⟨hz3, (Finset.mem_filter.mp hp).2⟩, hzj⟩
+        · exact Or.inr ⟨-z, ⟨⟨hE3_neg z hz3, (Finset.mem_filter.mp hn).2⟩, by rw [hwt_neg, hzj]⟩, by simp⟩
+      · rintro (⟨⟨hz3, _⟩, hzj⟩ | ⟨e, ⟨⟨he3, _⟩, hej⟩, rfl⟩)
+        · exact ⟨hz3, hzj⟩
+        · exact ⟨hE3_neg e he3, by rw [hwt_neg, hej]⟩
+    rw [hunion, Finset.card_union_of_disjoint hdisj, Finset.card_image_of_injective _ neg_injective]
+    change 2 * A.card = A.card + A.card; omega
+  refine ⟨K, K3, Krem, E3pos, hK_eq_union, hK_disj, hK3_sub_O3, hKrem_sub_Orem,
+    hK_uniq, hKrem_supp_not3, hK3_covers, hKrem_sum_double, hE3pos_card, Finset.filter_subset _ _, fun hK_le => ?_⟩
+  have hErem_sum : ∑ e ∈ Erem, wR (l1Weight e) = ∑ e ∈ EremPos, 2 * wR (l1Weight e) := by
+    let Eneg := EremPos.image (- ·)
+    have hErem_neg : ∀ e ∈ Erem, -e ∈ Erem := fun e he =>
+      Finset.mem_sdiff.mpr ⟨hE_neg e (Finset.mem_sdiff.mp he).1,
+        fun h => (Finset.mem_sdiff.mp he).2 (by simpa using hE3_neg (-e) h)⟩
+    have hdisj : Disjoint EremPos Eneg := Finset.disjoint_left.mpr fun z h1 h2 => by
+      obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp h2
+      have heE := (Finset.mem_sdiff.mp (Finset.mem_filter.mp he).1).1
+      rcases hE_split e heE with ⟨_, hn⟩ | ⟨_, hn⟩
+      · exact hn (Finset.mem_filter.mpr ⟨hE_neg e heE, (Finset.mem_filter.mp h1).2⟩)
+      · exact hn (Finset.mem_filter.mpr ⟨heE, (Finset.mem_filter.mp he).2⟩)
+    have heq : Erem = EremPos ∪ Eneg := by
+      ext z; simp only [EremPos, Eneg, Finset.mem_union, Finset.mem_image, Finset.mem_filter]
+      constructor
+      · intro hz
+        rcases hE_split z (Finset.mem_sdiff.mp hz).1 with ⟨hp, _⟩ | ⟨hn, _⟩
+        · exact Or.inl ⟨hz, (Finset.mem_filter.mp hp).2⟩
+        · exact Or.inr ⟨-z, ⟨hErem_neg z hz, (Finset.mem_filter.mp hn).2⟩, by simp⟩
+      · rintro (⟨hz, _⟩ | ⟨e, ⟨he, _⟩, rfl⟩)
+        · exact hz
+        · exact hErem_neg e he
+    rw [heq, Finset.sum_union hdisj, Finset.sum_image (fun _ _ _ _ h => neg_inj.mp h)]
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun e _ => by rw [hwt_neg]; ring
+  let K_supps : Finset (Finset (Fin n)) := K.image supp
+  have hK_supps_eq : K_supps = supps := by
+    ext S; simp only [K_supps, supps, Finset.mem_image]; constructor
+    · rintro ⟨x, hx, rfl⟩; exact ⟨x, hK_sub hx, rfl⟩
+    · rintro ⟨x, hx, rfl⟩
+      have hxS : supp x ∈ supps := Finset.mem_image.mpr ⟨x, hx, rfl⟩
+      obtain ⟨hro, hrs⟩ := hrep_spec hxS
+      exact ⟨rep (supp x), Finset.mem_filter.mpr ⟨hro, Or.inl (congrArg rep hrs).symm⟩, hrs⟩
+  have hK_sum_double : ∀ g : ℕ → ℝ, ∑ x ∈ K, g (l1Weight x) = ∑ S ∈ K_supps, 2 * g S.card := by
+    intro g
+    have hpart : K = K_supps.biUnion fun S => K.filter fun x => supp x = S := by
+      ext x; simp only [K_supps, Finset.mem_biUnion, Finset.mem_image, Finset.mem_filter]
+      exact ⟨fun hx => ⟨supp x, ⟨x, hx, rfl⟩, hx, rfl⟩, fun ⟨_, _, hx, _⟩ => hx⟩
+    have hdisj : Set.PairwiseDisjoint (K_supps : Set (Finset (Fin n))) fun S => K.filter fun x => supp x = S := by
+      intro S1 _ S2 _ hne; change Disjoint _ _; rw [Finset.disjoint_left]; intro x h1 h2
+      exact hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+    conv_lhs => rw [hpart, Finset.sum_biUnion hdisj]
+    refine Finset.sum_congr rfl fun S hS => ?_
+    obtain ⟨hro, hrs⟩ := hrep_spec (hK_supps_eq ▸ hS)
+    have hr_ne0 : rep S ≠ 0 := fun h0 => by
+      have ho := (Finset.mem_filter.mp hro).2; rw [h0, l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+    have hr_neg : rep S ≠ -rep S := fun h => hr_ne0 (funext fun i => by
+      have hi := congrFun h i; simp only [Pi.neg_apply] at hi; rw [Pi.zero_apply]; omega)
+    have hfib : K.filter (fun x => supp x = S) = {rep S, -rep S} := by
+      ext x; simp only [K, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]; constructor
+      · rintro ⟨⟨_, hx_r⟩, hxs⟩; rcases hx_r with h | h <;> [left; right] <;> rw [h, hxs]
+      · rintro (rfl | rfl)
+        · exact ⟨⟨hro, Or.inl (congrArg rep hrs).symm⟩, hrs⟩
+        · exact ⟨⟨hO_neg _ hro, Or.inr (by rw [hsupp_neg, hrs])⟩, by rw [hsupp_neg, hrs]⟩
+    rw [hfib, Finset.sum_pair hr_neg]
+    have hwt1 : l1Weight (rep S) = S.card := by
+      conv_rhs => rw [← hrs]
+      exact (supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hro).1).1)).symm
+    rw [hwt_neg, hwt1]; ring
+  let Drop := Orem \ Krem
+  have hOrem_split : ∑ x ∈ Orem, wR (l1Weight x) = (∑ x ∈ Krem, wR (l1Weight x)) + ∑ y ∈ Drop, wR (l1Weight y) := by
+    rw [← Finset.sum_union disjoint_sdiff_self_right, Finset.union_sdiff_of_subset hKrem_sub_Orem]
+  let matchSign : (Fin n → ℤ) → (Fin n → ℤ) → Prop := fun e x0 =>
+    if h : (Finset.univ.filter fun i : Fin n => e i ≠ 0).Nonempty then
+      e ((Finset.univ.filter fun i : Fin n => e i ≠ 0).min' h) = x0 ((Finset.univ.filter fun i : Fin n => e i ≠ 0).min' h)
+    else True
+  have hdrop_split : ∀ y ∈ Drop,
+      ∃ (e : Fin n → ℤ) (S_odd : Finset (Fin n)) (b : Bool),
+        e ∈ Epos ∧ S_odd ∈ K_supps ∧ l1Weight y = l1Weight e + S_odd.card ∧
+        Disjoint (supp e) S_odd ∧ supp y = supp e ∪ S_odd ∧
+        (e ∈ E3_spent → S_odd ∈ Orem.image supp) ∧
+        let x0 := rep (supp y)
+        let eSigned := if matchSign e x0 then e else -e
+        y = if b then x0 - 2 • eSigned else 2 • eSigned - x0 := by
+    intro y hy
+    have hyOrem := (Finset.mem_sdiff.mp hy).1
+    have hyNKrem := (Finset.mem_sdiff.mp hy).2
+    have hyO := (Finset.mem_sdiff.mp hyOrem).1
+    have hyNotO3 := (Finset.mem_sdiff.mp hyOrem).2
+    have hyNotV3 : vecQ y ∉ V3 := fun h => hyNotO3 (Finset.mem_filter.mpr ⟨hyO, h⟩)
+    have hyNK : y ∉ K := fun hyK => hyNKrem (Finset.mem_sdiff.mpr ⟨hyK, fun h => hyNotO3 (Finset.mem_filter.mp h).2⟩)
+    have hyS : supp y ∈ supps := Finset.mem_image.mpr ⟨y, hyO, rfl⟩
+    obtain ⟨hx0O, hx0_supp⟩ := hrep_spec hyS
+    set x0 := rep (supp y)
+    have hne1 : x0 ≠ y := fun h => hyNK (Finset.mem_filter.mpr ⟨hyO, Or.inl h.symm⟩)
+    have hne2 : x0 ≠ -y := fun h => hyNK (Finset.mem_filter.mpr ⟨hyO, Or.inr (neg_eq_iff_eq_neg.mp h.symm)⟩)
+    obtain ⟨he1_r, he2_r, he1_ne, he2_ne, hwt_sum, hdisj12, hsupp_u, hx_eq, hy_eq⟩ :=
+      ternaryRel_mod2_split_rc (Finset.mem_filter.mp hx0O).1 (Finset.mem_filter.mp hyO).1 hx0_supp hne1 hne2
+    have hwt_y_odd : Odd (l1Weight y) := (Finset.mem_filter.mp hyO).2
+    have hwt_x0_eq_y : l1Weight x0 = l1Weight y := by
+      rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hx0O).1).1),
+          hx0_supp, supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hyO).1).1)]
+    rw [hwt_x0_eq_y] at hwt_sum
+    have hpar_cases : (Even (l1Weight (fun i => (x0 i - y i) / 2)) ∧ Odd (l1Weight (fun i => (x0 i + y i) / 2))) ∨
+        (Even (l1Weight (fun i => (x0 i + y i) / 2)) ∧ Odd (l1Weight (fun i => (x0 i - y i) / 2))) := by
+      rcases Nat.even_or_odd (l1Weight fun i => (x0 i - y i) / 2) with h1 | h1 <;>
+        rcases Nat.even_or_odd (l1Weight fun i => (x0 i + y i) / 2) with h2 | h2
+      · exfalso; obtain ⟨a1, ha1⟩ := h1; obtain ⟨a2, ha2⟩ := h2; obtain ⟨k, hk⟩ := hwt_y_odd; omega
+      · exact Or.inl ⟨h1, h2⟩
+      · exact Or.inr ⟨h2, h1⟩
+      · exfalso; obtain ⟨a1, ha1⟩ := h1; obtain ⟨a2, ha2⟩ := h2; obtain ⟨k, hk⟩ := hwt_y_odd; omega
+    let mkTuple : ∀ (e0 o0 : Fin n → ℤ), e0 ∈ E → o0 ∈ O →
+        l1Weight e0 + l1Weight o0 = l1Weight y → Disjoint (supp e0) (supp o0) → supp e0 ∪ supp o0 = supp y →
+        (∀ i ∈ supp e0, e0 i = x0 i) →
+        ((∀ i, x0 i = e0 i + o0 i) ∧ ((∀ i, y i = x0 i - 2 * e0 i) ∨ (∀ i, y i = 2 * e0 i - x0 i))) →
+        ∃ (e : Fin n → ℤ) (S_odd : Finset (Fin n)) (b : Bool),
+          e ∈ Epos ∧ S_odd ∈ K_supps ∧ l1Weight y = l1Weight e + S_odd.card ∧
+          Disjoint (supp e) S_odd ∧ supp y = supp e ∪ S_odd ∧
+          (e ∈ E3_spent → S_odd ∈ Orem.image supp) ∧
+          y = if b then x0 - 2 • (if matchSign e x0 then e else -e) else 2 • (if matchSign e x0 then e else -e) - x0 :=
+      fun e0 o0 he0E ho0O hsum_eo hdisj_eo hsupp_eo he_sgn ⟨hx_sum, hy_form⟩ => by
+      let eStar := if e0 ∈ Epos then e0 else -e0
+      have heStar_pos : eStar ∈ Epos := by
+        dsimp only [eStar]; split_ifs with h
+        · exact h
+        · rcases hE_split e0 he0E with ⟨hp, _⟩ | ⟨hn, _⟩
+          · exact absurd hp h
+          · exact hn
+      have ho0_supp : supp o0 ∈ K_supps := hK_supps_eq ▸ Finset.mem_image.mpr ⟨o0, ho0O, rfl⟩
+      have hwt_eStar : l1Weight eStar = l1Weight e0 := by dsimp only [eStar]; split_ifs <;> simp [hwt_neg]
+      have hsupp_eStar : supp eStar = supp e0 := by dsimp only [eStar]; split_ifs <;> simp [hsupp_neg]
+      have hcard_o : (supp o0).card = l1Weight o0 :=
+        supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp ho0O).1).1)
+      have ho0_rem_of_e3 : eStar ∈ E3_spent → supp o0 ∈ Orem.image supp := by
+        intro he3
+        have he0_V3 : vecQ e0 ∈ V3 := by
+          have h1 := hE3_in_V3 eStar he3
+          dsimp only [eStar] at h1; split_ifs at h1
+          · exact h1
+          · rw [hvecQ_neg] at h1; simpa using V3.neg_mem h1
+        have hx0_notV3 : vecQ x0 ∉ V3 := by
+          intro hx0V
+          have h2e : vecQ (2 • e0) ∈ V3 := by
+            have : vecQ (2 • e0) = (2 : ℚ) • vecQ e0 := by funext i; simp [vecQ]
+            rw [this]; exact V3.smul_mem 2 he0_V3
+          rcases hy_form with hyf | hyf
+          · have hyV : vecQ y = vecQ x0 - vecQ (2 • e0) := by funext i; simp [vecQ, hyf i]
+            exact hyNotV3 (hyV ▸ V3.sub_mem hx0V h2e)
+          · have hyV : vecQ y = vecQ (2 • e0) - vecQ x0 := by funext i; simp [vecQ, hyf i]
+            exact hyNotV3 (hyV ▸ V3.sub_mem h2e hx0V)
+        have ho0_notV3 : vecQ o0 ∉ V3 := by
+          intro ho0V
+          have hx0V : vecQ x0 = vecQ e0 + vecQ o0 := by funext i; simp [vecQ, hx_sum i]
+          exact hx0_notV3 (hx0V ▸ V3.add_mem he0_V3 ho0V)
+        exact Finset.mem_image.mpr ⟨o0, Finset.mem_sdiff.mpr ⟨ho0O, fun h => ho0_notV3 (Finset.mem_filter.mp h).2⟩, rfl⟩
+      let b : Bool := decide (y = x0 - 2 • e0)
+      refine ⟨eStar, supp o0, b, heStar_pos, ho0_supp, by omega, hsupp_eStar ▸ hdisj_eo,
+        by rw [hsupp_eStar, hsupp_eo], ho0_rem_of_e3, ?_⟩
+      have hne_e : (Finset.univ.filter fun i : Fin n => eStar i ≠ 0).Nonempty := by
+        obtain ⟨i, _, hp⟩ := (Finset.mem_filter.mp heStar_pos).2
+        exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, by omega⟩⟩
+      let i0 := (Finset.univ.filter fun i : Fin n => eStar i ≠ 0).min' hne_e
+      have hi0_supp : i0 ∈ supp eStar :=
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp (Finset.min'_mem _ hne_e)).2⟩
+      have hi0_e0 : i0 ∈ supp e0 := hsupp_eStar ▸ hi0_supp
+      have hx0_eq_e0 : e0 i0 = x0 i0 := he_sgn i0 hi0_e0
+      have he0_ne0 : e0 i0 ≠ 0 := (Finset.mem_filter.mp hi0_e0).2
+      have hms_iff : matchSign eStar x0 ↔ eStar i0 = x0 i0 := by dsimp only [matchSign]; simp only [hne_e, ↓reduceDIte]; rfl
+      have hes : (if matchSign eStar x0 then eStar else -eStar) = e0 := by
+        simp only [hms_iff]
+        by_cases he0 : e0 ∈ Epos
+        · have heStar_eq : eStar = e0 := by simp only [eStar, he0, ↓reduceIte]
+          rw [heStar_eq]; simp only [hx0_eq_e0, ↓reduceIte]
+        · have heStar_eq : eStar = -e0 := by simp only [eStar, he0, ↓reduceIte]
+          have hne_neg : (-e0) i0 ≠ x0 i0 := by
+            intro heq; simp only [Pi.neg_apply] at heq; rw [← hx0_eq_e0] at heq; omega
+          rw [heStar_eq]; simp only [hne_neg, ↓reduceIte, neg_neg]
+      rw [hes]
+      rcases hy_form with hsub | hneg
+      · have hyeq : y = x0 - 2 • e0 := funext fun i => by simpa [smul_eq_mul] using hsub i
+        simp [b, hyeq]
+      · have hyeq : y = 2 • e0 - x0 := funext fun i => by simpa [smul_eq_mul] using hneg i
+        by_cases hb : y = x0 - 2 • e0
+        · simp [b, hb]
+        · have hb' : b = false := beq_false_of_ne hb
+          simp [hb', hyeq]
+    have hs_eq : ∀ i : Fin n, x0 i ≠ 0 ↔ y i ≠ 0 := fun i => by
+      simpa [supp] using congrArg (i ∈ ·) hx0_supp
+    rcases hpar_cases with ⟨he_ev, ho_od⟩ | ⟨he_ev, ho_od⟩
+    · exact mkTuple _ _ (Finset.mem_filter.mpr ⟨he1_r, he1_ne, he_ev⟩) (Finset.mem_filter.mpr ⟨he2_r, ho_od⟩)
+        hwt_sum hdisj12 (by rw [hsupp_u, hx0_supp])
+        (fun i hi => by
+          have hi0 : (x0 i - y i) / 2 ≠ 0 := (Finset.mem_filter.mp hi).2; have hsi := hs_eq i
+          rcases (mem_ternaryRels.mp (Finset.mem_filter.mp hx0O).1).1 i with hx | hx | hx <;>
+            rcases (mem_ternaryRels.mp (Finset.mem_filter.mp hyO).1).1 i with hy' | hy' | hy' <;>
+            (rw [hx, hy'] at hsi hi0 ⊢; first | exact absurd hsi (by decide) | exact absurd hi0 (by decide) | rfl))
+        ⟨fun i => by have h1 := hx_eq i; linarith, Or.inl fun i => by have h1 := hx_eq i; have h2 := hy_eq i; linarith⟩
+    · exact mkTuple _ _ (Finset.mem_filter.mpr ⟨he2_r, he2_ne, he_ev⟩) (Finset.mem_filter.mpr ⟨he1_r, ho_od⟩)
+        (by omega) hdisj12.symm (by rw [Finset.union_comm, hsupp_u, hx0_supp])
+        (fun i hi => by
+          have hi0 : (x0 i + y i) / 2 ≠ 0 := (Finset.mem_filter.mp hi).2; have hsi := hs_eq i
+          rcases (mem_ternaryRels.mp (Finset.mem_filter.mp hx0O).1).1 i with hx | hx | hx <;>
+            rcases (mem_ternaryRels.mp (Finset.mem_filter.mp hyO).1).1 i with hy' | hy' | hy' <;>
+            (rw [hx, hy'] at hsi hi0 ⊢; first | exact absurd hsi (by decide) | exact absurd hi0 (by decide) | rfl))
+        ⟨fun i => by have h1 := hx_eq i; linarith, Or.inr fun i => by have h1 := hx_eq i; have h2 := hy_eq i; linarith⟩
+  choose eOf sOf bOf heOf_mem hsOf_mem hwtOf _ hsuppOf hremOf hrecOf using hdrop_split
+  let fDrop : {y // y ∈ Drop} → (Fin n → ℤ) × Finset (Fin n) × Bool := fun y =>
+    (eOf y.1 y.2, sOf y.1 y.2, bOf y.1 y.2)
+  have hfDrop_inj : Function.Injective fDrop := by
+    intro y1 y2 heq
+    have he12 : eOf y1.1 y1.2 = eOf y2.1 y2.2 := congrArg Prod.fst heq
+    have hs12 : sOf y1.1 y1.2 = sOf y2.1 y2.2 := congrArg (fun p => p.2.1) heq
+    have hb12 : bOf y1.1 y1.2 = bOf y2.1 y2.2 := congrArg (fun p => p.2.2) heq
+    have hsupp12 : supp y1.1 = supp y2.1 := by rw [hsuppOf y1.1 y1.2, hsuppOf y2.1 y2.2, he12, hs12]
+    apply Subtype.ext; rw [hrecOf y1.1 y1.2, hrecOf y2.1 y2.2, he12, hb12, hsupp12]
+  let Dfree := Drop.attach.filter fun y => eOf y.1 y.2 ∉ E3_spent
+  let Dspent := Drop.attach.filter fun y => eOf y.1 y.2 ∈ E3_spent
+  have hDrop_part : ∑ y ∈ Drop, wR (l1Weight y) =
+      (∑ y ∈ Dfree, wR (l1Weight y.1)) + ∑ y ∈ Dspent, wR (l1Weight y.1) := by
+    rw [← Finset.sum_attach Drop (fun y => wR (l1Weight y))]
+    have hdisj : Disjoint Dfree Dspent := Finset.disjoint_left.mpr fun y h1 h2 =>
+      (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
+    have hunion : Dfree ∪ Dspent = Drop.attach := by
+      ext y; simp [Dfree, Dspent]; tauto
+    rw [← Finset.sum_union hdisj, hunion]
+  have hDfree_le : ∑ y ∈ Dfree, wR (l1Weight y.1) ≤ ∑ e ∈ Erem, wR (l1Weight e) := by
+    have hmem : ∀ y ∈ Dfree, fDrop y ∈ EremPos ×ˢ (K_supps ×ˢ ({false, true} : Finset Bool)) := fun y hy => by
+      have he := heOf_mem y.1 y.2
+      have hne3 := (Finset.mem_filter.mp hy).2
+      simp only [fDrop, EremPos, Erem, Finset.mem_product, Finset.mem_filter, Finset.mem_sdiff,
+        Finset.mem_insert, Finset.mem_singleton]
+      exact ⟨⟨⟨(Finset.mem_filter.mp he).1, hne3⟩, (Finset.mem_filter.mp he).2⟩, hsOf_mem y.1 y.2, by cases bOf y.1 y.2 <;> simp⟩
+    have h1 : ∑ y ∈ Dfree, wR (l1Weight y.1) ≤
+        ∑ p ∈ EremPos ×ˢ (K_supps ×ˢ ({false, true} : Finset Bool)), wR (l1Weight p.1 + p.2.1.card) := by
+      have hrew : ∑ y ∈ Dfree, wR (l1Weight y.1) =
+          ∑ y ∈ Dfree, wR (l1Weight (fDrop y).1 + (fDrop y).2.1.card) :=
+        Finset.sum_congr rfl fun y _ => by rw [hwtOf y.1 y.2]
+      rw [hrew, ← Finset.sum_image (f := fun p => wR (l1Weight p.1 + p.2.1.card)) (g := fDrop) (s := Dfree)
+        (fun y1 _ y2 _ h => hfDrop_inj h)]
+      exact Finset.sum_le_sum_of_subset_of_nonneg
+        (Finset.image_subset_iff.mpr hmem) (fun _ _ _ => hwR_nn _)
+    have hprod_sum : ∑ p ∈ EremPos ×ˢ (K_supps ×ˢ ({false, true} : Finset Bool)), wR (l1Weight p.1 + p.2.1.card) =
+        ∑ e ∈ EremPos, (1 / (2 : ℝ) ^ l1Weight e) *
+          (∑ S ∈ K_supps, 2 * (δ + (l1Weight e : ℝ) + (S.card : ℝ)) / (2 : ℝ) ^ S.card) := by
+      rw [Finset.sum_product]; refine Finset.sum_congr rfl fun e _ => ?_
+      rw [Finset.sum_product, Finset.mul_sum]; refine Finset.sum_congr rfl fun S _ => ?_
+      rw [Finset.sum_pair (by decide : false ≠ true)]; dsimp only [wR]; push_cast; rw [pow_add]; ring
+    have hinner : ∀ e ∈ EremPos,
+        ∑ S ∈ K_supps, 2 * (δ + (l1Weight e : ℝ) + (S.card : ℝ)) / (2 : ℝ) ^ S.card ≤ 2 * (δ + (l1Weight e : ℝ)) := by
+      intro e _
+      have hK_rew : (∑ S ∈ K_supps, 2 * (δ + (l1Weight e : ℝ) + (S.card : ℝ)) / (2 : ℝ) ^ S.card) =
+          ∑ x ∈ K, (δ + (l1Weight e : ℝ) + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x := by
+        rw [hK_sum_double (fun w => (δ + (l1Weight e : ℝ) + (w : ℝ)) / (2 : ℝ) ^ w)]
+        exact Finset.sum_congr rfl fun S _ => by ring
+      rw [hK_rew]
+      have hK3 : ∀ x ∈ K, 3 ≤ l1Weight x := fun x hx => by
+        have hxO := hK_sub hx
+        have hne0 : x ≠ 0 := fun h0 => by
+          have ho := (Finset.mem_filter.mp hxO).2; rw [h0, l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+        exact l1Weight_ge_three_rc hv_pos hv_inj (Finset.mem_filter.mp hxO).1 hne0
+      have hterm_le : ∀ x ∈ K,
+          (δ + (l1Weight e : ℝ) + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x ≤
+            ((δ + (l1Weight e : ℝ) + 3) / (δ + 3)) * ((δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) := by
+        intro x hx
+        have hx3 : (3 : ℝ) ≤ (l1Weight x : ℝ) := by exact_mod_cast hK3 x hx
+        have hwe : (0 : ℝ) ≤ (l1Weight e : ℝ) := Nat.cast_nonneg _
+        have hden1 : (0 : ℝ) < (2 : ℝ) ^ l1Weight x := by positivity
+        have hden2 : (0 : ℝ) < δ + 3 := by linarith
+        rw [div_mul_div_comm, div_le_div_iff₀ hden1 (mul_pos hden2 hden1)]
+        have hnum : (δ + (l1Weight e : ℝ) + (l1Weight x : ℝ)) * (δ + 3) ≤
+            (δ + (l1Weight x : ℝ)) * (δ + (l1Weight e : ℝ) + 3) := by nlinarith only [hδ0, hwe, hx3]
+        nlinarith only [hnum, hden1]
+      have hsum_ratio : ∑ x ∈ K, (δ + (l1Weight e : ℝ) + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x ≤
+          ((δ + (l1Weight e : ℝ) + 3) / (δ + 3)) * ∑ x ∈ K, wR (l1Weight x) := by
+        rw [Finset.mul_sum]; exact Finset.sum_le_sum hterm_le
+      have hscale : ((δ + (l1Weight e : ℝ) + 3) / (δ + 3)) * ∑ x ∈ K, wR (l1Weight x) ≤
+          ((δ + (l1Weight e : ℝ) + 3) / (δ + 3)) * (2 * δ) :=
+        mul_le_mul_of_nonneg_left hK_le (by positivity)
+      have hquad : ((δ + (l1Weight e : ℝ) + 3) / (δ + 3)) * (2 * δ) ≤ 2 * (δ + (l1Weight e : ℝ)) := by
+        have hden : (0 : ℝ) < δ + 3 := by linarith
+        rw [div_mul_eq_mul_div, div_le_iff₀ hden]
+        have hwe : (0 : ℝ) ≤ (l1Weight e : ℝ) := Nat.cast_nonneg _
+        nlinarith only [hδ0, hwe]
+      linarith
+    rw [hErem_sum]
+    calc ∑ y ∈ Dfree, wR (l1Weight y.1)
+        ≤ ∑ e ∈ EremPos, (1 / (2 : ℝ) ^ l1Weight e) *
+            (∑ S ∈ K_supps, 2 * (δ + (l1Weight e : ℝ) + (S.card : ℝ)) / (2 : ℝ) ^ S.card) := by rw [← hprod_sum]; exact h1
+      _ ≤ ∑ e ∈ EremPos, (1 / (2 : ℝ) ^ l1Weight e) * (2 * (δ + (l1Weight e : ℝ))) :=
+            Finset.sum_le_sum fun e he => mul_le_mul_of_nonneg_left (hinner e he) (by positivity)
+      _ = ∑ e ∈ EremPos, 2 * wR (l1Weight e) := Finset.sum_congr rfl fun e _ => by dsimp only [wR]; ring
+  have hDspent_le : ∑ y ∈ Dspent, wR (l1Weight y.1) ≤
+      ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card) := by
+    let Tgt := E3pos.biUnion fun e =>
+      (((Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n)) ×ˢ ({false, true} : Finset Bool)).image
+        (fun p => (e, p))
+    have hmem : ∀ y ∈ Dspent, fDrop y ∈ Tgt := fun y hy => by
+      have hePos := heOf_mem y.1 y.2
+      have he3 := (Finset.mem_filter.mp hy).2
+      have he3p : eOf y.1 y.2 ∈ E3pos := Finset.mem_filter.mpr ⟨he3, (Finset.mem_filter.mp hePos).2⟩
+      have hsRem : sOf y.1 y.2 ∈ Orem.image supp := hremOf y.1 y.2 he3
+      have hle_n : l1Weight (eOf y.1 y.2) + (sOf y.1 y.2).card ≤ n := by
+        rw [← hwtOf y.1 y.2]
+        have hyO := (Finset.mem_sdiff.mp (Finset.mem_sdiff.mp y.2).1).1
+        rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hyO).1).1)]
+        simpa using Finset.card_le_card (Finset.subset_univ (supp y.1))
+      exact Finset.mem_biUnion.mpr ⟨eOf y.1 y.2, he3p, Finset.mem_image.mpr
+        ⟨(sOf y.1 y.2, bOf y.1 y.2), Finset.mem_product.mpr ⟨Finset.mem_filter.mpr ⟨hsRem, hle_n⟩,
+          by cases bOf y.1 y.2 <;> simp⟩, rfl⟩⟩
+    have h1 : ∑ y ∈ Dspent, wR (l1Weight y.1) ≤ ∑ p ∈ Tgt, wR (l1Weight p.1 + p.2.1.card) := by
+      have hrew : ∑ y ∈ Dspent, wR (l1Weight y.1) = ∑ y ∈ Dspent, wR (l1Weight (fDrop y).1 + (fDrop y).2.1.card) :=
+        Finset.sum_congr rfl fun y _ => by rw [hwtOf y.1 y.2]
+      rw [hrew, ← Finset.sum_image (f := fun p => wR (l1Weight p.1 + p.2.1.card)) (g := fDrop) (s := Dspent)
+        (fun y1 _ y2 _ h => hfDrop_inj h)]
+      exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.image_subset_iff.mpr hmem) (fun _ _ _ => hwR_nn _)
+    have hTgt_sum : ∑ p ∈ Tgt, wR (l1Weight p.1 + p.2.1.card) =
+        ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card) := by
+      dsimp only [Tgt]
+      rw [Finset.sum_biUnion]
+      · refine Finset.sum_congr rfl fun e _ => ?_
+        rw [Finset.sum_image (fun _ _ _ _ h => congrArg Prod.snd h), Finset.sum_product]
+        refine Finset.sum_congr rfl fun S _ => ?_
+        rw [Finset.sum_pair (by decide : false ≠ true)]; ring
+      · intro e1 _ e2 _ hne; change Disjoint _ _; rw [Finset.disjoint_left]; intro p h1 h2
+        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
+        obtain ⟨_, _, heq⟩ := Finset.mem_image.mp h2
+        exact hne (congrArg Prod.fst heq).symm
+    rw [← hTgt_sum]; exact h1
+  linarith
+
+open Classical in
+/-- Layering bound for any subset `Sset ⊆ Orem.image supp` relative to a greedy odd basis `h`
+of rank `R ≥ 4`: bounds `∑_{S ∈ Sset, sh + |S| ≤ n} 2 * wR (sh + |S|)` using `cnt3` at layer `idx = 3`
+and `2^(idx - 1)` at layers `idx ≥ 4`. -/
+private lemma dedup_layer_sum_le {R n : ℕ} (hR4 : 4 ≤ R) (hRn : R ≤ n)
+    {v : Fin n → ℕ} {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    {δ : ℝ} (hδ0 : 0 ≤ δ) (sh : ℕ)
+    (Sset : Finset (Finset (Fin n)))
+    (hSset_sub : Sset ⊆ ((ternaryRels v).filter (fun z => Odd (l1Weight z)) \
+      ((ternaryRels v).filter (fun z => Odd (l1Weight z))).filter
+        (fun z => vecQ z ∈ Submodule.span ℚ (Set.range fun a : Fin 3 => vecQ (h ⟨a.1, by omega⟩)))).image supp)
+    (cnt3 : ℕ)
+    (hcnt3 : (Sset.filter fun S => (fun i => if i ∈ S then (1 : ZMod 2) else 0) ∈
+        oddCosets (fun a : Fin 4 => h ⟨a.1, by omega⟩)).card ≤ cnt3) :
+    let wR : ℕ → ℝ := fun w => (δ + (w : ℝ)) / (2 : ℝ) ^ w
+    ∑ S ∈ Sset.filter (fun S => sh + S.card ≤ n), 2 * wR (sh + S.card) ≤
+      ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        if sh + l1Weight (h a) ≤ n then
+          ((if a.1 = 3 then cnt3 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (sh + l1Weight (h a)))
+        else 0 := by
+  classical
+  intro wR
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let V3 := Submodule.span ℚ (Set.range fun a : Fin 3 => vecQ (h ⟨a.1, by omega⟩))
+  let O3 := O.filter (fun z => vecQ z ∈ V3)
+  let Orem := O \ O3
+  let ind : Finset (Fin n) → (Fin n → ZMod 2) := fun S i => if i ∈ S then 1 else 0
+  have hind_inj : Function.Injective ind := by
+    intro S1 S2 heq; ext i
+    have hi := congrFun heq i; simp only [ind] at hi
+    by_cases h1 : i ∈ S1 <;> by_cases h2 : i ∈ S2 <;> simp_all
+  have hind_supp : ∀ x ∈ O, ind (supp x) = suppVec x := fun x hx => by
+    funext i; have hter := (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1 i
+    simp only [ind, supp, suppVec, Finset.mem_filter, Finset.mem_univ, true_and]
+    rcases hter with h1 | h1 | h1 <;> simp [h1]
+  let Lsub : ∀ k, k ≤ R → Finset (Fin n → ZMod 2) := fun k hk =>
+    oddCosets (fun a : Fin k => h ⟨a.1, by omega⟩)
+  have hLsub_eq : ∀ {k₁ k₂} (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ = k₂ → Lsub k₁ h1 = Lsub k₂ h2 := by
+    rintro _ _ _ _ rfl; rfl
+  have hLsub_mono : ∀ k₁ k₂ (h1 : k₁ ≤ R) (h2 : k₂ ≤ R), k₁ ≤ k₂ → Lsub k₁ h1 ⊆ Lsub k₂ h2 := by
+    intro k₁ k₂ h1 h2 hle u hu; rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+    rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩; refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+    rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+  have hLsub_card : ∀ k (hk1 : 1 ≤ k) (hkR : k ≤ R), (Lsub k hkR).card = 2 ^ (k - 1) := by
+    intro k hk1 hkR
+    have hli_k : LinearIndependent ℚ (fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      hh_li.comp (fun a : Fin k => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin k => vecQ (h ⟨a.1, by omega⟩)) :=
+      Submodule.subset_span ⟨⟨0, hk1⟩, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1
+    exact card_oddCosets_eq hk1 (by omega) hli_k h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2)
+  let Sfil := Sset.filter (fun S => sh + S.card ≤ n)
+  let Slay : Fin R → Finset (Finset (Fin n)) := fun a =>
+    if a.1 = 3 then Sfil.filter (fun S => ind S ∈ Lsub 4 (by omega))
+    else Sfil.filter (fun S => ind S ∈ Lsub (a.1 + 1) (by omega) ∧ ind S ∉ Lsub a.1 (by omega))
+  have hSfil_cover : Sfil = (Finset.univ.filter (fun a : Fin R => 3 ≤ a.1)).biUnion Slay := by
+    ext S; simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]; constructor
+    · intro hS
+      have hS_rem := hSset_sub (Finset.mem_filter.mp hS).1
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS_rem
+      have hxO := (Finset.mem_sdiff.mp hx).1
+      have hind_mem : ind (supp x) ∈ Lsub R le_rfl := by
+        rw [hind_supp x hxO]
+        have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+        exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hh_span x hxO, rfl⟩,
+          (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+      by_cases h4 : ind (supp x) ∈ Lsub 4 (by omega)
+      · refine ⟨⟨3, by omega⟩, le_rfl, ?_⟩; dsimp only [Slay]; simp [hS, h4]
+      · have hex : ∃ k : ℕ, ∃ hk : k ≤ R, ind (supp x) ∈ Lsub k hk := ⟨R, le_rfl, hind_mem⟩
+        set kmin := Nat.find hex
+        obtain ⟨hkmin_le, hu_in⟩ := Nat.find_spec hex
+        have hkmin_gt4 : 4 < kmin := by
+          by_contra hle; push Not at hle
+          exact h4 (hLsub_mono kmin 4 hkmin_le (by omega) hle hu_in)
+        have hnot_prev : ind (supp x) ∉ Lsub (kmin - 1) (by omega) := fun hp =>
+          Nat.find_min hex (show kmin - 1 < kmin by omega) ⟨by omega, hp⟩
+        refine ⟨⟨kmin - 1, by omega⟩, by change 3 ≤ kmin - 1; omega, ?_⟩
+        dsimp only [Slay]
+        simp only [show kmin - 1 ≠ 3 by omega, ↓reduceIte]
+        refine Finset.mem_filter.mpr ⟨hS, ?_, hnot_prev⟩
+        rw [hLsub_eq (by omega) hkmin_le (by omega)]; exact hu_in
+    · rintro ⟨a, _, hSa⟩; dsimp only [Slay] at hSa; split_ifs at hSa <;> exact (Finset.mem_filter.mp hSa).1
+  have hdisj : Set.PairwiseDisjoint (Finset.univ.filter (fun a : Fin R => 3 ≤ a.1) : Set (Fin R)) Slay := by
+    intro a ha b hb hab; change Disjoint (Slay a) (Slay b)
+    have ha3 : 3 ≤ a.1 := (Finset.mem_filter.mp ha).2
+    have hb3 : 3 ≤ b.1 := (Finset.mem_filter.mp hb).2
+    rw [Finset.disjoint_left]; intro S hSa hSb
+    dsimp only [Slay] at hSa hSb
+    by_cases ha_eq : a.1 = 3
+    · have hb_ne : b.1 ≠ 3 := fun h => hab (Fin.ext (by omega))
+      simp only [ha_eq, ↓reduceIte] at hSa; simp only [hb_ne, ↓reduceIte] at hSb
+      exact (Finset.mem_filter.mp hSb).2.2 (hLsub_mono 4 b.1 (by omega) (by omega) (by omega) (Finset.mem_filter.mp hSa).2)
+    · simp only [ha_eq, ↓reduceIte] at hSa
+      by_cases hb_eq : b.1 = 3
+      · simp only [hb_eq, ↓reduceIte] at hSb
+        exact (Finset.mem_filter.mp hSa).2.2 (hLsub_mono 4 a.1 (by omega) (by omega) (by omega) (Finset.mem_filter.mp hSb).2)
+      · simp only [hb_eq, ↓reduceIte] at hSb
+        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hab) with hlt | hgt
+        · exact (Finset.mem_filter.mp hSb).2.2 (hLsub_mono (a.1 + 1) b.1 (by omega) (by omega) (by omega) (Finset.mem_filter.mp hSa).2.1)
+        · exact (Finset.mem_filter.mp hSa).2.2 (hLsub_mono (b.1 + 1) a.1 (by omega) (by omega) (by omega) (Finset.mem_filter.mp hSb).2.1)
+  change ∑ S ∈ Sfil, 2 * wR (sh + S.card) ≤ _
+  rw [hSfil_cover, Finset.sum_biUnion hdisj]
+  refine Finset.sum_le_sum fun a ha => ?_
+  have ha3 : 3 ≤ a.1 := (Finset.mem_filter.mp ha).2
+  have hwt_ge : ∀ S ∈ Slay a, l1Weight (h a) ≤ S.card := by
+    intro S hSa
+    have hSfil : S ∈ Sfil := by dsimp only [Slay] at hSa; split_ifs at hSa <;> exact (Finset.mem_filter.mp hSa).1
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (hSset_sub (Finset.mem_filter.mp hSfil).1)
+    have hxO := (Finset.mem_sdiff.mp hx).1
+    have hcard_x : (supp x).card = l1Weight x :=
+      supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)
+    rw [hcard_x]
+    refine hh_greedy a x hxO ?_
+    intro hxVa
+    by_cases ha_eq : a.1 = 3
+    · apply (Finset.mem_sdiff.mp hx).2
+      refine Finset.mem_filter.mpr ⟨hxO, ?_⟩
+      convert hxVa using 2; ext y; simp only [Set.mem_range]
+      exact ⟨fun ⟨i, hi⟩ => ⟨⟨i.1, by omega⟩, hi⟩, fun ⟨i, hi⟩ => ⟨⟨i.1, by omega⟩, hi⟩⟩
+    · dsimp only [Slay] at hSa; simp only [ha_eq, ↓reduceIte] at hSa
+      apply (Finset.mem_filter.mp hSa).2.2
+      rw [hind_supp x hxO]
+      have hbox := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1
+      exact mem_oddCosets.mpr ⟨mem_mod2Lattice.mpr ⟨x, hxVa, rfl⟩,
+        (mod2Parity_eq_one_iff_odd hbox).mpr (Finset.mem_filter.mp hxO).2⟩
+  have hcard_lay : (Slay a).card ≤ if a.1 = 3 then cnt3 else 2 ^ (a.1 - 1) := by
+    by_cases ha_eq : a.1 = 3
+    · simp only [ha_eq, ↓reduceIte, Slay]
+      refine le_trans (Finset.card_le_card fun S hS => ?_) hcnt3
+      exact Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp (Finset.mem_filter.mp hS).1).1, (Finset.mem_filter.mp hS).2⟩
+    · simp only [ha_eq, ↓reduceIte, Slay]
+      have hsub : (Sfil.filter fun S => ind S ∈ Lsub (a.1 + 1) (by omega) ∧ ind S ∉ Lsub a.1 (by omega)).image ind ⊆
+          Lsub (a.1 + 1) (by omega) \ Lsub a.1 (by omega) := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        exact Finset.mem_sdiff.mpr (Finset.mem_filter.mp hS).2
+      have h1 := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj,
+          Finset.card_sdiff_of_subset (hLsub_mono a.1 (a.1 + 1) (by omega) (by omega) (by omega)),
+          hLsub_card (a.1 + 1) (by omega) (by omega), hLsub_card a.1 (by omega) (by omega)] at h1
+      simp only [Nat.add_sub_cancel] at h1
+      have h2a : 2 ^ a.1 = 2 * 2 ^ (a.1 - 1) := by
+        conv_lhs => rw [show a.1 = (a.1 - 1) + 1 by omega, pow_succ, mul_comm]
+      omega
+  by_cases hsh : sh + l1Weight (h a) ≤ n
+  · simp only [hsh, ↓reduceIte]
+    have hha1 : 1 ≤ sh + l1Weight (h a) := by
+      have ho := (Finset.mem_filter.mp (hh_O a)).2; obtain ⟨m, hm⟩ := ho; omega
+    calc ∑ S ∈ Slay a, 2 * wR (sh + S.card)
+        ≤ ∑ _S ∈ Slay a, 2 * wR (sh + l1Weight (h a)) :=
+          Finset.sum_le_sum fun S hS => mul_le_mul_of_nonneg_left
+            (wfn_anti_ge_one hδ0 hha1 (Nat.add_le_add_left (hwt_ge S hS) sh)) (by norm_num)
+      _ = ((Slay a).card : ℝ) * (2 * wR (sh + l1Weight (h a))) := by rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ ((if a.1 = 3 then cnt3 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (sh + l1Weight (h a))) :=
+          mul_le_mul_of_nonneg_right (by exact_mod_cast hcard_lay) (by dsimp only [wR]; positivity)
+  · simp only [hsh, ↓reduceIte]
+    have hemp : Slay a = ∅ := by
+      rw [Finset.eq_empty_iff_forall_notMem]; intro S hS
+      have hSfil : S ∈ Sfil := by dsimp only [Slay] at hS; split_ifs at hS <;> exact (Finset.mem_filter.mp hS).1
+      have hle_n := (Finset.mem_filter.mp hSfil).2
+      have hge := hwt_ge S hS
+      omega
+    rw [hemp, Finset.sum_empty]
+
+private lemma sumDedup333Aux_ofFn (n w3 : ℕ) {R : ℕ} (f : Fin R → ℕ) :
+    let res := sumDedup333Aux n w3 (List.ofFn f) 0 0 0 0 0
+    res.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (f a) ∧
+    res.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (f a) ∧
+    res.2.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        ((if 4 + f a ≤ n then 3 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (4 + f a) else 0) +
+         (if 6 + f a ≤ n then 12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (6 + f a) else 0) +
+         (if 8 + f a ≤ n then 12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (8 + f a) else 0)) ∧
+    res.2.2.2 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        ((if 4 + f a ≤ n then 3 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (4 + f a) else 0) +
+         (if 6 + f a ≤ n then 12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (6 + f a) else 0) +
+         (if 8 + f a ≤ n then 12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (8 + f a) else 0)) := by
+  have hadd : ∀ (l : List ℕ) (idx ra rb sa sb : ℕ),
+      sumDedup333Aux n w3 l idx ra rb sa sb =
+        (ra + (sumDedup333Aux n w3 l idx 0 0 0 0).1,
+         rb + (sumDedup333Aux n w3 l idx 0 0 0 0).2.1,
+         sa + (sumDedup333Aux n w3 l idx 0 0 0 0).2.2.1,
+         sb + (sumDedup333Aux n w3 l idx 0 0 0 0).2.2.2) := by
+    intro l; induction l with
+    | nil => intro idx ra rb sa sb; simp [sumDedup333Aux]
+    | cons sk xs ih =>
+      intro idx ra rb sa sb; unfold sumDedup333Aux
+      by_cases h3 : Nat.ble 3 idx = true
+      · simp only [h3, ↓reduceIte]
+        rw [ih, ih (idx + 1) (0 + _) (0 + _)]
+        refine Prod.ext (by simp only []; omega) (Prod.ext (by simp only []; omega) (Prod.ext ?_ ?_)) <;>
+          · split_ifs <;> simp only [] <;> omega
+      · simp only [h3, Bool.false_eq_true, ↓reduceIte]; exact ih _ _ _ _ _
+  suffices ∀ (m : ℕ) (g : Fin m → ℕ) (base : ℕ),
+      let res := sumDedup333Aux n w3 (List.ofFn g) base 0 0 0 0
+      res.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledA30 (g a) ∧
+      res.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledB30 (g a) ∧
+      res.2.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          ((if 4 + g a ≤ n then 3 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledA30 (4 + g a) else 0) +
+           (if 6 + g a ≤ n then 12 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledA30 (6 + g a) else 0) +
+           (if 8 + g a ≤ n then 12 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledA30 (8 + g a) else 0)) ∧
+      res.2.2.2 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          ((if 4 + g a ≤ n then 3 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledB30 (4 + g a) else 0) +
+           (if 6 + g a ≤ n then 12 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledB30 (6 + g a) else 0) +
+           (if 8 + g a ≤ n then 12 * (if base + a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base + a.1 - 1)) * wScaledB30 (8 + g a) else 0)) by
+    simpa using this R f 0
+  intro m; induction m with
+  | zero => intro g base; simp [sumDedup333Aux]
+  | succ m ih =>
+    intro g base
+    have hsplit : ∀ (F : Fin (m + 1) → ℕ),
+        ∑ a ∈ Finset.univ.filter (fun a : Fin (m + 1) => 3 ≤ base + a.1), F a =
+          (if 3 ≤ base then F 0 else 0) +
+          ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ (base + 1) + a.1), F a.succ := by
+      intro F
+      rw [Finset.sum_filter, Fin.sum_univ_succ]
+      simp only [Fin.val_zero, add_zero]
+      congr 1
+      rw [← Finset.sum_filter]
+      refine Finset.sum_congr (by ext a; simp; omega) fun a _ => rfl
+    have hidx_eq : ∀ a : Fin m, base + a.succ.1 = (base + 1) + a.1 := fun a => by simp [Fin.val_succ]; omega
+    rw [List.ofFn_succ]; unfold sumDedup333Aux
+    have ih' := ih (fun a : Fin m => g a.succ) (base + 1)
+    by_cases hb3 : 3 ≤ base
+    · have hble : Nat.ble 3 base = true := (ble_iff 3 base).mpr hb3
+      simp only [hble, ↓reduceIte]
+      rw [hadd]
+      have hcnt : (if (Nat.beq base 3 && Nat.ble w3 10) = true then 5 else 2 ^ (base - 1)) =
+          (if base = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (base - 1)) := by
+        by_cases h1 : base = 3 <;> by_cases h2 : w3 ≤ 10 <;>
+          simp [h1, h2, Nat.beq_eq, Nat.ble_eq]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.1, hcnt]
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.1, hcnt]
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.2.1, hcnt, Nat.ble_eq]
+        split_ifs <;> simp only [] <;> omega
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.2.2, hcnt, Nat.ble_eq]
+        split_ifs <;> simp only [] <;> omega
+    · have hble : Nat.ble 3 base = false := by cases h : Nat.ble 3 base; rfl; exact absurd ((ble_iff 3 base).mp h) hb3
+      simp only [hble, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.2.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.2.2
+
+private lemma sumDedup335Aux_ofFn (n w3 : ℕ) {R : ℕ} (f : Fin R → ℕ) :
+    let res := sumDedup335Aux n w3 (List.ofFn f) 0 0 0 0 0
+    res.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (f a) ∧
+    res.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (f a) ∧
+    res.2.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if 4 + f a ≤ n then (if a.1 = 3 then (if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6) else 2 ^ (a.1 - 1)) * wScaledA30 (4 + f a) else 0) ∧
+    res.2.2.2 = ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+        (if 4 + f a ≤ n then (if a.1 = 3 then (if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6) else 2 ^ (a.1 - 1)) * wScaledB30 (4 + f a) else 0) := by
+  have hadd : ∀ (l : List ℕ) (idx ra rb sa sb : ℕ),
+      sumDedup335Aux n w3 l idx ra rb sa sb =
+        (ra + (sumDedup335Aux n w3 l idx 0 0 0 0).1,
+         rb + (sumDedup335Aux n w3 l idx 0 0 0 0).2.1,
+         sa + (sumDedup335Aux n w3 l idx 0 0 0 0).2.2.1,
+         sb + (sumDedup335Aux n w3 l idx 0 0 0 0).2.2.2) := by
+    intro l; induction l with
+    | nil => intro idx ra rb sa sb; simp [sumDedup335Aux]
+    | cons sk xs ih =>
+      intro idx ra rb sa sb; unfold sumDedup335Aux
+      by_cases h3 : Nat.ble 3 idx = true
+      · simp only [h3, ↓reduceIte]
+        rw [ih, ih (idx + 1) (0 + _) (0 + _)]
+        refine Prod.ext (by simp only []; omega) (Prod.ext (by simp only []; omega) (Prod.ext ?_ ?_)) <;>
+          · split_ifs <;> simp only [] <;> omega
+      · simp only [h3, Bool.false_eq_true, ↓reduceIte]; exact ih _ _ _ _ _
+  suffices ∀ (m : ℕ) (g : Fin m → ℕ) (base : ℕ),
+      let res := sumDedup335Aux n w3 (List.ofFn g) base 0 0 0 0
+      res.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if base + a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (base + a.1 - 1)) * wScaledA30 (g a) ∧
+      res.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if base + a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (base + a.1 - 1)) * wScaledB30 (g a) ∧
+      res.2.2.1 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if 4 + g a ≤ n then (if base + a.1 = 3 then (if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6) else 2 ^ (base + a.1 - 1)) * wScaledA30 (4 + g a) else 0) ∧
+      res.2.2.2 = ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ base + a.1),
+          (if 4 + g a ≤ n then (if base + a.1 = 3 then (if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6) else 2 ^ (base + a.1 - 1)) * wScaledB30 (4 + g a) else 0) by
+    simpa using this R f 0
+  intro m; induction m with
+  | zero => intro g base; simp [sumDedup335Aux]
+  | succ m ih =>
+    intro g base
+    have hsplit : ∀ (F : Fin (m + 1) → ℕ),
+        ∑ a ∈ Finset.univ.filter (fun a : Fin (m + 1) => 3 ≤ base + a.1), F a =
+          (if 3 ≤ base then F 0 else 0) +
+          ∑ a ∈ Finset.univ.filter (fun a : Fin m => 3 ≤ (base + 1) + a.1), F a.succ := by
+      intro F
+      rw [Finset.sum_filter, Fin.sum_univ_succ]
+      simp only [Fin.val_zero, add_zero]
+      congr 1
+      rw [← Finset.sum_filter]
+      refine Finset.sum_congr (by ext a; simp; omega) fun a _ => rfl
+    have hidx_eq : ∀ a : Fin m, base + a.succ.1 = (base + 1) + a.1 := fun a => by simp [Fin.val_succ]; omega
+    rw [List.ofFn_succ]; unfold sumDedup335Aux
+    have ih' := ih (fun a : Fin m => g a.succ) (base + 1)
+    by_cases hb3 : 3 ≤ base
+    · have hble : Nat.ble 3 base = true := (ble_iff 3 base).mpr hb3
+      simp only [hble, ↓reduceIte]
+      rw [hadd]
+      have hcntK : (if (Nat.beq base 3 && Nat.ble w3 12) = true then 5 else 2 ^ (base - 1)) =
+          (if base = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (base - 1)) := by
+        by_cases h1 : base = 3 <;> by_cases h2 : w3 ≤ 12 <;> simp [h1, h2, Nat.beq_eq, Nat.ble_eq]
+      have hcntO : (if Nat.beq base 3 = true then if Nat.ble 13 w3 = true then 4 else if Nat.ble 7 w3 = true then 5 else 6 else 2 ^ (base - 1)) =
+          (if base = 3 then if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6 else 2 ^ (base - 1)) := by
+        by_cases h1 : base = 3 <;> by_cases h2 : 13 ≤ w3 <;> by_cases h3 : 7 ≤ w3 <;>
+          simp [h1, h2, h3, Nat.beq_eq, Nat.ble_eq]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.1, hcntK]
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.1, hcntK]
+      · rw [hsplit, hcntO]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.2.1, Nat.ble_eq]
+        split_ifs <;> simp only []
+      · rw [hsplit, hcntO]; simp only [hb3, ↓reduceIte, Fin.val_zero, add_zero, zero_add, hidx_eq, ih'.2.2.2, Nat.ble_eq]
+        split_ifs <;> simp only []
+    · have hble : Nat.ble 3 base = false := by cases h : Nat.ble 3 base; rfl; exact absurd ((ble_iff 3 base).mp h) hb3
+      simp only [hble, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.2.1
+      · rw [hsplit]; simp only [hb3, ↓reduceIte, zero_add, hidx_eq]; exact ih'.2.2.2
+
+private lemma checkSeq333_dedup_20_sound {R n : ℕ} (hn3 : 3 ≤ n) (hn20 : n ≤ 20) (hR3 : 3 ≤ R) (hRn : R ≤ n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (h333 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 3)
+    {d_num d_den : ℕ} {δ : ℝ} (hden : 0 < d_den) (hδ_nn : 0 ≤ δ)
+    (hδ_ge : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : checkSeq333_dedup_20 n (List.ofFn fun a : Fin R => l1Weight (h a)) d_num d_den = true) :
+    (∑ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) -
+    (∑ x ∈ (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) ≤ δ := by
+  classical
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+  let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+  let wR : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+  have hwR_nn : ∀ k, 0 ≤ wR k := fun k => by dsimp only [wR]; positivity
+  change checkSeq333_dedup_20 n seq d_num d_den = true at hchk
+  unfold checkSeq333_dedup_20 at hchk
+  have hguard : (Nat.ble 4 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) &&
+      (listGetD seq 2 0 == 3) && Nat.ble 5 (listGetD seq 3 0)) = true := by
+    by_contra hf; simp [Bool.eq_false_iff.mpr hf] at hchk
+  simp only [hguard, ↓reduceIte, Bool.and_eq_true] at hchk
+  rcases hchk with ⟨hchkK, hchkTot⟩
+  simp only [seq, Bool.and_eq_true, ble_iff, beq_iff_eq, List.length_ofFn] at hguard
+  have hR4 : 4 ≤ R := hguard.1.1.1.1
+  have hw3_eq : listGetD seq 3 0 = l1Weight (h ⟨3, by omega⟩) := listGetD_ofFn _ (by omega)
+  have hw3_ge5 : 5 ≤ l1Weight (h ⟨3, by omega⟩) := by rw [← hw3_eq]; exact hguard.2
+  set w3 := l1Weight (h ⟨3, by omega⟩)
+  let h3 : Fin 3 → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+  have hh3_rels : ∀ a : Fin 3, h3 a ∈ ternaryRels v := fun a => (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1
+  have hh3_wt : ∀ a : Fin 3, l1Weight (h3 a) = 3 := fun a => by
+    fin_cases a; exact h333.1; exact h333.2.1; exact h333.2.2
+  have hh3_li : LinearIndependent ℚ (fun a : Fin 3 => vecQ (h3 a)) :=
+    hh_li.comp (fun a : Fin 3 => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+  have hT3 := riesz_T3_bound hn3 hv_pos hv_inj hh3_rels hh3_wt hh3_li hδ_nn
+  dsimp only at hT3
+  let V3 := Submodule.span ℚ (Set.range fun a : Fin 3 => vecQ (h3 a))
+  let T3 := (ternaryRels v).filter fun x => vecQ x ∈ V3
+  let O3 := O.filter fun x => vecQ x ∈ V3
+  let E3 := E.filter fun x => vecQ x ∈ V3
+  have hO3_eq : O3 = T3.filter (fun x => Odd (l1Weight x)) := by ext x; simp [O3, T3, O]; tauto
+  have hE3_eq : E3 = T3.filter (fun x => x ≠ 0 ∧ Even (l1Weight x)) := by ext x; simp [E3, T3, E]; tauto
+  have hE3_neg : ∀ e ∈ E3, -e ∈ E3 := fun e he => by
+    have h1 := Finset.mem_filter.mp he
+    have h2 := Finset.mem_filter.mp h1.1
+    refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨?_, neg_ne_zero.mpr h2.2.1, ?_⟩, ?_⟩
+    · refine mem_ternaryRels.mpr ⟨fun i => ?_, ?_⟩
+      · rcases (mem_ternaryRels.mp h2.1).1 i with h | h | h <;> simp [h]
+      · have ho := (mem_ternaryRels.mp h2.1).2
+        have hsum : ∑ i : Fin n, (-e) i * (v i : ℤ) = -(∑ i : Fin n, e i * (v i : ℤ)) := by
+          rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun i _ => by simp
+        rw [hsum, ho, neg_zero]
+    · have : l1Weight (-e) = l1Weight e := by unfold l1Weight; simp [Int.natAbs_neg]
+      rw [this]; exact h2.2.2
+    · have : vecQ (-e) = -vecQ e := by funext i; simp [vecQ]
+      rw [this]; exact V3.neg_mem h1.2
+  obtain ⟨K, K3, Krem, E3pos, hK_eq, hK_disj, hK3_sub, hKrem_sub, hK_uniq, _, _, hKrem_dbl, hE3pos_card, hE3pos_sub, hsplit_ineq⟩ :=
+    support_dedup_split_V3 hv_pos hv_inj hδ_nn V3 E3 (Finset.filter_subset _ _)
+      (fun e he => (Finset.mem_filter.mp he).2) hE3_neg
+  dsimp only at hK_eq hK_disj hK3_sub hKrem_sub hK_uniq hKrem_dbl hE3pos_card hE3pos_sub hsplit_ineq
+  let Orem := O \ O3
+  let ind : Finset (Fin n) → (Fin n → ZMod 2) := fun S i => if i ∈ S then 1 else 0
+  have hind_inj : Function.Injective ind := by
+    intro S1 S2 heq; ext i; have hi := congrFun heq i; simp only [ind] at hi
+    by_cases h1 : i ∈ S1 <;> by_cases h2 : i ∈ S2 <;> simp_all
+  have hind_supp : ∀ x ∈ O, ind (supp x) = suppVec x := fun x hx => by
+    funext i; have hter := (mem_ternaryRels.mp (Finset.mem_filter.mp hx).1).1 i
+    simp only [ind, supp, suppVec, Finset.mem_filter, Finset.mem_univ, true_and]
+    rcases hter with h1 | h1 | h1 <;> simp [h1]
+  -- Bound layer 3 count for ANY `Sset ⊆ Orem.image supp`:
+  let cnt3 := if w3 ≤ 10 then 5 else 4
+  have hcnt3_any : ∀ Sset : Finset (Finset (Fin n)), Sset ⊆ Orem.image supp →
+      (Sset.filter fun S => ind S ∈ oddCosets (fun a : Fin 4 => h ⟨a.1, by omega⟩)).card ≤ cnt3 := by
+    intro Sset hSsub
+    let L4 := oddCosets (fun a : Fin 4 => h ⟨a.1, by omega⟩)
+    let L3 := oddCosets h3
+    have hL4_card : L4.card = 8 := by
+      have hli4 : LinearIndependent ℚ (fun a : Fin 4 => vecQ (h ⟨a.1, by omega⟩)) :=
+        hh_li.comp (fun a : Fin 4 => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+      have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin 4 => vecQ (h ⟨a.1, by omega⟩)) :=
+        Submodule.subset_span ⟨⟨0, by omega⟩, rfl⟩
+      have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1
+      simpa using card_oddCosets_eq (by omega : 1 ≤ 4) (by omega : 4 ≤ n) hli4 h0_mem
+        ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2)
+    have hL3_sub : L3 ⊆ L4 := fun u hu => by
+      rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+      rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+      refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+      rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+    by_cases hw3_le10 : w3 ≤ 10
+    · dsimp only [cnt3]; simp only [hw3_le10, ↓reduceIte]
+      let u0 := suppVec (h3 0); let u1 := suppVec (h3 1); let u2 := suppVec (h3 2)
+      have hu_in_L4 : ({u0, u1, u2} : Finset _) ⊆ L4 := by
+        intro u hu
+        have hmem3 : ∀ a : Fin 3, suppVec (h3 a) ∈ L4 := fun a => hL3_sub (mem_oddCosets.mpr
+          ⟨mem_mod2Lattice.mpr ⟨h3 a, Submodule.subset_span ⟨a, rfl⟩, rfl⟩,
+            (mod2Parity_eq_one_iff_odd (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels a)).1)).mpr
+              (by rw [hh3_wt a]; decide)⟩)
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+        rcases hu with rfl | rfl | rfl
+        · exact hmem3 0
+        · exact hmem3 1
+        · exact hmem3 2
+      have hu_ne : ∀ a b : Fin 3, a ≠ b → suppVec (h3 a) ≠ suppVec (h3 b) := fun a b hab heq => by
+        have hprops := halfSum_halfDiff_props (hh3_rels a) (hh3_rels b) heq.symm
+        have h0or : halfSum (h3 a) (h3 b) = 0 ∨ halfDiff (h3 a) (h3 b) = 0 := by
+          by_contra hb; push Not at hb
+          have w1 := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hprops.1 hb.1
+          have w2 := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hprops.2.1 hb.2
+          have ws := hprops.2.2.1; rw [hh3_wt a] at ws; omega
+        have hli := Fintype.linearIndependent_iff.mp hh3_li
+        rcases h0or with hs0 | hd0
+        · have hba : h3 b = -h3 a := hprops.2.2.2.1.mp hs0
+          have hsum0 : vecQ (h3 a) + vecQ (h3 b) = 0 := by
+            funext idx; have hidx := congrFun hba idx
+            simp only [Pi.add_apply, Pi.neg_apply, vecQ, Pi.zero_apply] at hidx ⊢
+            rw [hidx]; push_cast; ring
+          have hdep := hli (fun i => (if i = a then (1 : ℚ) else 0) + (if i = b then 1 else 0)) (by
+            simp [add_smul, Finset.sum_add_distrib, ite_smul, hsum0]) a
+          simp [hab] at hdep
+        · have hba : h3 b = h3 a := hprops.2.2.2.2.1.mp hd0
+          have hsum0 : vecQ (h3 a) + -vecQ (h3 b) = 0 := by
+            funext idx; have hidx := congrFun hba idx
+            simp only [Pi.add_apply, Pi.neg_apply, vecQ, Pi.zero_apply] at hidx ⊢
+            rw [hidx]; ring
+          have hdep := hli (fun i => (if i = a then (1 : ℚ) else 0) + (if i = b then -1 else 0)) (by
+            simp [add_smul, Finset.sum_add_distrib, ite_smul, hsum0]) a
+          simp [hab] at hdep
+      have hcard3 : ({u0, u1, u2} : Finset _).card = 3 := by
+        rw [Finset.card_insert_of_notMem, Finset.card_pair (hu_ne 1 2 (by decide))]
+        simp [u0, u1, u2, hu_ne 0 1 (by decide), hu_ne 0 2 (by decide)]
+      have hsub : (Sset.filter fun S => ind S ∈ L4).image ind ⊆ L4 \ {u0, u1, u2} := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        have hSL4 := (Finset.mem_filter.mp hS).2
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (hSsub (Finset.mem_filter.mp hS).1)
+        have hxO := (Finset.mem_sdiff.mp hx).1
+        have hwt5 : 5 ≤ l1Weight x := le_trans hw3_ge5 (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+          (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+        have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+          rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+          congr 1; ext i; simp [ind, supp]
+        refine Finset.mem_sdiff.mpr ⟨hSL4, fun hmem => ?_⟩
+        have hwt_u : ∀ a : Fin 3, (Finset.univ.filter fun i : Fin n => suppVec (h3 a) i ≠ 0).card = 3 := fun a => by
+          have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels a)).1
+          rw [← hh3_wt a, ← supp_card_eq_l1Weight hb]; congr 1; ext i
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact suppVec_ne_zero_iff_mem_supp hb i
+        simp only [Finset.mem_insert, Finset.mem_singleton, u0, u1, u2] at hmem
+        rcases hmem with heq | heq | heq <;> [have h := hwt_u 0; have h := hwt_u 1; have h := hwt_u 2] <;>
+          (rw [← heq, hwt_ind] at h; omega)
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hu_in_L4, hL4_card, hcard3] at hc
+      omega
+    · dsimp only [cnt3]; simp only [hw3_le10, ↓reduceIte]
+      have hL3_card : L3.card = 4 := by
+        have h0_mem : vecQ (h3 0) ∈ V3 := Submodule.subset_span ⟨0, rfl⟩
+        have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 0)).1
+        simpa using card_oddCosets_eq (by omega : 1 ≤ 3) hn3 hh3_li h0_mem
+          ((mod2Parity_eq_one_iff_odd h0_box).mpr (by rw [hh3_wt 0]; decide))
+      have hsub : (Sset.filter fun S => ind S ∈ L4).image ind ⊆ L4 \ L3 := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        have hSL4 := (Finset.mem_filter.mp hS).2
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (hSsub (Finset.mem_filter.mp hS).1)
+        have hxO := (Finset.mem_sdiff.mp hx).1
+        have hwt11 : 11 ≤ l1Weight x := le_trans (by omega : 11 ≤ w3) (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+          (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+        refine Finset.mem_sdiff.mpr ⟨hSL4, fun huL3 => ?_⟩
+        obtain ⟨z, hzV, hzu⟩ := mem_mod2Lattice.mp (mem_oddCosets.mp huL3).1
+        have hle9 : (Finset.univ.filter fun i : Fin n => suppVec z i ≠ 0).card ≤ 9 := by
+          have hsb : (Finset.univ.filter fun i : Fin n => suppVec z i ≠ 0) ⊆ supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2) := by
+            intro i hi
+            have hzi_ne : z i ≠ 0 := by intro h0; have := (Finset.mem_filter.mp hi).2; simp [suppVec, h0] at this
+            rw [Submodule.mem_span_range_iff_exists_fun] at hzV; obtain ⟨c, hc⟩ := hzV
+            have hqi : vecQ z i ≠ 0 := by dsimp [vecQ]; exact_mod_cast hzi_ne
+            rw [← congrFun hc i] at hqi
+            simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, vecQ, Fin.sum_univ_three] at hqi
+            by_contra hnot
+            simp only [Finset.mem_union, not_or, supp, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hnot
+            rw [hnot.1.1, hnot.1.2, hnot.2] at hqi; simp at hqi
+          have hc0 : (supp (h3 0)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 0)).1), hh3_wt 0]
+          have hc1 : (supp (h3 1)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 1)).1), hh3_wt 1]
+          have hc2 : (supp (h3 2)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 2)).1), hh3_wt 2]
+          calc _ ≤ (supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2)).card := Finset.card_le_card hsb
+            _ ≤ (supp (h3 0) ∪ supp (h3 1)).card + (supp (h3 2)).card := Finset.card_union_le _ _
+            _ ≤ (supp (h3 0)).card + (supp (h3 1)).card + (supp (h3 2)).card := Nat.add_le_add_right (Finset.card_union_le _ _) _
+            _ = 9 := by omega
+        rw [hzu] at hle9
+        have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+          rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+          congr 1; ext i; simp [ind, supp]
+        omega
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hL3_sub, hL4_card, hL3_card] at hc
+      omega
+  -- Apply `dedup_layer_sum_le` to `Krem.image supp` (with `sh = 0`) and `Orem.image supp` (with `sh = 4, 6, 8`):
+  have hKrem_sub_img : Krem.image supp ⊆ Orem.image supp := Finset.image_subset_image hKrem_sub
+  have hKrem_bd := dedup_layer_sum_le hR4 hRn hh_O hh_li hh_span hh_greedy hδ_nn 0 (Krem.image supp) hKrem_sub_img cnt3
+    (hcnt3_any (Krem.image supp) hKrem_sub_img)
+  have hKrem_fil_eq : (Krem.image supp).filter (fun S => 0 + S.card ≤ n) = Krem.image supp :=
+    Finset.filter_true_of_mem fun S _ => by simpa using Finset.card_le_card (Finset.subset_univ S)
+  rw [hKrem_fil_eq] at hKrem_bd
+  simp only [zero_add] at hKrem_bd
+  have haux := sumDedup333Aux_ofFn n w3 (fun a : Fin R => l1Weight (h a))
+  set res := sumDedup333Aux n w3 seq 0 0 0 0 0
+  have hres_ra : ∑ x ∈ Krem, wR (l1Weight x) ≤ ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+    rw [hKrem_dbl wR]
+    refine le_trans hKrem_bd ?_
+    have heq_rhs : ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) =
+        ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          ((if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (l1Weight (h a))) := by
+      change (((sumDedup333Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).1 : ℝ) * δ +
+        ((sumDedup333Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.1 : ℝ)) / (dpScale30 : ℝ) = _
+      rw [haux.1, haux.2.1]
+      simp only [Nat.cast_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_div]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      have hha_le : l1Weight (h a) ≤ 30 := by
+        have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+        rw [← supp_card_eq_l1Weight hb]; have := Finset.card_le_card (Finset.subset_univ (supp (h a))); simp at this; omega
+      have hws := wScaled30_eq hha_le δ
+      push_cast; rw [← hws]; ring
+    rw [heq_rhs]
+    refine Finset.sum_le_sum fun a _ => ?_
+    have hha_le : l1Weight (h a) ≤ n := by
+      have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+      rw [← supp_card_eq_l1Weight hb]; simpa using Finset.card_le_card (Finset.subset_univ (supp (h a)))
+    simp only [hha_le, ↓reduceIte]
+    have hcnt_eq : (if a.1 = 3 then cnt3 else 2 ^ (a.1 - 1)) = (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) := by
+      dsimp only [cnt3]; by_cases h1 : a.1 = 3 <;> by_cases h2 : w3 ≤ 10 <;> simp [h1, h2]
+    rw [hcnt_eq]
+  -- Check `∑ x ∈ K, wR (l1Weight x) ≤ 2 * δ`:
+  have hK3_card : K3.card ≤ 8 := by
+    have h3_orth : ∀ k : Fin 3, ∑ i : Fin n, h3 k i * (v i : ℤ) = 0 := fun k => (mem_ternaryRels.mp (hh3_rels k)).2
+    have h := odd_ternary_in_span_card_le_two_pow (by omega : 1 ≤ 3) hh3_li h3_orth K3
+      (fun x hx => let hxO := (Finset.mem_filter.mp (hK3_sub hx)).1; ⟨(Finset.mem_filter.mp hxO).1, (Finset.mem_filter.mp hxO).2⟩)
+      (fun x hx => (Finset.mem_filter.mp (hK3_sub hx)).2)
+      (fun x hx y hy hsv => by
+        rcases hK_uniq x (hK_eq ▸ Finset.mem_union_left _ hx) y (hK_eq ▸ Finset.mem_union_left _ hy) hsv with rfl | rfl
+        · exact Or.inl rfl
+        · exact Or.inr (by simp))
+    simpa using h
+  have hK3_sum : ∑ x ∈ K3, wR (l1Weight x) ≤ δ + 3 := by
+    have hle : ∀ x ∈ K3, wR (l1Weight x) ≤ wR 3 := fun x hx => by
+      have hxO := (Finset.mem_filter.mp (hK3_sub hx)).1
+      have hne0 : x ≠ 0 := fun h0 => by have ho := (Finset.mem_filter.mp hxO).2; rw [h0, l1Weight_zero] at ho; exact Nat.not_odd_zero ho
+      exact wfn_anti_ge_one hδ_nn (by omega) (l1Weight_ge_three_rc hv_pos hv_inj (Finset.mem_filter.mp hxO).1 hne0)
+    calc ∑ x ∈ K3, wR (l1Weight x)
+        ≤ ∑ _x ∈ K3, wR 3 := Finset.sum_le_sum hle
+      _ = (K3.card : ℝ) * wR 3 := by rw [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ 8 * wR 3 := mul_le_mul_of_nonneg_right (by exact_mod_cast hK3_card) (hwR_nn 3)
+      _ = δ + 3 := by dsimp only [wR]; norm_num; ring
+  have hK_le_2d : ∑ x ∈ K, wR (l1Weight x) ≤ 2 * δ := by
+    rw [hK_eq, Finset.sum_union hK_disj]
+    rw [hw3_eq] at hchkK
+    have hpK := lfPasses30_sound hden hδ_ge hchkK
+    have hid : ((res.1 : ℝ) * δ + ((res.2.1 + 3 * dpScale30 : ℕ) : ℝ)) / (dpScale30 : ℝ) =
+        ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) + 3 := by
+      have hS : (dpScale30 : ℝ) ≠ 0 := by norm_num [dpScale30]
+      push_cast; field_simp [hS]; ring
+    rw [hid] at hpK
+    linarith
+  have hsplit := hsplit_ineq hK_le_2d
+  -- Bound the `E3pos` shift term using `hT3` (`|E3_4| ≤ 6`, `|E3_6| ≤ 24`, `|E3_8| ≤ 24`, all weights in `{4, 6, 8}`):
+  have hE3pos_wt : ∀ e ∈ E3pos, l1Weight e = 4 ∨ l1Weight e = 6 ∨ l1Weight e = 8 := by
+    intro e he
+    have he3 := hE3pos_sub he
+    have heT3 : e ∈ T3 := Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp (Finset.mem_filter.mp he3).1).1, (Finset.mem_filter.mp he3).2⟩
+    have hle9 := hT3.2.2.2.2 e heT3
+    have hne0 := (Finset.mem_filter.mp (Finset.mem_filter.mp he3).1).2.1
+    have hge3 := l1Weight_ge_three_rc hv_pos hv_inj (Finset.mem_filter.mp (Finset.mem_filter.mp he3).1).1 hne0
+    have hev := (Finset.mem_filter.mp (Finset.mem_filter.mp he3).1).2.2
+    obtain ⟨m, hm⟩ := hev; omega
+  have hE3p_cards :
+      (E3pos.filter fun e => l1Weight e = 4).card ≤ 3 ∧
+      (E3pos.filter fun e => l1Weight e = 6).card ≤ 12 ∧
+      (E3pos.filter fun e => l1Weight e = 8).card ≤ 12 := by
+    have h4 := hE3pos_card 4; have h6 := hE3pos_card 6; have h8 := hE3pos_card 8
+    rw [hE3_eq] at h4 h6 h8
+    have h4' : (T3.filter (fun x => x ≠ 0 ∧ Even (l1Weight x)) |>.filter (fun e => l1Weight e = 4)).card ≤ 6 := hT3.2.1
+    have h6' : (T3.filter (fun x => x ≠ 0 ∧ Even (l1Weight x)) |>.filter (fun e => l1Weight e = 6)).card ≤ 24 := hT3.2.2.1
+    have h8' : (T3.filter (fun x => x ≠ 0 ∧ Even (l1Weight x)) |>.filter (fun e => l1Weight e = 8)).card ≤ 24 := hT3.2.2.2.1
+    omega
+  have hsh_bd : ∀ we : ℕ,
+      ∑ S ∈ (Orem.image supp).filter (fun S => we + S.card ≤ n), 2 * wR (we + S.card) ≤
+        ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          if we + l1Weight (h a) ≤ n then
+            ((if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (we + l1Weight (h a)))
+          else 0 := fun we => by
+    have h1 := dedup_layer_sum_le hR4 hRn hh_O hh_li hh_span hh_greedy hδ_nn we (Orem.image supp) le_rfl cnt3
+      (hcnt3_any (Orem.image supp) le_rfl)
+    refine le_trans h1 (le_of_eq (Finset.sum_congr rfl fun a _ => ?_))
+    have hcnt_eq : (if a.1 = 3 then cnt3 else 2 ^ (a.1 - 1)) = (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) := by
+      dsimp only [cnt3]; by_cases h1 : a.1 = 3 <;> by_cases h2 : w3 ≤ 10 <;> simp [h1, h2]
+    rw [hcnt_eq]
+  have hE3_shift_le :
+      ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card) ≤
+        ((res.2.2.1 : ℝ) * δ + (res.2.2.2 : ℝ)) / (dpScale30 : ℝ) := by
+    let g_sh : ℕ → ℝ := fun we => ∑ S ∈ (Orem.image supp).filter (fun S => we + S.card ≤ n), 2 * wR (we + S.card)
+    have hpart : E3pos = (E3pos.filter fun e => l1Weight e = 4) ∪
+        ((E3pos.filter fun e => l1Weight e = 6) ∪ (E3pos.filter fun e => l1Weight e = 8)) := by
+      ext e; simp only [Finset.mem_union, Finset.mem_filter]; constructor
+      · intro he; rcases hE3pos_wt e he with h | h | h
+        · exact Or.inl ⟨he, h⟩
+        · exact Or.inr (Or.inl ⟨he, h⟩)
+        · exact Or.inr (Or.inr ⟨he, h⟩)
+      · rintro (⟨he, _⟩ | ⟨he, _⟩ | ⟨he, _⟩) <;> exact he
+    have hd1 : Disjoint (E3pos.filter fun e => l1Weight e = 4)
+        ((E3pos.filter fun e => l1Weight e = 6) ∪ (E3pos.filter fun e => l1Weight e = 8)) :=
+      Finset.disjoint_left.mpr fun e h1 h2 => by
+        have e1 := (Finset.mem_filter.mp h1).2
+        rcases Finset.mem_union.mp h2 with h6 | h8 <;> [have e2 := (Finset.mem_filter.mp h6).2; have e2 := (Finset.mem_filter.mp h8).2] <;> omega
+    have hd2 : Disjoint (E3pos.filter fun e => l1Weight e = 6) (E3pos.filter fun e => l1Weight e = 8) :=
+      Finset.disjoint_left.mpr fun e h1 h2 => by
+        have e1 := (Finset.mem_filter.mp h1).2; have e2 := (Finset.mem_filter.mp h2).2; omega
+    have hsum_eq : ∑ e ∈ E3pos, g_sh (l1Weight e) =
+        ((E3pos.filter fun e => l1Weight e = 4).card : ℝ) * g_sh 4 +
+        ((E3pos.filter fun e => l1Weight e = 6).card : ℝ) * g_sh 6 +
+        ((E3pos.filter fun e => l1Weight e = 8).card : ℝ) * g_sh 8 := by
+      conv_lhs => rw [hpart, Finset.sum_union hd1, Finset.sum_union hd2]
+      have hrew : ∀ w, ∑ e ∈ E3pos.filter (fun e => l1Weight e = w), g_sh (l1Weight e) =
+          ((E3pos.filter fun e => l1Weight e = w).card : ℝ) * g_sh w := fun w => by
+        calc ∑ e ∈ E3pos.filter (fun e => l1Weight e = w), g_sh (l1Weight e)
+            = ∑ _e ∈ E3pos.filter (fun e => l1Weight e = w), g_sh w :=
+              Finset.sum_congr rfl fun e he => by rw [(Finset.mem_filter.mp he).2]
+          _ = ((E3pos.filter fun e => l1Weight e = w).card : ℝ) * g_sh w := by
+              rw [Finset.sum_const, nsmul_eq_mul]
+      rw [hrew 4, hrew 6, hrew 8]; ring
+    have hg_nn : ∀ we, 0 ≤ g_sh we := fun we => Finset.sum_nonneg fun _ _ => mul_nonneg (by norm_num) (hwR_nn _)
+    have h312 : ∑ e ∈ E3pos, g_sh (l1Weight e) ≤ 3 * g_sh 4 + 12 * g_sh 6 + 12 * g_sh 8 := by
+      rw [hsum_eq]
+      have c4 : ((E3pos.filter fun e => l1Weight e = 4).card : ℝ) ≤ 3 := by exact_mod_cast hE3p_cards.1
+      have c6 : ((E3pos.filter fun e => l1Weight e = 6).card : ℝ) ≤ 12 := by exact_mod_cast hE3p_cards.2.1
+      have c8 : ((E3pos.filter fun e => l1Weight e = 8).card : ℝ) ≤ 12 := by exact_mod_cast hE3p_cards.2.2
+      nlinarith [hg_nn 4, hg_nn 6, hg_nn 8]
+    refine le_trans h312 ?_
+    have hterm : ∀ (we cap : ℕ),
+        (cap : ℝ) * g_sh we ≤ ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          if we + l1Weight (h a) ≤ n then
+            (((cap * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (we + l1Weight (h a)) : ℕ) : ℝ) * δ +
+             ((cap * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (we + l1Weight (h a)) : ℕ) : ℝ)) / (dpScale30 : ℝ)
+          else 0 := fun we cap => by
+      have h1 := mul_le_mul_of_nonneg_left (hsh_bd we) (Nat.cast_nonneg cap)
+      conv_rhs at h1 => rw [Finset.mul_sum]
+      refine le_trans h1 (le_of_eq (Finset.sum_congr rfl fun a _ => ?_))
+      by_cases hle : we + l1Weight (h a) ≤ n
+      · simp only [hle, ↓reduceIte]
+        have hws := wScaled30_eq (by omega : we + l1Weight (h a) ≤ 30) δ
+        push_cast; rw [← hws]; ring
+      · simp only [hle, ↓reduceIte, mul_zero]
+    have h4 := hterm 4 3; have h6 := hterm 6 12; have h8 := hterm 8 12
+    have hcomb : ((res.2.2.1 : ℝ) * δ + (res.2.2.2 : ℝ)) / (dpScale30 : ℝ) =
+        (∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          if 4 + l1Weight (h a) ≤ n then
+            (((3 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (4 + l1Weight (h a)) : ℕ) : ℝ) * δ +
+             ((3 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (4 + l1Weight (h a)) : ℕ) : ℝ)) / (dpScale30 : ℝ)
+          else 0) +
+        (∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          if 6 + l1Weight (h a) ≤ n then
+            (((12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (6 + l1Weight (h a)) : ℕ) : ℝ) * δ +
+             ((12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (6 + l1Weight (h a)) : ℕ) : ℝ)) / (dpScale30 : ℝ)
+          else 0) +
+        (∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+          if 8 + l1Weight (h a) ≤ n then
+            (((12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledA30 (8 + l1Weight (h a)) : ℕ) : ℝ) * δ +
+             ((12 * (if a.1 = 3 ∧ w3 ≤ 10 then 5 else 2 ^ (a.1 - 1)) * wScaledB30 (8 + l1Weight (h a)) : ℕ) : ℝ)) / (dpScale30 : ℝ)
+          else 0) := by
+      change (((sumDedup333Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.2.1 : ℝ) * δ +
+        ((sumDedup333Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.2.2 : ℝ)) / (dpScale30 : ℝ) = _
+      rw [haux.2.2.1, haux.2.2.2, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+      rw [Nat.cast_sum, Nat.cast_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_div]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      by_cases h4' : 4 + l1Weight (h a) ≤ n <;> by_cases h6' : 6 + l1Weight (h a) ≤ n <;>
+        by_cases h8' : 8 + l1Weight (h a) ≤ n <;>
+        simp only [h4', h6', h8', ↓reduceIte, Nat.cast_add, Nat.cast_zero, zero_add, add_zero] <;> ring
+    rw [hcomb]; norm_cast at h4 h6 h8; linarith
+  have hO_split : ∑ x ∈ O, wR (l1Weight x) = (∑ x ∈ O3, wR (l1Weight x)) + ∑ x ∈ O \ O3, wR (l1Weight x) := by
+    rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset (Finset.filter_subset _ _)]
+  have hE_split : ∑ x ∈ E, wR (l1Weight x) = (∑ x ∈ E3, wR (l1Weight x)) + ∑ x ∈ E \ E3, wR (l1Weight x) := by
+    rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset (Finset.filter_subset _ _)]
+  rw [hw3_eq] at hchkTot
+  have hpTot := lfPasses30_sound hden hδ_ge hchkTot
+  have hbase_id : ((5 * 67108864 + res.1 + res.2.2.1 : ℕ) : ℝ) * δ / (dpScale30 : ℝ) +
+      ((7 * 134217728 + res.2.1 + res.2.2.2 : ℕ) : ℝ) / (dpScale30 : ℝ) =
+      ((5 / 8 : ℝ) * δ + 7 / 4) + ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) +
+      ((res.2.2.1 : ℝ) * δ + (res.2.2.2 : ℝ)) / (dpScale30 : ℝ) := by
+    push_cast; norm_num [dpScale30]; ring
+  have hT3_1 : (∑ x ∈ O3, wR (l1Weight x)) - (∑ x ∈ E3, wR (l1Weight x)) ≤ (5 / 8 : ℝ) * δ + 7 / 4 := by
+    rw [hO3_eq, hE3_eq]; exact hT3.1
+  change (∑ x ∈ O, wR (l1Weight x)) - (∑ x ∈ E, wR (l1Weight x)) ≤ δ
+  have hpTot' : (((5 * 67108864 + res.1 + res.2.2.1 : ℕ) : ℝ) * δ +
+      ((7 * 134217728 + res.2.1 + res.2.2.2 : ℕ) : ℝ)) / (dpScale30 : ℝ) ≤ δ := hpTot
+  rw [add_div] at hpTot'
+  linarith [hO_split, hE_split, hT3_1, hsplit, hres_ra, hE3_shift_le, hbase_id, hpTot']
+
+private lemma checkSeq335_dedup_20_sound {R n : ℕ} (hn3 : 3 ≤ n) (hn20 : n ≤ 20) (hR3 : 3 ≤ R) (hRn : R ≤ n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
+    {h : Fin R → Fin n → ℤ}
+    (hh_O : ∀ a : Fin R, h a ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)))
+    (hh_li : LinearIndependent ℚ (fun a => vecQ (h a)))
+    (hh_span : ∀ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)),
+      vecQ x ∈ Submodule.span ℚ (Set.range fun a : Fin R => vecQ (h a)))
+    (hh_greedy : ∀ (j : Fin R) (x : Fin n → ℤ),
+      x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)) →
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin j.1 => vecQ (h ⟨a.1, by omega⟩)) →
+      l1Weight (h j) ≤ l1Weight x)
+    (h335 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 5)
+    {d_num d_den : ℕ} {δ : ℝ} (hden : 0 < d_den) (hδ_nn : 0 ≤ δ)
+    (hδ_ge : (d_num : ℝ) / (d_den : ℝ) ≤ δ)
+    (hchk : checkSeq335_dedup_20 n (List.ofFn fun a : Fin R => l1Weight (h a)) d_num d_den = true) :
+    (∑ x ∈ (ternaryRels v).filter (fun z => Odd (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) -
+    (∑ x ∈ (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z)), (δ + (l1Weight x : ℝ)) / (2 : ℝ) ^ l1Weight x) ≤ δ := by
+  classical
+  let O := (ternaryRels v).filter (fun z => Odd (l1Weight z))
+  let E := (ternaryRels v).filter (fun z => z ≠ 0 ∧ Even (l1Weight z))
+  let seq := List.ofFn (fun a : Fin R => l1Weight (h a))
+  let wR : ℕ → ℝ := fun k => (δ + (k : ℝ)) / (2 : ℝ) ^ k
+  have hwR_nn : ∀ k, 0 ≤ wR k := fun k => by dsimp only [wR]; positivity
+  change checkSeq335_dedup_20 n seq d_num d_den = true at hchk
+  unfold checkSeq335_dedup_20 at hchk
+  have hguard : (Nat.ble 4 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) &&
+      (listGetD seq 2 0 == 5) && Nat.ble 5 (listGetD seq 3 0)) = true := by
+    by_contra hf; simp [Bool.eq_false_iff.mpr hf] at hchk
+  simp only [hguard, ↓reduceIte, Bool.and_eq_true] at hchk
+  rcases hchk with ⟨⟨⟨hka, hkb⟩, hchk1⟩, hchk2⟩
+  simp only [seq, Bool.and_eq_true, ble_iff, beq_iff_eq, List.length_ofFn] at hguard
+  have hR4 : 4 ≤ R := hguard.1.1.1.1
+  have hw3_eq : listGetD seq 3 0 = l1Weight (h ⟨3, by omega⟩) := listGetD_ofFn _ (by omega)
+  have hw3_ge5 : 5 ≤ l1Weight (h ⟨3, by omega⟩) := by rw [← hw3_eq]; exact hguard.2
+  set w3 := l1Weight (h ⟨3, by omega⟩)
+  let h3 : Fin 3 → Fin n → ℤ := fun a => h ⟨a.1, by omega⟩
+  have hh3_wt : l1Weight (h3 0) = 3 ∧ l1Weight (h3 1) = 3 ∧ l1Weight (h3 2) = 5 := h335
+  have hh3_rels : ∀ a : Fin 3, h3 a ∈ ternaryRels v := fun a => (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).1
+  have hh3_li : LinearIndependent ℚ (fun a : Fin 3 => vecQ (h3 a)) :=
+    hh_li.comp (fun a : Fin 3 => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+  have hh3_greedy2 : ∀ x ∈ O,
+      vecQ x ∉ Submodule.span ℚ (Set.range fun a : Fin 2 => vecQ (h3 ⟨a.1, by omega⟩)) → 5 ≤ l1Weight x := by
+    intro x hx hxnot; have hgre := hh_greedy ⟨2, by omega⟩ x hx (by convert hxnot using 2)
+    rw [h335.2.2] at hgre; exact hgre
+  have hT3 := riesz_335_V3_bound hn3 hv_pos hv_inj hh3_rels h335 hh3_li hh3_greedy2 hδ_nn
+  dsimp only at hT3
+  let V3 := Submodule.span ℚ (Set.range fun a : Fin 3 => vecQ (h3 a))
+  let T3 := (ternaryRels v).filter fun x => vecQ x ∈ V3
+  let O3 := O.filter fun x => vecQ x ∈ V3
+  let Orem := O \ O3
+  let E3_4 := T3.filter fun x => x ≠ 0 ∧ l1Weight x = 4
+  have hO3_eq : O3 = T3.filter (fun x => Odd (l1Weight x)) := by ext x; simp [O3, T3, O]; tauto
+  have hO3_le_upper : ∑ x ∈ O3, wR (l1Weight x) ≤ (5 / 8 : ℝ) * δ + 9 / 4 := by
+    rw [hO3_eq]
+    by_cases hE4 : E3_4 = ∅
+    · have h1 := hT3.1 hE4; linarith
+    · have h1 := (hT3.2 hE4).1; linarith
+  let ind : Finset (Fin n) → (Fin n → ZMod 2) := fun S i => if i ∈ S then 1 else 0
+  have hind_inj : Function.Injective ind := by
+    intro S1 S2 heq; ext i; have hi := congrFun heq i; simp only [ind] at hi
+    by_cases h1 : i ∈ S1 <;> by_cases h2 : i ∈ S2 <;> simp_all
+  let L4 := oddCosets (fun a : Fin 4 => h ⟨a.1, by omega⟩)
+  let L3 := oddCosets h3
+  have hL4_card : L4.card = 8 := by
+    have hli4 : LinearIndependent ℚ (fun a : Fin 4 => vecQ (h ⟨a.1, by omega⟩)) :=
+      hh_li.comp (fun a : Fin 4 => (⟨a.1, by omega⟩ : Fin R)) (fun a b hab => Fin.ext (by simpa using congrArg Fin.val hab))
+    have h0_mem : vecQ (h ⟨0, by omega⟩) ∈ Submodule.span ℚ (Set.range fun a : Fin 4 => vecQ (h ⟨a.1, by omega⟩)) :=
+      Submodule.subset_span ⟨⟨0, by omega⟩, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).1).1
+    simpa using card_oddCosets_eq (by omega : 1 ≤ 4) (by omega : 4 ≤ n) hli4 h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (Finset.mem_filter.mp (hh_O ⟨0, by omega⟩)).2)
+  have hL3_sub : L3 ⊆ L4 := fun u hu => by
+    rw [mem_oddCosets, mem_mod2Lattice] at hu ⊢
+    rcases hu with ⟨⟨z, hz, rfl⟩, hp⟩
+    refine ⟨⟨z, Submodule.span_mono ?_ hz, rfl⟩, hp⟩
+    rintro _ ⟨a, rfl⟩; exact ⟨⟨a.1, by omega⟩, rfl⟩
+  have hL3_card : L3.card = 4 := by
+    have h0_mem : vecQ (h3 0) ∈ V3 := Submodule.subset_span ⟨0, rfl⟩
+    have h0_box := mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 0)).1
+    simpa using card_oddCosets_eq (by omega : 1 ≤ 3) hn3 hh3_li h0_mem
+      ((mod2Parity_eq_one_iff_odd h0_box).mpr (by rw [hh3_wt.1]; decide))
+  have hL3_wt_le11 : ∀ u ∈ L3, (Finset.univ.filter fun i : Fin n => u i ≠ 0).card ≤ 11 := by
+    intro u hu; obtain ⟨z, hzV, rfl⟩ := mem_mod2Lattice.mp (mem_oddCosets.mp hu).1
+    have hsb : (Finset.univ.filter fun i : Fin n => suppVec z i ≠ 0) ⊆ supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2) := by
+      intro i hi
+      have hzi_ne : z i ≠ 0 := by intro h0; have := (Finset.mem_filter.mp hi).2; simp [suppVec, h0] at this
+      rw [Submodule.mem_span_range_iff_exists_fun] at hzV; obtain ⟨c, hc⟩ := hzV
+      have hqi : vecQ z i ≠ 0 := by dsimp [vecQ]; exact_mod_cast hzi_ne
+      rw [← congrFun hc i] at hqi
+      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, vecQ, Fin.sum_univ_three] at hqi
+      by_contra hnot
+      simp only [Finset.mem_union, not_or, supp, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hnot
+      rw [hnot.1.1, hnot.1.2, hnot.2] at hqi; simp at hqi
+    have hc0 : (supp (h3 0)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 0)).1), hh3_wt.1]
+    have hc1 : (supp (h3 1)).card = 3 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 1)).1), hh3_wt.2.1]
+    have hc2 : (supp (h3 2)).card = 5 := by rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels 2)).1), hh3_wt.2.2]
+    calc _ ≤ (supp (h3 0) ∪ supp (h3 1) ∪ supp (h3 2)).card := Finset.card_le_card hsb
+      _ ≤ (supp (h3 0) ∪ supp (h3 1)).card + (supp (h3 2)).card := Finset.card_union_le _ _
+      _ ≤ (supp (h3 0)).card + (supp (h3 1)).card + (supp (h3 2)).card := Nat.add_le_add_right (Finset.card_union_le _ _) _
+      _ = 11 := by omega
+  have hu01_ne : suppVec (h3 0) ≠ suppVec (h3 1) := by
+    intro heq
+    have hprops := halfSum_halfDiff_props (hh3_rels 0) (hh3_rels 1) heq.symm
+    have h0or : halfSum (h3 0) (h3 1) = 0 ∨ halfDiff (h3 0) (h3 1) = 0 := by
+      by_contra hb; push Not at hb
+      have w1 := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hprops.1 hb.1
+      have w2 := l1Weight_ge_three_of_ne_zero hv_inj hv_pos hprops.2.1 hb.2
+      have ws := hprops.2.2.1; rw [hh3_wt.1] at ws; omega
+    have hli := Fintype.linearIndependent_iff.mp hh3_li
+    rcases h0or with hs0 | hd0
+    · have h10 : h3 1 = -h3 0 := hprops.2.2.2.1.mp hs0
+      have hdep := hli (fun i => if i = 0 then (1 : ℚ) else if i = 1 then 1 else 0) (by
+        rw [Fin.sum_univ_three]
+        simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte, one_smul, zero_smul, add_zero]
+        funext idx; have hidx := congrFun h10 idx
+        simp only [Pi.add_apply, Pi.neg_apply, vecQ, Pi.zero_apply] at hidx ⊢
+        rw [hidx]; push_cast; ring) 0
+      simp at hdep
+    · have h10 : h3 1 = h3 0 := hprops.2.2.2.2.1.mp hd0
+      have hdep := hli (fun i => if i = 0 then (1 : ℚ) else if i = 1 then -1 else 0) (by
+        rw [Fin.sum_univ_three]
+        simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte, one_smul, neg_smul, zero_smul, add_zero]
+        funext idx; have hidx := congrFun h10 idx
+        simp only [Pi.add_apply, Pi.neg_apply, vecQ, Pi.zero_apply] at hidx ⊢
+        rw [hidx]; ring) 0
+      simp at hdep
+  have hwt_u : ∀ a : Fin 3, (Finset.univ.filter fun i : Fin n => suppVec (h3 a) i ≠ 0).card = l1Weight (h3 a) := fun a => by
+    have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels a)).1
+    rw [← supp_card_eq_l1Weight hb]; congr 1; ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact suppVec_ne_zero_iff_mem_supp hb i
+  have hu02_ne : suppVec (h3 0) ≠ suppVec (h3 2) := fun heq => by
+    have h0 := hwt_u 0; have h2 := hwt_u 2; rw [heq, hh3_wt.1] at h0; rw [hh3_wt.2.2] at h2; omega
+  have hu12_ne : suppVec (h3 1) ≠ suppVec (h3 2) := fun heq => by
+    have h1 := hwt_u 1; have h2 := hwt_u 2; rw [heq, hh3_wt.2.1] at h1; rw [hh3_wt.2.2] at h2; omega
+  have hu_mem_L4 : ∀ a : Fin 3, suppVec (h3 a) ∈ L4 := fun a => hL3_sub (mem_oddCosets.mpr
+    ⟨mem_mod2Lattice.mpr ⟨h3 a, Submodule.subset_span ⟨a, rfl⟩, rfl⟩,
+      (mod2Parity_eq_one_iff_odd (mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels a)).1)).mpr
+        (Finset.mem_filter.mp (hh_O ⟨a.1, by omega⟩)).2⟩)
+  let cntK3 := if w3 ≤ 12 then 5 else 4
+  let cntO3 := if 13 ≤ w3 then 4 else if 7 ≤ w3 then 5 else 6
+  have hcnt_K : ∀ Sset : Finset (Finset (Fin n)), Sset ⊆ Orem.image supp → (∀ S ∈ Sset, S ∉ O3.image supp) →
+      (Sset.filter fun S => ind S ∈ L4).card ≤ cntK3 := by
+    intro Sset hSsub hnotO3
+    by_cases hw12 : w3 ≤ 12
+    · dsimp only [cntK3]; simp only [hw12, ↓reduceIte]
+      let U3 : Finset (Fin n → ZMod 2) := {suppVec (h3 0), suppVec (h3 1), suppVec (h3 2)}
+      have hU3_sub : U3 ⊆ L4 := by
+        intro u hu; simp only [U3, Finset.mem_insert, Finset.mem_singleton] at hu
+        rcases hu with rfl | rfl | rfl <;> exact hu_mem_L4 _
+      have hU3_card : U3.card = 3 := by
+        dsimp only [U3]; rw [Finset.card_insert_of_notMem, Finset.card_pair hu12_ne]; simp [hu01_ne, hu02_ne]
+      have hsub : (Sset.filter fun S => ind S ∈ L4).image ind ⊆ L4 \ U3 := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        refine Finset.mem_sdiff.mpr ⟨(Finset.mem_filter.mp hS).2, fun hmem => ?_⟩
+        have hSnot := hnotO3 S (Finset.mem_filter.mp hS).1
+        have hS_eq : ∀ a : Fin 3, ind S = suppVec (h3 a) → S = supp (h3 a) := fun a heq => by
+          ext i; have hi := congrFun heq i
+          have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (hh3_rels a)).1
+          have hiff := suppVec_ne_zero_iff_mem_supp hb i
+          simp only [ind] at hi; by_cases h1 : i ∈ S <;> simp only [h1, ↓reduceIte] at hi
+          · simp only [h1, true_iff]; exact hiff.mp (by rw [← hi]; decide)
+          · simp only [h1, false_iff]; intro hm; exact (hiff.mpr hm) hi.symm
+        simp only [U3, Finset.mem_insert, Finset.mem_singleton] at hmem
+        rcases hmem with heq | heq | heq
+        · exact hSnot (Finset.mem_image.mpr ⟨h3 0, Finset.mem_filter.mpr ⟨hh_O ⟨0, by omega⟩, Submodule.subset_span ⟨0, rfl⟩⟩, (hS_eq 0 heq).symm⟩)
+        · exact hSnot (Finset.mem_image.mpr ⟨h3 1, Finset.mem_filter.mpr ⟨hh_O ⟨1, by omega⟩, Submodule.subset_span ⟨1, rfl⟩⟩, (hS_eq 1 heq).symm⟩)
+        · exact hSnot (Finset.mem_image.mpr ⟨h3 2, Finset.mem_filter.mpr ⟨hh_O ⟨2, by omega⟩, Submodule.subset_span ⟨2, rfl⟩⟩, (hS_eq 2 heq).symm⟩)
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hU3_sub, hL4_card, hU3_card] at hc; omega
+    · dsimp only [cntK3]; simp only [hw12, ↓reduceIte]
+      have hsub : (Sset.filter fun S => ind S ∈ L4).image ind ⊆ L4 \ L3 := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (hSsub (Finset.mem_filter.mp hS).1)
+        have hxO := (Finset.mem_sdiff.mp hx).1
+        have hwt13 : 13 ≤ l1Weight x := le_trans (by omega : 13 ≤ w3) (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+          (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+        refine Finset.mem_sdiff.mpr ⟨(Finset.mem_filter.mp hS).2, fun hL3 => ?_⟩
+        have hle11 := hL3_wt_le11 _ hL3
+        have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+          rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+          congr 1; ext i; simp [ind, supp]
+        omega
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hL3_sub, hL4_card, hL3_card] at hc; omega
+  have hcnt_O : ((Orem.image supp).filter fun S => ind S ∈ L4).card ≤ cntO3 := by
+    dsimp only [cntO3]
+    by_cases hw13 : 13 ≤ w3
+    · simp only [hw13, ↓reduceIte]
+      have hsub : ((Orem.image supp).filter fun S => ind S ∈ L4).image ind ⊆ L4 \ L3 := by
+        intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hS).1
+        have hxO := (Finset.mem_sdiff.mp hx).1
+        have hwt13 : 13 ≤ l1Weight x := le_trans hw13 (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+          (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+        refine Finset.mem_sdiff.mpr ⟨(Finset.mem_filter.mp hS).2, fun hL3 => ?_⟩
+        have hle11 := hL3_wt_le11 _ hL3
+        have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+          rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+          congr 1; ext i; simp [ind, supp]
+        omega
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hL3_sub, hL4_card, hL3_card] at hc; omega
+    · simp only [hw13, ↓reduceIte]
+      by_cases hw7 : 7 ≤ w3
+      · simp only [hw7, ↓reduceIte]
+        let U3 : Finset (Fin n → ZMod 2) := {suppVec (h3 0), suppVec (h3 1), suppVec (h3 2)}
+        have hU3_sub : U3 ⊆ L4 := by
+          intro u hu; simp only [U3, Finset.mem_insert, Finset.mem_singleton] at hu
+          rcases hu with rfl | rfl | rfl <;> exact hu_mem_L4 _
+        have hU3_card : U3.card = 3 := by
+          dsimp only [U3]; rw [Finset.card_insert_of_notMem, Finset.card_pair hu12_ne]; simp [hu01_ne, hu02_ne]
+        have hsub : ((Orem.image supp).filter fun S => ind S ∈ L4).image ind ⊆ L4 \ U3 := by
+          intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+          obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hS).1
+          have hxO := (Finset.mem_sdiff.mp hx).1
+          have hwt7 : 7 ≤ l1Weight x := le_trans hw7 (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+            (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+          have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+            rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+            congr 1; ext i; simp [ind, supp]
+          refine Finset.mem_sdiff.mpr ⟨(Finset.mem_filter.mp hS).2, fun hmem => ?_⟩
+          simp only [U3, Finset.mem_insert, Finset.mem_singleton] at hmem
+          rcases hmem with heq | heq | heq
+          · have h := hwt_u 0; rw [← heq, hwt_ind, hh3_wt.1] at h; omega
+          · have h := hwt_u 1; rw [← heq, hwt_ind, hh3_wt.2.1] at h; omega
+          · have h := hwt_u 2; rw [← heq, hwt_ind, hh3_wt.2.2] at h; omega
+        have hc := Finset.card_le_card hsub
+        rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hU3_sub, hL4_card, hU3_card] at hc; omega
+      · simp only [hw7, ↓reduceIte]
+        let U2 : Finset (Fin n → ZMod 2) := {suppVec (h3 0), suppVec (h3 1)}
+        have hU2_sub : U2 ⊆ L4 := by
+          intro u hu; simp only [U2, Finset.mem_insert, Finset.mem_singleton] at hu
+          rcases hu with rfl | rfl <;> exact hu_mem_L4 _
+        have hU2_card : U2.card = 2 := Finset.card_pair hu01_ne
+        have hsub : ((Orem.image supp).filter fun S => ind S ∈ L4).image ind ⊆ L4 \ U2 := by
+          intro u hu; obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hu
+          obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hS).1
+          have hxO := (Finset.mem_sdiff.mp hx).1
+          have hwt5 : 5 ≤ l1Weight x := le_trans hw3_ge5 (hh_greedy ⟨3, by omega⟩ x hxO fun hv =>
+            (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mpr ⟨hxO, hv⟩))
+          have hwt_ind : (Finset.univ.filter fun i : Fin n => ind (supp x) i ≠ 0).card = l1Weight x := by
+            rw [← supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp hxO).1).1)]
+            congr 1; ext i; simp [ind, supp]
+          refine Finset.mem_sdiff.mpr ⟨(Finset.mem_filter.mp hS).2, fun hmem => ?_⟩
+          simp only [U2, Finset.mem_insert, Finset.mem_singleton] at hmem
+          rcases hmem with heq | heq
+          · have h := hwt_u 0; rw [← heq, hwt_ind, hh3_wt.1] at h; omega
+          · have h := hwt_u 1; rw [← heq, hwt_ind, hh3_wt.2.1] at h; omega
+        have hc := Finset.card_le_card hsub
+        rw [Finset.card_image_of_injective _ hind_inj, Finset.card_sdiff_of_subset hU2_sub, hL4_card, hU2_card] at hc; omega
+  have haux := sumDedup335Aux_ofFn n w3 (fun a : Fin R => l1Weight (h a))
+  set res := sumDedup335Aux n w3 seq 0 0 0 0 0
+  rw [hw3_eq] at hka hkb hchk1 hchk2
+  have hka' : 5 * 67108864 + res.1 ≤ 2 * dpScale30 := (ble_iff _ _).mp hka
+  have hkb' : (5 * 67108864 + res.1) * d_num + (9 * 134217728 + res.2.1) * d_den ≤ 2 * dpScale30 * d_num :=
+    (ble_iff _ _).mp hkb
+  have hK_2d_num := lf2Scale30_sound hden hδ_ge hka' hkb'
+  have hO_split : ∑ x ∈ O, wR (l1Weight x) = (∑ x ∈ O3, wR (l1Weight x)) + ∑ x ∈ Orem, wR (l1Weight x) := by
+    rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset (Finset.filter_subset _ _)]
+  change (∑ x ∈ O, wR (l1Weight x)) - (∑ x ∈ E, wR (l1Weight x)) ≤ δ
+  by_cases hE4 : E3_4 = ∅
+  · -- Case 1: `E3_4 = ∅`, ZERO `E` pairs spent on `O3` (`E3_spent = ∅`).
+    obtain ⟨K, K3, Krem, E3pos, hK_eq, hK_disj, hK3_sub, hKrem_sub, _, hKrem_not3, _, hKrem_dbl, _, hE3pos_sub, hsplit_ineq⟩ :=
+      support_dedup_split_V3 hv_pos hv_inj hδ_nn V3 ∅ (Finset.empty_subset _) (fun _ h => by cases h) (fun _ h => by cases h)
+    dsimp only at hK_eq hK_disj hK3_sub hKrem_sub hKrem_not3 hKrem_dbl hE3pos_sub hsplit_ineq
+    have hKrem_bd : ∑ x ∈ Krem, wR (l1Weight x) ≤ ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+      rw [hKrem_dbl wR]
+      have h1 := dedup_layer_sum_le hR4 hRn hh_O hh_li hh_span hh_greedy hδ_nn 0 (Krem.image supp)
+        (Finset.image_subset_image hKrem_sub) cntK3 (hcnt_K _ (Finset.image_subset_image hKrem_sub) hKrem_not3)
+      have hfil : (Krem.image supp).filter (fun S => 0 + S.card ≤ n) = Krem.image supp :=
+        Finset.filter_true_of_mem fun S _ => by simpa using Finset.card_le_card (Finset.subset_univ S)
+      rw [hfil] at h1; simp only [zero_add] at h1; refine le_trans h1 ?_
+      have heq_rhs : ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) =
+          ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+            ((if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (l1Weight (h a))) := by
+        change (((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).1 : ℝ) * δ +
+          ((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.1 : ℝ)) / (dpScale30 : ℝ) = _
+        rw [haux.1, haux.2.1]
+        simp only [Nat.cast_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_div]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        have hha_le : l1Weight (h a) ≤ 30 := by
+          have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+          rw [← supp_card_eq_l1Weight hb]; have := Finset.card_le_card (Finset.subset_univ (supp (h a))); simp at this; omega
+        have hws := wScaled30_eq hha_le δ; push_cast; rw [← hws]; ring
+      rw [heq_rhs]; refine Finset.sum_le_sum fun a _ => ?_
+      have hha_le : l1Weight (h a) ≤ n := by
+        have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+        rw [← supp_card_eq_l1Weight hb]; simpa using Finset.card_le_card (Finset.subset_univ (supp (h a)))
+      simp only [hha_le, ↓reduceIte]
+      have hcnt_eq : (if a.1 = 3 then cntK3 else 2 ^ (a.1 - 1)) = (if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1)) := by
+        dsimp only [cntK3]; by_cases h1 : a.1 = 3 <;> by_cases h2 : w3 ≤ 12 <;> simp [h1, h2]
+      rw [hcnt_eq]
+    have hK_le : ∑ x ∈ K, wR (l1Weight x) ≤ 2 * δ := by
+      rw [hK_eq, Finset.sum_union hK_disj]
+      have hK3_le : ∑ x ∈ K3, wR (l1Weight x) ≤ (5 / 8 : ℝ) * δ + 9 / 4 :=
+        le_trans (Finset.sum_le_sum_of_subset_of_nonneg hK3_sub fun _ _ _ => hwR_nn _) hO3_le_upper
+      have hid : (((5 * 67108864 + res.1 : ℕ) : ℝ) * δ + ((9 * 134217728 + res.2.1 : ℕ) : ℝ)) / (dpScale30 : ℝ) =
+          ((5 / 8 : ℝ) * δ + 9 / 4) + ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+        push_cast; norm_num [dpScale30]; ring
+      linarith
+    have hsp := hsplit_ineq hK_le
+    have hE3p_emp : E3pos = ∅ := Finset.subset_empty.mp hE3pos_sub
+    rw [hE3p_emp, Finset.sum_empty, add_zero, Finset.sdiff_empty] at hsp
+    have hp1 := lfPasses30_sound hden hδ_ge hchk1
+    have hid1 : (((37 * 8388608 + res.1 : ℕ) : ℝ) * δ + ((125 * 8388608 + res.2.1 : ℕ) : ℝ)) / (dpScale30 : ℝ) =
+        ((37 / 64 : ℝ) * δ + 125 / 64) + ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+      push_cast; norm_num [dpScale30]; ring
+    have hO3_le1 : ∑ x ∈ O3, wR (l1Weight x) ≤ (37 / 64 : ℝ) * δ + 125 / 64 := by rw [hO3_eq]; exact hT3.1 hE4
+    linarith
+  · -- Case 2: `E3_4 ≠ ∅`, spend ONE pair `{e0, -e0} ⊆ E3_4` of weight 4.
+    obtain ⟨e0, he0⟩ := Finset.ne_empty_iff_nonempty.mp hE4
+    have he0_T3 := (Finset.mem_filter.mp he0).1
+    have he0_ne0 := (Finset.mem_filter.mp he0).2.1
+    have he0_wt4 := (Finset.mem_filter.mp he0).2.2
+    have he0_E : e0 ∈ E := Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp he0_T3).1, he0_ne0, by rw [he0_wt4]; decide⟩
+    have he0_neg : e0 ≠ -e0 := fun h => he0_ne0 (funext fun i => by
+      have hi := congrFun h i; simp only [Pi.neg_apply] at hi; rw [Pi.zero_apply]; omega)
+    have hneg_E : -e0 ∈ E := by
+      have h1 := Finset.mem_filter.mp he0_E
+      refine Finset.mem_filter.mpr ⟨mem_ternaryRels.mpr ⟨fun i => ?_, ?_⟩, neg_ne_zero.mpr he0_ne0, ?_⟩
+      · rcases (mem_ternaryRels.mp h1.1).1 i with h | h | h <;> simp [h]
+      · have ho := (mem_ternaryRels.mp h1.1).2
+        have hsum : ∑ i : Fin n, (-e0) i * (v i : ℤ) = -(∑ i : Fin n, e0 i * (v i : ℤ)) := by
+          rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun i _ => by simp
+        rw [hsum, ho, neg_zero]
+      · have : l1Weight (-e0) = l1Weight e0 := by unfold l1Weight; simp [Int.natAbs_neg]
+        rw [this]; exact h1.2.2
+    let E3sp : Finset (Fin n → ℤ) := {e0, -e0}
+    have hE3sp_sub : E3sp ⊆ E := by
+      intro x hx; simp only [E3sp, Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl; exact he0_E; exact hneg_E
+    have hE3sp_V3 : ∀ e ∈ E3sp, vecQ e ∈ V3 := fun e he => by
+      simp only [E3sp, Finset.mem_insert, Finset.mem_singleton] at he
+      rcases he with rfl | rfl
+      · exact (Finset.mem_filter.mp he0_T3).2
+      · have : vecQ (-e0) = -vecQ e0 := by funext i; simp [vecQ]
+        rw [this]; exact V3.neg_mem (Finset.mem_filter.mp he0_T3).2
+    have hE3sp_neg : ∀ e ∈ E3sp, -e ∈ E3sp := fun e he => by
+      simp only [E3sp, Finset.mem_insert, Finset.mem_singleton] at he ⊢
+      rcases he with rfl | rfl; exact Or.inr rfl; exact Or.inl (neg_neg e0)
+    obtain ⟨K, K3, Krem, E3pos, hK_eq, hK_disj, hK3_sub, hKrem_sub, _, hKrem_not3, _, hKrem_dbl, hE3pos_card, hE3pos_sub, hsplit_ineq⟩ :=
+      support_dedup_split_V3 hv_pos hv_inj hδ_nn V3 E3sp hE3sp_sub hE3sp_V3 hE3sp_neg
+    dsimp only at hK_eq hK_disj hK3_sub hKrem_sub hKrem_not3 hKrem_dbl hE3pos_card hE3pos_sub hsplit_ineq
+    have hKrem_bd : ∑ x ∈ Krem, wR (l1Weight x) ≤ ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+      rw [hKrem_dbl wR]
+      have h1 := dedup_layer_sum_le hR4 hRn hh_O hh_li hh_span hh_greedy hδ_nn 0 (Krem.image supp)
+        (Finset.image_subset_image hKrem_sub) cntK3 (hcnt_K _ (Finset.image_subset_image hKrem_sub) hKrem_not3)
+      have hfil : (Krem.image supp).filter (fun S => 0 + S.card ≤ n) = Krem.image supp :=
+        Finset.filter_true_of_mem fun S _ => by simpa using Finset.card_le_card (Finset.subset_univ S)
+      rw [hfil] at h1; simp only [zero_add] at h1; refine le_trans h1 ?_
+      have heq_rhs : ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) =
+          ∑ a ∈ Finset.univ.filter (fun a : Fin R => 3 ≤ a.1),
+            ((if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1) : ℕ) : ℝ) * (2 * wR (l1Weight (h a))) := by
+        change (((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).1 : ℝ) * δ +
+          ((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.1 : ℝ)) / (dpScale30 : ℝ) = _
+        rw [haux.1, haux.2.1]
+        simp only [Nat.cast_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_div]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        have hha_le : l1Weight (h a) ≤ 30 := by
+          have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+          rw [← supp_card_eq_l1Weight hb]; have := Finset.card_le_card (Finset.subset_univ (supp (h a))); simp at this; omega
+        have hws := wScaled30_eq hha_le δ; push_cast; rw [← hws]; ring
+      rw [heq_rhs]; refine Finset.sum_le_sum fun a _ => ?_
+      have hha_le : l1Weight (h a) ≤ n := by
+        have hb := mem_ternaryBox.mpr (mem_ternaryRels.mp (Finset.mem_filter.mp (hh_O a)).1).1
+        rw [← supp_card_eq_l1Weight hb]; simpa using Finset.card_le_card (Finset.subset_univ (supp (h a)))
+      simp only [hha_le, ↓reduceIte]
+      have hcnt_eq : (if a.1 = 3 then cntK3 else 2 ^ (a.1 - 1)) = (if a.1 = 3 ∧ w3 ≤ 12 then 5 else 2 ^ (a.1 - 1)) := by
+        dsimp only [cntK3]; by_cases h1 : a.1 = 3 <;> by_cases h2 : w3 ≤ 12 <;> simp [h1, h2]
+      rw [hcnt_eq]
+    have hK_le : ∑ x ∈ K, wR (l1Weight x) ≤ 2 * δ := by
+      rw [hK_eq, Finset.sum_union hK_disj]
+      have hK3_le : ∑ x ∈ K3, wR (l1Weight x) ≤ (5 / 8 : ℝ) * δ + 9 / 4 :=
+        le_trans (Finset.sum_le_sum_of_subset_of_nonneg hK3_sub fun _ _ _ => hwR_nn _) hO3_le_upper
+      have hid : (((5 * 67108864 + res.1 : ℕ) : ℝ) * δ + ((9 * 134217728 + res.2.1 : ℕ) : ℝ)) / (dpScale30 : ℝ) =
+          ((5 / 8 : ℝ) * δ + 9 / 4) + ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) := by
+        push_cast; norm_num [dpScale30]; ring
+      linarith
+    have hsp := hsplit_ineq hK_le
+    have hE3sp_wt4 : ∀ e ∈ E3sp, l1Weight e = 4 := fun e he => by
+      simp only [E3sp, Finset.mem_insert, Finset.mem_singleton] at he
+      rcases he with rfl | rfl
+      · exact he0_wt4
+      · unfold l1Weight; simp [Int.natAbs_neg]; exact he0_wt4
+    have hE3sp_sum : ∑ e ∈ E3sp, wR (l1Weight e) = 2 * wR 4 := by
+      dsimp only [E3sp]; rw [Finset.sum_pair he0_neg, he0_wt4]
+      have : l1Weight (-e0) = 4 := by unfold l1Weight; simp [Int.natAbs_neg]; exact he0_wt4
+      rw [this]; ring
+    have hE3pos_card1 : E3pos.card = 1 := by
+      have h4 := hE3pos_card 4
+      have hfil1 : E3pos.filter (fun e => l1Weight e = 4) = E3pos :=
+        Finset.filter_true_of_mem fun e he => hE3sp_wt4 e (hE3pos_sub he)
+      have hfil2 : E3sp.filter (fun e => l1Weight e = 4) = E3sp := Finset.filter_true_of_mem hE3sp_wt4
+      rw [hfil1, hfil2, Finset.card_pair he0_neg] at h4; omega
+    have hsh4_le :
+        ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card) ≤
+          ((res.2.2.1 : ℝ) * δ + (res.2.2.2 : ℝ)) / (dpScale30 : ℝ) := by
+      have hrew : ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card) =
+          ∑ S ∈ (Orem.image supp).filter (fun S => 4 + S.card ≤ n), 2 * wR (4 + S.card) := by
+        calc ∑ e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => l1Weight e + S.card ≤ n), 2 * wR (l1Weight e + S.card)
+            = ∑ _e ∈ E3pos, ∑ S ∈ (Orem.image supp).filter (fun S => 4 + S.card ≤ n), 2 * wR (4 + S.card) :=
+              Finset.sum_congr rfl fun e he => by rw [hE3sp_wt4 e (hE3pos_sub he)]
+          _ = ∑ S ∈ (Orem.image supp).filter (fun S => 4 + S.card ≤ n), 2 * wR (4 + S.card) := by
+              rw [Finset.sum_const, hE3pos_card1, one_smul]
+      rw [hrew]
+      have h1 := dedup_layer_sum_le hR4 hRn hh_O hh_li hh_span hh_greedy hδ_nn 4 (Orem.image supp) le_rfl cntO3 hcnt_O
+      refine le_trans h1 (le_of_eq ?_)
+      change _ = (((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.2.1 : ℝ) * δ +
+        ((sumDedup335Aux n w3 (List.ofFn fun a : Fin R => l1Weight (h a)) 0 0 0 0 0).2.2.2 : ℝ)) / (dpScale30 : ℝ)
+      rw [haux.2.2.1, haux.2.2.2]
+      simp only [Nat.cast_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_div]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      by_cases hle : 4 + l1Weight (h a) ≤ n
+      · simp only [hle, ↓reduceIte]
+        have hws := wScaled30_eq (by omega : 4 + l1Weight (h a) ≤ 30) δ
+        dsimp only [cntO3]; rw [← hws]; push_cast; ring
+      · simp only [hle, ↓reduceIte, Nat.cast_zero, zero_mul, zero_add, zero_div]
+    have hE_split : ∑ e ∈ E, wR (l1Weight e) = (∑ e ∈ E3sp, wR (l1Weight e)) + ∑ e ∈ E \ E3sp, wR (l1Weight e) := by
+      rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hE3sp_sub]
+    have hO3_le2 : ∑ x ∈ O3, wR (l1Weight x) ≤ (40 / 64 : ℝ) * δ + 144 / 64 := by rw [hO3_eq]; exact (hT3.2 hE4).1
+    have hw4_eq : 2 * wR 4 = (8 / 64 : ℝ) * δ + 32 / 64 := by dsimp only [wR]; norm_num; ring
+    have hp2 := lfPasses30_sound hden hδ_ge hchk2
+    have hid2 : (((268435456 + res.1 + res.2.2.1 : ℕ) : ℝ) * δ + ((7 * 134217728 + res.2.1 + res.2.2.2 : ℕ) : ℝ)) / (dpScale30 : ℝ) =
+        ((1 / 2 : ℝ) * δ + 7 / 4) + ((res.1 : ℝ) * δ + (res.2.1 : ℝ)) / (dpScale30 : ℝ) +
+        ((res.2.2.1 : ℝ) * δ + (res.2.2.2 : ℝ)) / (dpScale30 : ℝ) := by
+      push_cast; norm_num [dpScale30]; ring
+    linarith
 
 private lemma checkSeqGen_20_sound {R n : ℕ} (hn20 : n ≤ 20) (hR1 : 1 ≤ R) (hRn : R ≤ n)
     {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
@@ -5210,12 +7038,12 @@ theorem checkSeqRR_20_sound {R a : ℕ} (hR1 : 1 ≤ R) (hRa : R ≤ a)
     rw [Bool.and_eq_true, ble_iff, ble_iff] at ha_rng
     obtain ⟨ha3, ha20⟩ := ha_rng
     change (if (Nat.ble 3 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) && (listGetD seq 2 0 == 3)) = true
-      then checkSeq333_20 a seq d_num d_den
+      then checkSeq333_20 a seq d_num d_den || checkSeq333_dedup_20 a seq d_num d_den
       else if (Nat.ble 7 a && Nat.ble 3 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) && (listGetD seq 2 0 == 5)) = true
-      then checkSeq335_20 a seq d_num d_den || checkSeqGen_20 a seq T d_num d_den
+      then checkSeq335_20 a seq d_num d_den || checkSeq335_dedup_20 a seq d_num d_den || checkSeqGen_20 a seq T d_num d_den
       else checkSeqGen_20 a seq T d_num d_den) = true at hchk
     by_cases h333 : (Nat.ble 3 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) && (listGetD seq 2 0 == 3)) = true
-    · simp only [h333, ↓reduceIte] at hchk
+    · simp only [h333, ↓reduceIte, Bool.or_eq_true] at hchk
       simp only [seq, Bool.and_eq_true, ble_iff, beq_iff_eq, List.length_ofFn] at h333
       obtain ⟨⟨⟨hR3, hs0⟩, hs1⟩, hs2⟩ := h333
       have hwt333 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 3 := by
@@ -5223,21 +7051,26 @@ theorem checkSeqRR_20_sound {R a : ℕ} (hR1 : 1 ≤ R) (hRa : R ≤ a)
         · simpa [seq, listGetD_ofFn _ (by omega : 0 < R)] using hs0
         · simpa [seq, listGetD_ofFn _ (by omega : 1 < R)] using hs1
         · simpa [seq, listGetD_ofFn _ (by omega : 2 < R)] using hs2
-      exact checkSeq333_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
-        hwt333 hden hδ_nn hδ_ge hchk
+      rcases hchk with hchk333 | hchkDed
+      · exact checkSeq333_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+          hwt333 hden hδ_nn hδ_ge hchk333
+      · exact checkSeq333_dedup_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_span hh_greedy
+          hwt333 hden hδ_nn hδ_ge hchkDed
     · simp only [h333, Bool.false_eq_true, ↓reduceIte] at hchk
       by_cases h335 : (Nat.ble 7 a && Nat.ble 3 seq.length && (listGetD seq 0 0 == 3) && (listGetD seq 1 0 == 3) && (listGetD seq 2 0 == 5)) = true
       · simp only [h335, ↓reduceIte, Bool.or_eq_true] at hchk
         simp only [seq, Bool.and_eq_true, ble_iff, beq_iff_eq, List.length_ofFn] at h335
         obtain ⟨⟨⟨⟨_, hR3⟩, hs0⟩, hs1⟩, hs2⟩ := h335
-        rcases hchk with hchk335 | hchkGen
-        · have hwt335 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 5 := by
-            refine ⟨?_, ?_, ?_⟩
-            · simpa [seq, listGetD_ofFn _ (by omega : 0 < R)] using hs0
-            · simpa [seq, listGetD_ofFn _ (by omega : 1 < R)] using hs1
-            · simpa [seq, listGetD_ofFn _ (by omega : 2 < R)] using hs2
-          exact checkSeq335_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
+        have hwt335 : l1Weight (h ⟨0, by omega⟩) = 3 ∧ l1Weight (h ⟨1, by omega⟩) = 3 ∧ l1Weight (h ⟨2, by omega⟩) = 5 := by
+          refine ⟨?_, ?_, ?_⟩
+          · simpa [seq, listGetD_ofFn _ (by omega : 0 < R)] using hs0
+          · simpa [seq, listGetD_ofFn _ (by omega : 1 < R)] using hs1
+          · simpa [seq, listGetD_ofFn _ (by omega : 2 < R)] using hs2
+        rcases hchk with (hchk335 | hchkDed) | hchkGen
+        · exact checkSeq335_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
             hwt335 hden hδ_nn hδ_ge hchk335
+        · exact checkSeq335_dedup_20_sound ha3 ha20 hR3 hRa hv_pos hv_inj hh_O hh_li hh_span hh_greedy
+            hwt335 hden hδ_nn hδ_ge hchkDed
         · exact checkSeqGen_20_sound ha20 hR1 hRa hv_pos hv_inj hh_O hh_li hh_mono hh_span hh_greedy
             T hno_det_full hden hδ_nn hδ_ge hchkGen
       · simp only [h335, Bool.false_eq_true, ↓reduceIte] at hchk
@@ -5249,7 +7082,35 @@ end ProfileRR
 
 /-! ### Generalized `checkProfileSC` Verifier and Soundness -/
 
-/-- Exact cumulative `K` capacity (`M_K(w)`) matching `scripts/gen_sc_scp_caps.py`. -/
+/-- Exact `codim = 1` weight-`w` count inside a hyperplane orthogonal to a weight-`k` vector in `F_2^a`. -/
+def codim1Sum (a w k : ℕ) : ℕ :=
+  ((List.range (min k w / 2 + 1)).map fun i =>
+    Nat.choose k (2 * i) * Nat.choose (a - k) (w - 2 * i)).sum
+
+/-- Maximum of `codim1Sum a w k` over `1 ≤ k ≤ a - 1`. -/
+def maxWtCodim1 (a w : ℕ) : ℕ :=
+  if a ≤ 1 || w > a then 0
+  else ((List.range (a - 1)).map fun i => codim1Sum a w (i + 1)).foldl max 0
+
+/-- Hyperplane-counting upper bound on the number of weight-`w` supports in an `F_2`-subspace
+of `Fin a → ZMod 2` of codimension `≥ codim` containing an odd-weight vector (`1 ∉ W^⊥`),
+given `b0 = Nat.choose a w` and `b1 = min (maxWtCodim1 a w) b0`. -/
+def hyperplaneCapFromB01 (codim b0 b1 : ℕ) : ℕ :=
+  if codim == 0 then b0
+  else
+    let c := min codim 20
+    let p2c := 2 ^ c
+    let p2cm1 := 2 ^ (c - 1)
+    min b1 (((p2c - 1) * b1 - (p2cm1 - 1) * b0) / p2cm1)
+
+/-- Hyperplane-counting upper bound on the number of weight-`w` supports in an `F_2`-subspace
+of `Fin a → ZMod 2` of codimension `≥ codim` containing an odd-weight vector (`1 ∉ W^⊥`). -/
+def hyperplaneOddWtCap (a codim w : ℕ) : ℕ :=
+  let b0 := Nat.choose a w
+  let b1 := min (maxWtCodim1 a w) b0
+  hyperplaneCapFromB01 codim b0 b1
+
+/-- Exact cumulative `K` capacity (`M_K(w)`) matching `tools/wbounds/src/sc_caps.rs::cum_k_bounds`. -/
 def cumKBound (a : ℕ) (s : List ℕ) (w : ℕ) : ℕ :=
   let jw := (s.filter (· ≤ w)).length
   if jw == 0 then 0
@@ -5257,7 +7118,7 @@ def cumKBound (a : ℕ) (s : List ℕ) (w : ℕ) : ℕ :=
     let ws := (List.range ((w - 1) / 2)).map (fun i => 2 * i + 3)
     let supAcc := ws.foldl (fun acc u =>
       let ju := (s.filter (· ≤ u)).length
-      if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) 0
+      if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) 0
     min (2 ^ jw) supAcc
 
 /-- Check a single nondecreasing odd weight sequence `s` of length `r` on support size `a`
@@ -5513,6 +7374,477 @@ private lemma odd_ternary_prefix_le_two_pow {a r : ℕ} {v : Fin a → ℕ}
   exact odd_ternary_in_span_card_le_two_pow hj1 (v := v) (h := hjf)
     hjf_li (fun k => hh_orth ⟨k.1, Nat.lt_of_lt_of_le k.2 hjr⟩) S hS_odd hS_span hS_uniq
 
+private lemma foldl_max_ge_mem {l : List ℕ} {init x : ℕ} (hx : x ∈ l) :
+    x ≤ l.foldl max init := by
+  induction l generalizing init with
+  | nil => cases hx
+  | cons y ys ih =>
+    rw [List.foldl_cons]
+    rcases List.mem_cons.mp hx with rfl | hmem
+    · have hge : ∀ (xs : List ℕ) (z : ℕ), z ≤ xs.foldl max z := by
+        intro xs; induction xs with
+        | nil => intro z; exact le_rfl
+        | cons a as iha => intro z; rw [List.foldl_cons]; exact le_trans (le_max_left z a) (iha _)
+      exact le_trans (le_max_right init x) (hge ys _)
+    · exact ih hmem
+
+private lemma hyperplane_div_mono {b0 b1 c1 c2 q : ℕ}
+    (hb : b1 ≤ b0) (hc2 : 1 ≤ c2) (hc12 : c2 ≤ c1)
+    (hq : q * 2 ^ (c1 - 1) + (2 ^ (c1 - 1) - 1) * b0 ≤ (2 ^ c1 - 1) * b1) :
+    q * 2 ^ (c2 - 1) + (2 ^ (c2 - 1) - 1) * b0 ≤ (2 ^ c2 - 1) * b1 := by
+  set m := 2 ^ (c1 - c2)
+  have hm1 : 1 ≤ m := Nat.one_le_pow _ 2 (by omega)
+  have hp1 : 2 ^ (c1 - 1) = m * 2 ^ (c2 - 1) := by
+    dsimp only [m]; rw [← pow_add]; congr 1; omega
+  have hp2 : 2 ^ c1 = 2 * 2 ^ (c1 - 1) := by
+    conv_lhs => rw [show c1 = (c1 - 1) + 1 by omega, pow_succ, mul_comm]
+  have hp2' : 2 ^ c2 = 2 * 2 ^ (c2 - 1) := by
+    conv_lhs => rw [show c2 = (c2 - 1) + 1 by omega, pow_succ, mul_comm]
+  rw [hp2] at hq
+  rw [hp2']
+  have hp_pos1 : 1 ≤ 2 ^ (c1 - 1) := Nat.one_le_pow _ 2 (by omega)
+  have hp_pos2 : 1 ≤ 2 ^ (c2 - 1) := Nat.one_le_pow _ 2 (by omega)
+  zify [hp_pos1, hp_pos2, show 1 ≤ 2 * 2 ^ (c1 - 1) by omega, show 1 ≤ 2 * 2 ^ (c2 - 1) by omega] at hq ⊢
+  have hp1z : (2 : ℤ) ^ (c1 - 1) = (m : ℤ) * (2 : ℤ) ^ (c2 - 1) := by exact_mod_cast hp1
+  rw [hp1z] at hq
+  have hbz : (b1 : ℤ) ≤ (b0 : ℤ) := by exact_mod_cast hb
+  have hm1z : (1 : ℤ) ≤ (m : ℤ) := by exact_mod_cast hm1
+  have hd : (m : ℤ) * ((q : ℤ) * (2 : ℤ) ^ (c2 - 1) + (2 : ℤ) ^ (c2 - 1) * (b0 : ℤ) -
+      2 * (2 : ℤ) ^ (c2 - 1) * (b1 : ℤ)) ≤ (b0 : ℤ) - (b1 : ℤ) := by linarith
+  by_cases hneg : (q : ℤ) * (2 : ℤ) ^ (c2 - 1) + (2 : ℤ) ^ (c2 - 1) * (b0 : ℤ) -
+      2 * (2 : ℤ) ^ (c2 - 1) * (b1 : ℤ) ≤ 0
+  · linarith
+  · push Not at hneg
+    have h1 : (q : ℤ) * (2 : ℤ) ^ (c2 - 1) + (2 : ℤ) ^ (c2 - 1) * (b0 : ℤ) -
+        2 * (2 : ℤ) ^ (c2 - 1) * (b1 : ℤ) ≤
+        (m : ℤ) * ((q : ℤ) * (2 : ℤ) ^ (c2 - 1) + (2 : ℤ) ^ (c2 - 1) * (b0 : ℤ) -
+          2 * (2 : ℤ) ^ (c2 - 1) * (b1 : ℤ)) := by nlinarith
+    linarith
+
+private lemma hyperplaneCapFromB01_mono {b0 b1 c1 c2 : ℕ} (hb : b1 ≤ b0) (hle : c2 ≤ c1) :
+    hyperplaneCapFromB01 c1 b0 b1 ≤ hyperplaneCapFromB01 c2 b0 b1 := by
+  unfold hyperplaneCapFromB01
+  by_cases hc2 : c2 = 0
+  · subst hc2
+    by_cases hc1 : c1 = 0
+    · subst hc1; simp
+    · simp only [beq_self_eq_true, ↓reduceIte, hc1, beq_iff_eq]
+      exact le_trans (min_le_left _ _) hb
+  · have hc1 : c1 ≠ 0 := by omega
+    simp only [hc1, hc2, beq_iff_eq, ↓reduceIte]
+    refine le_min (min_le_left _ _) ?_
+    set d1 := min c1 20
+    set d2 := min c2 20
+    have hd2 : 1 ≤ d2 := by omega
+    have hd12 : d2 ≤ d1 := by omega
+    set q := ((2 ^ d1 - 1) * b1 - (2 ^ (d1 - 1) - 1) * b0) / 2 ^ (d1 - 1)
+    by_cases hsub : (2 ^ (d1 - 1) - 1) * b0 ≤ (2 ^ d1 - 1) * b1
+    · have hq_mul : q * 2 ^ (d1 - 1) ≤ (2 ^ d1 - 1) * b1 - (2 ^ (d1 - 1) - 1) * b0 :=
+        Nat.div_mul_le_self ((2 ^ d1 - 1) * b1 - (2 ^ (d1 - 1) - 1) * b0) (2 ^ (d1 - 1))
+      have hq_ineq : q * 2 ^ (d1 - 1) + (2 ^ (d1 - 1) - 1) * b0 ≤ (2 ^ d1 - 1) * b1 := by omega
+      have hq2 := hyperplane_div_mono hb hd2 hd12 hq_ineq
+      have hq2' : q * 2 ^ (d2 - 1) ≤ (2 ^ d2 - 1) * b1 - (2 ^ (d2 - 1) - 1) * b0 := by omega
+      have hdiv := (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero (by positivity : 2 ^ (d2 - 1) ≠ 0))).mpr hq2'
+      exact le_trans (min_le_right _ _) hdiv
+    · have hq0 : q = 0 := by
+        dsimp only [q]
+        have hzero : (2 ^ d1 - 1) * b1 - (2 ^ (d1 - 1) - 1) * b0 = 0 := by omega
+        rw [hzero]; simp
+      exact le_trans (min_le_right _ _) (by rw [hq0]; exact Nat.zero_le _)
+
+private lemma card_powersetCard_even_inter {a u : ℕ} (T : Finset (Fin a)) :
+    ((Finset.univ : Finset (Fin a)).powersetCard u |>.filter
+      fun S => Even (S ∩ T).card).card = codim1Sum a u T.card := by
+  classical
+  set k := T.card
+  let A := ((Finset.univ : Finset (Fin a)).powersetCard u).filter fun S => Even (S ∩ T).card
+  let fib : ℕ → Finset (Finset (Fin a)) := fun i =>
+    A.filter fun S => (S ∩ T).card = 2 * i
+  have hpart : A = (Finset.range (min k u / 2 + 1)).biUnion fib := by
+    ext S; simp only [A, fib, Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter,
+      Finset.mem_powersetCard, Finset.subset_univ, true_and]
+    constructor
+    · rintro ⟨hSu, hEv⟩
+      obtain ⟨m, hm⟩ := hEv
+      have hle_k : (S ∩ T).card ≤ k := Finset.card_le_card Finset.inter_subset_right
+      have hle_u : (S ∩ T).card ≤ u := hSu ▸ Finset.card_le_card Finset.inter_subset_left
+      refine ⟨m, by omega, ⟨hSu, ⟨m, hm⟩⟩, by omega⟩
+    · rintro ⟨_, _, ⟨hSu, hEv⟩, _⟩; exact ⟨hSu, hEv⟩
+  have hdisj : Set.PairwiseDisjoint (Finset.range (min k u / 2 + 1) : Set ℕ) fib := by
+    intro i _ j _ hij; change Disjoint (fib i) (fib j)
+    rw [Finset.disjoint_left]; intro S h1 h2
+    have e1 := (Finset.mem_filter.mp h1).2
+    have e2 := (Finset.mem_filter.mp h2).2
+    omega
+  have hfib_card : ∀ i ∈ Finset.range (min k u / 2 + 1),
+      (fib i).card = Nat.choose k (2 * i) * Nat.choose (a - k) (u - 2 * i) := by
+    intro i hi
+    have hi_le : 2 * i ≤ u := by
+      have := Finset.mem_range.mp hi; omega
+    let B := T.powersetCard (2 * i) ×ˢ (Finset.univ \ T).powersetCard (u - 2 * i)
+    have hcardB : B.card = Nat.choose k (2 * i) * Nat.choose (a - k) (u - 2 * i) := by
+      rw [Finset.card_product, Finset.card_powersetCard, Finset.card_powersetCard]
+      have hc : (Finset.univ \ T).card = a - k := by
+        rw [Finset.card_sdiff_of_subset (Finset.subset_univ T), Finset.card_univ, Fintype.card_fin]
+      rw [hc]
+    rw [← hcardB]
+    have hsplit_union : ∀ S : Finset (Fin a), (S ∩ T) ∪ (S \ T) = S := fun S => by
+      ext x; simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]; tauto
+    refine Finset.card_bij (fun S _ => (S ∩ T, S \ T)) ?_ ?_ ?_
+    · intro S hS
+      have hSA := (Finset.mem_filter.mp hS).1
+      have hSt := (Finset.mem_filter.mp hS).2
+      have hSu := (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hSA).1).2
+      rw [Finset.mem_product, Finset.mem_powersetCard, Finset.mem_powersetCard]
+      refine ⟨⟨Finset.inter_subset_right, hSt⟩, ⟨fun x hx => by
+        rw [Finset.mem_sdiff] at hx ⊢; exact ⟨Finset.mem_univ x, hx.2⟩, ?_⟩⟩
+      have hdisjST : Disjoint (S ∩ T) (S \ T) := Finset.disjoint_left.mpr fun x h1 h2 =>
+        (Finset.mem_sdiff.mp h2).2 (Finset.mem_inter.mp h1).2
+      have hsum := Finset.card_union_of_disjoint hdisjST
+      rw [hsplit_union S, hSu, hSt] at hsum; dsimp only; omega
+    · intro S1 _ S2 _ heq
+      have h1 : S1 ∩ T = S2 ∩ T := congrArg Prod.fst heq
+      have h2 : S1 \ T = S2 \ T := congrArg Prod.snd heq
+      rw [← hsplit_union S1, ← hsplit_union S2, h1, h2]
+    · rintro ⟨P, Q⟩ hPQ
+      rw [Finset.mem_product, Finset.mem_powersetCard, Finset.mem_powersetCard] at hPQ
+      rcases hPQ with ⟨⟨hPT, hPcard⟩, ⟨hQT, hQcard⟩⟩
+      have hdisjPQ : Disjoint P Q := Finset.disjoint_left.mpr fun x hxP hxQ =>
+        (Finset.mem_sdiff.mp (hQT hxQ)).2 (hPT hxP)
+      have hint : (P ∪ Q) ∩ T = P := by
+        ext x; simp only [Finset.mem_inter, Finset.mem_union]
+        constructor
+        · rintro ⟨hxP | hxQ, hxT⟩
+          · exact hxP
+          · exact absurd hxT (Finset.mem_sdiff.mp (hQT hxQ)).2
+        · intro hxP; exact ⟨Or.inl hxP, hPT hxP⟩
+      have hsdiff : (P ∪ Q) \ T = Q := by
+        ext x; simp only [Finset.mem_sdiff, Finset.mem_union]
+        constructor
+        · rintro ⟨hxP | hxQ, hxT⟩
+          · exact absurd (hPT hxP) hxT
+          · exact hxQ
+        · intro hxQ; exact ⟨Or.inr hxQ, (Finset.mem_sdiff.mp (hQT hxQ)).2⟩
+      refine ⟨P ∪ Q, ?_, Prod.ext hint hsdiff⟩
+      simp only [fib, A, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · rw [Finset.card_union_of_disjoint hdisjPQ, hPcard, hQcard]; omega
+      · rw [hint, hPcard]; exact ⟨i, by omega⟩
+      · rw [hint, hPcard]
+  change A.card = codim1Sum a u k
+  rw [hpart, Finset.card_biUnion hdisj, Finset.sum_congr rfl hfib_card]
+  unfold codim1Sum
+  induction (min k u / 2 + 1) with
+  | zero => simp
+  | succ m ih =>
+    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
+    simp
+
+private lemma card_supps_le_hyperplaneOddWtCap {a r j u : ℕ} {v : Fin a → ℕ}
+    {h : Fin r → Fin a → ℤ}
+    (hh_li : LinearIndependent ℚ (fun k => vecQ (h k)))
+    (hh_orth : ∀ k : Fin r, ∑ i : Fin a, h k i * (v i : ℤ) = 0)
+    (hj1 : 1 ≤ j) (hjr : j ≤ r) (hja : j ≤ a) (hu_odd : Odd u)
+    (Ku : Finset (Fin a → ℤ))
+    (hKu_ter : ∀ x ∈ Ku, x ∈ ternaryRels v ∧ l1Weight x = u)
+    (hKu_span : ∀ x ∈ Ku, vecQ x ∈ Submodule.span ℚ
+      (Set.range fun k : Fin j => vecQ (h ⟨k.1, Nat.lt_of_lt_of_le k.2 hjr⟩))) :
+    (Ku.image supp).card ≤ hyperplaneOddWtCap a (a - j) u := by
+  classical
+  set supps := Ku.image supp
+  set b0 := Nat.choose a u
+  set b1 := min (maxWtCodim1 a u) b0
+  have hsupps_sub : supps ⊆ (Finset.univ : Finset (Fin a)).powersetCard u := by
+    intro S hS; obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS
+    refine Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, ?_⟩
+    rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hKu_ter x hx).1).1)]
+    exact (hKu_ter x hx).2
+  have hsupps_le_b0 : supps.card ≤ b0 := by simpa [b0] using Finset.card_le_card hsupps_sub
+  by_cases hcod0 : a - j = 0
+  · unfold hyperplaneOddWtCap hyperplaneCapFromB01
+    simp [hcod0]; exact hsupps_le_b0
+  by_cases hemp : supps = ∅
+  · rw [hemp, Finset.card_empty]; exact Nat.zero_le _
+  have hne : supps.Nonempty := Finset.ne_empty_iff_nonempty.mp hemp
+  obtain ⟨S0, hS0⟩ := hne
+  obtain ⟨x0, hx0, hS0_eq⟩ := Finset.mem_image.mp hS0
+  have hua : u ≤ a := by
+    have := (Finset.mem_powersetCard.mp (hsupps_sub hS0)).2
+    have hle := Finset.card_le_card (Finset.subset_univ S0)
+    simpa [this] using hle
+  have ha2 : 2 ≤ a := by omega
+  let hjf : Fin j → Fin a → ℤ := fun k => h ⟨k.1, Nat.lt_of_lt_of_le k.2 hjr⟩
+  have hjf_li : LinearIndependent ℚ (fun k => vecQ (hjf k)) :=
+    hh_li.comp (fun k : Fin j => (⟨k.1, Nat.lt_of_lt_of_le k.2 hjr⟩ : Fin r))
+      (fun a1 b1 hab => Fin.ext (by simpa using congrArg Fin.val hab))
+  obtain ⟨b, _, _, _, _, _, _, hsat, _, _⟩ := exists_saturated_basis_with_index hja hjf_li
+    (fun k => hh_orth ⟨k.1, Nat.lt_of_lt_of_le k.2 hjr⟩)
+  let L : (Fin a → ZMod 2) →ₗ[ZMod 2] (Fin j → ZMod 2) :=
+    { toFun := fun w k => ∑ i : Fin a, w i * (b k i : ZMod 2)
+      map_add' := fun w1 w2 => by ext k; simp [add_mul, Finset.sum_add_distrib]
+      map_smul' := fun c w => by
+        ext k; simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_assoc, Finset.mul_sum] }
+  let Kperp : Submodule (ZMod 2) (Fin a → ZMod 2) := LinearMap.ker L
+  set C := Module.finrank (ZMod 2) Kperp
+  have hC_ge : a - j ≤ C := by
+    have hrk := LinearMap.finrank_range_add_finrank_ker L
+    have hdom : Module.finrank (ZMod 2) (Fin a → ZMod 2) = a := by simp
+    have hrng : Module.finrank (ZMod 2) (LinearMap.range L) ≤ j := by
+      have h1 := Submodule.finrank_le (LinearMap.range L)
+      simpa using h1
+    have hker : Module.finrank (ZMod 2) (LinearMap.ker L) = C := rfl
+    omega
+  have hC_pos : 1 ≤ C := by omega
+  let U : Finset (Fin a → ZMod 2) := Finset.univ.filter fun w => w ∈ Kperp
+  have hU_card : U.card = 2 ^ C := by
+    have h1 : U.card = Fintype.card Kperp := by
+      rw [Fintype.card_subtype]
+    rw [h1, Module.card_eq_pow_finrank (K := ZMod 2) (V := Kperp)]
+    simp [C]
+  have h0_mem_U : (0 : Fin a → ZMod 2) ∈ U := Finset.mem_filter.mpr ⟨Finset.mem_univ _, Kperp.zero_mem⟩
+  have hU_erase_card : (U.erase 0).card = 2 ^ C - 1 := by
+    rw [Finset.card_erase_of_mem h0_mem_U, hU_card]
+  have horth_supp : ∀ x ∈ Ku, ∀ w ∈ U, ∑ i ∈ supp x, w i = 0 := by
+    intro x hx w hw
+    have hwK : w ∈ Kperp := (Finset.mem_filter.mp hw).2
+    obtain ⟨c, hc⟩ := hsat x (hKu_span x hx)
+    have hsum1 : ∑ i ∈ supp x, w i = ∑ i : Fin a, w i * (x i : ZMod 2) := by
+      unfold supp
+      rw [Finset.sum_filter]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      have hter := (mem_ternaryRels.mp (hKu_ter x hx).1).1 i
+      rcases hter with h1 | h1 | h1 <;> simp [h1]
+    rw [hsum1]
+    have hsum2 : ∑ i : Fin a, w i * (x i : ZMod 2) =
+        ∑ k : Fin j, (c k : ZMod 2) * (∑ i : Fin a, w i * (b k i : ZMod 2)) := by
+      have hxi : ∀ i : Fin a, (x i : ZMod 2) = ∑ k : Fin j, (c k : ZMod 2) * (b k i : ZMod 2) := fun i => by
+        have h1 := congrFun hc i
+        simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at h1
+        rw [h1]; push_cast; rfl
+      calc ∑ i : Fin a, w i * (x i : ZMod 2)
+          = ∑ i : Fin a, ∑ k : Fin j, (c k : ZMod 2) * (w i * (b k i : ZMod 2)) :=
+            Finset.sum_congr rfl fun i _ => by
+              rw [hxi i, Finset.mul_sum]
+              exact Finset.sum_congr rfl fun k _ => by ring
+        _ = ∑ k : Fin j, ∑ i : Fin a, (c k : ZMod 2) * (w i * (b k i : ZMod 2)) := Finset.sum_comm
+        _ = ∑ k : Fin j, (c k : ZMod 2) * (∑ i : Fin a, w i * (b k i : ZMod 2)) :=
+            Finset.sum_congr rfl fun k _ => (Finset.mul_sum _ _ _).symm
+    rw [hsum2]
+    refine Finset.sum_eq_zero fun k _ => ?_
+    have hk0 : L w k = 0 := congrFun (LinearMap.mem_ker.mp hwK) k
+    change (c k : ZMod 2) * L w k = 0
+    rw [hk0, mul_zero]
+  have h1_not_U : (fun _ : Fin a => (1 : ZMod 2)) ∉ U := by
+    intro h1U
+    have h0 := horth_supp x0 hx0 (fun _ => 1) h1U
+    simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at h0
+    have hcard0 : (supp x0).card = u := by
+      rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr (mem_ternaryRels.mp (hKu_ter x0 hx0).1).1)]
+      exact (hKu_ter x0 hx0).2
+    rw [hcard0] at h0
+    obtain ⟨m, rfl⟩ := hu_odd
+    push_cast at h0
+    have h2 : (2 : ZMod 2) = 0 := by decide
+    rw [h2, zero_mul, zero_add] at h0
+    exact one_ne_zero h0
+  have hz2 : ∀ z : ZMod 2, z = 0 ∨ z = 1 := by decide
+  have hadd2 : ∀ z : ZMod 2, z + z = 0 := by decide
+  let AllU := (Finset.univ : Finset (Fin a)).powersetCard u
+  have hH_le_b1 : ∀ w ∈ U.erase 0, (AllU.filter fun S => ∑ i ∈ S, w i = 0).card ≤ b1 := by
+    intro w hw
+    have hwU := (Finset.mem_erase.mp hw).2
+    have hw0 := (Finset.mem_erase.mp hw).1
+    have hw1 : w ≠ fun _ => 1 := fun heq => h1_not_U (heq ▸ hwU)
+    let Tw := Finset.univ.filter fun i : Fin a => w i ≠ 0
+    have hk_pos : 1 ≤ Tw.card := by
+      have hex : ∃ i, w i ≠ 0 := by by_contra hno; push Not at hno; exact hw0 (funext hno)
+      obtain ⟨i, hi⟩ := hex
+      exact Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
+    have hk_lt : Tw.card < a := by
+      have hex : ∃ i, w i = 0 := by
+        by_contra hno; push Not at hno
+        apply hw1; funext i
+        rcases hz2 (w i) with h0 | h1
+        · exact absurd h0 (hno i)
+        · exact h1
+      obtain ⟨i, hi⟩ := hex
+      have hss : Tw ⊂ Finset.univ := Finset.ssubset_iff_subset_ne.mpr
+        ⟨Finset.subset_univ _, fun heq => by
+          have : i ∈ Tw := heq.symm ▸ Finset.mem_univ i
+          exact (Finset.mem_filter.mp this).2 hi⟩
+      simpa using Finset.card_lt_card hss
+    have heq_fil : (AllU.filter fun S => ∑ i ∈ S, w i = 0) =
+        AllU.filter fun S => Even (S ∩ Tw).card := by
+      ext S; simp only [Finset.mem_filter]; constructor <;> rintro ⟨hS, hcond⟩ <;> refine ⟨hS, ?_⟩
+      · have hsum_eq : ∑ i ∈ S, w i = ((S ∩ Tw).card : ZMod 2) := by
+          have h1 : ∑ i ∈ S, w i = ∑ i ∈ S ∩ Tw, (1 : ZMod 2) := by
+            rw [← Finset.sum_subset Finset.inter_subset_left]
+            · refine Finset.sum_congr rfl fun i hi => ?_
+              have hwi := (Finset.mem_filter.mp (Finset.mem_inter.mp hi).2).2
+              rcases hz2 (w i) with h0 | h1
+              · exact absurd h0 hwi
+              · exact h1
+            · intro i hi hnot
+              by_contra hne0
+              exact hnot (Finset.mem_inter.mpr ⟨hi, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne0⟩⟩)
+          rw [h1, Finset.sum_const, nsmul_eq_mul, mul_one]
+        rw [hsum_eq, ZMod.natCast_eq_zero_iff] at hcond
+        exact even_iff_two_dvd.mpr hcond
+      · have hsum_eq : ∑ i ∈ S, w i = ((S ∩ Tw).card : ZMod 2) := by
+          have h1 : ∑ i ∈ S, w i = ∑ i ∈ S ∩ Tw, (1 : ZMod 2) := by
+            rw [← Finset.sum_subset Finset.inter_subset_left]
+            · refine Finset.sum_congr rfl fun i hi => ?_
+              have hwi := (Finset.mem_filter.mp (Finset.mem_inter.mp hi).2).2
+              rcases hz2 (w i) with h0 | h1
+              · exact absurd h0 hwi
+              · exact h1
+            · intro i hi hnot
+              by_contra hne0
+              exact hnot (Finset.mem_inter.mpr ⟨hi, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne0⟩⟩)
+          rw [h1, Finset.sum_const, nsmul_eq_mul, mul_one]
+        rw [hsum_eq, ZMod.natCast_eq_zero_iff]; exact even_iff_two_dvd.mp hcond
+    refine le_min ?_ (by simpa [AllU, b0] using Finset.card_le_card (Finset.filter_subset _ AllU))
+    rw [heq_fil, card_powersetCard_even_inter Tw]
+    unfold maxWtCodim1
+    have hcond_f : (a ≤ 1 || u > a) = false := by
+      have h1 : decide (a ≤ 1) = false := decide_eq_false (by omega)
+      have h2 : decide (u > a) = false := decide_eq_false (by omega)
+      simp [h1, h2]
+    simp only [hcond_f, Bool.false_eq_true, ↓reduceIte]
+    have hmem : codim1Sum a u Tw.card ∈ ((List.range (a - 1)).map fun i => codim1Sum a u (i + 1)) := by
+      rw [List.mem_map]
+      exact ⟨Tw.card - 1, List.mem_range.mpr (by omega), by congr 1; omega⟩
+    exact foldl_max_ge_mem hmem
+  have hsupps_le_b1 : supps.card ≤ b1 := by
+    have hUne : (U.erase 0).Nonempty := Finset.card_pos.mp (by
+      rw [hU_erase_card]; have : 2 ≤ 2 ^ C := le_trans (by decide : 2 ≤ 2 ^ 1) (Nat.pow_le_pow_right (by omega) hC_pos); omega)
+    obtain ⟨w, hw⟩ := hUne
+    have hsub : supps ⊆ AllU.filter fun S => ∑ i ∈ S, w i = 0 := fun S hS => by
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS
+      exact Finset.mem_filter.mpr ⟨hsupps_sub hS, horth_supp x hx w (Finset.mem_erase.mp hw).2⟩
+    exact le_trans (Finset.card_le_card hsub) (hH_le_b1 w hw)
+  -- Double-count `(w, S) ∈ (U.erase 0) ×ˢ AllU` with `∑ i ∈ S, w i = 0`:
+  let P := ((U.erase 0) ×ˢ AllU).filter fun p => ∑ i ∈ p.2, p.1 i = 0
+  have hP_upper : P.card ≤ (2 ^ C - 1) * b1 := by
+    have h1 : P.card = ∑ w ∈ U.erase 0, (AllU.filter fun S => ∑ i ∈ S, w i = 0).card := by
+      have hbi : P = (U.erase 0).biUnion fun w => (AllU.filter fun S => ∑ i ∈ S, w i = 0).image (fun S => (w, S)) := by
+        ext ⟨w, S⟩; simp [P]; tauto
+      rw [hbi, Finset.card_biUnion]
+      · refine Finset.sum_congr rfl fun w _ => Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.snd h
+      · intro w1 _ w2 _ hne; change Disjoint _ _; rw [Finset.disjoint_left]; intro p h1 h2
+        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
+        obtain ⟨_, _, heq⟩ := Finset.mem_image.mp h2
+        exact hne (congrArg Prod.fst heq).symm
+    rw [h1]
+    calc ∑ w ∈ U.erase 0, (AllU.filter fun S => ∑ i ∈ S, w i = 0).card
+        ≤ ∑ _w ∈ U.erase 0, b1 := Finset.sum_le_sum hH_le_b1
+      _ = (2 ^ C - 1) * b1 := by rw [Finset.sum_const, smul_eq_mul, hU_erase_card]
+  have hP_lower : supps.card * 2 ^ (C - 1) + (2 ^ (C - 1) - 1) * b0 ≤ P.card := by
+    have h1 : P.card = ∑ S ∈ AllU, ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card := by
+      have hbi : P = AllU.biUnion fun S => ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).image (fun w => (w, S)) := by
+        ext ⟨w, S⟩; simp [P]; tauto
+      rw [hbi, Finset.card_biUnion]
+      · refine Finset.sum_congr rfl fun S _ => Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.fst h
+      · intro S1 _ S2 _ hne; change Disjoint _ _; rw [Finset.disjoint_left]; intro p h1 h2
+        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
+        obtain ⟨_, _, heq⟩ := Finset.mem_image.mp h2
+        exact hne (congrArg Prod.snd heq).symm
+    have hfib_in : ∀ S ∈ supps, ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card = 2 ^ C - 1 := by
+      intro S hS
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS
+      have heq : (U.erase 0).filter (fun w => ∑ i ∈ supp x, w i = 0) = U.erase 0 :=
+        Finset.filter_true_of_mem fun w hw => horth_supp x hx w (Finset.mem_erase.mp hw).2
+      rw [heq, hU_erase_card]
+    have hfib_any : ∀ S ∈ AllU, 2 ^ (C - 1) - 1 ≤ ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card := by
+      intro S _
+      by_cases hall : ∀ w ∈ U, ∑ i ∈ S, w i = 0
+      · have heq : (U.erase 0).filter (fun w => ∑ i ∈ S, w i = 0) = U.erase 0 :=
+          Finset.filter_true_of_mem fun w hw => hall w (Finset.mem_erase.mp hw).2
+        rw [heq, hU_erase_card]
+        have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (by omega : C - 1 ≤ C)
+        omega
+      · push Not at hall
+        obtain ⟨w0, hw0U, hw0ne⟩ := hall
+        have hw0_1 : ∑ i ∈ S, w0 i = 1 := by
+          rcases hz2 (∑ i ∈ S, w0 i) with h | h
+          · exact absurd h hw0ne
+          · exact h
+        let U0 := U.filter fun w => ∑ i ∈ S, w i = 0
+        let U1 := U.filter fun w => ∑ i ∈ S, w i = 1
+        have hdisj01 : Disjoint U0 U1 := Finset.disjoint_left.mpr fun w h1 h2 => by
+          have e1 := (Finset.mem_filter.mp h1).2; have e2 := (Finset.mem_filter.mp h2).2
+          rw [e1] at e2; exact zero_ne_one e2
+        have hunion01 : U0 ∪ U1 = U := by
+          ext w; simp only [U0, U1, Finset.mem_union, Finset.mem_filter]; constructor
+          · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
+          · intro h; rcases hz2 (∑ i ∈ S, w i) with hs | hs
+            · exact Or.inl ⟨h, hs⟩
+            · exact Or.inr ⟨h, hs⟩
+        have hcard_eq : U0.card = U1.card := by
+          refine Finset.card_bij (fun w _ => w + w0) ?_ ?_ ?_
+          · intro w hw
+            have hwU := (Finset.mem_filter.mp hw).1
+            have hw0s := (Finset.mem_filter.mp hw).2
+            refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+              Kperp.add_mem (Finset.mem_filter.mp hwU).2 (Finset.mem_filter.mp hw0U).2⟩, ?_⟩
+            simp only [Pi.add_apply, Finset.sum_add_distrib, hw0s, hw0_1, zero_add]
+          · intro w1 _ w2 _ heq; exact add_right_cancel heq
+          · intro w hw
+            have hwU := (Finset.mem_filter.mp hw).1
+            have hw1s := (Finset.mem_filter.mp hw).2
+            refine ⟨w + w0, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+              Kperp.add_mem (Finset.mem_filter.mp hwU).2 (Finset.mem_filter.mp hw0U).2⟩, ?_⟩, ?_⟩
+            · simp only [Pi.add_apply, Finset.sum_add_distrib, hw1s, hw0_1]; decide
+            · funext i; simp only [Pi.add_apply]; rw [add_assoc, hadd2 (w0 i), add_zero]
+        have hU0_card : U0.card = 2 ^ (C - 1) := by
+          have hsum := Finset.card_union_of_disjoint hdisj01
+          rw [hunion01, hU_card, hcard_eq] at hsum
+          have hp2 : 2 ^ C = 2 * 2 ^ (C - 1) := by
+            conv_lhs => rw [show C = (C - 1) + 1 by omega, pow_succ, mul_comm]
+          omega
+        have h0_U0 : (0 : Fin a → ZMod 2) ∈ U0 := Finset.mem_filter.mpr ⟨h0_mem_U, by simp⟩
+        have heq_er : (U.erase 0).filter (fun w => ∑ i ∈ S, w i = 0) = U0.erase 0 := by
+          ext w; simp only [U0, Finset.mem_filter, Finset.mem_erase]
+          exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
+        rw [heq_er, Finset.card_erase_of_mem h0_U0, hU0_card]
+    have hsubA : supps ⊆ AllU := hsupps_sub
+    rw [h1]
+    conv_rhs => rw [← Finset.union_sdiff_of_subset hsubA, Finset.sum_union Finset.disjoint_sdiff]
+    have hAllU_card : AllU.card = b0 := by
+      dsimp only [AllU, b0]; rw [Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
+    have hsdiff_card : (AllU \ supps).card = b0 - supps.card := by
+      rw [Finset.card_sdiff_of_subset hsubA, hAllU_card]
+    have hsum1 : ∑ S ∈ supps, ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card =
+        supps.card * (2 ^ C - 1) := by
+      rw [Finset.sum_congr rfl hfib_in, Finset.sum_const, smul_eq_mul]
+    have hsum2 : (b0 - supps.card) * (2 ^ (C - 1) - 1) ≤
+        ∑ S ∈ AllU \ supps, ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card := by
+      calc (b0 - supps.card) * (2 ^ (C - 1) - 1)
+          = ∑ _S ∈ AllU \ supps, (2 ^ (C - 1) - 1) := by rw [Finset.sum_const, smul_eq_mul, hsdiff_card]
+        _ ≤ ∑ S ∈ AllU \ supps, ((U.erase 0).filter fun w => ∑ i ∈ S, w i = 0).card :=
+            Finset.sum_le_sum fun S hS => hfib_any S (Finset.mem_sdiff.mp hS).1
+    have hp2 : 2 ^ C = 2 * 2 ^ (C - 1) := by
+      conv_lhs => rw [show C = (C - 1) + 1 by omega, pow_succ, mul_comm]
+    have hp_pos : 1 ≤ 2 ^ (C - 1) := Nat.one_le_pow _ 2 (by omega)
+    have hstep : supps.card * 2 ^ (C - 1) + (2 ^ (C - 1) - 1) * b0 =
+        supps.card * (2 ^ C - 1) + (b0 - supps.card) * (2 ^ (C - 1) - 1) := by
+      rw [hp2]
+      zify [hsupps_le_b0, hp_pos, show 1 ≤ 2 * 2 ^ (C - 1) by omega]
+      ring
+    omega
+  have hmain : supps.card * 2 ^ (C - 1) + (2 ^ (C - 1) - 1) * b0 ≤ (2 ^ C - 1) * b1 :=
+    le_trans hP_lower hP_upper
+  unfold hyperplaneOddWtCap hyperplaneCapFromB01
+  simp only [hcod0, beq_iff_eq, ↓reduceIte]
+  refine le_min hsupps_le_b1 ?_
+  set c := min (a - j) 20
+  have hc1 : 1 ≤ c := by omega
+  have hcC : c ≤ C := by omega
+  have hred : supps.card * 2 ^ (c - 1) + (2 ^ (c - 1) - 1) * b0 ≤ (2 ^ c - 1) * b1 :=
+    hyperplane_div_mono (min_le_right _ _ : b1 ≤ b0) hc1 hcC hmain
+  have hred' : supps.card * 2 ^ (c - 1) ≤ (2 ^ c - 1) * b1 - (2 ^ (c - 1) - 1) * b0 := by omega
+  exact (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero (by positivity : 2 ^ (c - 1) ≠ 0))).mpr hred'
+
 private lemma card_K_le_cumKBound {a r : ℕ} {v : Fin a → ℕ}
     (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v)
     {h : Fin r → Fin a → ℤ}
@@ -5607,14 +7939,14 @@ private lemma card_K_le_cumKBound {a r : ℕ} {v : Fin a → ℕ}
     | cons x xs ih => intro init; rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, add_assoc]
   let layerFn : ℕ → ℕ := fun u =>
     let ju := (s.filter (· ≤ u)).length
-    if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)
+    if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)
   have hfold_eq : ws.foldl (fun acc u =>
       let ju := (s.filter (· ≤ u)).length
-      if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) 0 =
+      if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) 0 =
       (ws.map layerFn).sum := by
     have heq_f : (fun acc u =>
         let ju := (s.filter (· ≤ u)).length
-        if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) =
+        if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) =
         (fun acc u => acc + layerFn u) := by
       funext acc u; dsimp only [layerFn]; split_ifs <;> omega
     rw [heq_f, hfold_add, zero_add]
@@ -5624,7 +7956,7 @@ private lemma card_K_le_cumKBound {a r : ℕ} {v : Fin a → ℕ}
     let u := 2 * i + 3
     let Ku := K.filter fun x => l1Weight x = u
     set ju := (s.filter (· ≤ u)).length with hju_eq
-    change Ku.card ≤ if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)
+    change Ku.card ≤ if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)
     by_cases hju0 : ju = 0
     · simp only [hju0, beq_self_eq_true, ↓reduceIte]
       have hemp : Ku = ∅ := by
@@ -5635,6 +7967,9 @@ private lemma card_K_le_cumKBound {a r : ℕ} {v : Fin a → ℕ}
     simp only [hju0, beq_iff_eq, ↓reduceIte]
     have hju_pos : 1 ≤ ju := Nat.pos_of_ne_zero hju0
     have hju_le : ju ≤ r := (filter_le_length_iff_mono sFn hh_mono u).1
+    have hra : r ≤ a := by
+      have h1 := hh_li.fintype_card_le_finrank
+      simp at h1; exact h1
     refine le_min ?_ ?_
     · exact odd_ternary_prefix_le_two_pow hh_li hh_orth Ku
         (fun x hx => let hxO := hK_sub (Finset.mem_filter.mp hx).1; ⟨(Finset.mem_filter.mp hxO).1, (Finset.mem_filter.mp hxO).2⟩)
@@ -5666,18 +8001,16 @@ private lemma card_K_le_cumKBound {a r : ℕ} {v : Fin a → ℕ}
               simp_all [suppVec]
           rcases hK_uniq y hyK x0 (Finset.mem_filter.mp hx0).1 hsv with rfl | rfl <;> simp
         exact le_trans (Finset.card_le_card hsub) Finset.card_le_two
-      have hsupps_le : supps.card ≤ Nat.choose a u := by
-        have hsub : supps ⊆ (Finset.univ : Finset (Fin a)).powersetCard u := by
-          intro S hS; obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hS
-          refine Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, ?_⟩
-          have hx_ter := (mem_ternaryRels.mp (Finset.mem_filter.mp (hK_sub (Finset.mem_filter.mp hx).1)).1).1
-          rw [supp_card_eq_l1Weight (mem_ternaryBox.mpr hx_ter)]
-          exact (Finset.mem_filter.mp hx).2
-        simpa using Finset.card_le_card hsub
+      have hsupps_le : supps.card ≤ hyperplaneOddWtCap a (a - ju) u :=
+        card_supps_le_hyperplaneOddWtCap hh_li hh_orth hju_pos hju_le (le_trans hju_le hra)
+          ⟨i + 1, by dsimp [u]; omega⟩ Ku
+          (fun x hx => ⟨(Finset.mem_filter.mp (hK_sub (Finset.mem_filter.mp hx).1)).1, (Finset.mem_filter.mp hx).2⟩)
+          (fun x hx => hprefix_span u x (hK_sub (Finset.mem_filter.mp hx).1)
+            (le_of_eq (Finset.mem_filter.mp hx).2) ju hju_eq hju_le)
       calc Ku.card = ∑ S ∈ supps, (Ku.filter fun x => supp x = S).card := hpart
         _ ≤ ∑ _S ∈ supps, 2 := Finset.sum_le_sum hfib
         _ = 2 * supps.card := by simp [mul_comm]
-        _ ≤ 2 * Nat.choose a u := Nat.mul_le_mul_left 2 hsupps_le
+        _ ≤ 2 * hyperplaneOddWtCap a (a - ju) u := Nat.mul_le_mul_left 2 hsupps_le
   have hKw_sub : Kw ⊆ (Finset.range ((w - 1) / 2)).biUnion fun i => K.filter fun x => l1Weight x = 2 * i + 3 := by
     intro x hx
     have hxK := (Finset.mem_filter.mp hx).1
@@ -6363,49 +8696,91 @@ def abelWeightCoeff (nOdd dNum dDen w : ℕ) : ℕ :=
   if w < nOdd then (3 * dNum + (3 * w - 2) * dDen) * 2 ^ (nOdd - w - 2)
   else dNum + w * dDen
 
-def mkOddPrecomp (a nOdd dNum dDen : ℕ) : List (ℕ × ℕ × ℕ) :=
-  let comb := pascalRow a
+/-- Precomputed Pascal triangle rows `0..a` for fast kernel binomial lookups. -/
+def pascalTable (a : ℕ) : List (List ℕ) :=
+  (List.range (a + 1)).map pascalRow
+
+private lemma pascalTable_getD (a n k : ℕ) (hn : n ≤ a) :
+    ((pascalTable a).getD n []).getD k 0 = Nat.choose n k := by
+  unfold pascalTable
+  have hlt : n < ((List.range (a + 1)).map pascalRow).length := by simp; omega
+  have hget : ((List.range (a + 1)).map pascalRow).getD n [] = pascalRow n := by
+    simp [List.getD_eq_getElem?_getD, show n < a + 1 by omega]
+  rw [hget, pascalRow_getD]
+
+def codim1SumFast (pt : List (List ℕ)) (a w k : ℕ) : ℕ :=
+  let rowK := pt.getD k []
+  let rowAK := pt.getD (a - k) []
+  ((List.range (min k w / 2 + 1)).map fun i =>
+    rowK.getD (2 * i) 0 * rowAK.getD (w - 2 * i) 0).sum
+
+def maxWtCodim1Fast (pt : List (List ℕ)) (a w : ℕ) : ℕ :=
+  if a ≤ 1 || w > a then 0
+  else ((List.range (a - 1)).map fun i => codim1SumFast pt a w (i + 1)).foldl max 0
+
+private lemma maxWtCodim1Fast_eq (a w : ℕ) :
+    maxWtCodim1Fast (pascalTable a) a w = maxWtCodim1 a w := by
+  unfold maxWtCodim1Fast maxWtCodim1
+  split_ifs with h
+  · rfl
+  · congr 1
+    refine List.map_congr_left fun i hi => ?_
+    have hi_lt : i < a - 1 := List.mem_range.mp hi
+    unfold codim1SumFast codim1Sum
+    dsimp only
+    congr 1
+    refine List.map_congr_left fun j _ => ?_
+    rw [pascalTable_getD a (i + 1) (2 * j) (by omega),
+        pascalTable_getD a (a - (i + 1)) (w - 2 * j) (by omega)]
+
+def mkOddPrecomp (a nOdd dNum dDen : ℕ) : List (ℕ × ℕ × ℕ × ℕ) :=
+  let pt := pascalTable a
+  let comb := pt.getD a []
   (List.range ((nOdd - 1) / 2)).map fun i =>
     let w := 2 * i + 3
-    (w, 2 * comb.getD w 0, abelWeightCoeff nOdd dNum dDen w)
+    let b0 := comb.getD w 0
+    let b1 := min (maxWtCodim1Fast pt a w) b0
+    (w, b0, b1, abelWeightCoeff nOdd dNum dDen w)
 
-def abelPureKFastAux (s : List ℕ) : List (ℕ × ℕ × ℕ) → ℕ → ℕ → ℕ
+def abelPureKFastAux (a : ℕ) (s : List ℕ) : List (ℕ × ℕ × ℕ × ℕ) → ℕ → ℕ → ℕ
   | [], _, abelAcc => abelAcc
-  | (w, twoC, coeff) :: rest, supAcc, abelAcc =>
+  | (w, b0, b1, coeff) :: rest, supAcc, abelAcc =>
     let ju := countLe w s
     if ju == 0 then
-      abelPureKFastAux s rest supAcc abelAcc
+      abelPureKFastAux a s rest supAcc abelAcc
     else
+      let twoC := 2 * hyperplaneCapFromB01 (a - ju) b0 b1
       let supAcc' := supAcc + min (2 ^ ju) twoC
       let mw := min (2 ^ ju) supAcc'
-      abelPureKFastAux s rest supAcc' (abelAcc + mw * coeff)
+      abelPureKFastAux a s rest supAcc' (abelAcc + mw * coeff)
 
-def abelSCFastAux (s Ls : List ℕ) (T p : ℕ) :
-    List (ℕ × ℕ × ℕ) → ℕ → ℕ → ℕ
+def abelSCFastAux (a : ℕ) (s Ls : List ℕ) (T p : ℕ) :
+    List (ℕ × ℕ × ℕ × ℕ) → ℕ → ℕ → ℕ
   | [], _, abelAcc => abelAcc
-  | (w, twoC, coeff) :: rest, supAcc, abelAcc =>
+  | (w, b0, b1, coeff) :: rest, supAcc, abelAcc =>
     let ju := countLe w s
     if ju == 0 then
-      abelSCFastAux s Ls T p rest supAcc abelAcc
+      abelSCFastAux a s Ls T p rest supAcc abelAcc
     else
+      let twoC := 2 * hyperplaneCapFromB01 (a - ju) b0 b1
       let supAcc' := supAcc + min (2 ^ ju) twoC
       let cu := min (2 ^ ju) supAcc'
       let L := Ls.getD ju 0
       let mw := if L == 0 then cu else min cu (r6CountOddAux (s.take ju) L (1000 * w) w T p false)
-      abelSCFastAux s Ls T p rest supAcc' (abelAcc + mw * coeff)
+      abelSCFastAux a s Ls T p rest supAcc' (abelAcc + mw * coeff)
 
 def checkSeqProfileSCFast (a T dNum dDen rhs p : ℕ)
-    (pre : List (ℕ × ℕ × ℕ)) (s : List ℕ) : Bool :=
+    (pre : List (ℕ × ℕ × ℕ × ℕ)) (s : List ℕ) : Bool :=
   if p ≤ T then true
-  else if abelPureKFastAux s pre 0 0 ≤ rhs then true
+  else if abelPureKFastAux a s pre 0 0 ≤ rhs then true
   else if 4 * T < p then checkSeqRR_20 a T dNum dDen s
   else
     let r := s.length
     let Ls := (List.range (r + 1)).map (fun j => if j == 0 then 0 else r6EigL j p T)
-    decide (abelSCFastAux s Ls T p pre 0 0 ≤ rhs) || checkSeqRR_20 a T dNum dDen s
+    decide (abelSCFastAux a s Ls T p pre 0 0 ≤ rhs) || checkSeqRR_20 a T dNum dDen s
 
 def checkProfileSCAuxFast (r a T dNum dDen rhs : ℕ)
-    (pre : List (ℕ × ℕ × ℕ)) : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
+    (pre : List (ℕ × ℕ × ℕ × ℕ)) : ℕ → ℕ → ℕ → ℕ → List ℕ → Bool
   | 0, _, sumSf, prodSf, acc =>
     if sumSf < a || prodSf ≤ T then true
     else
@@ -6413,7 +8788,7 @@ def checkProfileSCAuxFast (r a T dNum dDen rhs : ℕ)
       else checkSeqProfileSCFast a T dNum dDen rhs prodSf pre acc
   | rem + 1, maxW, sumSf, prodSf, acc =>
     if prodSf * maxW ^ (rem + 1) ≤ T || sumSf + (rem + 1) * maxW < a then true
-    else if decide (rem + 1 ≤ 2) && decide (abelPureKFastAux (List.replicate (rem + 1) 3 ++ acc) pre 0 0 ≤ rhs) then true
+    else if decide (rem + 1 ≤ 2) && decide (abelPureKFastAux a (List.replicate (rem + 1) 3 ++ acc) pre 0 0 ≤ rhs) then true
     else
       let cnt := (maxW - 1) / 2
       (List.range cnt).all fun i =>
@@ -6431,7 +8806,7 @@ private def supSumPrefix (a : ℕ) (s : List ℕ) (k : ℕ) : ℕ :=
   ((List.range k).map fun i =>
     let u := 2 * i + 3
     let ju := (s.filter (· ≤ u)).length
-    if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)).sum
+    if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)).sum
 
 private lemma r6AbelSum_eq_map_sum (nOdd dNum dDen : ℕ) (M : ℕ → ℕ) :
     ((List.range ((nOdd - 1) / 2)).map fun i =>
@@ -6465,10 +8840,10 @@ private lemma cumKBound_eq_supSum (a : ℕ) (s : List ℕ) (k : ℕ) :
     | cons x xs ih => intro init; rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, add_assoc]
   let f : ℕ → ℕ := fun u =>
     let ju := (s.filter (· ≤ u)).length
-    if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)
+    if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)
   have heq : (fun acc u =>
       let ju := (s.filter (· ≤ u)).length
-      if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) =
+      if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) =
       fun acc u => acc + f u := by
     funext acc u; dsimp only [f]; split_ifs <;> omega
   dsimp only; rw [heq, hfold_add, zero_add, List.map_map]
@@ -6481,11 +8856,11 @@ private lemma list_range_drop_cons {n k : ℕ} (hk : k < n) :
   simp
 
 private lemma abelPureKFast_eq (a nOdd dNum dDen : ℕ) (s : List ℕ) :
-    abelPureKFastAux s (mkOddPrecomp a nOdd dNum dDen) 0 0 =
+    abelPureKFastAux a s (mkOddPrecomp a nOdd dNum dDen) 0 0 =
       r6AbelSum nOdd dNum dDen (cumKBound a s) := by
   have hgen : ∀ m k supAcc abelAcc, k + m = (nOdd - 1) / 2 →
       supAcc = supSumPrefix a s k →
-      abelPureKFastAux s ((mkOddPrecomp a nOdd dNum dDen).drop k) supAcc abelAcc =
+      abelPureKFastAux a s ((mkOddPrecomp a nOdd dNum dDen).drop k) supAcc abelAcc =
         abelAcc + (((List.range ((nOdd - 1) / 2)).drop k).map fun i =>
           let w := 2 * i + 3
           cumKBound a s w * abelWeightCoeff nOdd dNum dDen w).sum := by
@@ -6507,7 +8882,9 @@ private lemma abelPureKFast_eq (a nOdd dNum dDen : ℕ) (s : List ℕ) :
       have hdropR : (List.range ((nOdd - 1) / 2)).drop k =
           k :: (List.range ((nOdd - 1) / 2)).drop (k + 1) := list_range_drop_cons hk_lt
       have hdropP : (mkOddPrecomp a nOdd dNum dDen).drop k =
-          (2 * k + 3, 2 * (pascalRow a).getD (2 * k + 3) 0,
+          (2 * k + 3,
+            ((pascalTable a).getD a []).getD (2 * k + 3) 0,
+            min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0),
             abelWeightCoeff nOdd dNum dDen (2 * k + 3)) ::
           (mkOddPrecomp a nOdd dNum dDen).drop (k + 1) := by
         dsimp only [mkOddPrecomp]
@@ -6515,25 +8892,40 @@ private lemma abelPureKFast_eq (a nOdd dNum dDen : ℕ) (s : List ℕ) :
       rw [hdropP, hdropR, List.map_cons, List.sum_cons]
       dsimp only [abelPureKFastAux]
       have hju_eq : countLe (2 * k + 3) s = (s.filter (· ≤ 2 * k + 3)).length := countLe_eq _ s
-      have hch_eq : (pascalRow a).getD (2 * k + 3) 0 = Nat.choose a (2 * k + 3) :=
-        pascalRow_getD a (2 * k + 3)
+      have hch_eq : ((pascalTable a).getD a []).getD (2 * k + 3) 0 = Nat.choose a (2 * k + 3) :=
+        pascalTable_getD a a (2 * k + 3) le_rfl
+      have hm1_eq : maxWtCodim1Fast (pascalTable a) a (2 * k + 3) = maxWtCodim1 a (2 * k + 3) :=
+        maxWtCodim1Fast_eq a (2 * k + 3)
+      have hcap_eq : hyperplaneCapFromB01 (a - countLe (2 * k + 3) s)
+            (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+            (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)) =
+          hyperplaneOddWtCap a (a - (s.filter (· ≤ 2 * k + 3)).length) (2 * k + 3) := by
+        rw [hju_eq, hch_eq, hm1_eq]; rfl
       have hsup_succ :
           (if countLe (2 * k + 3) s == 0 then supAcc
-           else supAcc + min (2 ^ countLe (2 * k + 3) s) (2 * (pascalRow a).getD (2 * k + 3) 0)) =
+           else supAcc + min (2 ^ countLe (2 * k + 3) s)
+             (2 * hyperplaneCapFromB01 (a - countLe (2 * k + 3) s)
+               (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+               (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)))) =
             supSumPrefix a s (k + 1) := by
-        rw [hsup, hju_eq, hch_eq]
+        rw [hsup, hcap_eq, hju_eq]
         unfold supSumPrefix
         rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
         by_cases h0 : (s.filter (· ≤ 2 * k + 3)).length = 0 <;> simp [h0]
       have hcum_eq : cumKBound a s (2 * k + 3) =
           let ju := countLe (2 * k + 3) s
           if ju == 0 then 0
-          else min (2 ^ ju) (supAcc + min (2 ^ ju) (2 * (pascalRow a).getD (2 * k + 3) 0)) := by
-        rw [cumKBound_eq_supSum, hju_eq, hch_eq, hsup]
+          else min (2 ^ ju) (supAcc + min (2 ^ ju)
+            (2 * hyperplaneCapFromB01 (a - ju)
+              (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+              (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)))) := by
+        dsimp only
+        rw [cumKBound_eq_supSum, hcap_eq, hju_eq, hsup]
         by_cases hj0 : (s.filter (· ≤ 2 * k + 3)).length = 0
         · simp [hj0]
         · have hs1 : supSumPrefix a s (k + 1) =
-              supSumPrefix a s k + min (2 ^ (s.filter (· ≤ 2 * k + 3)).length) (2 * Nat.choose a (2 * k + 3)) := by
+              supSumPrefix a s k + min (2 ^ (s.filter (· ≤ 2 * k + 3)).length)
+                (2 * hyperplaneOddWtCap a (a - (s.filter (· ≤ 2 * k + 3)).length) (2 * k + 3)) := by
             unfold supSumPrefix
             rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
             simp [hj0]
@@ -6549,7 +8941,7 @@ private lemma abelPureKFast_eq (a nOdd dNum dDen : ℕ) (s : List ℕ) :
   exact r6AbelSum_eq_map_sum nOdd dNum dDen (cumKBound a s)
 
 private lemma abelSCFast_eq (a nOdd dNum dDen T p : ℕ) (s Ls : List ℕ) :
-    abelSCFastAux s Ls T p (mkOddPrecomp a nOdd dNum dDen) 0 0 =
+    abelSCFastAux a s Ls T p (mkOddPrecomp a nOdd dNum dDen) 0 0 =
       r6AbelSum nOdd dNum dDen (fun w =>
         let jw := (s.filter (· ≤ w)).length
         let cu := cumKBound a s w
@@ -6568,7 +8960,7 @@ private lemma abelSCFast_eq (a nOdd dNum dDen T p : ℕ) (s Ls : List ℕ) :
       else min cu (r6CountOddAux (s.take jw) L (1000 * w) w T p false)
   have hgen : ∀ m k supAcc abelAcc, k + m = (nOdd - 1) / 2 →
       supAcc = supSumPrefix a s k →
-      abelSCFastAux s Ls T p ((mkOddPrecomp a nOdd dNum dDen).drop k) supAcc abelAcc =
+      abelSCFastAux a s Ls T p ((mkOddPrecomp a nOdd dNum dDen).drop k) supAcc abelAcc =
         abelAcc + (((List.range ((nOdd - 1) / 2)).drop k).map fun i =>
           let w := 2 * i + 3
           Md1 w * abelWeightCoeff nOdd dNum dDen w).sum := by
@@ -6588,7 +8980,9 @@ private lemma abelSCFast_eq (a nOdd dNum dDen T p : ℕ) (s Ls : List ℕ) :
       have hdropR : (List.range ((nOdd - 1) / 2)).drop k =
           k :: (List.range ((nOdd - 1) / 2)).drop (k + 1) := list_range_drop_cons hk_lt
       have hdropP : (mkOddPrecomp a nOdd dNum dDen).drop k =
-          (2 * k + 3, 2 * (pascalRow a).getD (2 * k + 3) 0,
+          (2 * k + 3,
+            ((pascalTable a).getD a []).getD (2 * k + 3) 0,
+            min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0),
             abelWeightCoeff nOdd dNum dDen (2 * k + 3)) ::
           (mkOddPrecomp a nOdd dNum dDen).drop (k + 1) := by
         dsimp only [mkOddPrecomp]
@@ -6596,25 +8990,40 @@ private lemma abelSCFast_eq (a nOdd dNum dDen T p : ℕ) (s Ls : List ℕ) :
       rw [hdropP, hdropR, List.map_cons, List.sum_cons]
       dsimp only [abelSCFastAux]
       have hju_eq : countLe (2 * k + 3) s = (s.filter (· ≤ 2 * k + 3)).length := countLe_eq _ s
-      have hch_eq : (pascalRow a).getD (2 * k + 3) 0 = Nat.choose a (2 * k + 3) :=
-        pascalRow_getD a (2 * k + 3)
+      have hch_eq : ((pascalTable a).getD a []).getD (2 * k + 3) 0 = Nat.choose a (2 * k + 3) :=
+        pascalTable_getD a a (2 * k + 3) le_rfl
+      have hm1_eq : maxWtCodim1Fast (pascalTable a) a (2 * k + 3) = maxWtCodim1 a (2 * k + 3) :=
+        maxWtCodim1Fast_eq a (2 * k + 3)
+      have hcap_eq : hyperplaneCapFromB01 (a - countLe (2 * k + 3) s)
+            (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+            (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)) =
+          hyperplaneOddWtCap a (a - (s.filter (· ≤ 2 * k + 3)).length) (2 * k + 3) := by
+        rw [hju_eq, hch_eq, hm1_eq]; rfl
       have hsup_succ :
           (if countLe (2 * k + 3) s == 0 then supAcc
-           else supAcc + min (2 ^ countLe (2 * k + 3) s) (2 * (pascalRow a).getD (2 * k + 3) 0)) =
+           else supAcc + min (2 ^ countLe (2 * k + 3) s)
+             (2 * hyperplaneCapFromB01 (a - countLe (2 * k + 3) s)
+               (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+               (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)))) =
             supSumPrefix a s (k + 1) := by
-        rw [hsup, hju_eq, hch_eq]
+        rw [hsup, hcap_eq, hju_eq]
         unfold supSumPrefix
         rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
         by_cases h0 : (s.filter (· ≤ 2 * k + 3)).length = 0 <;> simp [h0]
       have hcum_eq : cumKBound a s (2 * k + 3) =
           let ju := countLe (2 * k + 3) s
           if ju == 0 then 0
-          else min (2 ^ ju) (supAcc + min (2 ^ ju) (2 * (pascalRow a).getD (2 * k + 3) 0)) := by
-        rw [cumKBound_eq_supSum, hju_eq, hch_eq, hsup]
+          else min (2 ^ ju) (supAcc + min (2 ^ ju)
+            (2 * hyperplaneCapFromB01 (a - ju)
+              (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+              (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0)))) := by
+        dsimp only
+        rw [cumKBound_eq_supSum, hcap_eq, hju_eq, hsup]
         by_cases hj0 : (s.filter (· ≤ 2 * k + 3)).length = 0
         · simp [hj0]
         · have hs1 : supSumPrefix a s (k + 1) =
-              supSumPrefix a s k + min (2 ^ (s.filter (· ≤ 2 * k + 3)).length) (2 * Nat.choose a (2 * k + 3)) := by
+              supSumPrefix a s k + min (2 ^ (s.filter (· ≤ 2 * k + 3)).length)
+                (2 * hyperplaneOddWtCap a (a - (s.filter (· ≤ 2 * k + 3)).length) (2 * k + 3)) := by
             unfold supSumPrefix
             rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
             simp [hj0]
@@ -6627,7 +9036,10 @@ private lemma abelSCFast_eq (a nOdd dNum dDen T p : ℕ) (s Ls : List ℕ) :
       · simp only [hj0, Bool.false_eq_true, ↓reduceIte] at hsup_succ hcum_eq ⊢
         have hMd_eq : Md1 (2 * k + 3) =
             let ju := countLe (2 * k + 3) s
-            let cu := min (2 ^ ju) (supAcc + min (2 ^ ju) (2 * (pascalRow a).getD (2 * k + 3) 0))
+            let cu := min (2 ^ ju) (supAcc + min (2 ^ ju)
+              (2 * hyperplaneCapFromB01 (a - ju)
+                (((pascalTable a).getD a []).getD (2 * k + 3) 0)
+                (min (maxWtCodim1Fast (pascalTable a) a (2 * k + 3)) (((pascalTable a).getD a []).getD (2 * k + 3) 0))))
             let L := Ls.getD ju 0
             if L == 0 then cu
             else min cu (r6CountOddAux (s.take ju) L (1000 * (2 * k + 3)) (2 * k + 3) T p false) := by
@@ -6651,9 +9063,11 @@ private lemma cumKBound_mono_filter (a : ℕ) {s1 s2 : List ℕ}
     | nil => intro i1 i2 hi _; exact hi
     | cons x xs ih => intro i1 i2 hi hf; exact ih _ _ (Nat.add_le_add hi (hf x)) hf
   let f1 : ℕ → ℕ := fun u =>
-    let ju := (s1.filter (· ≤ u)).length; if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)
+    let ju := (s1.filter (· ≤ u)).length
+    if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)
   let f2 : ℕ → ℕ := fun u =>
-    let ju := (s2.filter (· ≤ u)).length; if ju == 0 then 0 else min (2 ^ ju) (2 * Nat.choose a u)
+    let ju := (s2.filter (· ≤ u)).length
+    if ju == 0 then 0 else min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)
   have hf : ∀ u, f1 u ≤ f2 u := fun u => by
     dsimp only [f1, f2]
     have hu := hs u
@@ -6661,16 +9075,19 @@ private lemma cumKBound_mono_filter (a : ℕ) {s1 s2 : List ℕ}
     · simp [h1]
     · have h2 : (s2.filter (· ≤ u)).length ≠ 0 := by omega
       simp only [h1, h2, beq_iff_eq, ↓reduceIte]
-      exact min_le_min (Nat.pow_le_pow_right (by omega) hu) le_rfl
+      refine min_le_min (Nat.pow_le_pow_right (by omega) hu) (Nat.mul_le_mul_left 2 ?_)
+      exact hyperplaneCapFromB01_mono (min_le_right _ _) (Nat.sub_le_sub_left hu a)
   have hsup1 : ((List.range ((w - 1) / 2)).map (fun i => 2 * i + 3)).foldl (fun acc u =>
-      let ju := (s1.filter (· ≤ u)).length; if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) 0 ≤
+      let ju := (s1.filter (· ≤ u)).length
+      if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) 0 ≤
       ((List.range ((w - 1) / 2)).map (fun i => 2 * i + 3)).foldl (fun acc u =>
-        let ju := (s2.filter (· ≤ u)).length; if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) 0 := by
+        let ju := (s2.filter (· ≤ u)).length
+        if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) 0 := by
     have he1 : (fun acc u => let ju := (s1.filter (· ≤ u)).length
-        if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) = fun acc u => acc + f1 u := by
+        if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) = fun acc u => acc + f1 u := by
       funext acc u; dsimp only [f1]; split_ifs <;> omega
     have he2 : (fun acc u => let ju := (s2.filter (· ≤ u)).length
-        if ju == 0 then acc else acc + min (2 ^ ju) (2 * Nat.choose a u)) = fun acc u => acc + f2 u := by
+        if ju == 0 then acc else acc + min (2 ^ ju) (2 * hyperplaneOddWtCap a (a - ju) u)) = fun acc u => acc + f2 u := by
       funext acc u; dsimp only [f2]; split_ifs <;> omega
     rw [he1, he2]
     exact hfold_mono _ f1 f2 0 0 le_rfl hf
@@ -6786,7 +9203,7 @@ theorem checkProfileSC_of_fast {r a T dNum dDen : ℕ}
       · simp [hpr]
       · simp only [hpr, Bool.false_eq_true, ↓reduceIte] at hf ⊢
         by_cases hpk : (decide (rem + 1 ≤ 2) &&
-            decide (abelPureKFastAux (List.replicate (rem + 1) 3 ++ acc)
+            decide (abelPureKFastAux a (List.replicate (rem + 1) 3 ++ acc)
               (mkOddPrecomp a nOdd dNum dDen) 0 0 ≤ dNum * 2 ^ nOdd)) = true
         · rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hpk
           rw [abelPureKFast_eq] at hpk
@@ -6824,59 +9241,59 @@ def lookupCap (a : ℕ) : List (ℕ × ℕ) → ℕ
   | (k, v) :: ts => if a == k then v else lookupCap a ts
 
 /-- Exact profile Gram-determinant caps (`n = 17`, `r = 4..11`, `a = r+1..17`),
-computed by `scripts/gen_sc_scp_caps.py` at `rieszDelta 17 ≥ 7581/1000`. -/
+computed by `lr-wbounds sc-caps` at `rieszDelta 17 ≥ 7581/1000`. -/
 def scCap17 (r a : ℕ) : ℕ :=
   match r with
-  | 4 => lookupCap a [(5, 135), (6, 225), (7, 375), (8, 315), (9, 315), (10, 315), (11, 297), (12, 297), (13, 297), (14, 297), (15, 297), (16, 297), (17, 297)]
-  | 5 => lookupCap a [(6, 1125), (7, 2625), (8, 3125), (9, 2835), (10, 2835), (11, 2835), (12, 3267), (13, 3861), (14, 4563), (15, 4563), (16, 4563), (17, 5049)]
-  | 6 => lookupCap a [(7, 15625), (8, 21875), (9, 60025), (10, 60025), (11, 60025), (12, 60025), (13, 56875), (14, 59319), (15, 68445), (16, 91125), (17, 91125)]
-  | 7 => lookupCap a [(8, 153125), (9, 540225), (10, 756315), (11, 823543), (12, 823543), (13, 823543), (14, 823543), (15, 889785), (16, 1366875), (17, 1549125)]
-  | 8 => lookupCap a [(9, 5294205), (10, 6806835), (11, 7411887), (12, 33480783), (13, 33480783), (14, 33480783), (15, 33480783), (16, 33480783), (17, 33480783)]
-  | 9 => lookupCap a [(10, 61261515), (11, 66706983), (12, 301327047), (13, 368288613), (14, 368288613), (15, 435250179), (16, 435250179), (17, 473513931)]
-  | 10 => lookupCap a [(11, 600362847), (12, 3314597517), (13, 3917251611), (14, 6051754863), (15, 16505633837), (16, 16505633837), (17, 16505633837)]
-  | 11 => lookupCap a [(12, 36460572687), (13, 43089767721), (14, 77812273803), (15, 247584507555), (16, 247584507555), (17, 280595775229)]
+  | 4 => lookupCap a [(5, 135), (6, 169), (7, 253), (8, 253), (9, 253), (10, 253), (11, 253), (12, 253), (13, 253), (14, 253), (15, 253), (16, 253), (17, 253)]
+  | 5 => lookupCap a [(6, 1125), (7, 1933), (8, 2667), (9, 2667), (10, 2667), (11, 2779), (12, 2779), (13, 3284), (14, 3284), (15, 3790), (16, 3790), (17, 4295)]
+  | 6 => lookupCap a [(7, 13528), (8, 18666), (9, 36220), (10, 56178), (11, 56178), (12, 56178), (13, 56178), (14, 56178), (15, 56178), (16, 56838), (17, 64416)]
+  | 7 => lookupCap a [(8, 130658), (9, 325975), (10, 660861), (11, 807719), (12, 807719), (13, 807719), (14, 807719), (15, 842666), (16, 852564), (17, 966240)]
+  | 8 => lookupCap a [(9, 2293313), (10, 5947748), (11, 7269470), (12, 27163265), (13, 27163265), (14, 27163265), (15, 27163265), (16, 27163265), (17, 27163265)]
+  | 9 => lookupCap a [(10, 53529732), (11, 65425228), (12, 298795913), (13, 353122442), (14, 363507819), (15, 407448972), (16, 407448972), (17, 461775501)]
+  | 10 => lookupCap a [(11, 588827046), (12, 3286755036), (13, 3884346861), (14, 4725601647), (15, 16470692177), (16, 16470692177), (17, 16470692177)]
+  | 11 => lookupCap a [(12, 36154305391), (13, 42727815462), (14, 61432821403), (15, 247060382649), (16, 247060382649), (17, 280001767002)]
   | _ => 0
 
 /-- Exact profile Gram-determinant caps (`n = 18`, `r = 4..11`, `a = r+1..18`),
-computed by `scripts/gen_sc_scp_caps.py` at `rieszDelta 18 ≥ 8956/1000`. -/
+computed by `lr-wbounds sc-caps` at `rieszDelta 18 ≥ 8956/1000`. -/
 def scCap18 (r a : ℕ) : ℕ :=
   match r with
-  | 4 => lookupCap a [(5, 135), (6, 225), (7, 375), (8, 375), (9, 375), (10, 375), (11, 297), (12, 297), (13, 297), (14, 297), (15, 297), (16, 297), (17, 297), (18, 297)]
-  | 5 => lookupCap a [(6, 1125), (7, 2625), (8, 3125), (9, 2835), (10, 2835), (11, 2835), (12, 3267), (13, 3861), (14, 4563), (15, 4563), (16, 4563), (17, 5049), (18, 5049)]
-  | 6 => lookupCap a [(7, 15625), (8, 21875), (9, 42875), (10, 42875), (11, 42875), (12, 42875), (13, 42471), (14, 59319), (15, 68445), (16, 78975), (17, 78975), (18, 85833)]
-  | 7 => lookupCap a [(8, 153125), (9, 540225), (10, 540225), (11, 756315), (12, 756315), (13, 756315), (14, 771147), (15, 889785), (16, 1366875), (17, 1549125), (18, 1724463)]
-  | 8 => lookupCap a [(9, 5294205), (10, 4862025), (11, 7411887), (12, 33480783), (13, 33480783), (14, 33480783), (15, 33480783), (16, 33480783), (17, 33480783), (18, 38336139)]
-  | 9 => lookupCap a [(10, 43758225), (11, 66706983), (12, 301327047), (13, 368288613), (14, 368288613), (15, 435250179), (16, 435250179), (17, 473513931), (18, 651714363)]
-  | 10 => lookupCap a [(11, 600362847), (12, 3314597517), (13, 3917251611), (14, 4951435797), (15, 16505633837), (16, 16505633837), (17, 16505633837), (18, 16505633837)]
-  | 11 => lookupCap a [(12, 36460572687), (13, 43089767721), (14, 63664587657), (15, 247584507555), (16, 247584507555), (17, 280595775229), (18, 280595775229)]
+  | 4 => lookupCap a [(5, 135), (6, 169), (7, 253), (8, 253), (9, 253), (10, 253), (11, 253), (12, 253), (13, 253), (14, 253), (15, 253), (16, 253), (17, 253), (18, 253)]
+  | 5 => lookupCap a [(6, 854), (7, 1933), (8, 1933), (9, 2667), (10, 2667), (11, 2779), (12, 2779), (13, 3284), (14, 3284), (15, 3790), (16, 3790), (17, 4295), (18, 4295)]
+  | 6 => lookupCap a [(7, 13528), (8, 13528), (9, 27910), (10, 40127), (11, 40127), (12, 40127), (13, 40127), (14, 42692), (15, 49260), (16, 56838), (17, 64416), (18, 73005)]
+  | 7 => lookupCap a [(8, 94696), (9, 254813), (10, 517270), (11, 660861), (12, 660861), (13, 660861), (14, 660861), (15, 660861), (16, 852564), (17, 966240), (18, 1241081)]
+  | 8 => lookupCap a [(9, 2293313), (10, 4655428), (11, 7269470), (12, 15090703), (13, 27163265), (14, 27163265), (15, 27163265), (16, 27163265), (17, 27163265), (18, 27163265)]
+  | 9 => lookupCap a [(10, 41898852), (11, 65425228), (12, 190815726), (13, 353122442), (14, 353122442), (15, 407448972), (16, 407448972), (17, 461775501), (18, 461775501)]
+  | 10 => lookupCap a [(11, 588827046), (12, 2214165572), (13, 3884346861), (14, 4590591744), (15, 16470692177), (16, 16470692177), (17, 16470692177), (18, 16470692177)]
+  | 11 => lookupCap a [(12, 24355821283), (13, 42727815462), (14, 59677692670), (15, 247060382649), (16, 247060382649), (17, 280001767002), (18, 280001767002)]
   | _ => 0
 
 /-- Exact profile Gram-determinant caps (`n = 19`, `r = 4..11`, `a = r+1..19`),
-computed by `scripts/gen_sc_scp_caps.py` at `rieszDelta 19 ≥ 10431/1000`. -/
+computed by `lr-wbounds sc-caps` at `rieszDelta 19 ≥ 10431/1000`. -/
 def scCap19 (r a : ℕ) : ℕ :=
   match r with
-  | 4 => lookupCap a [(5, 135), (6, 225), (7, 189), (8, 189), (9, 243), (10, 243), (11, 297), (12, 297), (13, 297), (14, 297), (15, 297), (16, 297), (17, 297), (18, 297), (19, 297)]
-  | 5 => lookupCap a [(6, 1125), (7, 2625), (8, 2205), (9, 2625), (10, 2625), (11, 2673), (12, 3267), (13, 3861), (14, 3861), (15, 4455), (16, 4455), (17, 5049), (18, 5049), (19, 5049)]
-  | 6 => lookupCap a [(7, 15625), (8, 15435), (9, 39375), (10, 39375), (11, 37125), (12, 37125), (13, 42471), (14, 59319), (15, 68445), (16, 66825), (17, 75735), (18, 85833), (19, 95931)]
-  | 7 => lookupCap a [(8, 108045), (9, 420175), (10, 540225), (11, 756315), (12, 756315), (13, 756315), (14, 756315), (15, 889785), (16, 1184625), (17, 1342575), (18, 1459161), (19, 1630827)]
-  | 8 => lookupCap a [(9, 3781575), (10, 4862025), (11, 7411887), (12, 15752961), (13, 15752961), (14, 15752961), (15, 15752961), (16, 17769375), (17, 23236875), (18, 33826005), (19, 32764797)]
-  | 9 => lookupCap a [(10, 43758225), (11, 66706983), (12, 263063295), (13, 301327047), (14, 368288613), (15, 358722675), (16, 358722675), (17, 358722675), (18, 559607373), (19, 642694095)]
-  | 10 => lookupCap a [(11, 600362847), (12, 2711943423), (13, 3917251611), (14, 4706920449), (15, 11623211721), (16, 11623211721), (17, 11623211721), (18, 11623211721), (19, 11623211721)]
-  | 11 => lookupCap a [(12, 29831377653), (13, 43089767721), (14, 61189965837), (15, 247584507555), (16, 247584507555), (17, 275879879847), (18, 275879879847), (19, 269916805521)]
+  | 4 => lookupCap a [(5, 135), (6, 169), (7, 169), (8, 169), (9, 169), (10, 169), (11, 169), (12, 169), (13, 169), (14, 169), (15, 169), (16, 169), (17, 0), (18, 0), (19, 0)]
+  | 5 => lookupCap a [(6, 854), (7, 1933), (8, 1933), (9, 2575), (10, 2575), (11, 2575), (12, 2575), (13, 2575), (14, 2575), (15, 2575), (16, 2575), (17, 2872), (18, 2872), (19, 3210)]
+  | 6 => lookupCap a [(7, 13528), (8, 13528), (9, 25871), (10, 36220), (11, 36220), (12, 36220), (13, 36220), (14, 36220), (15, 38611), (16, 38611), (17, 43759), (18, 48818), (19, 54561)]
+  | 7 => lookupCap a [(8, 94696), (9, 232839), (10, 517270), (11, 660861), (12, 660861), (13, 660861), (14, 660861), (15, 660861), (16, 660861), (17, 722925), (18, 829900), (19, 927536)]
+  | 8 => lookupCap a [(9, 1790234), (10, 4655428), (11, 7269470), (12, 10657678), (13, 15090703), (14, 15090703), (15, 15090703), (16, 15090703), (17, 15090703), (18, 15785469), (19, 15785469)]
+  | 9 => lookupCap a [(10, 41898852), (11, 65425228), (12, 136296948), (13, 298795913), (14, 353122442), (15, 353122442), (16, 353122442), (17, 353122442), (18, 353122442), (19, 353122442)]
+  | 10 => lookupCap a [(11, 588827046), (12, 2214165572), (13, 3884346861), (14, 4590591744), (15, 11209239359), (16, 11209239359), (17, 11209239359), (18, 11209239359), (19, 11209239359)]
+  | 11 => lookupCap a [(12, 24355821283), (13, 42727815462), (14, 59677692670), (15, 214118998296), (16, 247060382649), (17, 266387915133), (18, 266387915133), (19, 266387915133)]
   | _ => 0
 
 /-- Exact profile Gram-determinant caps (`n = 20`, `r = 4..11`, `a = r+1..20`),
-computed by `scripts/gen_sc_scp_caps.py` at `rieszDelta 20 ≥ 12008/1000`. -/
+computed by `lr-wbounds sc-caps` at `rieszDelta 20 ≥ 12008/1000`. -/
 def scCap20 (r a : ℕ) : ℕ :=
   match r with
-  | 4 => lookupCap a [(5, 135), (6, 225), (7, 189), (8, 189), (9, 225), (10, 225), (11, 225), (12, 225), (13, 225), (14, 225), (15, 225), (16, 225), (17, 243), (18, 243), (19, 0), (20, 0)]
-  | 5 => lookupCap a [(6, 1125), (7, 3125), (8, 2205), (9, 2025), (10, 2025), (11, 2625), (12, 3125), (13, 3267), (14, 3267), (15, 3861), (16, 3861), (17, 3825), (18, 3825), (19, 3861), (20, 3861)]
-  | 6 => lookupCap a [(7, 15625), (8, 15435), (9, 42875), (10, 39375), (11, 37125), (12, 37125), (13, 37125), (14, 50193), (15, 57915), (16, 57915), (17, 65637), (18, 75735), (19, 72675), (20, 73359)]
-  | 7 => lookupCap a [(8, 108045), (9, 352947), (10, 540225), (11, 756315), (12, 756315), (13, 756315), (14, 756315), (15, 752895), (16, 1184625), (17, 1136025), (18, 1287495), (19, 1366875), (20, 1822689)]
-  | 8 => lookupCap a [(9, 2701125), (10, 4862025), (11, 7411887), (12, 11160261), (13, 10706059), (14, 10706059), (15, 10706059), (16, 17769375), (17, 20138625), (18, 33826005), (19, 33826005), (20, 33826005)]
-  | 9 => lookupCap a [(10, 43758225), (11, 66706983), (12, 301327047), (13, 301327047), (14, 301327047), (15, 301327047), (16, 301327047), (17, 301327047), (18, 575042085), (19, 642694095), (20, 728386641)]
-  | 10 => lookupCap a [(11, 600362847), (12, 2711943423), (13, 3917251611), (14, 4501536501), (15, 7502560835), (16, 7502560835), (17, 7502560835), (18, 9509900499), (19, 10503585169), (20, 21594059379)]
-  | 11 => lookupCap a [(12, 29831377653), (13, 43089767721), (14, 58519974513), (15, 184679919567), (16, 214573239881), (17, 214573239881), (18, 214573239881), (19, 214573239881), (20, 389061369015)]
+  | 4 => lookupCap a [(5, 135), (6, 135), (7, 169), (8, 169), (9, 169), (10, 169), (11, 169), (12, 169), (13, 169), (14, 169), (15, 169), (16, 169), (17, 0), (18, 0), (19, 0), (20, 0)]
+  | 5 => lookupCap a [(6, 854), (7, 1933), (8, 1933), (9, 1933), (10, 1933), (11, 1933), (12, 1933), (13, 2196), (14, 2196), (15, 2534), (16, 2534), (17, 2872), (18, 2872), (19, 3210), (20, 3210)]
+  | 6 => lookupCap a [(7, 13528), (8, 13528), (9, 23167), (10, 36220), (11, 36220), (12, 36220), (13, 36220), (14, 36220), (15, 36220), (16, 38007), (17, 43075), (18, 48818), (19, 54561), (20, 60980)]
+  | 7 => lookupCap a [(8, 94696), (9, 197993), (10, 517270), (11, 660861), (12, 660861), (13, 660861), (14, 660861), (15, 660861), (16, 660861), (17, 660861), (18, 829900), (19, 927536), (20, 1158617)]
+  | 8 => lookupCap a [(9, 1790234), (10, 4655428), (11, 7269470), (12, 10657678), (13, 10657678), (14, 10657678), (15, 10657678), (16, 10657678), (17, 11234635), (18, 14108296), (19, 15768096), (20, 22013712)]
+  | 9 => lookupCap a [(10, 41898852), (11, 65425228), (12, 117234448), (13, 245334505), (14, 298795913), (15, 298795913), (16, 298795913), (17, 298795913), (18, 298795913), (19, 298795913), (20, 418260521)]
+  | 10 => lookupCap a [(11, 588827046), (12, 1411720090), (13, 3189348563), (14, 3884346861), (15, 7486678263), (16, 7486678263), (17, 7486678263), (18, 7486678263), (19, 7486678263), (20, 7946949897)]
+  | 11 => lookupCap a [(12, 19972382008), (13, 35082834191), (14, 50496509182), (15, 181585763755), (16, 214118998296), (17, 214118998296), (18, 214118998296), (19, 214118998296), (20, 214118998296)]
   | _ => 0
 
 /-- Check `checkProfileSCFast r a (capFn r a) dNum dDen` across all `a ∈ {r + 1, ..., n}`. -/

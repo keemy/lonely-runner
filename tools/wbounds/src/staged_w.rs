@@ -2194,13 +2194,13 @@ fn solve_interval_stage2_sound(
     a_cap_full[..a_cap_w_sub.len()].copy_from_slice(a_cap_w_sub);
     let mut b_prior = b0_init_f;
 
-    for st_idx in 0..max_stages {
+    for _st_idx in 0..max_stages {
         let (bsc_now, _, log_lam) = eval_cells_float(n, cells_f, &a_cur, shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows);
         if stop_at_target && bsc_now <= b_tgt_f - 0.002 {
             return bsc_now;
         }
-        if st_idx >= 1 && bsc_now + 0.02 < b_prior {
-            b_prior = bsc_now + 0.02;
+        if bsc_now + 0.002 < b_prior {
+            b_prior = bsc_now + 0.002;
         }
         let a_nxt = step_shifts_pdd(n, max_j, &a_cur, &a_cap_full, shift_den, b_prior, b_tgt_f, pdd_logs, m_f, &log_lam, dmax_tab);
         if a_nxt == a_cur {
@@ -2462,7 +2462,7 @@ fn solve_track_div(
     let all_close = |btgt: f64| -> bool {
         base_items.iter().all(|(_wl, wh, cf)| {
             solve_interval_stage2_sound(
-                n, max_j, cf, a_init_sub, &rpp_w_n[wh], shift_den, b0_f, btgt, &pdd_logs, m_f, dmax_tab, 24, false, &eh,
+                n, max_j, cf, a_init_sub, &rpp_w_n[wh], shift_den, b0_f, btgt, &pdd_logs, m_f, dmax_tab, 48, false, &eh,
             ) <= btgt
         })
     };
@@ -2483,9 +2483,9 @@ fn solve_track_div(
     };
 
     let pmin_list = pmin_lists_for_n(n, is_low_mode);
-    let mut cushion = if n <= 14 { 0.005 } else { 0.03 };
-    let cm = if n <= 14 { 0.002 } else { 0.02 };
+    let mut cushion = 0.005f64;
     loop {
+        let cm = if n <= 14 { 0.002 } else { (cushion * 0.4).clamp(0.002, 0.02) };
         let b_tgt_try = ((b_plan + cushion) * 10000.0).ceil() as i128;
         let b_tgt_rat = BigRat::from_i128(b_tgt_try, 10000);
         let b_tgt_f = b_tgt_rat.to_f64();
@@ -2501,7 +2501,7 @@ fn solve_track_div(
             let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
             let cf = to_cells_float(&sp);
             let b_cand = solve_interval_stage2_sound(
-                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], shift_den, b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 24, true, &eh,
+                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], shift_den, b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 48, true, &eh,
             );
             if b_cand <= b_tgt_f - cm {
                 merged.last_mut().unwrap().1 = wh;
@@ -2559,8 +2559,12 @@ fn solve_track_div(
             let b_init_rat = cells_init_w.iter().map(|c| c.b_prime.clone()).max().unwrap();
 
             let mut stages = Vec::new();
-            let mut b_prior_rat = b0_rat.clone();
             let mut cells_cur_is_init_w = b_init_rat <= *b0_rat;
+            let mut b_prior_rat = if cells_cur_is_init_w {
+                b_init_rat.clone()
+            } else {
+                b0_rat.clone()
+            };
             let mut cells_cur = if cells_cur_is_init_w {
                 cells_init_w.clone()
             } else {
@@ -2568,7 +2572,7 @@ fn solve_track_div(
             };
             let mut lam_cur = compute_lam_map_from_cells(&cells_cur);
 
-            for st_idx in 0..24 {
+            for st_idx in 0..48 {
                 if st_idx >= 1 {
                     let cand_cells: Vec<CellRecord> = specs.iter().map(|s| evaluate_cell_exact(n, s, &a_cur, shift_den)).collect();
                     let b_cand_rat = cand_cells.iter().map(|c| c.b_prime.clone()).max().unwrap();
@@ -2586,7 +2590,7 @@ fn solve_track_div(
                 }
                 let log_lam_map: BTreeMap<usize, f64> = lam_cur.iter().map(|(r, q)| (*r, q.log_abs_f64())).collect();
                 let a_next = step_shifts_pdd(
-                    n, max_j, &a_cur, &a_cap_full, shift_den, b_prior_rat.to_f64(), b_tgt_f - 0.001, &pdd_logs, m_f, &log_lam_map, dmax_tab,
+                    n, max_j, &a_cur, &a_cap_full, shift_den, b_prior_rat.to_f64(), b_tgt_f - 0.0002, &pdd_logs, m_f, &log_lam_map, dmax_tab,
                 );
                 if a_next == a_cur {
                     failed = true;
@@ -2623,7 +2627,7 @@ fn solve_track_div(
                     a_next: a_next[..max_j].to_vec(),
                     b_prior: b_prior_rat.clone(),
                     lam_list: lam_cur.clone(),
-                    cells_prev: if st_idx > 0 { Some(cells_cur.clone()) } else { None },
+                    cells_prev: if st_idx > 0 || cells_cur_is_init_w { Some(cells_cur.clone()) } else { None },
                     cells_prev_is_init: st_idx == 0 && cells_cur_is_init_w,
                     dmax_witnesses: dwits,
                     pd_witnesses: pd_wits,
@@ -2687,7 +2691,17 @@ fn solve_track_div(
                 prime_variants,
             };
         }
-        cushion += if n <= 8 { 0.005 } else if n <= 14 { 0.02 } else { 0.15 };
+        cushion += if n <= 8 {
+            0.005
+        } else if cushion < 0.04 {
+            0.005
+        } else if cushion < 0.15 {
+            0.01
+        } else if cushion < 0.5 {
+            0.025
+        } else {
+            0.10
+        };
         if cushion > 4.0 {
             panic!("Failed to converge Stage 2 W-sliced at n={} {}/{}", n, track_name, div_label);
         }
@@ -3511,8 +3525,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 let dt = t1.elapsed().as_secs_f64();
                 let tot_pd: usize = td.intervals.iter().flat_map(|iv| iv.stages.iter()).map(|st| st.pd_witnesses.len()).sum();
                 eprintln!(
-                    "[done {:.2}s] n={} {}/{}: scen={:.4}, tgt={:.4}, ints={}, pd={}",
-                    dt, t.n, t.track_name, t.div_label, td.b_scen.to_f64(), td.b_target.to_f64(), td.intervals.len(), tot_pd
+                    "[done {:.2}s] n={} {}/{}: rppW={:.4}, scen={:.4}, tgt={:.4}, ints={}, pd={}",
+                    dt, t.n, t.track_name, t.div_label, td.b_rppw_only_f, td.b_scen.to_f64(), td.b_target.to_f64(), td.intervals.len(), tot_pd
                 );
                 rmux.lock().unwrap()[idx] = Some((t.n, dt, td));
             });
