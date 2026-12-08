@@ -373,6 +373,185 @@ theorem interval_model_base {K Q0 Q d : ℕ} (hd : d ∣ K + 1) (hQ0 : 0 < Q0) (
     rw [h1', Int.mul_add_emod_self_left]
     exact Int.emod_eq_of_lt (by omega) (by omega)
 
+/-! ### §1b  Generalized-Base Interval-Model Obstruction & `d(d - 1)` Symmetry Lemmas -/
+
+/-- Interval-model obstruction predicate `B_base(K, Q₀, d)` for an arbitrary positive base vector
+`base : Fin K → ℕ`. -/
+def IntervalModelBadBase (K Q0 d : ℕ) (base : Fin K → ℕ) (m : Fin K → ℤ) : Prop :=
+  ∀ (α β : ℝ) (A : Fin K → ℤ) (s : ℤ),
+    1 / (Q0 : ℝ) < β - α →
+    (∀ τ : ℝ, α < τ → τ < β → ∀ i : Fin K,
+      (A i : ℝ) < ((K + 1 : ℕ) : ℝ) * τ * (base i : ℝ) ∧
+      ((K + 1 : ℕ) : ℝ) * τ * (base i : ℝ) < (A i : ℝ) + 1) →
+    ∃ i : Fin K,
+      (A i + s * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ) = 0 ∨
+      (A i + s * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ) = ((K + 1 : ℕ) : ℤ) - 1
+
+/-- Any `WitnessFreeLiftBase K Q d base m` with `Q ≥ Q₀ > 0` satisfies `IntervalModelBadBase`. -/
+theorem intervalModelBadBase_of_witnessFreeLiftBase {K Q0 Q d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q)
+    {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) :
+    IntervalModelBadBase K Q0 d base m :=
+  fun _ _ A s hlen hA => interval_model_base hd hQ0 hQ hm hlen A hA s
+
+/-- `IntervalModelBadBase K Q0 d base m` depends only on `m` modulo `d`. -/
+theorem intervalModelBadBase_congr {K Q0 d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) {m m' : Fin K → ℤ}
+    (h : ∀ i, m i ≡ m' i [ZMOD (d : ℤ)]) :
+    IntervalModelBadBase K Q0 d base m ↔ IntervalModelBadBase K Q0 d base m' := by
+  have hmod_eq : ∀ (A : Fin K → ℤ) (s : ℤ) (i : Fin K),
+      (A i + s * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ) =
+      (A i + s * (((K + 1) / d : ℕ) : ℤ) * m' i) % ((K + 1 : ℕ) : ℤ) := by
+    intro A s i
+    obtain ⟨k, hk⟩ := Int.modEq_iff_dvd.mp (h i)
+    have hdM : (d : ℤ) * (((K + 1) / d : ℕ) : ℤ) = ((K + 1 : ℕ) : ℤ) := by
+      exact_mod_cast Nat.mul_div_cancel' hd
+    have hme : A i + s * (((K + 1) / d : ℕ) : ℤ) * m i ≡
+        A i + s * (((K + 1) / d : ℕ) : ℤ) * m' i [ZMOD ((K + 1 : ℕ) : ℤ)] := by
+      refine Int.modEq_iff_dvd.mpr ⟨s * k, ?_⟩
+      linear_combination s * (((K + 1) / d : ℕ) : ℤ) * hk + s * k * hdM
+    exact hme
+  constructor <;> intro hm α β A s hlen hA <;> obtain ⟨i, hi⟩ := hm α β A s hlen hA
+  · exact ⟨i, by rwa [hmod_eq A s i] at hi⟩
+  · exact ⟨i, by rwa [← hmod_eq A s i] at hi⟩
+
+private theorem intervalModelBadBase_diag_shift_imp {K Q0 d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) {m : Fin K → ℤ} (hm : IntervalModelBadBase K Q0 d base m) (j : ℤ) :
+    IntervalModelBadBase K Q0 d base (fun i => m i + j * (base i : ℤ)) := by
+  have hdpos : 0 < d := Nat.pos_of_dvd_of_pos hd (Nat.succ_pos K)
+  have hdR : (d : ℝ) ≠ 0 := by exact_mod_cast hdpos.ne'
+  have hdMR : (d : ℝ) * (((K + 1) / d : ℕ) : ℝ) = ((K + 1 : ℕ) : ℝ) := by
+    exact_mod_cast Nat.mul_div_cancel' hd
+  intro α β A s hlen hA
+  set δ : ℝ := ((s * j : ℤ) : ℝ) / (d : ℝ)
+  set A' : Fin K → ℤ := fun i =>
+    A i + s * j * (((K + 1) / d : ℕ) : ℤ) * (base i : ℤ)
+  have hlen' : 1 / (Q0 : ℝ) < (β + δ) - (α + δ) := by linarith
+  have hA' : ∀ τ' : ℝ, α + δ < τ' → τ' < β + δ → ∀ i : Fin K,
+      (A' i : ℝ) < ((K + 1 : ℕ) : ℝ) * τ' * (base i : ℝ) ∧
+      ((K + 1 : ℕ) : ℝ) * τ' * (base i : ℝ) < (A' i : ℝ) + 1 := by
+    intro τ' hα' hβ' i
+    obtain ⟨hlo, hhi⟩ := hA (τ' - δ) (by linarith) (by linarith) i
+    have hshift : ((K + 1 : ℕ) : ℝ) * τ' * (base i : ℝ) =
+        ((K + 1 : ℕ) : ℝ) * (τ' - δ) * (base i : ℝ) +
+        ((s * j * (((K + 1) / d : ℕ) : ℤ) * (base i : ℤ) : ℤ) : ℝ) := by
+      have hNδ : ((K + 1 : ℕ) : ℝ) * δ = (s : ℝ) * (j : ℝ) * (((K + 1) / d : ℕ) : ℝ) := by
+        dsimp only [δ]
+        rw [← hdMR, Int.cast_mul]
+        field_simp
+      have hcast : ((s * j * (((K + 1) / d : ℕ) : ℤ) * (base i : ℤ) : ℤ) : ℝ) =
+          (s : ℝ) * (j : ℝ) * (((K + 1) / d : ℕ) : ℝ) * (base i : ℝ) := by
+        simp only [Int.cast_mul, Int.cast_natCast]
+      rw [hcast]
+      linear_combination hNδ * (base i : ℝ)
+    rw [hshift]
+    have hA'i : (A' i : ℝ) = (A i : ℝ) +
+        ((s * j * (((K + 1) / d : ℕ) : ℤ) * (base i : ℤ) : ℤ) : ℝ) := by
+      dsimp only [A']; rw [Int.cast_add]
+    rw [hA'i]
+    exact ⟨by linarith, by linarith⟩
+  obtain ⟨i, hi⟩ := hm (α + δ) (β + δ) A' s hlen' hA'
+  refine ⟨i, ?_⟩
+  have heq : A' i + s * (((K + 1) / d : ℕ) : ℤ) * m i =
+      A i + s * (((K + 1) / d : ℕ) : ℤ) * (m i + j * (base i : ℤ)) := by
+    dsimp only [A']; ring
+  rwa [heq] at hi
+
+/-- **Symmetry Lemma 1 (generalized-base diagonal shift on the interval model):**
+`m ↦ m + j · base` preserves `IntervalModelBadBase K Q0 d base` (`τ ↦ τ + s·j/d`,
+`×d` reduction). -/
+theorem intervalModelBadBase_diag_shift {K Q0 d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) {m : Fin K → ℤ} (j : ℤ) :
+    IntervalModelBadBase K Q0 d base (fun i => m i + j * (base i : ℤ)) ↔
+      IntervalModelBadBase K Q0 d base m := by
+  constructor
+  · intro hm'
+    have h := intervalModelBadBase_diag_shift_imp hd hm' (-j)
+    convert h using 1
+    funext i; ring
+  · exact fun hm => intervalModelBadBase_diag_shift_imp hd hm j
+
+/-- **Symmetry Lemma 1 (`WitnessFreeLiftBase` diagonal shift):** if `m` is witness-free at level
+`d` over `Q ≥ Q₀ > 0` relative to `base`, then `m + j · base` satisfies `IntervalModelBadBase`. -/
+theorem witnessFreeLiftBase_diag_shift {K Q0 Q d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q)
+    {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) (j : ℤ) :
+    IntervalModelBadBase K Q0 d base (fun i => m i + j * (base i : ℤ)) :=
+  (intervalModelBadBase_diag_shift hd j).mpr
+    (intervalModelBadBase_of_witnessFreeLiftBase hd hQ0 hQ hm)
+
+/-- Diagonal shift `m ↦ m + j · base` preserves `DiagLiftBase K d base`. -/
+theorem diagLiftBase_diag_shift {K d : ℕ} {base : Fin K → ℕ} {m : Fin K → ℤ} (j : ℤ) :
+    DiagLiftBase K d base (fun i => m i + j * (base i : ℤ)) ↔ DiagLiftBase K d base m := by
+  constructor
+  · rintro ⟨j', hj'⟩
+    refine ⟨j' - j, fun i => ?_⟩
+    obtain ⟨q, hq⟩ := Int.modEq_iff_dvd.mp (hj' i)
+    exact Int.modEq_iff_dvd.mpr ⟨q, by linear_combination hq⟩
+  · rintro ⟨j', hj'⟩
+    refine ⟨j' + j, fun i => ?_⟩
+    obtain ⟨q, hq⟩ := Int.modEq_iff_dvd.mp (hj' i)
+    exact Int.modEq_iff_dvd.mpr ⟨q, by linear_combination hq⟩
+
+/-- Scaling `m ↦ c · m` maps `Box(A, s)` to `Box(A, s · c)` on `IntervalModelBadBase`. -/
+theorem intervalModelBadBase_smul {K Q0 d : ℕ} {base : Fin K → ℕ} {m : Fin K → ℤ}
+    (hm : IntervalModelBadBase K Q0 d base m) (c : ℤ) :
+    IntervalModelBadBase K Q0 d base (fun i => c * m i) := by
+  intro α β A s hlen hA
+  obtain ⟨i, hi⟩ := hm α β A (s * c) hlen hA
+  refine ⟨i, ?_⟩
+  have heq : A i + s * c * (((K + 1) / d : ℕ) : ℤ) * m i =
+      A i + s * (((K + 1) / d : ℕ) : ℤ) * (c * m i) := by ring
+  rwa [heq] at hi
+
+/-- **Symmetry Lemma 2 (generalized-base unit scaling on the interval model):**
+for `c * c' ≡ 1 [ZMOD d]`, `m ↦ c · m` preserves `IntervalModelBadBase K Q0 d base`
+(`Box(A, s) ↦ Box(A, s · c')`, `×(d - 1)` reduction for prime `d`). -/
+theorem intervalModelBadBase_unit_smul {K Q0 d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) {m : Fin K → ℤ} {c c' : ℤ} (hcc' : c * c' ≡ 1 [ZMOD (d : ℤ)]) :
+    IntervalModelBadBase K Q0 d base (fun i => c * m i) ↔ IntervalModelBadBase K Q0 d base m := by
+  constructor
+  · intro hcm
+    have h1 := intervalModelBadBase_smul hcm c'
+    refine (intervalModelBadBase_congr hd (fun i => ?_)).mp h1
+    have hmul := hcc'.mul_right (m i)
+    rw [one_mul] at hmul
+    have heq : c' * (c * m i) = c * c' * m i := by ring
+    rwa [heq]
+  · exact fun hm => intervalModelBadBase_smul hm c
+
+/-- **Symmetry Lemma 2 (`WitnessFreeLiftBase` unit scaling):** if `m` is witness-free at level `d`
+over `Q ≥ Q₀ > 0` relative to `base` and `c ∈ (ℤ/dℤ)^×`, then `c · m` satisfies
+`IntervalModelBadBase K Q0 d base`. -/
+theorem witnessFreeLiftBase_unit_smul {K Q0 Q d : ℕ} {base : Fin K → ℕ}
+    (hd : d ∣ K + 1) (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q)
+    {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) {c c' : ℤ}
+    (hcc' : c * c' ≡ 1 [ZMOD (d : ℤ)]) :
+    IntervalModelBadBase K Q0 d base (fun i => c * m i) :=
+  (intervalModelBadBase_unit_smul hd hcc').mpr
+    (intervalModelBadBase_of_witnessFreeLiftBase hd hQ0 hQ hm)
+
+/-- Unit scaling `m ↦ c · m` (`c * c' ≡ 1 [ZMOD d]`) preserves `DiagLiftBase K d base`. -/
+theorem diagLiftBase_unit_smul {K d : ℕ} {base : Fin K → ℕ} {m : Fin K → ℤ} {c c' : ℤ}
+    (hcc' : c * c' ≡ 1 [ZMOD (d : ℤ)]) :
+    DiagLiftBase K d base (fun i => c * m i) ↔ DiagLiftBase K d base m := by
+  constructor
+  · rintro ⟨j, hj⟩
+    refine ⟨c' * j, fun i => ?_⟩
+    have h1 : c' * (c * m i) ≡ c' * (j * (base i : ℤ)) [ZMOD (d : ℤ)] := (hj i).mul_left c'
+    have h2 : c' * (c * m i) ≡ m i [ZMOD (d : ℤ)] := by
+      have hmul := hcc'.mul_right (m i)
+      rw [one_mul] at hmul
+      have heq : c' * (c * m i) = c * c' * m i := by ring
+      rwa [heq]
+    have h3 : c' * (j * (base i : ℤ)) = (c' * j) * (base i : ℤ) := by ring
+    exact h2.symm.trans (h3 ▸ h1)
+  · rintro ⟨j, hj⟩
+    refine ⟨c * j, fun i => ?_⟩
+    have h1 : c * m i ≡ c * (j * (base i : ℤ)) [ZMOD (d : ℤ)] := (hj i).mul_left c
+    have h2 : c * (j * (base i : ℤ)) = (c * j) * (base i : ℤ) := by ring
+    rwa [h2] at h1
+
 /-- Grid tight-orbit theorem for arbitrary `base` satisfying `∀ i, ¬ (K + 1) ∣ base i`. -/
 theorem tight_orbit_grid_of_H_base {K Q : ℕ} {base : Fin K → ℕ}
     (hbase_ndvd : ∀ i : Fin K, ¬ (K + 1) ∣ base i)
@@ -765,6 +944,56 @@ private theorem interval_bounds_of_int_check_base_full {K Q0 : ℕ} {base : Fin 
     exact ⟨lt_of_le_of_lt hlo_R (mul_lt_mul_of_pos_left hατ hci_pos),
       lt_of_lt_of_le (mul_lt_mul_of_pos_left hτβ hci_pos) hhi_R⟩
 
+/-- Integer-arithmetic box hit from `IntervalModelBadBase`: if `(α, β)` passes the integer
+length and floor-constancy checks for `Q₀` and `base`, then any `m` satisfying
+`IntervalModelBadBase K Q0 d base m` has some coordinate `i` with
+`(Ai + s * ((K + 1) / d) * m i) % (K + 1) ∈ {0, K}`. -/
+theorem intervalModelBadBase_box_hit_of_int_check {K d Q0 : ℕ} {base : Fin K → ℕ}
+    (hQ0 : 0 < Q0) {m : Fin K → ℤ} (hm : IntervalModelBadBase K Q0 d base m)
+    {α β : ℚ} {s : ℕ}
+    (hlen : (α.den : ℤ) * (β.den : ℤ) <
+      (Q0 : ℤ) * (β.num * (α.den : ℤ) - α.num * (β.den : ℤ)))
+    (hpos : ∀ i : Fin K, 0 < base i)
+    (hhi : ∀ i : Fin K,
+      let ci : ℤ := (((K + 1) * base i : ℕ) : ℤ)
+      ci * β.num ≤ ((ci * α.num) / (α.den : ℤ) + 1) * (β.den : ℤ)) :
+    ∃ i : Fin K,
+      let ci : ℤ := (((K + 1) * base i : ℕ) : ℤ)
+      let Ai : ℤ := (ci * α.num) / (α.den : ℤ)
+      let rem := (Ai + (s : ℤ) * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ)
+      rem = 0 ∨ rem = (K : ℤ) := by
+  obtain ⟨hlenR, hAR⟩ := interval_bounds_of_int_check_base_full hQ0 hlen hpos hhi
+  let A : Fin K → ℤ := fun i => ((((K + 1) * base i : ℕ) : ℤ) * α.num) / (α.den : ℤ)
+  obtain ⟨i, hi⟩ := hm (α : ℝ) (β : ℝ) A (s : ℤ) hlenR hAR
+  refine ⟨i, ?_⟩
+  rcases hi with h0 | hK
+  · exact Or.inl h0
+  · right
+    have hKeq : ((K + 1 : ℕ) : ℤ) - 1 = (K : ℤ) := by push_cast; ring
+    rwa [hKeq] at hK
+
+/-- Refutation step from `IntervalModelBadBase K Q0 d base m` + integer witness check. -/
+theorem not_intervalModelBadBase_of_int_check {K d Q0 : ℕ} {base : Fin K → ℕ}
+    (hQ0 : 0 < Q0) {m : Fin K → ℤ} (hm : IntervalModelBadBase K Q0 d base m)
+    {α β : ℚ} {s : ℕ}
+    (hlen : (α.den : ℤ) * (β.den : ℤ) <
+      (Q0 : ℤ) * (β.num * (α.den : ℤ) - α.num * (β.den : ℤ)))
+    (hpos : ∀ i : Fin K, 0 < base i)
+    (hhi : ∀ i : Fin K,
+      let ci : ℤ := (((K + 1) * base i : ℕ) : ℤ)
+      ci * β.num ≤ ((ci * α.num) / (α.den : ℤ) + 1) * (β.den : ℤ))
+    (hrem : ∀ i : Fin K,
+      let ci : ℤ := (((K + 1) * base i : ℕ) : ℤ)
+      let Ai : ℤ := (ci * α.num) / (α.den : ℤ)
+      let rem := (Ai + (s : ℤ) * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ)
+      rem ≠ 0 ∧ rem ≠ (K : ℤ)) :
+    False := by
+  obtain ⟨i, hi⟩ := intervalModelBadBase_box_hit_of_int_check hQ0 hm hlen hpos hhi
+  obtain ⟨hne0, hneK⟩ := hrem i
+  rcases hi with h0 | hK
+  · exact hne0 h0
+  · exact hneK hK
+
 private theorem not_witnessFreeLiftBase_of_int_check {K d Q0 Q : ℕ} {base : Fin K → ℕ}
     (hd : d ∣ K + 1) (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q)
     {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m)
@@ -780,16 +1009,9 @@ private theorem not_witnessFreeLiftBase_of_int_check {K d Q0 Q : ℕ} {base : Fi
       let Ai : ℤ := (ci * α.num) / (α.den : ℤ)
       let rem := (Ai + (s : ℤ) * (((K + 1) / d : ℕ) : ℤ) * m i) % ((K + 1 : ℕ) : ℤ)
       rem ≠ 0 ∧ rem ≠ (K : ℤ)) :
-    False := by
-  obtain ⟨hlenR, hAR⟩ := interval_bounds_of_int_check_base_full hQ0 hlen hpos hhi
-  let A : Fin K → ℤ := fun i => ((((K + 1) * base i : ℕ) : ℤ) * α.num) / (α.den : ℤ)
-  obtain ⟨i, hi⟩ := interval_model_base hd hQ0 hQ hm hlenR A hAR (s : ℤ)
-  obtain ⟨hne0, hneK⟩ := hrem i
-  rcases hi with h0 | hK
-  · exact hne0 h0
-  · apply hneK
-    have hKeq : ((K + 1 : ℕ) : ℤ) - 1 = (K : ℤ) := by push_cast; ring
-    rwa [hKeq] at hK
+    False :=
+  not_intervalModelBadBase_of_int_check hQ0
+    (intervalModelBadBase_of_witnessFreeLiftBase hd hQ0 hQ hm) hlen hpos hhi hrem
 
 /-! ### Executable Checkers Parameterized by `base : Fin K → ℕ` -/
 
@@ -1151,9 +1373,9 @@ private theorem diagLiftBase_of_mod_diag {K d : ℕ} {base : Fin K → ℕ}
     push_cast; rfl
   exact (hm₀_mod i).symm.trans (hi ▸ hmod_j)
 
-private theorem diagLiftBase_of_checkTightMaskTreeAuxBase {K d Q0 : ℕ} {base : Fin K → ℕ}
-    (hd : d ∣ K + 1) {Q : ℕ} (hQ : Q0 ≤ Q) {m₀ : Fin K → Fin d}
-    (hm₀_wf : 0 < Q0 → WitnessFreeLiftBase K Q d base (fun i => ((m₀ i).1 : ℤ))) :
+private theorem diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel {K d Q0 : ℕ}
+    {base : Fin K → ℕ} {m₀ : Fin K → Fin d}
+    (hm₀_bad : 0 < Q0 → IntervalModelBadBase K Q0 d base (fun i => ((m₀ i).1 : ℤ))) :
     ∀ (t : TightMaskTree K) (allowed : Fin K → ℕ),
       (∀ i : Fin K, (allowed i).testBit (m₀ i).1 = true) →
       checkTightMaskTreeAuxBase K base d Q0 allowed t = true →
@@ -1175,7 +1397,7 @@ private theorem diagLiftBase_of_checkTightMaskTreeAuxBase {K d Q0 : ℕ} {base :
     unfold checkTightMaskTreeAuxBase at ht
     simp only [Bool.and_eq_true, decide_eq_true_eq, allFin_eq_true] at ht
     obtain ⟨⟨⟨hQ0, _⟩, hlen⟩, hall⟩ := ht
-    refine not_witnessFreeLiftBase_of_int_check hd hQ0 hQ (hm₀_wf hQ0) (s := s) hlen
+    refine not_intervalModelBadBase_of_int_check hQ0 (hm₀_bad hQ0) (s := s) hlen
       (fun i => (hall i).1.1) (fun i => (hall i).1.2) (fun i => ?_)
     have hall_mi := (hall i).2 (m₀ i)
     have hbit := hm i
@@ -1188,7 +1410,7 @@ private theorem diagLiftBase_of_checkTightMaskTreeAuxBase {K d Q0 : ℕ} {base :
     unfold checkTightMaskTreeAuxBase at ht
     rw [Bool.and_eq_true] at ht
     by_cases hmask : mask.testBit (m₀ coord).1 = true
-    · refine diagLiftBase_of_checkTightMaskTreeAuxBase hd hQ hm₀_wf inMask
+    · refine diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel hm₀_bad inMask
         (fun i => if i = coord then allowed coord &&& mask else allowed i) ?_ ht.1
       intro i
       by_cases hic : i = coord
@@ -1197,7 +1419,7 @@ private theorem diagLiftBase_of_checkTightMaskTreeAuxBase {K d Q0 : ℕ} {base :
       · simp only [hic, ↓reduceIte, hm i]
     · have hfalse : mask.testBit (m₀ coord).1 = false := by
         cases h : mask.testBit (m₀ coord).1 <;> simp_all
-      refine diagLiftBase_of_checkTightMaskTreeAuxBase hd hQ hm₀_wf outMask
+      refine diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel hm₀_bad outMask
         (fun i => if i = coord then allowed coord ^^^ (allowed coord &&& mask) else allowed i)
         ?_ ht.2
       intro i
@@ -1216,11 +1438,200 @@ theorem diagLiftBase_of_checkTightMaskTreeBase {K : ℕ} {base : Fin K → ℕ} 
   have hdpos : 0 < d := Nat.pos_of_dvd_of_pos hd (Nat.succ_pos K)
   let m₀ := modFinVecBase hdpos m
   have hm₀_mod : ∀ i, ((m₀ i).1 : ℤ) ≡ m i [ZMOD (d : ℤ)] := modFinVecBase_modEq hdpos m
-  have hm₀_wf : 0 < Q0 → WitnessFreeLiftBase K Q d base (fun i => ((m₀ i).1 : ℤ)) := fun hQ0 =>
-    (witnessFreeLiftBase_congr hdpos (lt_of_lt_of_le hQ0 hQ) hm₀_mod).mpr hm
-  obtain ⟨j, hj⟩ := diagLiftBase_of_checkTightMaskTreeAuxBase hd hQ hm₀_wf t (fun _ => 2 ^ d - 1)
-    (fun i => by simp [Nat.testBit_two_pow_sub_one, (m₀ i).2]) ht
+  have hm₀_bad : 0 < Q0 → IntervalModelBadBase K Q0 d base (fun i => ((m₀ i).1 : ℤ)) :=
+    fun hQ0 => (intervalModelBadBase_congr hd hm₀_mod).mpr
+      (intervalModelBadBase_of_witnessFreeLiftBase hd hQ0 hQ hm)
+  obtain ⟨j, hj⟩ := diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel hm₀_bad t
+    (fun _ => 2 ^ d - 1) (fun i => by simp [Nat.testBit_two_pow_sub_one, (m₀ i).2]) ht
   exact diagLiftBase_of_mod_diag hm₀_mod j.1 hj
+
+/-! ### Generalized-Base Symmetry-Reduced Normalization & Normalized Mask-Tree Checkers -/
+
+/-- **Diagonal-shift normalization (`×d` reduction) for arbitrary `base`:**
+if `Nat.Coprime (base 0) d` and `d ∣ K + 1`, any non-diagonal `m ∈ W_base(K, Q, d)` with
+`0 < Q₀ ≤ Q` shifts to `m₀ : Fin K → Fin d` satisfying `IntervalModelBadBase K Q0 d base`,
+`m₀ 0 = 0`, and `∃ i, m₀ i ≠ 0`. -/
+theorem exists_zero0_base_of_not_diagLiftBase {K Q0 Q d : ℕ} {base : Fin K → ℕ}
+    (hK : 0 < K) (hd : d ∣ K + 1) (hcop0 : Nat.Coprime (base ⟨0, hK⟩) d)
+    (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q) {m : Fin K → ℤ}
+    (hm : WitnessFreeLiftBase K Q d base m) (hnd : ¬ DiagLiftBase K d base m) :
+    ∃ m₀ : Fin K → Fin d,
+      IntervalModelBadBase K Q0 d base (fun i => ((m₀ i).1 : ℤ)) ∧
+      (m₀ ⟨0, hK⟩).1 = 0 ∧
+      ∃ i : Fin K, (m₀ i).1 ≠ 0 := by
+  have hdpos : 0 < d := Nat.pos_of_dvd_of_pos hd (Nat.succ_pos K)
+  obtain ⟨u0, v0, huv0⟩ := Nat.isCoprime_iff_coprime.mpr hcop0
+  have hb0_inv : u0 * (base ⟨0, hK⟩ : ℤ) ≡ 1 [ZMOD (d : ℤ)] :=
+    Int.modEq_iff_dvd.mpr ⟨v0, by linear_combination -huv0⟩
+  let j : ℤ := - (u0 * m ⟨0, hK⟩)
+  let m₁ : Fin K → ℤ := fun i => m i + j * (base i : ℤ)
+  have hm₁_bad : IntervalModelBadBase K Q0 d base m₁ :=
+    witnessFreeLiftBase_diag_shift hd hQ0 hQ hm j
+  have hm₁_nd : ¬ DiagLiftBase K d base m₁ :=
+    fun h => hnd ((diagLiftBase_diag_shift j).mp h)
+  let m₀ : Fin K → Fin d := modFinVecBase hdpos m₁
+  have hm₀_mod : ∀ i, ((m₀ i).1 : ℤ) ≡ m₁ i [ZMOD (d : ℤ)] := modFinVecBase_modEq hdpos m₁
+  refine ⟨m₀, (intervalModelBadBase_congr hd hm₀_mod).mpr hm₁_bad, ?_, ?_⟩
+  · have hm1_0 : m₁ ⟨0, hK⟩ ≡ 0 [ZMOD (d : ℤ)] := by
+      have hmul := hb0_inv.mul_right (m ⟨0, hK⟩)
+      rw [one_mul] at hmul
+      obtain ⟨q, hq⟩ := Int.modEq_iff_dvd.mp hmul
+      refine Int.modEq_iff_dvd.mpr ⟨-q, ?_⟩
+      dsimp only [m₁, j]
+      linear_combination -hq
+    have hmod0 : m₁ ⟨0, hK⟩ % (d : ℤ) = 0 := by
+      have h : m₁ ⟨0, hK⟩ % (d : ℤ) = (0 : ℤ) % (d : ℤ) := hm1_0
+      simpa using h
+    simp [m₀, modFinVecBase, hmod0]
+  · by_contra hall0
+    push Not at hall0
+    apply hm₁_nd
+    refine ⟨0, fun i => ?_⟩
+    have h0 : ((m₀ i).1 : ℤ) = 0 := by exact_mod_cast hall0 i
+    have hi := (hm₀_mod i).symm
+    rw [h0] at hi
+    simpa using hi
+
+/-- **Combined `d(d - 1)` normalization for arbitrary `base` and prime `d ∣ K + 1`:**
+if `Nat.Coprime (base 0) d`, any non-diagonal `m ∈ W_base(K, Q, d)` with `0 < Q₀ ≤ Q` maps via
+diagonal shift (`×d`) and unit scaling (`×(d - 1)`) to `m₀ : Fin K → Fin d` and `r : Fin K`
+(`0 < r`) satisfying `IntervalModelBadBase K Q0 d base`, `m₀ i = 0` for `i < r`, and `m₀ r = 1`. -/
+theorem exists_normalized_base_of_not_diagLiftBase {K Q0 Q d : ℕ} {base : Fin K → ℕ}
+    (hK : 0 < K) (hd_prime : d.Prime) (hd : d ∣ K + 1)
+    (hcop0 : Nat.Coprime (base ⟨0, hK⟩) d) (hQ0 : 0 < Q0) (hQ : Q0 ≤ Q)
+    {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) (hnd : ¬ DiagLiftBase K d base m) :
+    ∃ (m₀ : Fin K → Fin d) (r : Fin K),
+      0 < r.1 ∧
+      IntervalModelBadBase K Q0 d base (fun i => ((m₀ i).1 : ℤ)) ∧
+      (∀ i : Fin K, i.1 < r.1 → (m₀ i).1 = 0) ∧
+      (m₀ r).1 = 1 := by
+  classical
+  obtain ⟨m₁, hm₁_bad, hm₁_0, ⟨i_nz, hi_nz⟩⟩ :=
+    exists_zero0_base_of_not_diagLiftBase hK hd hcop0 hQ0 hQ hm hnd
+  have hex : ∃ n : ℕ, ∃ h : n < K, (m₁ ⟨n, h⟩).1 ≠ 0 := ⟨i_nz.1, i_nz.2, hi_nz⟩
+  let rNat : ℕ := Nat.find hex
+  obtain ⟨hrlt, hr_nz⟩ := Nat.find_spec hex
+  let r : Fin K := ⟨rNat, hrlt⟩
+  have hr_pos : 0 < r.1 := by
+    by_contra h0
+    have hrNat0 : Nat.find hex = 0 := by
+      change ¬ 0 < Nat.find hex at h0
+      omega
+    have hr0 : (⟨Nat.find hex, hrlt⟩ : Fin K) = ⟨0, hK⟩ := Fin.ext hrNat0
+    rw [hr0] at hr_nz
+    exact hr_nz hm₁_0
+  have hr_min : ∀ i : Fin K, i.1 < r.1 → (m₁ i).1 = 0 := by
+    intro i hi
+    by_contra hne
+    exact Nat.find_min hex hi ⟨i.2, hne⟩
+  have hmr_ndvd : ¬ d ∣ (m₁ r).1 := fun hdvd =>
+    hr_nz (by have hle := Nat.le_of_dvd (Nat.pos_of_ne_zero hr_nz) hdvd; have := (m₁ r).2; omega)
+  have hcop : Nat.Coprime (m₁ r).1 d := (hd_prime.coprime_iff_not_dvd.mpr hmr_ndvd).symm
+  obtain ⟨u, v, huv⟩ := Nat.isCoprime_iff_coprime.mpr hcop
+  have hcu : u * ((m₁ r).1 : ℤ) ≡ 1 [ZMOD (d : ℤ)] :=
+    Int.modEq_iff_dvd.mpr ⟨v, by linear_combination -huv⟩
+  let m₂ : Fin K → ℤ := fun i => u * ((m₁ i).1 : ℤ)
+  have hm₂_bad : IntervalModelBadBase K Q0 d base m₂ := intervalModelBadBase_smul hm₁_bad u
+  let m₀ : Fin K → Fin d := modFinVecBase hd_prime.pos m₂
+  have hm₀_mod : ∀ i, ((m₀ i).1 : ℤ) ≡ m₂ i [ZMOD (d : ℤ)] := modFinVecBase_modEq hd_prime.pos m₂
+  refine ⟨m₀, r, hr_pos, (intervalModelBadBase_congr hd hm₀_mod).mpr hm₂_bad, ?_, ?_⟩
+  · intro i hi
+    have h0 : m₂ i = 0 := by simp [m₂, hr_min i hi]
+    simp [m₀, modFinVecBase, h0]
+  · have h1lt : (1 : ℤ) < (d : ℤ) := by exact_mod_cast hd_prime.one_lt
+    have hmod1 : m₂ r % (d : ℤ) = 1 := by
+      have h1 : m₂ r % (d : ℤ) = (1 : ℤ) % (d : ℤ) := hcu
+      rw [h1, Int.emod_eq_of_lt (by omega) h1lt]
+    simp [m₀, modFinVecBase, hmod1]
+
+/-- `×d`-normalized `TightMaskTree` checker (`m₀ 0 = 0`) relative to `base`. -/
+def checkZero0MaskTreeBase (K : ℕ) (base : Fin K → ℕ) (d Q0 : ℕ) (t : TightMaskTree K) : Bool :=
+  checkTightMaskTreeAuxBase K base d Q0 (fun i => if i.1 == 0 then 1 else 2 ^ d - 1) t
+
+/-- Soundness of `checkZero0MaskTreeBase` (using diagonal-shift `×d` symmetry). -/
+theorem diagLiftBase_of_checkZero0MaskTreeBase {K d Q0 : ℕ} {base : Fin K → ℕ}
+    (hK : 0 < K) (hd : d ∣ K + 1) (hcop0 : Nat.Coprime (base ⟨0, hK⟩) d) (hQ0 : 0 < Q0)
+    {t : TightMaskTree K} (ht : checkZero0MaskTreeBase K base d Q0 t = true)
+    {Q : ℕ} (hQ : Q0 ≤ Q) {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) :
+    DiagLiftBase K d base m := by
+  by_contra hnd
+  obtain ⟨m₀, hm₀_bad, hm₀_0, ⟨i_nz, hi_nz⟩⟩ :=
+    exists_zero0_base_of_not_diagLiftBase hK hd hcop0 hQ0 hQ hm hnd
+  have hall : ∀ i : Fin K, (if i.1 == 0 then 1 else 2 ^ d - 1).testBit (m₀ i).1 = true := by
+    intro i
+    by_cases h0 : i.1 = 0
+    · have hi0 : i = ⟨0, hK⟩ := Fin.ext h0
+      subst hi0
+      simp [hm₀_0]
+    · simp [h0, Nat.testBit_two_pow_sub_one, (m₀ i).2]
+  obtain ⟨j, hj⟩ := diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel (fun _ => hm₀_bad)
+    t _ hall ht
+  have hj0 : j.1 = 0 := by
+    have h := hj ⟨0, hK⟩
+    rw [hm₀_0] at h
+    have hdvd : d ∣ j.1 * base ⟨0, hK⟩ := Nat.dvd_of_mod_eq_zero h.symm
+    have hdvd_j : d ∣ j.1 := hcop0.symm.dvd_of_dvd_mul_right hdvd
+    rcases Nat.eq_zero_or_pos j.1 with h0 | hpos
+    · exact h0
+    · have hle := Nat.le_of_dvd hpos hdvd_j
+      have := j.2
+      omega
+  have hzero := hj i_nz
+  rw [hj0, zero_mul, Nat.zero_mod] at hzero
+  exact hi_nz hzero
+
+/-- `d(d - 1)`-normalized `TightMaskTree` family checker for prime `d ∣ K + 1` relative to `base`. -/
+def checkNormMaskTreesBase (K : ℕ) (base : Fin K → ℕ) (d Q0 : ℕ)
+    (ts : Fin (K - 1) → TightMaskTree K) : Bool :=
+  allFin (K - 1) fun idx =>
+    let r := idx.1 + 1
+    checkTightMaskTreeAuxBase K base d Q0
+      (fun i => if i.1 < r then 1 else if i.1 == r then 2 else 2 ^ d - 1) (ts idx)
+
+/-- Soundness of `checkNormMaskTreesBase` (using the full `d(d - 1)` symmetry reduction). -/
+theorem diagLiftBase_of_checkNormMaskTreesBase {K d Q0 : ℕ} {base : Fin K → ℕ}
+    (hK : 0 < K) (hd_prime : d.Prime) (hd : d ∣ K + 1)
+    (hcop0 : Nat.Coprime (base ⟨0, hK⟩) d) (hQ0 : 0 < Q0)
+    {ts : Fin (K - 1) → TightMaskTree K}
+    (hts : checkNormMaskTreesBase K base d Q0 ts = true)
+    {Q : ℕ} (hQ : Q0 ≤ Q) {m : Fin K → ℤ} (hm : WitnessFreeLiftBase K Q d base m) :
+    DiagLiftBase K d base m := by
+  by_contra hnd
+  obtain ⟨m₀, r, hr_pos, hm₀_bad, hm₀_lt, hm₀_r⟩ :=
+    exists_normalized_base_of_not_diagLiftBase hK hd_prime hd hcop0 hQ0 hQ hm hnd
+  let idx : Fin (K - 1) := ⟨r.1 - 1, by have := r.2; omega⟩
+  have hidx_succ : idx.1 + 1 = r.1 := by dsimp only [idx]; omega
+  unfold checkNormMaskTreesBase at hts
+  rw [allFin_eq_true] at hts
+  have ht := hts idx
+  rw [hidx_succ] at ht
+  have hall : ∀ i : Fin K,
+      (if i.1 < r.1 then 1 else if i.1 == r.1 then 2 else 2 ^ d - 1).testBit (m₀ i).1 = true := by
+    intro i
+    by_cases hlt : i.1 < r.1
+    · simp [hlt, hm₀_lt i hlt]
+    · by_cases heq : i.1 = r.1
+      · have hir : i = r := Fin.ext heq
+        subst hir
+        simp only [lt_irrefl, ↓reduceIte, beq_self_eq_true, hm₀_r]
+        decide
+      · simp [hlt, heq, Nat.testBit_two_pow_sub_one, (m₀ i).2]
+  obtain ⟨j, hj⟩ := diagLiftBase_of_checkTightMaskTreeAuxBase_intervalModel (fun _ => hm₀_bad)
+    (ts idx) _ hall ht
+  have hj0 : j.1 = 0 := by
+    have h := hj ⟨0, hK⟩
+    have hm0 : (m₀ ⟨0, hK⟩).1 = 0 := hm₀_lt ⟨0, hK⟩ hr_pos
+    rw [hm0] at h
+    have hdvd : d ∣ j.1 * base ⟨0, hK⟩ := Nat.dvd_of_mod_eq_zero h.symm
+    have hdvd_j : d ∣ j.1 := hcop0.symm.dvd_of_dvd_mul_right hdvd
+    rcases Nat.eq_zero_or_pos j.1 with h0 | hpos
+    · exact h0
+    · have hle := Nat.le_of_dvd hpos hdvd_j
+      have := j.2
+      omega
+  have hr0 := hj r
+  rw [hj0, zero_mul, Nat.zero_mod, hm₀_r] at hr0
+  omega
 
 /-! ### §3  General `HypTightHBase` Tree Combiners -/
 

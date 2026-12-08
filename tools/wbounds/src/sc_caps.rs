@@ -154,6 +154,71 @@ fn binom_u128(n: usize, k: usize) -> u128 {
     res
 }
 
+fn max_wt_codim1(a: usize, w: usize) -> u128 {
+    if w > a || a <= 1 {
+        return 0;
+    }
+    let mut best = 0u128;
+    for k in 1..a {
+        let mut s = 0u128;
+        let lim = k.min(w);
+        let mut t = 0usize;
+        while t <= lim {
+            if w - t <= a - k {
+                s += binom_u128(k, t) * binom_u128(a - k, w - t);
+            }
+            t += 2;
+        }
+        if s > best {
+            best = s;
+        }
+    }
+    best
+}
+
+/// Exact hyperplane-counting upper bound on the number of odd-weight `w` vectors in an `F_2`-subspace
+/// `W ≤ F_2^a` of codimension `≥ codim` containing an odd-weight vector (`1 ∉ W^⊥`):
+/// - `codim == 0`: `binom(a, w)`
+/// - `codim >= 1`: double-counting `(u, S)` over `u ∈ W^⊥ \ {0}` (each `u ≠ 0, 1` has `|u^⊥ ∩ binom([a], w)| ≤ b1`)
+///   gives `2^(c-1) |A| + (2^(c-1) - 1) b0 <= (2^c - 1) b1`, hence
+///   `|A| <= floor(((2^c - 1) * b1 - (2^(c-1) - 1) * b0) / 2^(c-1))`.
+pub fn subspace_odd_wt_cap_c2(a: usize, codim: usize, w: usize) -> u128 {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<(Vec<u128>, Vec<u128>)> = OnceLock::new();
+    let (b0_tab, b1_tab) = CACHE.get_or_init(|| {
+        let mut t0 = vec![0u128; 25 * 25];
+        let mut t1 = vec![0u128; 25 * 25];
+        for aa in 1..=24 {
+            for ww in (1..=aa).step_by(2) {
+                let b0 = binom_u128(aa, ww);
+                let b1 = if aa >= 2 { max_wt_codim1(aa, ww).min(b0) } else { 0 };
+                t0[aa * 25 + ww] = b0;
+                t1[aa * 25 + ww] = b1;
+            }
+        }
+        (t0, t1)
+    });
+    if a <= 24 && w <= a && w % 2 == 1 {
+        let b0 = b0_tab[a * 25 + w];
+        if codim == 0 {
+            return b0;
+        }
+        let b1 = b1_tab[a * 25 + w];
+        let c = codim.min(20);
+        let p2c = 1u128 << c;
+        let p2cm1 = 1u128 << (c - 1);
+        let lhs = (p2c - 1) * b1;
+        let sub = (p2cm1 - 1) * b0;
+        if lhs <= sub {
+            0
+        } else {
+            ((lhs - sub) / p2cm1).min(b1)
+        }
+    } else {
+        binom_u128(a, w)
+    }
+}
+
 pub fn cum_k_bounds(a: usize, s: &[usize]) -> Vec<u128> {
     let n_odd = if a % 2 == 1 { a } else { a - 1 };
     let mut out = Vec::new();
@@ -165,7 +230,8 @@ pub fn cum_k_bounds(a: usize, s: &[usize]) -> Vec<u128> {
             out.push(0);
         } else {
             let pow2 = 1u128 << jw;
-            let c_u = pow2.min(2 * binom_u128(a, w));
+            let codim = a.saturating_sub(jw);
+            let c_u = pow2.min(2 * subspace_odd_wt_cap_c2(a, codim, w));
             sup_acc = sup_acc.saturating_add(c_u);
             out.push(pow2.min(sup_acc));
         }
@@ -585,13 +651,126 @@ pub fn check_seq_gen(a_lim: usize, seq: &[usize], dn: i128, dd: i128, t_cap: Opt
     false
 }
 
+const DP30_SHIFT: usize = 30;
+const DP30_SCALE: i128 = 1i128 << (DP30_SHIFT - 1);
+
+#[inline]
+fn w30_a(s: usize) -> i128 {
+    if s <= DP30_SHIFT {
+        1i128 << (DP30_SHIFT - s)
+    } else {
+        0
+    }
+}
+
+#[inline]
+fn w30_b(s: usize) -> i128 {
+    (s as i128) * w30_a(s)
+}
+
+#[inline]
+fn lf30_passes(a: i128, b: i128, dn: i128, dd: i128) -> bool {
+    a <= DP30_SCALE && a * dn + b * dd <= DP30_SCALE * dn
+}
+
+/// Support-deduplicated `[3, 3, 3, w_3 >= 5, ...]` Riesz check:
+/// Uses `riesz_T3_bound` (`O3 - E3 <= (5/8)δ + 7/4`, `|E3_4^+| <= 3`, `|E3_6^+| <= 12`, `|E3_8^+| <= 12`)
+/// and deduplicates `O \ O3` against `E \ E3` using `universal_support_dedup_riesz_le`'s split map
+/// (requiring `∑_{x ∈ K} wR(x) <= 2δ` so every `e ∈ (E \ E3)^+` cancels its entire fiber).
+/// At layer `idx = 3`, `K_rem` and `supp(O \ O3)` have `<= 4` supports if `w_3 >= 11` (all `L3` cosets
+/// have weight `<= 9 < w_3`), else `<= 5` supports (at least `{supp(h0), supp(h1), supp(h2)}` of weight 3 excluded).
+pub fn check_seq_333_dedup(a_lim: usize, seq: &[usize], dn: i128, dd: i128) -> bool {
+    if seq.len() < 4 || seq[0] != 3 || seq[1] != 3 || seq[2] != 3 || seq[3] < 5 {
+        return false;
+    }
+    let mut rem_a = 0i128;
+    let mut rem_b = 0i128;
+    let mut sh_a = 0i128;
+    let mut sh_b = 0i128;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let cnt = if idx == 3 && seq[3] < 11 {
+            5i128
+        } else {
+            1i128 << (idx - 1)
+        };
+        rem_a += cnt * w30_a(sk);
+        rem_b += cnt * w30_b(sk);
+        for &(we, ecap) in &[(4usize, 3i128), (6, 12), (8, 12)] {
+            if we + sk <= a_lim {
+                sh_a += ecap * cnt * w30_a(we + sk);
+                sh_b += ecap * cnt * w30_b(we + sk);
+            }
+        }
+    }
+    // Check ∑_{x ∈ K} wR(x) <= 2δ: K ∩ O3 has <= 4 supports of wt >= 3 (<= δ + 3),
+    // so (δ + 3) + rem <= 2δ <=> rem + 3 <= δ.
+    if !lf30_passes(rem_a, rem_b + 3 * DP30_SCALE, dn, dd) {
+        return false;
+    }
+    let ta = (5i128 << 26) + rem_a + sh_a;
+    let tb = (7i128 << 27) + rem_b + sh_b;
+    lf30_passes(ta, tb, dn, dd)
+}
+
+/// Support-deduplicated `[3, 3, 5, w_3 >= 5, ...]` Riesz check:
+/// Uses `riesz_335_V3_bound`:
+/// - Case `E3_4 = ∅`: `∑_{O3} wR <= (37/64)δ + 125/64`, ZERO `E` pairs spent on `O3` (so no shift term!).
+/// - Case `E3_4 ≠ ∅`: spend 1 pair `e_* ∈ E3_4^+` (`O3 - 2w(4) <= (1/2)δ + 7/4`), leaving only `e_*`'s
+///   wt-4 shift on `supp(O \ O3)`.
+pub fn check_seq_335_dedup(a_lim: usize, seq: &[usize], dn: i128, dd: i128) -> bool {
+    if seq.len() < 4 || seq[0] != 3 || seq[1] != 3 || seq[2] != 5 || seq[3] < 5 {
+        return false;
+    }
+    let mut rem_a = 0i128;
+    let mut rem_b = 0i128;
+    let mut sh4_a = 0i128;
+    let mut sh4_b = 0i128;
+    for (idx, &sk) in seq.iter().enumerate().skip(3) {
+        let cnt_k = if idx == 3 && seq[3] < 13 {
+            5i128
+        } else {
+            1i128 << (idx - 1)
+        };
+        let cnt_orem = if idx == 3 {
+            if seq[3] >= 13 {
+                4i128
+            } else if seq[3] >= 7 {
+                5i128
+            } else {
+                6i128
+            }
+        } else {
+            1i128 << (idx - 1)
+        };
+        rem_a += cnt_k * w30_a(sk);
+        rem_b += cnt_k * w30_b(sk);
+        if 4 + sk <= a_lim {
+            sh4_a += cnt_orem * w30_a(4 + sk);
+            sh4_b += cnt_orem * w30_b(4 + sk);
+        }
+    }
+    // Check ∑_{x ∈ K} wR(x) <= 2δ: K ∩ O3 ⊆ O3 has ∑ wR <= (5/8)δ + 9/4.
+    let ka = (5i128 << 26) + rem_a;
+    let kb = (9i128 << 27) + rem_b;
+    if !(ka <= 2 * DP30_SCALE && ka * dn + kb * dd <= 2 * DP30_SCALE * dn) {
+        return false;
+    }
+    let ta1 = (37i128 << 23) + rem_a;
+    let tb1 = (125i128 << 23) + rem_b;
+    let ta2 = (1i128 << 28) + rem_a + sh4_a;
+    let tb2 = (7i128 << 27) + rem_b + sh4_b;
+    lf30_passes(ta1, tb1, dn, dd) && lf30_passes(ta2, tb2, dn, dd)
+}
+
 pub fn check_seq_rr(n: usize, a: usize, s: &[usize], t_cap: Option<u128>) -> bool {
     let (dn, dd) = riesz_delta_lo(n).expect("missing rieszDelta for n");
     let (dn, dd) = (dn as i128, dd as i128);
     if s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 3 {
-        check_seq_333(a, s, dn, dd)
+        check_seq_333(a, s, dn, dd) || check_seq_333_dedup(a, s, dn, dd)
     } else if a >= 7 && s.len() >= 3 && s[0] == 3 && s[1] == 3 && s[2] == 5 {
-        check_seq_335(a, s, dn, dd) || check_seq_gen(a, s, dn, dd, t_cap)
+        check_seq_335(a, s, dn, dd)
+            || check_seq_335_dedup(a, s, dn, dd)
+            || check_seq_gen(a, s, dn, dd, t_cap)
     } else {
         check_seq_gen(a, s, dn, dd, t_cap)
     }
@@ -705,41 +884,23 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
     }
 
     dfs_sc(n, r, a, r, n_odd, 0, 1, t_min_needed, best_pure, &mut rev_s, &mut surv_ge, &mut cands_set);
-    let cands: Vec<u128> = cands_set.into_iter().collect();
-    let mut best_sc = best_pure;
-    if cands.len() <= 40 {
-        for &t in &cands {
-            if t * 4 < best_pure {
-                continue;
-            }
-            if surv_ge
-                .iter()
-                .filter(|(p, _)| *p > t)
-                .all(|(_, s)| check_seq_scp(n, a, s, t, true) || check_seq_rr(n, a, s, Some(t)))
-            {
-                best_sc = t;
-                break;
-            }
+    // Exact integer binary search over T in [ceil(best_pure / 4), best_pure] since
+    // both `r6EigL(j, p, T)` and `schur_kills(..., T)` are monotone increasing in `T`.
+    let mut lo = (best_pure + 3) / 4;
+    let mut hi = best_pure;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if surv_ge
+            .iter()
+            .filter(|(p, _)| *p > mid)
+            .all(|(_, s)| check_seq_scp(n, a, s, mid, true) || check_seq_rr(n, a, s, Some(mid)))
+        {
+            hi = mid;
+        } else {
+            lo = mid + 1;
         }
-    } else {
-        let mut lo = 0usize;
-        let mut hi = cands.len() - 1;
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let t = cands[mid];
-            if t * 4 >= best_pure
-                && surv_ge
-                    .iter()
-                    .filter(|(p, _)| *p > t)
-                    .all(|(_, s)| check_seq_scp(n, a, s, t, true) || check_seq_rr(n, a, s, Some(t)))
-            {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        best_sc = cands[lo];
     }
+    let best_sc = lo;
     (best_pure, best_sc, leaves)
 }
 
