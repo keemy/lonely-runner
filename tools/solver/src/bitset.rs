@@ -131,6 +131,192 @@ unsafe fn neon_sum_popcount_pairs(acc: core::arch::aarch64::uint8x16_t) -> u32 {
     unsafe { core::arch::aarch64::vaddlvq_u8(acc) as u32 }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_is_subset<const NW: usize>(a: &[u64; NW], b: &[u64; 10]) -> bool {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut acc = _mm256_setzero_si256();
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.as_ptr().add(i) as *const __m256i);
+            let vb = _mm256_loadu_si256(b.as_ptr().add(i) as *const __m256i);
+            acc = _mm256_or_si256(acc, _mm256_andnot_si256(vb, va));
+            i += 4;
+        }
+        if _mm256_testz_si256(acc, acc) == 0 {
+            return false;
+        }
+        let mut diff = 0u64;
+        while i < NW {
+            diff |= *a.get_unchecked(i) & !*b.get_unchecked(i);
+            i += 1;
+        }
+        diff == 0
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_is_eq<const NW: usize>(a: &[u64; NW], b: &[u64; 10]) -> bool {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut acc = _mm256_setzero_si256();
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.as_ptr().add(i) as *const __m256i);
+            let vb = _mm256_loadu_si256(b.as_ptr().add(i) as *const __m256i);
+            acc = _mm256_or_si256(acc, _mm256_xor_si256(va, vb));
+            i += 4;
+        }
+        if _mm256_testz_si256(acc, acc) == 0 {
+            return false;
+        }
+        let mut diff = 0u64;
+        while i < NW {
+            diff |= *a.get_unchecked(i) ^ *b.get_unchecked(i);
+            i += 1;
+        }
+        diff == 0
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_is_zero<const NW: usize>(a: &[u64; NW]) -> bool {
+    use core::arch::x86_64::*;
+    unsafe {
+        let mut acc = _mm256_setzero_si256();
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.as_ptr().add(i) as *const __m256i);
+            acc = _mm256_or_si256(acc, va);
+            i += 4;
+        }
+        if _mm256_testz_si256(acc, acc) == 0 {
+            return false;
+        }
+        let mut tail = 0u64;
+        while i < NW {
+            tail |= *a.get_unchecked(i);
+            i += 1;
+        }
+        tail == 0
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_or<const NW: usize>(a: *const u64, b: *const u64) -> [u64; NW] {
+    use core::arch::x86_64::*;
+    let mut w = [0u64; NW];
+    unsafe {
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.add(i) as *const __m256i);
+            let vb = _mm256_loadu_si256(b.add(i) as *const __m256i);
+            _mm256_storeu_si256(w.as_mut_ptr().add(i) as *mut __m256i, _mm256_or_si256(va, vb));
+            i += 4;
+        }
+        while i < NW {
+            *w.get_unchecked_mut(i) = *a.add(i) | *b.add(i);
+            i += 1;
+        }
+    }
+    w
+}
+
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_and<const NW: usize>(a: *const u64, b: *const u64) -> [u64; NW] {
+    use core::arch::x86_64::*;
+    let mut w = [0u64; NW];
+    unsafe {
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.add(i) as *const __m256i);
+            let vb = _mm256_loadu_si256(b.add(i) as *const __m256i);
+            _mm256_storeu_si256(w.as_mut_ptr().add(i) as *mut __m256i, _mm256_and_si256(va, vb));
+            i += 4;
+        }
+        while i < NW {
+            *w.get_unchecked_mut(i) = *a.add(i) & *b.add(i);
+            i += 1;
+        }
+    }
+    w
+}
+
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(target_feature = "avx2", inline(always))]
+#[cfg_attr(not(target_feature = "avx2"), target_feature(enable = "avx2"))]
+unsafe fn avx2_and_not<const NW: usize>(a: *const u64, b: *const u64) -> [u64; NW] {
+    use core::arch::x86_64::*;
+    let mut w = [0u64; NW];
+    unsafe {
+        let quads = NW & !3;
+        let mut i = 0;
+        while i < quads {
+            let va = _mm256_loadu_si256(a.add(i) as *const __m256i);
+            let vb = _mm256_loadu_si256(b.add(i) as *const __m256i);
+            // _mm256_andnot_si256(vb, va) computes (!vb) & va == a & !b
+            _mm256_storeu_si256(w.as_mut_ptr().add(i) as *mut __m256i, _mm256_andnot_si256(vb, va));
+            i += 4;
+        }
+        while i < NW {
+            *w.get_unchecked_mut(i) = *a.add(i) & !*b.add(i);
+            i += 1;
+        }
+    }
+    w
+}
+
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn x86_popcnt_ones<const NW: usize>(a: &[u64; NW]) -> u32 {
+    let mut c = 0u32;
+    let mut i = 0;
+    while i < NW {
+        c += a[i].count_ones();
+        i += 1;
+    }
+    c
+}
+
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn x86_popcnt_and<const NW: usize>(a: *const u64, b: *const u64) -> u32 {
+    let mut c = 0u32;
+    let mut i = 0;
+    while i < NW {
+        c += unsafe { (*a.add(i) & *b.add(i)).count_ones() };
+        i += 1;
+    }
+    c
+}
+
+#[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+#[target_feature(enable = "popcnt")]
+unsafe fn x86_popcnt_and_not<const NW: usize>(a: *const u64, b: *const u64) -> u32 {
+    let mut c = 0u32;
+    let mut i = 0;
+    while i < NW {
+        c += unsafe { (*a.add(i) & !*b.add(i)).count_ones() };
+        i += 1;
+    }
+    c
+}
+
 impl<const NW: usize> SmallBitSet<NW> {
     pub const ZERO: Self = Self { w: [0; NW] };
 
@@ -157,6 +343,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn or_bitset(&self, other: &BitSet) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_or::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_or::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         let mut i = 0;
         while i < NW {
@@ -168,6 +363,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn and_bitset(&self, other: &BitSet) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_and::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_and::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         let mut i = 0;
         while i < NW {
@@ -179,6 +383,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn and_not_from_bitset(full: &BitSet, covered: &Self) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_and_not::<NW>(full.w.as_ptr(), covered.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_and_not::<NW>(full.w.as_ptr(), covered.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         let mut i = 0;
         while i < NW {
@@ -190,6 +403,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn is_subset_of_bitset(&self, other: &BitSet) -> bool {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return unsafe { avx2_is_subset::<NW>(&self.w, &other.w) };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return unsafe { avx2_is_subset::<NW>(&self.w, &other.w) };
+            }
+        }
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 {
             use core::arch::aarch64::*;
@@ -221,6 +443,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn is_eq_bitset(&self, other: &BitSet) -> bool {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return unsafe { avx2_is_eq::<NW>(&self.w, &other.w) };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return unsafe { avx2_is_eq::<NW>(&self.w, &other.w) };
+            }
+        }
         let mut diff = 0u64;
         let mut i = 0;
         while i < NW {
@@ -232,6 +463,10 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn count_ones(&self) -> u32 {
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        if std::arch::is_x86_feature_detected!("popcnt") {
+            return unsafe { x86_popcnt_ones::<NW>(&self.w) };
+        }
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 && NW <= 62 {
             use core::arch::aarch64::*;
@@ -262,6 +497,10 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn count_and_bitset(&self, other: &BitSet) -> u32 {
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        if std::arch::is_x86_feature_detected!("popcnt") {
+            return unsafe { x86_popcnt_and::<NW>(self.w.as_ptr(), other.w.as_ptr()) };
+        }
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 && NW <= 62 {
             use core::arch::aarch64::*;
@@ -294,6 +533,10 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn count_bitset_and_not(bits: &BitSet, forb: &Self) -> u32 {
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        if std::arch::is_x86_feature_detected!("popcnt") {
+            return unsafe { x86_popcnt_and_not::<NW>(bits.w.as_ptr(), forb.w.as_ptr()) };
+        }
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 && NW <= 62 {
             use core::arch::aarch64::*;
@@ -339,6 +582,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn is_zero(&self) -> bool {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return unsafe { avx2_is_zero::<NW>(&self.w) };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return unsafe { avx2_is_zero::<NW>(&self.w) };
+            }
+        }
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 {
             use core::arch::aarch64::*;
@@ -368,6 +620,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn or(&self, other: &Self) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_or::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_or::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 {
@@ -397,6 +658,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn and_not(&self, other: &Self) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_and_not::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_and_not::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         #[cfg(target_arch = "aarch64")]
         if NW >= 2 {
@@ -426,6 +696,15 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn and_not_bitset(&self, other: &BitSet) -> Self {
+        #[cfg(target_arch = "x86_64")]
+        if NW >= 4 {
+            #[cfg(target_feature = "avx2")]
+            return Self { w: unsafe { avx2_and_not::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return Self { w: unsafe { avx2_and_not::<NW>(self.w.as_ptr(), other.w.as_ptr()) } };
+            }
+        }
         let mut w = [0u64; NW];
         let mut i = 0;
         while i < NW {
@@ -437,6 +716,10 @@ impl<const NW: usize> SmallBitSet<NW> {
 
     #[inline(always)]
     pub fn count_and(&self, other: &Self) -> u32 {
+        #[cfg(all(target_arch = "x86_64", not(target_feature = "popcnt")))]
+        if std::arch::is_x86_feature_detected!("popcnt") {
+            return unsafe { x86_popcnt_and::<NW>(self.w.as_ptr(), other.w.as_ptr()) };
+        }
         let mut c = 0u32;
         let mut i = 0;
         while i < NW {
@@ -475,20 +758,35 @@ mod tests {
         assert_eq!(SmallBitSet::<NW>::count_bitset_and_not(&b1, &s2), exp_and_not);
 
         let got_or = s1.or(&s2);
+        let got_or_b = s1.or_bitset(&b2);
+        let got_and_b = s1.and_bitset(&b2);
+        let got_an = s1.and_not(&s2);
+        let got_an_b = s1.and_not_bitset(&b2);
+        let got_an_from = SmallBitSet::<NW>::and_not_from_bitset(&b1, &s2);
         for i in 0..NW {
             assert_eq!(got_or.w[i], s1.w[i] | s2.w[i]);
-        }
-        let got_an = s1.and_not(&s2);
-        for i in 0..NW {
+            assert_eq!(got_or_b.w[i], s1.w[i] | b2.w[i]);
+            assert_eq!(got_and_b.w[i], s1.w[i] & b2.w[i]);
             assert_eq!(got_an.w[i], s1.w[i] & !s2.w[i]);
+            assert_eq!(got_an_b.w[i], s1.w[i] & !b2.w[i]);
+            assert_eq!(got_an_from.w[i], b1.w[i] & !s2.w[i]);
         }
+        assert_eq!(s1.count_and(&s2), exp_and);
 
         let exp_sub = (0..NW).all(|i| (s1.w[i] & !b2.w[i]) == 0);
         assert_eq!(s1.is_subset_of_bitset(&b2), exp_sub);
         assert!(s1.is_subset_of_bitset(&b1));
+        assert!(s1.is_eq_bitset(&b1));
+        assert_eq!(s1.is_eq_bitset(&b2), (0..NW).all(|i| s1.w[i] == b2.w[i]));
 
         assert!(SmallBitSet::<NW>::ZERO.is_zero());
         assert!(!s1.is_zero());
+        // Edge case: single bit set only in the last word (tail path for NW % 4 != 0)
+        let mut last_only = SmallBitSet::<NW>::ZERO;
+        last_only.set(NW * 64 - 1);
+        assert!(!last_only.is_zero());
+        assert!(!last_only.is_subset_of_bitset(&BitSet::ZERO));
+        assert!(!last_only.is_eq_bitset(&BitSet::ZERO));
     }
 
     #[test]

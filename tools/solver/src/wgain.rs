@@ -15,6 +15,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use crate::bitset::{BitSet, SmallBitSet};
 use crate::math::{CoverTables, MAX_N};
 
+#[cfg(target_arch = "x86_64")]
+#[path = "wgain_avx2.rs"]
+mod wgain_avx2;
+
 pub static WGAIN_ADAPTIVE: AtomicU8 = AtomicU8::new(0);
 pub static WGAIN_STEP_MODE: AtomicU8 = AtomicU8::new(1);
 pub static WGAIN_DEAD_CHK: AtomicU8 = AtomicU8::new(0);
@@ -32,11 +36,11 @@ enum DeltaKind {
     Mixed = 3,
 }
 
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 #[repr(align(64))]
 struct CompressU16x8Table([[u8; 16]; 256]);
 
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const COMPRESS_U16X8_TBL: CompressU16x8Table = {
     let mut tbl = [[0xFFu8; 16]; 256];
     let mut m = 0usize;
@@ -216,7 +220,39 @@ impl WGainScratch {
                 out,
             )
         }
-        #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+        #[cfg(target_arch = "x86_64")]
+        {
+            #[cfg(target_feature = "avx2")]
+            return unsafe {
+                wgain_avx2::extract_sib_top_bmax_avx2(
+                    &self.gains_u16,
+                    self.active_blks.get_unchecked(..self.last_n_blks),
+                    self.active_blk_masks.get_unchecked(..self.last_n_blks),
+                    &self.blk_max,
+                    k_cap,
+                    parent_kth,
+                    out,
+                )
+            };
+            #[cfg(not(target_feature = "avx2"))]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                return unsafe {
+                    wgain_avx2::extract_sib_top_bmax_avx2(
+                        &self.gains_u16,
+                        self.active_blks.get_unchecked(..self.last_n_blks),
+                        self.active_blk_masks.get_unchecked(..self.last_n_blks),
+                        &self.blk_max,
+                        k_cap,
+                        parent_kth,
+                        out,
+                    )
+                };
+            }
+        }
+        #[cfg(not(any(
+            all(target_arch = "aarch64", target_endian = "little"),
+            all(target_arch = "x86_64", target_feature = "avx2")
+        )))]
         {
             let _ = parent_kth;
             let mut sib_k = 0usize;
@@ -1192,7 +1228,41 @@ fn eval_gains_pattab(
             gains_u16,
         );
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe {
+            wgain_avx2::eval_gains_pattab_avx2(
+                mask_nibs,
+                n_v_pad,
+                active_nibs,
+                lut_lo,
+                lut_hi,
+                active_blks,
+                active_blk_masks,
+                gains_u16,
+            );
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe {
+                wgain_avx2::eval_gains_pattab_avx2(
+                    mask_nibs,
+                    n_v_pad,
+                    active_nibs,
+                    lut_lo,
+                    lut_hi,
+                    active_blks,
+                    active_blk_masks,
+                    gains_u16,
+                );
+            };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         eval_gains_pattab_scalar(
             mask_nibs,
@@ -1376,7 +1446,39 @@ fn eval_gains_pattab_u8(
             gains_u16,
         );
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe {
+            wgain_avx2::eval_gains_pattab_u8_avx2(
+                mask_nibs,
+                n_v_pad,
+                active_nibs,
+                lut_u8,
+                active_blks,
+                active_blk_masks,
+                gains_u16,
+            );
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe {
+                wgain_avx2::eval_gains_pattab_u8_avx2(
+                    mask_nibs,
+                    n_v_pad,
+                    active_nibs,
+                    lut_u8,
+                    active_blks,
+                    active_blk_masks,
+                    gains_u16,
+                );
+            };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         eval_gains_pattab_u8_scalar(
             mask_nibs,
@@ -1595,7 +1697,19 @@ fn build_nib_lut(w0: u16, w1: u16, w2: u16, w3: u16, lo: &mut [u8; 16], hi: &mut
         vst1q_u8(lo.as_mut_ptr(), vuzp1q_u8(b_lo, b_hi));
         vst1q_u8(hi.as_mut_ptr(), vuzp2q_u8(b_lo, b_hi));
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe { wgain_avx2::build_nib_lut_avx2(w0, w1, w2, w3, lo, hi) };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe { wgain_avx2::build_nib_lut_avx2(w0, w1, w2, w3, lo, hi) };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         let w01 = w0 + w1;
         let w23 = w2 + w3;
@@ -1644,7 +1758,19 @@ fn build_nib_lut_u8(w0: u8, w1: u8, w2: u8, w3: u8, dst: &mut [u8; 16]) {
         let v_hi = vadd_u8(v_lo, vdup_n_u8(w3));
         vst1q_u8(dst.as_mut_ptr(), vcombine_u8(v_lo, v_hi));
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe { wgain_avx2::build_nib_lut_u8_avx2(w0, w1, w2, w3, dst) };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe { wgain_avx2::build_nib_lut_u8_avx2(w0, w1, w2, w3, dst) };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         let w01 = w0.wrapping_add(w1);
         let w23 = w2.wrapping_add(w3);
@@ -1774,13 +1900,13 @@ fn build_nib_lut_auto(
     }
 }
 
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const NIB_TBL_0: [u8; 16] = [0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0];
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const NIB_TBL_1: [u8; 16] = [0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1, 0xFF, 0xFF, 1, 1];
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const NIB_TBL_2: [u8; 16] = [0xFF, 0xFF, 0xFF, 0xFF, 2, 2, 2, 2, 0xFF, 0xFF, 0xFF, 0xFF, 2, 2, 2, 2];
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const NIB_TBL_3: [u8; 16] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, 3, 3, 3, 3, 3, 3, 3];
 
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
@@ -2370,7 +2496,19 @@ fn eval_gains_pattab_split(
     unsafe {
         eval_gains_pattab_split_neon(mask_nibs, scratch, n_u8, n_u16, n_blks)
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe { wgain_avx2::eval_gains_pattab_split_avx2(mask_nibs, scratch, n_u8, n_u16, n_blks) };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe { wgain_avx2::eval_gains_pattab_split_avx2(mask_nibs, scratch, n_u8, n_u16, n_blks) };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         eval_gains_pattab_split_scalar(mask_nibs, scratch, n_u8, n_u16, n_blks)
     }
@@ -2968,7 +3106,19 @@ fn eval_gains_pattab_delta(
     unsafe {
         eval_gains_pattab_delta_neon(mask_nibs, scratch, kind, n_d8, n_d16, n_blks)
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe { wgain_avx2::eval_gains_pattab_delta_avx2(mask_nibs, scratch, kind, n_d8, n_d16, n_blks) };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe { wgain_avx2::eval_gains_pattab_delta_avx2(mask_nibs, scratch, kind, n_d8, n_d16, n_blks) };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         eval_gains_pattab_delta_scalar(mask_nibs, scratch, kind, n_d8, n_d16, n_blks)
     }
@@ -3377,7 +3527,7 @@ const COMPRESS_8X16: [[u8; 16]; 256] = {
     tbl
 };
 
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[cfg(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64"))]
 const POPCNT8: [u8; 256] = {
     let mut tbl = [0u8; 256];
     let mut m = 0usize;
@@ -5008,7 +5158,24 @@ fn extract_top_rem_bmax(
             extract_top_rem_bmax_neon(gains_u16, active_blks, blk_max, rem, prune_sum_w, hint_kth, need_top_v, top_v)
         }
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        let _ = active_blk_masks;
+        #[cfg(target_feature = "avx2")]
+        return unsafe {
+            wgain_avx2::extract_top_rem_bmax_avx2(gains_u16, active_blks, blk_max, rem, prune_sum_w, hint_kth, need_top_v, top_v)
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe {
+                wgain_avx2::extract_top_rem_bmax_avx2(gains_u16, active_blks, blk_max, rem, prune_sum_w, hint_kth, need_top_v, top_v)
+            };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         let _ = (blk_max, prune_sum_w, hint_kth, need_top_v);
         let (s, k, m) = extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v);
@@ -5175,7 +5342,20 @@ fn extract_top_rem(
         let _ = active_blk_masks;
         unsafe { extract_top_rem_neon(gains_u16, active_blks, rem, top_v) }
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        let _ = active_blk_masks;
+        #[cfg(target_feature = "avx2")]
+        return unsafe { wgain_avx2::extract_top_rem_avx2(gains_u16, active_blks, rem, top_v) };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe { wgain_avx2::extract_top_rem_avx2(gains_u16, active_blks, rem, top_v) };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         extract_top_rem_scalar(gains_u16, active_blks, active_blk_masks, rem, top_v)
     }
@@ -5368,7 +5548,43 @@ fn prune_e_blocks<const NW: usize>(
             kth,
         )
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        return unsafe {
+            wgain_avx2::prune_e_blocks_avx2(
+                gains_u16,
+                active_blks,
+                active_blk_masks,
+                blk_max,
+                n_blks,
+                forb_w,
+                sum_w,
+                top_rem_sum,
+                kth,
+            )
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return unsafe {
+                wgain_avx2::prune_e_blocks_avx2(
+                    gains_u16,
+                    active_blks,
+                    active_blk_masks,
+                    blk_max,
+                    n_blks,
+                    forb_w,
+                    sum_w,
+                    top_rem_sum,
+                    kth,
+                )
+            };
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_endian = "little"),
+        all(target_arch = "x86_64", target_feature = "avx2")
+    )))]
     {
         prune_e_blocks_scalar(
             gains_u16,
@@ -6002,7 +6218,9 @@ pub fn wgain_delta_r0_pattab<const NW: usize>(
     let pmw = if parent_max_w > 0 { parent_max_w } else { 1024 };
     let u8_guaranteed = pmw <= 63;
     let is_u7: bool;
+    #[allow(unused_assignments)]
     let mut n_d8 = 0usize;
+    #[allow(unused_assignments)]
     let mut n_d16 = 0usize;
     let delta_sum_w: u64;
     let mask_base = ct.mask_nibs.as_ptr() as usize;
@@ -6114,7 +6332,61 @@ pub fn wgain_delta_r0_pattab<const NW: usize>(
         delta_sum_w = vaddvq_u32(v_sum) as u64;
         is_u7 = vmaxvq_u16(v_max_u8_nib).max(max_u8_scalar) <= 127;
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        let _ = mask_base;
+        #[cfg(target_feature = "avx2")]
+        let (ds, u7, cd8, cd16) = unsafe {
+            wgain_avx2::build_delta_r0_luts_avx2::<NW>(ct, delta_uncov, parent_w, u8_guaranteed, scratch)
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        let (ds, u7, cd8, cd16) = if std::arch::is_x86_feature_detected!("avx2") {
+            unsafe {
+                wgain_avx2::build_delta_r0_luts_avx2::<NW>(ct, delta_uncov, parent_w, u8_guaranteed, scratch)
+            }
+        } else {
+            let mut dsum = 0u64;
+            let mut l_d8 = 0usize;
+            let mut l_d16 = 0usize;
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let mut uw = delta_uncov.w[nw_i];
+                while uw != 0 {
+                    let s = (uw.trailing_zeros() >> 2) as usize;
+                    let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                    uw &= !(0xFu64 << (s << 2));
+                    let nb = (nw_i << 4) + s;
+                    let t0 = (nw_i << 6) + (s << 2);
+                    let w0 = if (nib_mask & 1) != 0 { unsafe { *parent_w.get_unchecked(t0) } } else { 0 };
+                    let w1 = if (nib_mask & 2) != 0 { unsafe { *parent_w.get_unchecked(t0 + 1) } } else { 0 };
+                    let w2 = if (nib_mask & 4) != 0 { unsafe { *parent_w.get_unchecked(t0 + 2) } } else { 0 };
+                    let w3 = if (nib_mask & 8) != 0 { unsafe { *parent_w.get_unchecked(t0 + 3) } } else { 0 };
+                    dsum += (w0 + w1 + w2 + w3) as u64;
+                    let addr = mask_base + nb * ct.n_v_pad;
+                    let mut lo_tmp = [0u8; 16];
+                    let mut hi_tmp = [0u8; 16];
+                    let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut lo_tmp, &mut hi_tmp);
+                    if is_u16 {
+                        scratch.d16_row_addrs[l_d16] = addr;
+                        scratch.d16_luts_lo[l_d16] = lo_tmp;
+                        scratch.d16_luts_hi[l_d16] = hi_tmp;
+                        l_d16 += 1;
+                    } else {
+                        scratch.d_row_addrs[l_d8] = addr;
+                        scratch.d_luts[l_d8] = lo_tmp;
+                        l_d8 += 1;
+                    }
+                }
+                nw_i += 1;
+            }
+            (dsum, pmw <= 31, l_d8, l_d16)
+        };
+        delta_sum_w = ds;
+        is_u7 = u7;
+        n_d8 = cd8;
+        n_d16 = cd16;
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64")))]
     {
         is_u7 = pmw <= 31;
         let mut dsum = 0u64;
@@ -6161,7 +6433,22 @@ pub fn wgain_delta_r0_pattab<const NW: usize>(
     unsafe {
         eval_gains_pattab_sub_neon(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        unsafe {
+            wgain_avx2::eval_gains_pattab_sub_avx2(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
+        }
+        #[cfg(not(target_feature = "avx2"))]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            unsafe {
+                wgain_avx2::eval_gains_pattab_sub_avx2(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
+            }
+        } else {
+            eval_gains_pattab_sub_scalar(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
+        }
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64")))]
     eval_gains_pattab_sub_scalar(&ct.mask_nibs, scratch, is_u7, n_d8, n_d16, n_blks, parent_gains);
 
     let hint_kth = if parent_kth > 0 && parent_sum_w > 0 {
@@ -6276,8 +6563,11 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
         return WarmR0Result::Pruned;
     }
 
+    #[allow(unused_assignments)]
     let mut n_act = 0usize;
+    #[allow(unused_assignments)]
     let mut n_u8 = 0usize;
+    #[allow(unused_assignments)]
     let mut n_u16 = 0usize;
     let sum_w: u64;
     let max_w: u16;
@@ -6365,7 +6655,80 @@ pub fn wgain_warm_r0_pattab<const NW: usize>(
         sum_w = vaddvq_u32(v_sum) as u64;
         max_w = vmaxvq_u16(v_max);
     }
-    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[cfg(target_feature = "avx2")]
+        let res = unsafe {
+            wgain_avx2::build_warm_r0_luts_avx2::<NW>(ct, uncov, parent_w, w_cap_hard, scratch)
+        };
+        #[cfg(not(target_feature = "avx2"))]
+        let res = if std::arch::is_x86_feature_detected!("avx2") {
+            unsafe {
+                wgain_avx2::build_warm_r0_luts_avx2::<NW>(ct, uncov, parent_w, w_cap_hard, scratch)
+            }
+        } else {
+            let mut s_acc = 0u64;
+            let mut l_act = 0usize;
+            let mut l_u8 = 0usize;
+            let mut l_u16 = 0usize;
+            let mut nw_i = 0;
+            while nw_i < NW {
+                let mut uw = uncov.w[nw_i];
+                while uw != 0 {
+                    let s = (uw.trailing_zeros() >> 2) as usize;
+                    let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                    uw &= !(0xFu64 << (s << 2));
+                    let nb = (nw_i << 4) + s;
+                    let t0 = (nw_i << 6) + (s << 2);
+                    let mut ws = [0u16; 4];
+                    for lane in 0..4usize {
+                        if ((nib_mask >> lane) & 1) != 0 {
+                            let wt = unsafe { *parent_w.get_unchecked(t0 + lane) }.min(w_cap_hard);
+                            if wt == 0 {
+                                return WarmR0Result::Uninit;
+                            }
+                            unsafe { *scratch.w_u16.get_unchecked_mut(t0 + lane) = wt };
+                            ws[lane] = wt;
+                        }
+                    }
+                    s_acc += (ws[0] + ws[1] + ws[2] + ws[3]) as u64;
+                    let roff = nb * ct.n_v_pad;
+                    unsafe {
+                        let is_u16 = build_nib_lut_auto(
+                            ws[0], ws[1], ws[2], ws[3],
+                            scratch.lut_lo.get_unchecked_mut(nb),
+                            scratch.lut_hi.get_unchecked_mut(nb),
+                        );
+                        *scratch.active_nibs.get_unchecked_mut(l_act) = nb as u16;
+                        *scratch.active_nib_masks.get_unchecked_mut(l_act) = nib_mask;
+                        *scratch.active_row_offs.get_unchecked_mut(l_act) = roff;
+                        *scratch.nib_is_u16.get_unchecked_mut(nb) = is_u16;
+                        if is_u16 {
+                            *scratch.u16_row_offs.get_unchecked_mut(l_u16) = roff;
+                            *scratch.u16_lut_idx.get_unchecked_mut(l_u16) = nb as u8;
+                            l_u16 += 1;
+                        } else {
+                            *scratch.u8_row_offs.get_unchecked_mut(l_u8) = roff;
+                            *scratch.u8_lut_idx.get_unchecked_mut(l_u8) = nb as u8;
+                            l_u8 += 1;
+                        }
+                    }
+                    l_act += 1;
+                }
+                nw_i += 1;
+            }
+            Some((s_acc, w_cap_hard, l_act, l_u8, l_u16))
+        };
+        let Some((sw, mw, na_c, nu8_c, nu16_c)) = res else {
+            return WarmR0Result::Uninit;
+        };
+        sum_w = sw;
+        max_w = mw;
+        n_act = na_c;
+        n_u8 = nu8_c;
+        n_u16 = nu16_c;
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64")))]
     {
         let mut s_acc = 0u64;
         max_w = w_cap_hard;
@@ -7771,127 +8134,42 @@ pub fn wgain_finish_pattab<const NW: usize>(
                 n_u16 = u16c;
                 cur_max_w = mw;
             }
-            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
             {
-                let mut sw = 0u64;
-                n_u8 = 0;
-                n_u16 = 0;
-                cur_max_w = w0_cold;
-                let mut nw_i = 0;
-                while nw_i < NW {
-                    let mut uw = uncov.w[nw_i];
-                    while uw != 0 {
-                        let s = (uw.trailing_zeros() >> 2) as usize;
-                        let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
-                        uw &= !(0xFu64 << (s << 2));
-                        let nb = (nw_i << 4) + s;
-                        let t0 = (nw_i << 6) + (s << 2);
-                        let w0 = if (nib_mask & 1) != 0 { scratch.w_u16[t0] = w0_cold; w0_cold } else { 0 };
-                        let w1 = if (nib_mask & 2) != 0 { scratch.w_u16[t0 + 1] = w0_cold; w0_cold } else { 0 };
-                        let w2 = if (nib_mask & 4) != 0 { scratch.w_u16[t0 + 2] = w0_cold; w0_cold } else { 0 };
-                        let w3 = if (nib_mask & 8) != 0 { scratch.w_u16[t0 + 3] = w0_cold; w0_cold } else { 0 };
-                        sw += (w0 + w1 + w2 + w3) as u64;
-                        let roff = nb * ct.n_v_pad;
-                        let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
-                        if is_u16 {
-                            scratch.u16_row_offs[n_u16] = roff;
-                            scratch.u16_lut_idx[n_u16] = nb as u8;
-                            n_u16 += 1;
-                        } else {
-                            scratch.u8_row_offs[n_u8] = roff;
-                            scratch.u8_lut_idx[n_u8] = nb as u8;
-                            n_u8 += 1;
-                        }
-                    }
-                    nw_i += 1;
-                }
-                sum_w = sw;
-            }
-        } else if round == 0 {
-            w_u16_ready = true;
-            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-            {
-                let (sw, uw_flag, u8c, u16c, mw) = unsafe {
-                    init_weights_and_luts_neon::<NW>(ct, uncov, warm_w_u16.as_deref(), w0_cold, w_cap_hard, scratch)
+                let (sw, _, u8c, u16c, mw) = unsafe {
+                    wgain_avx2::init_weights_and_luts_avx2::<NW>(ct, uncov, None, w0_cold, w_cap_hard, scratch)
                 };
                 sum_w = sw;
-                if uw_flag {
-                    used_warm_r0 = true;
-                }
                 n_u8 = u8c;
                 n_u16 = u16c;
                 cur_max_w = mw;
             }
-            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            #[cfg(not(any(
+                all(target_arch = "aarch64", target_endian = "little"),
+                all(target_arch = "x86_64", target_feature = "avx2")
+            )))]
             {
-                let mut sw = 0u64;
-                let mut mw_acc = 0u16;
-                n_u8 = 0;
-                n_u16 = 0;
-                let mut nw_i = 0;
-                if let Some(ref ww) = warm_w_u16 {
-                    while nw_i < NW {
-                        let mut uw = uncov.w[nw_i];
-                        while uw != 0 {
-                            let s = (uw.trailing_zeros() >> 2) as usize;
-                            let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
-                            uw &= !(0xFu64 << (s << 2));
-                            let nb = (nw_i << 4) + s;
-                            let t0 = (nw_i << 6) + (s << 2);
-                            let w0 = if (nib_mask & 1) != 0 {
-                                let wv = unsafe { *ww.get_unchecked(t0) };
-                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                                unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
-                                mw_acc = mw_acc.max(wt);
-                                wt
-                            } else {
-                                0
-                            };
-                            let w1 = if (nib_mask & 2) != 0 {
-                                let wv = unsafe { *ww.get_unchecked(t0 + 1) };
-                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
-                                mw_acc = mw_acc.max(wt);
-                                wt
-                            } else {
-                                0
-                            };
-                            let w2 = if (nib_mask & 4) != 0 {
-                                let wv = unsafe { *ww.get_unchecked(t0 + 2) };
-                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
-                                mw_acc = mw_acc.max(wt);
-                                wt
-                            } else {
-                                0
-                            };
-                            let w3 = if (nib_mask & 8) != 0 {
-                                let wv = unsafe { *ww.get_unchecked(t0 + 3) };
-                                let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
-                                unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
-                                mw_acc = mw_acc.max(wt);
-                                wt
-                            } else {
-                                0
-                            };
-                            sw += (w0 + w1 + w2 + w3) as u64;
-                            let roff = nb * ct.n_v_pad;
-                            let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
-                            if is_u16 {
-                                scratch.u16_row_offs[n_u16] = roff;
-                                scratch.u16_lut_idx[n_u16] = nb as u8;
-                                n_u16 += 1;
-                            } else {
-                                scratch.u8_row_offs[n_u8] = roff;
-                                scratch.u8_lut_idx[n_u8] = nb as u8;
-                                n_u8 += 1;
-                            }
-                        }
-                        nw_i += 1;
-                    }
-                    cur_max_w = mw_acc;
+                #[cfg(target_arch = "x86_64")]
+                let avx2_res = if std::arch::is_x86_feature_detected!("avx2") {
+                    Some(unsafe {
+                        wgain_avx2::init_weights_and_luts_avx2::<NW>(ct, uncov, None, w0_cold, w_cap_hard, scratch)
+                    })
                 } else {
+                    None
+                };
+                #[cfg(not(target_arch = "x86_64"))]
+                let avx2_res: Option<(u64, bool, usize, usize, u16)> = None;
+                if let Some((sw, _, u8c, u16c, mw)) = avx2_res {
+                    sum_w = sw;
+                    n_u8 = u8c;
+                    n_u16 = u16c;
+                    cur_max_w = mw;
+                } else {
+                    let mut sw = 0u64;
+                    n_u8 = 0;
+                    n_u16 = 0;
                     cur_max_w = w0_cold;
+                    let mut nw_i = 0;
                     while nw_i < NW {
                         let mut uw = uncov.w[nw_i];
                         while uw != 0 {
@@ -7919,8 +8197,159 @@ pub fn wgain_finish_pattab<const NW: usize>(
                         }
                         nw_i += 1;
                     }
+                    sum_w = sw;
                 }
+            }
+        } else if round == 0 {
+            w_u16_ready = true;
+            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+            {
+                let (sw, uw_flag, u8c, u16c, mw) = unsafe {
+                    init_weights_and_luts_neon::<NW>(ct, uncov, warm_w_u16.as_deref(), w0_cold, w_cap_hard, scratch)
+                };
                 sum_w = sw;
+                if uw_flag {
+                    used_warm_r0 = true;
+                }
+                n_u8 = u8c;
+                n_u16 = u16c;
+                cur_max_w = mw;
+            }
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+            {
+                let (sw, uw_flag, u8c, u16c, mw) = unsafe {
+                    wgain_avx2::init_weights_and_luts_avx2::<NW>(ct, uncov, warm_w_u16.as_deref(), w0_cold, w_cap_hard, scratch)
+                };
+                sum_w = sw;
+                if uw_flag {
+                    used_warm_r0 = true;
+                }
+                n_u8 = u8c;
+                n_u16 = u16c;
+                cur_max_w = mw;
+            }
+            #[cfg(not(any(
+                all(target_arch = "aarch64", target_endian = "little"),
+                all(target_arch = "x86_64", target_feature = "avx2")
+            )))]
+            {
+                #[cfg(target_arch = "x86_64")]
+                let avx2_res = if std::arch::is_x86_feature_detected!("avx2") {
+                    Some(unsafe {
+                        wgain_avx2::init_weights_and_luts_avx2::<NW>(ct, uncov, warm_w_u16.as_deref(), w0_cold, w_cap_hard, scratch)
+                    })
+                } else {
+                    None
+                };
+                #[cfg(not(target_arch = "x86_64"))]
+                let avx2_res: Option<(u64, bool, usize, usize, u16)> = None;
+                if let Some((sw, uw_flag, u8c, u16c, mw)) = avx2_res {
+                    sum_w = sw;
+                    if uw_flag {
+                        used_warm_r0 = true;
+                    }
+                    n_u8 = u8c;
+                    n_u16 = u16c;
+                    cur_max_w = mw;
+                } else {
+                    let mut sw = 0u64;
+                    let mut mw_acc = 0u16;
+                    n_u8 = 0;
+                    n_u16 = 0;
+                    let mut nw_i = 0;
+                    if let Some(ref ww) = warm_w_u16 {
+                        while nw_i < NW {
+                            let mut uw = uncov.w[nw_i];
+                            while uw != 0 {
+                                let s = (uw.trailing_zeros() >> 2) as usize;
+                                let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                                uw &= !(0xFu64 << (s << 2));
+                                let nb = (nw_i << 4) + s;
+                                let t0 = (nw_i << 6) + (s << 2);
+                                let w0 = if (nib_mask & 1) != 0 {
+                                    let wv = unsafe { *ww.get_unchecked(t0) };
+                                    let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                    unsafe { *scratch.w_u16.get_unchecked_mut(t0) = wt };
+                                    mw_acc = mw_acc.max(wt);
+                                    wt
+                                } else {
+                                    0
+                                };
+                                let w1 = if (nib_mask & 2) != 0 {
+                                    let wv = unsafe { *ww.get_unchecked(t0 + 1) };
+                                    let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 1) = wt };
+                                    mw_acc = mw_acc.max(wt);
+                                    wt
+                                } else {
+                                    0
+                                };
+                                let w2 = if (nib_mask & 4) != 0 {
+                                    let wv = unsafe { *ww.get_unchecked(t0 + 2) };
+                                    let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 2) = wt };
+                                    mw_acc = mw_acc.max(wt);
+                                    wt
+                                } else {
+                                    0
+                                };
+                                let w3 = if (nib_mask & 8) != 0 {
+                                    let wv = unsafe { *ww.get_unchecked(t0 + 3) };
+                                    let wt = if wv > 0 { used_warm_r0 = true; wv.clamp(1, w_cap_hard) } else { w0_cold };
+                                    unsafe { *scratch.w_u16.get_unchecked_mut(t0 + 3) = wt };
+                                    mw_acc = mw_acc.max(wt);
+                                    wt
+                                } else {
+                                    0
+                                };
+                                sw += (w0 + w1 + w2 + w3) as u64;
+                                let roff = nb * ct.n_v_pad;
+                                let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
+                                if is_u16 {
+                                    scratch.u16_row_offs[n_u16] = roff;
+                                    scratch.u16_lut_idx[n_u16] = nb as u8;
+                                    n_u16 += 1;
+                                } else {
+                                    scratch.u8_row_offs[n_u8] = roff;
+                                    scratch.u8_lut_idx[n_u8] = nb as u8;
+                                    n_u8 += 1;
+                                }
+                            }
+                            nw_i += 1;
+                        }
+                        cur_max_w = mw_acc;
+                    } else {
+                        cur_max_w = w0_cold;
+                        while nw_i < NW {
+                            let mut uw = uncov.w[nw_i];
+                            while uw != 0 {
+                                let s = (uw.trailing_zeros() >> 2) as usize;
+                                let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                                uw &= !(0xFu64 << (s << 2));
+                                let nb = (nw_i << 4) + s;
+                                let t0 = (nw_i << 6) + (s << 2);
+                                let w0 = if (nib_mask & 1) != 0 { scratch.w_u16[t0] = w0_cold; w0_cold } else { 0 };
+                                let w1 = if (nib_mask & 2) != 0 { scratch.w_u16[t0 + 1] = w0_cold; w0_cold } else { 0 };
+                                let w2 = if (nib_mask & 4) != 0 { scratch.w_u16[t0 + 2] = w0_cold; w0_cold } else { 0 };
+                                let w3 = if (nib_mask & 8) != 0 { scratch.w_u16[t0 + 3] = w0_cold; w0_cold } else { 0 };
+                                sw += (w0 + w1 + w2 + w3) as u64;
+                                let roff = nb * ct.n_v_pad;
+                                let is_u16 = build_nib_lut_auto(w0, w1, w2, w3, &mut scratch.lut_lo[nb], &mut scratch.lut_hi[nb]);
+                                if is_u16 {
+                                    scratch.u16_row_offs[n_u16] = roff;
+                                    scratch.u16_lut_idx[n_u16] = nb as u8;
+                                    n_u16 += 1;
+                                } else {
+                                    scratch.u8_row_offs[n_u8] = roff;
+                                    scratch.u8_lut_idx[n_u8] = nb as u8;
+                                    n_u8 += 1;
+                                }
+                            }
+                            nw_i += 1;
+                        }
+                    }
+                    sum_w = sw;
+                }
             }
         } else {
             let mut once = [0u64; NW];
@@ -8065,7 +8494,171 @@ pub fn wgain_finish_pattab<const NW: usize>(
                     use_delta_eval = gains_valid;
                 }
             }
-            #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+            #[cfg(target_arch = "x86_64")]
+            {
+                #[cfg(target_feature = "avx2")]
+                let use_avx2 = true;
+                #[cfg(not(target_feature = "avx2"))]
+                let use_avx2 = std::arch::is_x86_feature_detected!("avx2");
+                if use_avx2 {
+                    let (sw, max_w, dk, cd8, cd16) = if !w_u16_ready {
+                        let ww = warm_w_u16.as_deref().expect("delta pre_r0 requires warm_w_u16");
+                        w_u16_ready = true;
+                        let res = unsafe {
+                            wgain_avx2::update_weights_delta_from_warm_avx2::<NW>(
+                                ct, uncov, &once, &multi, &ge3, ww, last_sum_w, sh, w_cap_hard, cur_max_w, scratch,
+                            )
+                        };
+                        cur_max_w = res.1;
+                        res
+                    } else {
+                        let res = unsafe {
+                            wgain_avx2::update_weights_delta_inplace_avx2::<NW>(
+                                ct, uncov, &once, &multi, &ge3, last_sum_w, sh, w_cap_hard, cur_max_w, scratch,
+                            )
+                        };
+                        cur_max_w = cur_max_w.max(res.1);
+                        res
+                    };
+                    if max_w > w_rescale_thresh {
+                        prev_kth >>= 1;
+                        let (sw2, u8c, u16c) = unsafe {
+                            wgain_avx2::rescale_weights_and_luts_avx2::<NW>(ct, uncov, scratch)
+                        };
+                        sum_w = sw2;
+                        n_u8 = u8c;
+                        n_u16 = u16c;
+                        cur_max_w = (cur_max_w >> 1).max(1);
+                        use_delta_eval = false;
+                    } else {
+                        sum_w = sw;
+                        delta_kind = dk;
+                        n_d8 = cd8;
+                        n_d16 = cd16;
+                        use_delta_eval = gains_valid;
+                    }
+                } else {
+                    if !w_u16_ready {
+                        let ww = warm_w_u16.as_deref().expect("delta pre_r0 requires warm_w_u16");
+                        for t in 0..ct.half {
+                            scratch.w_u16[t] = if uncov.test(t) { ww[t] } else { 0 };
+                        }
+                        w_u16_ready = true;
+                    }
+                    let mask_base = ct.mask_nibs.as_ptr() as usize;
+                    let mut sw = last_sum_w;
+                    let mut max_w = 0u16;
+                    let mut mw = 0;
+                    while mw < NW {
+                        let uw = uncov.w[mw];
+                        if uw != 0 {
+                            let zw = uw & !once[mw];
+                            let mw_bits = uw & multi[mw];
+                            let mut ch_w = zw | mw_bits;
+                            let g3 = ge3[mw];
+                            let base = mw << 6;
+                            while ch_w != 0 {
+                                let s = (ch_w.trailing_zeros() >> 2) as usize;
+                                ch_w &= !(0xFu64 << (s << 2));
+                                let nb = (mw << 4) + s;
+                                let t0 = base + (s << 2);
+                                let mut d = [0i16; 4];
+                                for lane in 0..4usize {
+                                    let t = t0 + lane;
+                                    let bit = (s << 2) + lane;
+                                    if ((uw >> bit) & 1) != 0 {
+                                        let old_wt = unsafe { *scratch.w_u16.get_unchecked(t) };
+                                        let new_wt = if ((zw >> bit) & 1) != 0 {
+                                            (old_wt + (old_wt >> sh).max(1)).min(w_cap_hard)
+                                        } else if ((mw_bits >> bit) & 1) != 0 {
+                                            let mult = 1 + (((g3 >> bit) & 1) as u32);
+                                            let dec = (((old_wt as u32) >> (sh + 1)) * mult)
+                                                .min((old_wt as u32).saturating_sub(1));
+                                            (old_wt as u32 - dec) as u16
+                                        } else {
+                                            old_wt
+                                        };
+                                        unsafe { *scratch.w_u16.get_unchecked_mut(t) = new_wt };
+                                        d[lane] = (new_wt as i16) - (old_wt as i16);
+                                        sw = (sw as i64 + d[lane] as i64) as u64;
+                                        if new_wt > max_w {
+                                            max_w = new_wt;
+                                        }
+                                    }
+                                }
+                                if d[0] != 0 || d[1] != 0 || d[2] != 0 || d[3] != 0 {
+                                    let addr = mask_base + nb * ct.n_v_pad;
+                                    let mut lo_tmp = [0u8; 16];
+                                    let mut hi_tmp = [0u8; 16];
+                                    let k = build_delta_lut_scalar(d[0], d[1], d[2], d[3], &mut lo_tmp, &mut hi_tmp);
+                                    if k <= 2 {
+                                        scratch.d_row_addrs[n_d8] = addr;
+                                        scratch.d_luts[n_d8] = lo_tmp;
+                                        n_d8 += 1;
+                                    } else {
+                                        scratch.d16_row_addrs[n_d16] = addr;
+                                        scratch.d16_luts_lo[n_d16] = lo_tmp;
+                                        scratch.d16_luts_hi[n_d16] = hi_tmp;
+                                        n_d16 += 1;
+                                    }
+                                }
+                            }
+                        }
+                        mw += 1;
+                    }
+                    cur_max_w = cur_max_w.max(max_w);
+                    if max_w > w_rescale_thresh {
+                        prev_kth >>= 1;
+                        let mut sw2 = 0u64;
+                        n_u8 = 0;
+                        n_u16 = 0;
+                        let mut nw2 = 0;
+                        while nw2 < NW {
+                            let mut uw = uncov.w[nw2];
+                            while uw != 0 {
+                                let s = (uw.trailing_zeros() >> 2) as usize;
+                                let nib_mask = ((uw >> (s << 2)) & 0xF) as u8;
+                                uw &= !(0xFu64 << (s << 2));
+                                let nb = (nw2 << 4) + s;
+                                let t0 = (nw2 << 6) + (s << 2);
+                                let mut ws = [0u16; 4];
+                                for lane in 0..4usize {
+                                    if ((nib_mask >> lane) & 1) != 0 {
+                                        let wt = (scratch.w_u16[t0 + lane] >> 1).max(1);
+                                        scratch.w_u16[t0 + lane] = wt;
+                                        ws[lane] = wt;
+                                    }
+                                }
+                                sw2 += (ws[0] + ws[1] + ws[2] + ws[3]) as u64;
+                                let roff = nb * ct.n_v_pad;
+                                let is_u16 = build_nib_lut_auto(
+                                    ws[0], ws[1], ws[2], ws[3],
+                                    &mut scratch.lut_lo[nb],
+                                    &mut scratch.lut_hi[nb],
+                                );
+                                if is_u16 {
+                                    scratch.u16_row_offs[n_u16] = roff;
+                                    scratch.u16_lut_idx[n_u16] = nb as u8;
+                                    n_u16 += 1;
+                                } else {
+                                    scratch.u8_row_offs[n_u8] = roff;
+                                    scratch.u8_lut_idx[n_u8] = nb as u8;
+                                    n_u8 += 1;
+                                }
+                            }
+                            nw2 += 1;
+                        }
+                        sum_w = sw2;
+                        cur_max_w = (cur_max_w >> 1).max(1);
+                        use_delta_eval = false;
+                    } else {
+                        sum_w = sw;
+                        delta_kind = DeltaKind::D8;
+                        use_delta_eval = gains_valid;
+                    }
+                }
+            }
+            #[cfg(not(any(all(target_arch = "aarch64", target_endian = "little"), target_arch = "x86_64")))]
             {
                 if !w_u16_ready {
                     let ww = warm_w_u16.as_deref().expect("delta pre_r0 requires warm_w_u16");
@@ -12150,6 +12743,317 @@ mod tests {
                     assert_eq!((out0[pat] as i8) as i16, s0, "i8 lut0 mismatch trial={trial} pat={pat}");
                     assert_eq!((out1[pat] as i8) as i16, s1, "i8 lut1 mismatch trial={trial} pat={pat}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn test_avx2_kernels_parity_against_scalar() {
+        if !std::arch::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        unsafe { wgain_avx2::test_helpers::test_sort_networks_avx2() };
+
+        // Exhaustive parity of extract_top_rem_bmax_avx2 & extract_sib_top_bmax_avx2 & eval_gains_pattab_sub_avx2
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        for trial in 0..1000usize {
+            let n_blks = (trial % 40) + 1;
+            let mut gains = [0u16; 656];
+            let mut blks = [0u16; 40];
+            let mut masks = [0u16; 40];
+            // Fill tail past n_blks with non-zero garbage to verify AVX2 never reads stale tail lanes
+            let mut bmax = [0xFFFFu16; 48];
+            for bi in 0..n_blks {
+                blks[bi] = bi as u16;
+                let mut m = ((next_u64() & 0xFFFF) as u16).max(1);
+                if bi == 0 {
+                    // Solver invariant: runner v=0 is never allowed (0 is the empty sentinel in top_v)
+                    m &= !1u16;
+                    if m == 0 {
+                        m = 2u16;
+                    }
+                }
+                masks[bi] = m;
+                let base = bi << 4;
+                let mut bm = 0u16;
+                for lane in 0..16 {
+                    if ((m >> lane) & 1) != 0 {
+                        let g = if trial % 5 == 0 {
+                            (next_u64() % 20) as u16
+                        } else {
+                            (next_u64() % 65536) as u16
+                        };
+                        gains[base + lane] = g;
+                        if g > bm {
+                            bm = g;
+                        }
+                    }
+                }
+                bmax[bi] = bm;
+            }
+            for &rem in &[1usize, 2, 5, 7, 8, 12, 16] {
+                let mut tv_ref = [0u16; MAX_N];
+                let mut tv_got = [0u16; MAX_N];
+                let (s_ref, k_ref, m_ref) = extract_top_rem_scalar(
+                    &gains,
+                    &blks[..n_blks],
+                    &masks[..n_blks],
+                    rem,
+                    &mut tv_ref,
+                );
+                let hint = if trial % 3 == 0 { k_ref } else { 0 };
+                let (s_got, k_got, m_got, gn_got) = unsafe {
+                    wgain_avx2::extract_top_rem_bmax_avx2(
+                        &gains,
+                        &blks[..n_blks],
+                        &bmax,
+                        rem,
+                        0,
+                        hint,
+                        true,
+                        &mut tv_got,
+                    )
+                };
+                assert_eq!((s_got, k_got, m_got), (s_ref, k_ref, m_ref), "top_rem_bmax mismatch trial={trial} rem={rem}");
+                let mut sum_tv = 0u64;
+                for r in 0..rem {
+                    if tv_got[r] > 0 {
+                        sum_tv += gains[tv_got[r] as usize] as u64;
+                    }
+                }
+                assert_eq!(sum_tv, s_ref, "top_v sum mismatch trial={trial} rem={rem}");
+                assert!(gn_got <= k_got, "g_next > kth trial={trial} rem={rem}");
+
+                // Also verify extract_top_rem_avx2
+                let mut tv_got2 = [0u16; MAX_N];
+                let (s2, k2, m2) = unsafe {
+                    wgain_avx2::extract_top_rem_avx2(&gains, &blks[..n_blks], rem, &mut tv_got2)
+                };
+                assert_eq!((s2, k2, m2), (s_ref, k_ref, m_ref), "extract_top_rem_avx2 mismatch trial={trial} rem={rem}");
+            }
+
+            // Verify prune_e_blocks_avx2 against prune_e_blocks_scalar (including dirty blk_max tail)
+            {
+                let mut blks_a = [0u16; 41];
+                let mut masks_a = [0u16; 41];
+                let mut bmax_a = [0xBEEFu16; 48];
+                blks_a[..n_blks].copy_from_slice(&blks[..n_blks]);
+                masks_a[..n_blks].copy_from_slice(&masks[..n_blks]);
+                bmax_a[..n_blks].copy_from_slice(&bmax[..n_blks]);
+                let mut blks_s = blks_a;
+                let mut masks_s = masks_a;
+                let mut bmax_s = bmax_a;
+                let mut nb_a = n_blks;
+                let mut nb_s = n_blks;
+                let mut forb_a = [0u64; 10];
+                let mut forb_s = [0u64; 10];
+                let mut tv_tmp = [0u16; MAX_N];
+                let (top_s, kth_s, _) = extract_top_rem_scalar(&gains, &blks[..n_blks], &masks[..n_blks], 5, &mut tv_tmp);
+                let sum_w = top_s.saturating_sub((kth_s as u64) / 2);
+                let del_s = prune_e_blocks_scalar::<10>(
+                    &gains, &mut blks_s, &mut masks_s, &mut bmax_s, &mut nb_s, &mut forb_s, sum_w, top_s, kth_s,
+                );
+                let del_a = unsafe {
+                    wgain_avx2::prune_e_blocks_avx2::<10>(
+                        &gains, &mut blks_a, &mut masks_a, &mut bmax_a, &mut nb_a, &mut forb_a, sum_w, top_s, kth_s,
+                    )
+                };
+                assert_eq!(del_a, del_s, "prune_e_blocks del mismatch trial={trial}");
+                assert_eq!(nb_a, nb_s, "prune_e_blocks n_blks mismatch trial={trial}");
+                assert_eq!(forb_a, forb_s, "prune_e_blocks forb mismatch trial={trial}");
+                assert_eq!(&blks_a[..nb_a], &blks_s[..nb_s]);
+                assert_eq!(&masks_a[..nb_a], &masks_s[..nb_s]);
+                assert_eq!(&bmax_a[..nb_a], &bmax_s[..nb_s]);
+            }
+
+            // Verify extract_sib_top_bmax_avx2 against scalar insertion sort
+            let k_cap = ((trial % 20) + 1).min(32);
+            let mut out_got = [(0u16, 0u16); 64];
+            let got_n = unsafe {
+                wgain_avx2::extract_sib_top_bmax_avx2(
+                    &gains,
+                    &blks[..n_blks],
+                    &masks[..n_blks],
+                    &bmax,
+                    k_cap,
+                    bmax[0].saturating_sub(10),
+                    &mut out_got,
+                )
+            };
+            let mut all_pairs: Vec<(u16, u16)> = Vec::new();
+            for bi in 0..n_blks {
+                let base = bi << 4;
+                let mut m = masks[bi];
+                while m != 0 {
+                    let lane = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    let v = base + lane;
+                    all_pairs.push((gains[v], v as u16));
+                }
+            }
+            all_pairs.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            let exp_n = all_pairs.len().min(k_cap);
+            assert_eq!(got_n, exp_n);
+            for i in 0..exp_n {
+                assert_eq!(out_got[i].0, all_pairs[i].0, "sib_top gain mismatch trial={trial} i={i}");
+                assert_eq!(gains[out_got[i].1 as usize], out_got[i].0);
+            }
+        }
+
+        // Verify eval_gains_pattab_sub_avx2 (u7, u8, mixed d8+d16, and d16-only) & eval_gains_pattab_delta_avx2
+        let ct = CoverTables::new(12, 191);
+        let n_nibs = (ct.half + 3) / 4;
+        let mask_base = ct.mask_nibs.as_ptr() as usize;
+        for &(is_u7, d16_only) in &[(true, false), (false, false), (false, true)] {
+            let mut scr = WGainScratch::new();
+            let mut scr_ref = WGainScratch::new();
+            scr.blk_max.fill(0xBEEF);
+            scr_ref.blk_max.fill(0xBEEF);
+            let n_blks = (ct.half + 1 + 15) / 16;
+            for bi in 0..n_blks {
+                scr.active_blks[bi] = bi as u16;
+                scr_ref.active_blks[bi] = bi as u16;
+                let mut m = ((next_u64() & 0xFFFF) as u16).max(1);
+                if bi == 0 {
+                    m &= !1u16;
+                    if m == 0 { m = 2; }
+                }
+                scr.active_blk_masks[bi] = m;
+                scr_ref.active_blk_masks[bi] = m;
+            }
+            let mut parent_gains = [0u16; 656];
+            for g in &mut parent_gains {
+                *g = 40000 + (next_u64() % 10000) as u16;
+            }
+            let mut n_d8 = 0usize;
+            let mut n_d16 = 0usize;
+            for nb in 0..n_nibs.min(16) {
+                let addr = mask_base + nb * ct.n_v_pad;
+                let w = if d16_only {
+                    [100u16, 100, 100, 100]
+                } else if is_u7 {
+                    [(next_u64() % 30) as u16, (next_u64() % 30) as u16, (next_u64() % 30) as u16, (next_u64() % 30) as u16]
+                } else {
+                    [(next_u64() % 100) as u16, (next_u64() % 100) as u16, (next_u64() % 100) as u16, (next_u64() % 100) as u16]
+                };
+                let mut lo = [0u8; 16];
+                let mut hi = [0u8; 16];
+                let is_u16 = build_nib_lut_auto(w[0], w[1], w[2], w[3], &mut lo, &mut hi);
+                if is_u16 {
+                    scr.d16_row_addrs[n_d16] = addr;
+                    scr.d16_luts_lo[n_d16] = lo;
+                    scr.d16_luts_hi[n_d16] = hi;
+                    scr_ref.d16_row_addrs[n_d16] = addr;
+                    scr_ref.d16_luts_lo[n_d16] = lo;
+                    scr_ref.d16_luts_hi[n_d16] = hi;
+                    n_d16 += 1;
+                } else {
+                    scr.d_row_addrs[n_d8] = addr;
+                    scr.d_luts[n_d8] = lo;
+                    scr_ref.d_row_addrs[n_d8] = addr;
+                    scr_ref.d_luts[n_d8] = lo;
+                    n_d8 += 1;
+                }
+            }
+            eval_gains_pattab_sub_scalar(&ct.mask_nibs, &mut scr_ref, is_u7, n_d8, n_d16, n_blks, &parent_gains);
+            unsafe {
+                wgain_avx2::eval_gains_pattab_sub_avx2(&ct.mask_nibs, &mut scr, is_u7, n_d8, n_d16, n_blks, &parent_gains);
+            }
+            for bi in 0..n_blks {
+                let base = bi << 4;
+                assert_eq!(scr.gains_u16[base..base + 16], scr_ref.gains_u16[base..base + 16]);
+                assert_eq!(scr.blk_max[bi], scr_ref.blk_max[bi]);
+            }
+            // Verify blk_max tail up to next multiple of 16 is zeroed
+            let tail_end = ((n_blks + 15) & !15).min(48);
+            for bi in n_blks..tail_end {
+                assert_eq!(scr.blk_max[bi], 0, "blk_max tail not zeroed at bi={bi}");
+            }
+        }
+
+        // Verify eval_gains_pattab_delta_avx2 across S31 / S63 / D8 + D16 signed deltas
+        for &kind in &[DeltaKind::S31, DeltaKind::S63, DeltaKind::D8] {
+            let mut scr = WGainScratch::new();
+            let mut scr_ref = WGainScratch::new();
+            let n_blks = (ct.half + 1 + 15) / 16;
+            for bi in 0..n_blks {
+                scr.active_blks[bi] = bi as u16;
+                scr_ref.active_blks[bi] = bi as u16;
+                let mut m = ((next_u64() & 0xFFFF) as u16).max(1);
+                if bi == 0 { m &= !1u16; if m == 0 { m = 2; } }
+                scr.active_blk_masks[bi] = m;
+                scr_ref.active_blk_masks[bi] = m;
+            }
+            for i in 0..656 {
+                let v = 30000 + (next_u64() % 5000) as u16;
+                scr.gains_u16[i] = v;
+                scr_ref.gains_u16[i] = v;
+            }
+            let max_abs: i16 = match kind {
+                DeltaKind::S31 => 7,
+                DeltaKind::S63 => 15,
+                _ => 30,
+            };
+            let mut n_d8 = 0usize;
+            let mut n_d16 = 0usize;
+            for nb in 0..n_nibs.min(18) {
+                let addr = mask_base + nb * ct.n_v_pad;
+                let d: [i16; 4] = if nb >= 15 {
+                    [200, -180, 150, -190]
+                } else {
+                    let span = (2 * max_abs + 1) as u64;
+                    [
+                        (next_u64() % span) as i16 - max_abs,
+                        (next_u64() % span) as i16 - max_abs,
+                        (next_u64() % span) as i16 - max_abs,
+                        (next_u64() % span) as i16 - max_abs,
+                    ]
+                };
+                let abs_sum: i32 = d.iter().map(|&x| (x as i32).abs()).sum();
+                let mut lo = [0u8; 16];
+                let mut hi = [0u8; 16];
+                for pat in 0..16usize {
+                    let mut s: i16 = 0;
+                    for b in 0..4 {
+                        if ((pat >> b) & 1) != 0 {
+                            s = s.wrapping_add(d[b]);
+                        }
+                    }
+                    lo[pat] = (s as u16 & 0xFF) as u8;
+                    hi[pat] = ((s as u16) >> 8) as u8;
+                }
+                if abs_sum <= 127 {
+                    scr.d_row_addrs[n_d8] = addr;
+                    scr.d_luts[n_d8] = lo;
+                    scr_ref.d_row_addrs[n_d8] = addr;
+                    scr_ref.d_luts[n_d8] = lo;
+                    n_d8 += 1;
+                } else {
+                    scr.d16_row_addrs[n_d16] = addr;
+                    scr.d16_luts_lo[n_d16] = lo;
+                    scr.d16_luts_hi[n_d16] = hi;
+                    scr_ref.d16_row_addrs[n_d16] = addr;
+                    scr_ref.d16_luts_lo[n_d16] = lo;
+                    scr_ref.d16_luts_hi[n_d16] = hi;
+                    n_d16 += 1;
+                }
+            }
+            eval_gains_pattab_delta_scalar(&ct.mask_nibs, &mut scr_ref, kind, n_d8, n_d16, n_blks);
+            unsafe {
+                wgain_avx2::eval_gains_pattab_delta_avx2(&ct.mask_nibs, &mut scr, kind, n_d8, n_d16, n_blks);
+            }
+            for bi in 0..n_blks {
+                let base = bi << 4;
+                assert_eq!(scr.gains_u16[base..base + 16], scr_ref.gains_u16[base..base + 16], "delta mismatch kind={kind:?} bi={bi}");
+                assert_eq!(scr.blk_max[bi], scr_ref.blk_max[bi], "delta bmax mismatch kind={kind:?} bi={bi}");
             }
         }
     }
