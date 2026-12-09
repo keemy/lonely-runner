@@ -53,5 +53,5 @@
   "effective_base_d_factored_str": "2^3 * 3^2 * 5 * 7 * 11",
   "pp_gate_lean_file": null,
   "pp_gate_lean_sha256": null,
-  "pp_gate_lean_theorem": null
+  "pp_gate_lean_theorem": "LonelyRunner.StagedCellsWLowG.tables_11_G_baseLcm_all_ok"
 }

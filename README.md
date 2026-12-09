@@ -14,8 +14,8 @@ A formal **Lean 4** (`v4.37.0-rc1`) and high-performance **Rust / SIMD / GPU** (
 |---:|---|---:|---:|---|---|
 | **≤ 6** (`≤ 5`) | **Proved in Lean 4** *(pure kernel)* | — | — | — | `SmallCases.lean`, `SixRunners.lean` |
 | **7–11** (`6–10`) | **Proved in Lean 4** *(`CoverChecker` / `FastSieve` shards)* | `33.37`–`137.51` (`P`) | — | — | `SevenRunners.lean`–`ElevenRunners.lean` |
-| **12** (`11`) | **Proved in Lean 4 + v2 proof bundles** *(uncond. `P` `35p` + cluster `G` `33p`, `7.7s` wall)* | `177.40` / **`173.71`** | `+6.29` / `+9.51` | `Q₀ = 505` *(exact min)* | `TwelveRunnersStaged.lean`, [`proof_bundles/k12`](proof_bundles/k12), [`k12_g`](proof_bundles/k12_g), [`pp_gates/k12_121`](proof_bundles/pp_gates/k12_121) |
-| **13** (`12`) | **Proved in Lean 4 + v2 proof bundles** *(uncond. `P` `38p` + cluster `G` `36p`, `22.5s` wall)* | `222.90` / **`214.55`** | `+8.85` / `+12.07` | Prime `k` (`TightOrbit`) | `ThirteenRunnersW.lean`, [`proof_bundles/k13`](proof_bundles/k13), [`k13_g`](proof_bundles/k13_g), [`pp_gates/k13_169`](proof_bundles/pp_gates/k13_169) |
+| **12** (`11`) | **Proved in Lean 4 + v2 proof bundle** *(cluster `G` `33p`, `7.7s` wall; uncond. `P` `35p` in Lean)* | `177.40` / **`173.71`** | `+6.29` / `+9.51` | `Q₀ = 505` *(exact min)* | `TwelveRunnersStaged.lean`, [`proof_bundles/k12`](proof_bundles/k12), [`pp_gates/k12_121`](proof_bundles/pp_gates/k12_121), [`pp_gates/k12_125`](proof_bundles/pp_gates/k12_125) |
+| **13** (`12`) | **Proved in Lean 4 + v2 proof bundle** *(cluster `G` `36p`, `22.5s` wall; uncond. `P` `38p` in Lean)* | `222.90` / **`214.55`** | `+8.85` / `+12.07` | Prime `k` (`TightOrbit`) | `ThirteenRunnersW.lean`, [`proof_bundles/k13`](proof_bundles/k13), [`pp_gates/k13_169`](proof_bundles/pp_gates/k13_169) |
 | **14** (`13`) | **Uncond. MR Lean glue + v2 bundle** *(`46p`, `91/91` EMPTY, `2.15m` 2-node, 128-bit `l1_hash`)* | `274.53` / **`265.37`** | `+8.85` / `+12.07` | **`Q₀ = 771`** *(exact min)* | `FourteenRunnersW.lean`, `FourteenWCerts.lean`, [`proof_bundles/k14`](proof_bundles/k14) |
 | **15** (`14`) | **Uncond. MR Lean glue + v2 bundle** *(`52p`, `203/203` EMPTY, `13.0m` 2-node, 128-bit `l1_hash`)* | `333.04` / **`314.36`** | `+8.85` / `+12.07` | **`Q₀ = 901`** *(exact min)* | `FifteenRunnersW.lean`, `FifteenWCerts.lean`, [`proof_bundles/k15`](proof_bundles/k15) |
 | **16** (`15`) | **Uncond. MR Lean glue + v2 bundle** *(`62p`, `436/436` EMPTY, `2.31h` 2-node, 128-bit `l1_hash`)* | `386.26` / **`375.31`** | `+8.85` / `+12.07` | `Q₀ = 881` *(exact min)* | `SixteenRunnersW.lean`, `SixteenWCerts.lean`, [`proof_bundles/k16`](proof_bundles/k16) |
@@ -28,7 +28,7 @@ A formal **Lean 4** (`v4.37.0-rc1`) and high-performance **Rust / SIMD / GPU** (
 - **Wave 1 (`M = 2048, Q = 256` + dyadic `RppWSlice.rppPassTableFastWQD`):** Closed `k = 21`'s `+0.55` nat gap (`781.73 → 780.73`, `Δ = -1.0004` nats) so **every `k = 12..21` Track `G / baseLcm` bound now sits within `+0.01..+0.03` nats of its exact `R++` floor**, and combining Wave 1 + `PrimePowerGate` (`q2_7c`) drops `k = 21`'s safe `p_max` from **`1049 → 983`** (eliminating `nw20` completely).
 - **Unconditional multi-rank `WIntervalChainRat` certificates (`Fourteen..TwentyOneWCerts.lean`, `Fourteen/Fifteen/SixteenRunnersW.lean`):** Zero `hcell₁`/`hcell₂`/`hcoloop` parameters across `k = 12..21`, strictly `[propext, Classical.choice, Quot.sound]`.
 - **In-Lean Track `G` `GenumCaps` verification (`FastGenum*`, `GenumVerifiedLow`, `GenumVerified`):** Formally verified `193` rational Ternary-SOS orbit certificates (`21/21` `Orbits*` modules), `113/135` low/mid-`n` cells (`n = 11..16`), and **`32/32` full `genumCaps18_SetI`** (`31/32` `SetII`), while uncovering the `tools/genum` `thmk_cert_n_eq_a` bug on `19` low/mid-`n` cells.
-- **Tamper-evident proof bundles (`lr-proof-bundle-v2`):** Complete `proof_bundles/{k12,k12_g,k13,k13_g,k14,k15,k16}` + `proof_bundles/pp_gates/{k12_121,k13_169}`, every one carrying 128-bit additive `total_l1_hash`, `SHA256SUMS`, `inputs/*`, bundled standalone `repro/verify_bundle.py`, and `--ref-cpu` scalar replay verification.
+- **Tamper-evident proof bundles (`lr-proof-bundle-v2`):** Complete Track `G` `proof_bundles/{k12,k13,k14,k15,k16}` + `proof_bundles/pp_gates/{k12_121,k12_125,k13_169,k14_169,k15_343}`, every one carrying 128-bit additive `total_l1_hash`, `SHA256SUMS`, `inputs/*`, bundled standalone `repro/verify_bundle.py`, and `--ref-cpu` scalar replay verification.
 
 ---
 
@@ -55,7 +55,7 @@ A formal **Lean 4** (`v4.37.0-rc1`) and high-performance **Rust / SIMD / GPU** (
 | **Pure-kernel Lean 4** | Strictly `[propext, Classical.choice, Quot.sound]` (`0` `sorry`, `0` `native_decide`) | All `W`-sliced geometry bounds (`StagedCellsW*`, `BudgetTablesW*` dyadic `M=2048,Q=256`, `RelationCaps*`, `FlagDispatch`, `LemmaWPlus`, `Twelve..TwentyOneWCerts`), all prime-power gates (`PrimePowerGate`, `135/135` theorems), all `FastGenum*` soundness proofs, and all composite tight-lift closures (`CompositeTight*`). |
 | **Track `G` relation caps** | `GenumVerified*` (`Lean.ofReduceBool`) / `GenumCaps.HasRelationCellCaps` | `GenumVerified.hasRelationCellCaps_18_SetI` (`32/32`) and `GenumVerifiedLow` (`113/135`, `n = 11..16`) verified inside Lean via `FastGenum` `native_decide`; remaining `N17/N19/N20` shards emitted & ready. Track `P` has **zero** `GenumCaps` hypotheses. |
 | **Lean `native_decide` shards** | `Lean.ofReduceBool` | `k = 7..11` (`CoverChecker` / `FastSieve` shards) and `LonelyRunner/Genum/{Orbits*,Shards*}`. |
-| **External Rust sieve bridge** | `rustEmptyLog_sound` / `rustTightLog_sound` / `rustTightLiftLog_sound` | `k = 12..16` Lean endpoints & audited v2 cluster proof bundles (`proof_bundles/{k12,k12_g,k13,k13_g,k14,k15,k16}`), independently verified via `SHA256SUMS` + 128-bit `l1_hash` + minimal scalar `--ref-cpu` replays (`tools/fleet/audit_k{12..16}_v2.json`). |
+| **External Rust sieve bridge** | `rustEmptyLog_sound` / `rustTightLog_sound` / `rustTightLiftLog_sound` | `k = 12..16` Lean endpoints & audited v2 cluster Track `G` proof bundles (`proof_bundles/{k12,k13,k14,k15,k16}`), independently verified via `SHA256SUMS` + 128-bit `l1_hash` + minimal scalar `--ref-cpu` replays (`tools/fleet/audit_k{12..16}_v2.json`). |
 
 ---
 
@@ -64,7 +64,7 @@ A formal **Lean 4** (`v4.37.0-rc1`) and high-performance **Rust / SIMD / GPU** (
 ### Verify Proof Bundles (`lr-proof-bundle-v2`)
 ```bash
 # Offline integrity + 90-digit ln(D) >= B + shard partition + 128-bit l1_hash check
-for b in k12 k12_g k13 k13_g k14 k15 k16 pp_gates/k12_121 pp_gates/k13_169; do
+for b in k12 k13 k14 k15 k16 pp_gates/k12_121 pp_gates/k12_125 pp_gates/k13_169 pp_gates/k14_169 pp_gates/k15_343; do
   (cd "proof_bundles/$b" && shasum -a 256 -c SHA256SUMS && python3 repro/verify_bundle.py)
 done
 
