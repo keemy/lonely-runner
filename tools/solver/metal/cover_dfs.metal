@@ -2761,6 +2761,9 @@ inline void cover_dfs_fast_impl(
     const bool use_b1_delta = (params.gpu_flags & 524288u) != 0u;
     const bool use_b3_defer_up = (params.gpu_flags & 2097152u) != 0u;
     const bool use_child0_inh = (params.gpu_flags & 4194304u) != 0u;
+    const bool use_fast_adap = (params.gpu_flags & 16777216u) != 0u;
+    const bool use_fast_rem2 = (params.gpu_flags & 33554432u) != 0u;
+    const bool use_fast_stall = (params.gpu_flags & 67108864u) != 0u;
     const uint32_t max_cov_deg = params.max_cov_deg;
     const uint32_t cov_uniform_deg = params.cov_uniform_deg;
 
@@ -3173,6 +3176,72 @@ inline void cover_dfs_fast_impl(
                             pruned_in_up = true;
                             break;
                         }
+                        if (F.rem == 2u && min_deg >= 2u && use_fast_rem2 && !use_o4 && !use_o5) {
+                            uint32_t avail_lane = 0u;
+                            uint32_t saved_forb = 0u;
+                            if (lane < NW) {
+                                uint32_t valid_v = full_word(half_p + 1u, lane);
+                                if (lane == 0u) valid_v &= ~1u;
+                                saved_forb = cur_forb[lane];
+                                avail_lane = valid_v & ~saved_forb;
+                            }
+                            uint32_t off0 = coverers_off[chosen_bt];
+                            uint32_t off1 = coverers_off[chosen_bt + 1u];
+                            for (uint32_t idx = off0; idx < off1; idx++) {
+                                uint32_t u = (uint32_t)coverers_flat[idx];
+                                if (bit_test(cur_forb, u)) continue;
+                                uint32_t cand2 = avail_lane;
+                                if (lane == (u >> 5)) {
+                                    avail_lane &= ~(1u << (u & 31u));
+                                }
+                                device const uint32_t *mu = masks + u * NW;
+                                #pragma unroll
+                                for (uint32_t tw = 0u; tw < NW; tw++) {
+                                    uint32_t bits = uc[tw] & ~mu[tw];
+                                    uint32_t base_t = tw << 5;
+                                    while (bits != 0u) {
+                                        uint32_t b = ctz(bits);
+                                        bits &= (bits - 1u);
+                                        if (lane < NW) {
+                                            cand2 &= coverer_bits[(base_t + b) * NW + lane];
+                                        }
+                                        if (simd_or(cand2) == 0u) break;
+                                    }
+                                    if (simd_or(cand2) == 0u) break;
+                                }
+                                if (simd_or(cand2) != 0u) {
+                                    if (rho_lim > 0u) {
+                                        if (lane < NW) {
+                                            cur_forb[lane] = ~cand2;
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                        apply_o3_forb<NW>(u, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, cur_forb);
+                                        if (lane < NW) {
+                                            cand2 = ~cur_forb[lane];
+                                            cur_forb[lane] = saved_forb;
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                    }
+                                    if (simd_or(cand2) != 0u) {
+                                        if (lane == 0u) {
+                                            sg.acc[F.depth] = (uint16_t)u;
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                        if (lane < NW) {
+                                            uint32_t base_v = lane << 5;
+                                            while (cand2 != 0u) {
+                                                uint32_t b = ctz(cand2);
+                                                cand2 &= (cand2 - 1u);
+                                                emit_leaf(sg.acc, n, base_v + b, F.depth + 1u, params.max_leaves, leaves_out, ctrl);
+                                            }
+                                        }
+                                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                                    }
+                                }
+                            }
+                            pruned_in_up = true;
+                            break;
+                        }
                         if (min_deg == 1u) {
                             uint32_t off0 = coverers_off[chosen_bt];
                             uint32_t off1 = coverers_off[chosen_bt + 1u];
@@ -3281,10 +3350,18 @@ inline void cover_dfs_fast_impl(
 
                     if (F.rem >= params.wgain_min_rem && F.rem >= 2u) {
                         wg_ran_here = true;
+                        const uint32_t node_max_wr = use_fast_adap
+                            ? (((uint32_t)F.rem <= 3u)
+                                ? min(max_wr, 6u)
+                                : (((uint32_t)F.rem == 4u)
+                                    ? min(max_wr, 8u)
+                                    : (((uint32_t)F.rem <= 6u) ? min(max_wr, 12u) : max_wr)))
+                            : max_wr;
                         bool did_warm_r0 = false;
                         bool reset_cold_next = false;
                         bool loop_del_dirty = false;
                         uint32_t best_gap = 0xFFFFFFFFu;
+                        uint32_t stall_cnt = 0u;
                         uint32_t start_wr = 0u;
                         if (pre_r0_ok && !forced_in_up && casc == 0u) {
                             sum_w = pre_sum_w;
@@ -3296,11 +3373,11 @@ inline void cover_dfs_fast_impl(
                                 best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
                                 start_wr = 1u;
                             } else if (tot_g > sum_w + (sum_w >> 1)) {
-                                if (1u < max_wr) {
+                                if (1u < node_max_wr) {
                                     reset_cold_next = true;
                                     start_wr = 1u;
                                 } else {
-                                    start_wr = max_wr;
+                                    start_wr = node_max_wr;
                                 }
                             } else {
                                 best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
@@ -3310,11 +3387,11 @@ inline void cover_dfs_fast_impl(
                             alive_na = init_alive_w<NW>(cur_forb, half_p, alive_w);
                             if (alive_na < (uint32_t)F.rem) {
                                 pruned_dual = true;
-                                start_wr = max_wr;
+                                start_wr = node_max_wr;
                             }
                         }
 
-                        for (uint32_t wr = start_wr; wr < max_wr; wr++) {
+                        for (uint32_t wr = start_wr; wr < node_max_wr; wr++) {
                             bool is_uniform_w = false;
                             uint32_t n_ch = 0u;
                             if (wr == 0u || reset_cold_next) {
@@ -3530,16 +3607,26 @@ inline void cover_dfs_fast_impl(
                                     break;
                                 }
                             }
-                            if (wr == 0u && did_warm_r0 && !any_del && tot_g > sum_w + (sum_w >> 1) && (wr + 1u < max_wr)) {
+                            if (wr == 0u && did_warm_r0 && !any_del && tot_g > sum_w + (sum_w >> 1) && (wr + 1u < node_max_wr)) {
                                 reset_cold_next = true;
                                 best_gap = 0xFFFFFFFFu;
+                                stall_cnt = 0u;
                                 continue;
                             }
                             uint32_t gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
-                            if (any_del || gap < best_gap) {
+                            if (use_fast_stall) {
+                                if (any_del || gap + 4u < best_gap) {
+                                    best_gap = gap;
+                                    stall_cnt = 0u;
+                                } else {
+                                    if (gap < best_gap) best_gap = gap;
+                                    stall_cnt += 1u;
+                                    if (stall_cnt >= 3u) break;
+                                }
+                            } else if (any_del || gap < best_gap) {
                                 best_gap = gap;
                             }
-                            bool cont_wr = (wr + 1u < max_wr)
+                            bool cont_wr = (wr + 1u < node_max_wr)
                                 && (any_del || (tot_g <= sum_w + (sum_w >> 1)));
                             if (!cont_wr) break;
                         }

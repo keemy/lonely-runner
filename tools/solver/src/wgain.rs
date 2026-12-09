@@ -8010,8 +8010,15 @@ pub fn wgain_finish_pattab<const NW: usize>(
         64u16.min(w_rescale_thresh)
     };
     let max_sh = if u8_mode { 3u32 } else { 4u32 };
-    let base_max_rounds = max_rounds.clamp(1, 32);
-    let adaptive_mode = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let base_max_rounds = if max_rounds == 0 { 4 } else { max_rounds.clamp(1, 32) };
+    let raw_adaptive = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let adaptive_mode = if raw_adaptive > 0 {
+        raw_adaptive
+    } else if max_rounds == 0 {
+        1
+    } else {
+        0
+    };
     let eff_max_rounds = if adaptive_mode == 1 {
         match rem {
             0..=2 => 4,
@@ -9108,8 +9115,15 @@ fn wgain_prune_small_pattab<const NW: usize>(
     };
     let w_init_max: u32 = (w_rescale_thresh as u32 / 2).max(32);
     let max_sh = if u8_mode { 3u32 } else { 4u32 };
-    let base_max_rounds = max_rounds.clamp(1, 32);
-    let adaptive_mode = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let base_max_rounds = if max_rounds == 0 { 4 } else { max_rounds.clamp(1, 32) };
+    let raw_adaptive = WGAIN_ADAPTIVE.load(Ordering::Relaxed);
+    let adaptive_mode = if raw_adaptive > 0 {
+        raw_adaptive
+    } else if max_rounds == 0 {
+        1
+    } else {
+        0
+    };
     let eff_max_rounds = if adaptive_mode == 1 {
         match rem {
             0..=2 => 4,
