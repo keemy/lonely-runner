@@ -1,0 +1,44 @@
+[
+  {
+    "p": 277,
+    "shard": "0/1",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.47,
+    "ref_wall_s": 4.59,
+    "verdict": "SURVIVOR",
+    "l1_covers": 6885,
+    "prod_l1_hash": "a1d7daf1f0a22806810b251a19c06cbf",
+    "ref_l1_hash": "a1d7daf1f0a22806810b251a19c06cbf",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 373,
+    "shard": "3/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.47,
+    "ref_wall_s": 4.83,
+    "verdict": "EMPTY",
+    "l1_covers": 17,
+    "prod_l1_hash": "6c527fd6322a3c8c8e9bbeccd78c30f0",
+    "ref_l1_hash": "6c527fd6322a3c8c8e9bbeccd78c30f0",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 389,
+    "shard": "3/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.54,
+    "ref_wall_s": 4.25,
+    "verdict": "EMPTY",
+    "l1_covers": 1,
+    "prod_l1_hash": "fe4e8e7d71bea2587e990cf429c277b7",
+    "ref_l1_hash": "fe4e8e7d71bea2587e990cf429c277b7",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  }
+]

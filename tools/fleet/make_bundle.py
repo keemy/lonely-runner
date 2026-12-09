@@ -393,8 +393,12 @@ def build_wbounds_scenario_input(
     # Load compact W-sliced scenario summary from staged_cells_w_*_data.json if present
     src_rel = (
         "scripts/staged_cells_w_low_data.json"
-        if n <= 16
-        else "scripts/staged_cells_w_data.json"
+        if n <= 15
+        else (
+            "scripts/staged_cells_w16_data.json"
+            if n == 16
+            else "scripts/staged_cells_w_data.json"
+        )
     )
     src_abs = os.path.join(REPO_ROOT, src_rel)
     if os.path.exists(src_abs):

@@ -1,0 +1,144 @@
+{
+  "schema": "lr-genum-caps-v1",
+  "k": 13,
+  "n": 12,
+  "track": "G",
+  "genum_required": true,
+  "algo_version": "lr-genum-v2.0.0",
+  "section_key": "n12",
+  "source_json_path": "tools/genum/genum_caps_k16_k17.json",
+  "source_json_sha256": "9ee15389f32b76603a3533faddee8ed55382e6bd4e09d1d9c72e9d5c73bd702c",
+  "lean_genum_file": "LonelyRunner/Sieve/GenumCapsLow.lean",
+  "lean_genum_sha256": "64fc6d095cb52c3145088bac52098376c21ab07e32d727e83dcbaa8e2b08b657",
+  "cells_count": 25,
+  "nonzero_cap_cells": 12,
+  "thmk_refuted_cells": 0,
+  "surviving_orbits_total": 0,
+  "cells": [
+    {
+      "r": 2,
+      "a": 4,
+      "maxg": 0
+    },
+    {
+      "r": 3,
+      "a": 4,
+      "maxg": 0
+    },
+    {
+      "r": 3,
+      "a": 5,
+      "maxg": 0
+    },
+    {
+      "r": 3,
+      "a": 6,
+      "maxg": 0
+    },
+    {
+      "r": 4,
+      "a": 5,
+      "maxg": 55
+    },
+    {
+      "r": 4,
+      "a": 6,
+      "maxg": 0
+    },
+    {
+      "r": 4,
+      "a": 7,
+      "maxg": 470
+    },
+    {
+      "r": 2,
+      "a": 5,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 6,
+      "maxg": 0
+    },
+    {
+      "r": 5,
+      "a": 7,
+      "maxg": 2399
+    },
+    {
+      "r": 4,
+      "a": 8,
+      "maxg": 525
+    },
+    {
+      "r": 2,
+      "a": 7,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 8,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 9,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 10,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 11,
+      "maxg": 0
+    },
+    {
+      "r": 2,
+      "a": 12,
+      "maxg": 0
+    },
+    {
+      "r": 3,
+      "a": 7,
+      "maxg": 60
+    },
+    {
+      "r": 3,
+      "a": 8,
+      "maxg": 63
+    },
+    {
+      "r": 3,
+      "a": 9,
+      "maxg": 75
+    },
+    {
+      "r": 3,
+      "a": 10,
+      "maxg": 81
+    },
+    {
+      "r": 3,
+      "a": 11,
+      "maxg": 93
+    },
+    {
+      "r": 3,
+      "a": 12,
+      "maxg": 99
+    },
+    {
+      "r": 4,
+      "a": 9,
+      "maxg": 620
+    },
+    {
+      "r": 5,
+      "a": 6,
+      "maxg": 1785
+    }
+  ]
+}

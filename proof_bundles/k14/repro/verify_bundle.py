@@ -68,6 +68,28 @@ def is_prime(x: int) -> bool:
     return True
 
 
+def parse_prime_power(m: int) -> Optional[Tuple[int, int]]:
+    """Return (q, e) if m == q^e with q prime and e >= 2, else None."""
+    if m < 4:
+        return None
+    d = 2
+    while d * d <= m:
+        if m % d == 0:
+            q = d
+            e = 0
+            x = m
+            while x % q == 0:
+                x //= q
+                e += 1
+            return (q, e) if (x == 1 and e >= 2 and is_prime(q)) else None
+        d = 3 if d == 2 else d + 2
+    return None
+
+
+def is_prime_power(m: int) -> bool:
+    return parse_prime_power(m) is not None
+
+
 def in_tight_orbit_mod_p(n: int, p: int, v: List[int]) -> bool:
     """Pure-math check: exists c in (Z/pZ)* such that { +/- (c * v_i mod p) } == { +/- 1..n }."""
     if len(v) != n:
@@ -260,6 +282,33 @@ def verify_inputs(
             errors.append(
                 f"inputs/prime_power_gates.json effective_base_d_factored product {prod_fac} != {d_eff}"
             )
+        pp_list = [int(x) for x in pp.get("prime_power_gates", [])]
+        for m in pp_list:
+            if parse_prime_power(m) is None:
+                errors.append(f"inputs/prime_power_gates.json invalid prime power modulus {m}")
+            if m <= k:
+                errors.append(f"inputs/prime_power_gates.json modulus {m} <= k={k}")
+        if manifest.get("bundle_kind") == "prime_power_gate":
+            if pp.get("pp_gate_lean_file") != "LonelyRunner/Sieve/PrimePowerGate.lean":
+                errors.append("inputs/prime_power_gates.json missing LonelyRunner/Sieve/PrimePowerGate.lean reference")
+            if not HEX64_RE.match(str(pp.get("pp_gate_lean_sha256", ""))):
+                errors.append("inputs/prime_power_gates.json missing valid pp_gate_lean_sha256")
+            if not pp.get("pp_gate_lean_theorem"):
+                errors.append("inputs/prime_power_gates.json missing pp_gate_lean_theorem")
+            gates_meta = pp.get("gates", [])
+            if not isinstance(gates_meta, list) or sorted(int(g.get("modulus", -1)) for g in gates_meta) != sorted(pp_list):
+                errors.append("inputs/prime_power_gates.json gates list mismatch vs prime_power_gates")
+            else:
+                for g in gates_meta:
+                    gm = int(g["modulus"])
+                    gq = int(g.get("q", -1))
+                    ge = int(g.get("e", -1))
+                    if not (is_prime(gq) and ge >= 2 and gq ** ge == gm):
+                        errors.append(f"inputs/prime_power_gates.json invalid (q,e)=({gq},{ge}) for modulus {gm}")
+                    if not g.get("chain") or not g.get("lean_theorem"):
+                        errors.append(f"inputs/prime_power_gates.json missing chain/lean_theorem for modulus {gm}")
+                    if g.get("verdict") not in ("EMPTY", "TIGHT"):
+                        errors.append(f"inputs/prime_power_gates.json invalid verdict {g.get('verdict')} for modulus {gm}")
 
 
 def verify_bundle(
@@ -339,13 +388,22 @@ def verify_bundle(
     n = int(manifest["n"])
     if n != k - 1:
         errors.append(f"manifest n={n} != k-1={k-1}")
+    bundle_kind = manifest.get("bundle_kind", "prime_sieve")
     primes = [int(p) for p in manifest["primes"]]
     if len(primes) != len(set(primes)) or primes != sorted(primes):
         errors.append("manifest primes not strictly sorted / distinct")
+    pp_gates = [int(q) for q in manifest.get("prime_power_gates", [])]
+    if len(pp_gates) != len(set(pp_gates)):
+        errors.append("manifest prime_power_gates contains duplicates")
+    for m in pp_gates:
+        if parse_prime_power(m) is None:
+            errors.append(f"Non-prime-power in manifest prime_power_gates: {m}")
+        if m <= k:
+            errors.append(f"Prime-power gate {m} must exceed k={k}")
     base_lcm = int(manifest["base_lcm"])
     d_eff = base_lcm
-    for q in manifest.get("prime_power_gates", []):
-        d_eff = math.lcm(d_eff, int(q))
+    for q in pp_gates:
+        d_eff = math.lcm(d_eff, q)
     if d_eff != int(manifest.get("effective_base_d", -1)):
         errors.append(f"effective_base_d mismatch: computed={d_eff} vs manifest={manifest.get('effective_base_d')}")
     for p in primes:
@@ -353,6 +411,15 @@ def verify_bundle(
             errors.append(f"Non-prime in manifest: {p}")
         if math.gcd(p, d_eff) != 1:
             errors.append(f"Prime {p} is not coprime to effective base D0={d_eff}")
+
+    if bundle_kind == "prime_power_gate":
+        if primes:
+            errors.append("prime_power_gate bundle must have empty manifest primes list")
+        if not pp_gates:
+            errors.append("prime_power_gate bundle must have non-empty prime_power_gates")
+        expected_moduli = sorted(pp_gates)
+    else:
+        expected_moduli = primes
 
     exact_d_int = d_eff * math.prod(primes)
     if str(exact_d_int) != str(manifest.get("exact_modulus_d")):
@@ -373,7 +440,7 @@ def verify_bundle(
             errors.append(f"ln_d_exact_90 mismatch beyond 1e-80: manifest={m_ln_90} vs calc={ln_d_dec}")
         if m_mg_90 is None or abs(Decimal(str(m_mg_90)) - margin_dec) > tol:
             errors.append(f"margin_exact_90 mismatch beyond 1e-80: manifest={m_mg_90} vs calc={margin_dec}")
-        expected_log_p = {p: f"{Decimal(p).ln():.6f}" for p in primes}
+        expected_log_p = {m: f"{Decimal(m).ln():.6f}" for m in expected_moduli}
 
     # 3. Verify inputs/*
     verify_inputs(bundle_dir, manifest, d_eff, errors)
@@ -388,14 +455,14 @@ def verify_bundle(
     for sh in shards:
         by_p[int(sh["p"])].append(sh)
 
-    if sorted(by_p.keys()) != primes:
-        errors.append("shards.jsonl prime set mismatch vs manifest")
+    if sorted(by_p.keys()) != expected_moduli:
+        errors.append("shards.jsonl modulus set mismatch vs manifest")
 
     expect = manifest["expect"]
     calc_l1_total = 0
     calc_hash_total: Optional[int] = 0
     per_prime_calc: Dict[int, Dict[str, Any]] = {}
-    for p in primes:
+    for p in expected_moduli:
         rows = sorted(by_p[p], key=lambda r: int(r["shard_idx"]))
         totals = {int(r["shard_total"]) for r in rows}
         if len(totals) != 1:
@@ -457,13 +524,13 @@ def verify_bundle(
     # 5. Cross-check primes.tsv (including log_p and artifact_sha256)
     with open(os.path.join(bundle_dir, "primes.tsv"), encoding="utf-8") as f:
         tsv_rows = list(csv.DictReader(f, delimiter="\t"))
-    if len(tsv_rows) != len(primes):
-        errors.append(f"primes.tsv row count {len(tsv_rows)} != {len(primes)}")
+    if len(tsv_rows) != len(expected_moduli):
+        errors.append(f"primes.tsv row count {len(tsv_rows)} != {len(expected_moduli)}")
     for tr in tsv_rows:
         p = int(tr["p"])
         cc = per_prime_calc.get(p)
         if cc is None:
-            errors.append(f"primes.tsv unexpected prime {p}")
+            errors.append(f"primes.tsv unexpected modulus {p}")
             continue
         if tr.get("log_p") != expected_log_p[p]:
             errors.append(f"primes.tsv log_p mismatch on p={p}: {tr.get('log_p')} vs {expected_log_p[p]}")
@@ -479,6 +546,18 @@ def verify_bundle(
             or tr["artifact_sha256"] != cc["artifact_sha256"]
         ):
             errors.append(f"primes.tsv mismatch on p={p}")
+
+    # Cross-check inputs/prime_power_gates.json per-gate l1_covers & l1_hash on prime_power_gate bundles
+    if bundle_kind == "prime_power_gate":
+        pp_path = os.path.join(bundle_dir, "inputs", "prime_power_gates.json")
+        if os.path.exists(pp_path):
+            pp_doc = json.load(open(pp_path, encoding="utf-8"))
+            for g in pp_doc.get("gates", []):
+                gm = int(g["modulus"])
+                cc = per_prime_calc.get(gm)
+                if cc is not None:
+                    if int(g.get("l1_covers", -1)) != cc["l1_covers"] or g.get("l1_hash") != cc["l1_hash"]:
+                        errors.append(f"inputs/prime_power_gates.json l1_covers/l1_hash mismatch on modulus {gm}")
 
     # 6. Verify survivors.jsonl (for TIGHT runs, independently verify inTightOrbitOf in pure Python)
     survivors: List[Dict[str, Any]] = []
@@ -518,6 +597,9 @@ def verify_bundle(
             if ref_cpu:
                 for ek in ("LR_GPU", "LR_WGAIN", "LR_HW", "LR_CLIQUE", "LR_BRANCH", "LR_DUALINH", "LR_IRRED", "LR_NOGOOD"):
                     env[ek] = "0"
+            if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
+                env["LR_ORDERLY"] = "0"
+                env["LR_ORDERLY_LEAF"] = "0"
             env["LR_SPLIT_DEPTH"] = str(sh["split_depth"])
             env["LR_SHARD_INFO"] = "1"
             env["LR_SHARD"] = f"{sh['shard_idx']}/{sh['shard_total']}"
@@ -583,9 +665,14 @@ def main() -> None:
     )
     if ok:
         m = json.load(open(os.path.join(bundle_dir, "manifest.json"), encoding="utf-8"))
+        mod_desc = (
+            f"{len(m.get('prime_power_gates', []))} pp_gates {m.get('prime_power_gates', [])}"
+            if m.get("bundle_kind") == "prime_power_gate"
+            else f"{m['primes_count']}p"
+        )
         print(
             f"\nBUNDLE VERIFY PASS ({m.get('schema_version')}): {m['bundle_id']} "
-            f"(k={m['k']}, track={m['track']}, {m['primes_count']}p, {m['total_shards']} shards, "
+            f"(k={m['k']}, track={m['track']}, {mod_desc}, {m['total_shards']} shards, "
             f"lnD={m['ln_d']:.6f} >= {m['bound_log_b']}, margin={m['margin']:+.6f}, "
             f"l1={m['total_l1_covers']:,}, total_l1_hash={m['total_l1_hash']}, "
             f"survivors={m['survivors_count']}, replays={m['ref_replays_passed']}/{m['ref_replays_total']}, "
