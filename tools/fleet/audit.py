@@ -95,6 +95,8 @@ def replay_shard(
         env["LR_DUALINH"] = "0"
         env["LR_IRRED"] = "0"
         env["LR_NOGOOD"] = "0"
+        env["LR_DOM3"] = "0"
+        env["LR_SAT_JOINT"] = "0"
     else:
         env["LR_GPU"] = "1" if use_gpu else "0"
     mod_kind = row["modulus_kind"] if "modulus_kind" in row.keys() else "prime"

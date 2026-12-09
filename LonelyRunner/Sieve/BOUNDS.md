@@ -28,7 +28,7 @@ lake build FastSieve +FastSieve:dynlib LonelyRunner.ThirteenRunners
 - **In-Lean Track `G` `GenumCaps` Verification (`FastGenum*`, `GenumVerifiedLow`, `GenumVerified`):** verified `193` rational Ternary-SOS orbit certs (`21/21` `Orbits*`), `113/135` low/mid-`n` cells (`n = 11..16`), and full **`32/32` `genumCaps18_SetI`** (`31/32` `SetII`) inside Lean (`0` errors, `0` warnings; uncovered `tools/genum` `thmk_cert_n_eq_a` bug on `19` low/mid-`n` cells).
 - `baseLcm n = lcm(2,…,n+1)`. `flagC_ratio_le_21` and `checkDualV2Hyps_six_to_twentyone` hold through `n ≤ 21` (`k ≤ 22`).
 
-| Lean `k` (`n`) | `H₀` | Euc / `DualCap` | Pre-`W` Staged (Track `A`) | S6+3a `W`-Sliced Track `P` (`∀ s < j`, `base` / `D_n`) | S6+3a `W`-Sliced Track `G` (`∀ s < j`, `base` / `D_n`) | `baseLcm n` | Best Proof-Usable Status & Frontier Prime Sets |
+| Lean `k` (`n`) | `H₀` | Euc / `DualCap` | Pre-`W` Staged (Track `A`) | S6+3a / Wave 1 `W`-Sliced Track `P` (`∀ s < j`, `base` / `D_n`) | S6+3a / Wave 1 `W`-Sliced Track `G` (`∀ s < j`, `base` / `D_n`) | `baseLcm n` | Best Proof-Usable Status & Frontier Prime Sets |
 |---:|---:|---:|---:|---:|---:|---:|---|
 | ≤ 6 | — | — | — | — | — | — | **proved** (`SmallCases` / `SixRunners`, `rieszDelta_five_lt_zero`) |
 | **7** (`6`) | 101 | 38.21 / 37.65 | 31.84 | **33.3673** | — | 420 | **proved** (`SevenRunners` `_dual_v2_six`); S6+3a `P`: `p>7` 9 `[11..41]`, `B43` 7 `[43..71]` |
@@ -67,15 +67,15 @@ lake build FastSieve +FastSieve:dynlib LonelyRunner.ThirteenRunners
 | 12 | `primesElevenTrust` | **live** (`TwelveRunners`, rust-trust, DualCap+V2) | 41 | 277 | 216.73 | **+1.51** DualCap | `[2,2,3]` (`ell=12`, uniform, excl. `{53,59,61,73}`) w/ `WSHIFT+O4-auto+SmallBitSet`, `lr-solver` EMPTY + `rustEmptyLog_sound` |
 | 13 | `primesTwelveW_P` | **live unconditional `W`-sliced** (`ThirteenRunnersW`, Track P, rust-trust) | 38 | 389 | 225.58 | **+0.08** `W`-sliced `r=0` | `[2,2,2,2]` (`ell=16`, excl. `173`, drops `397..439`), `lr-solver` tight-only (`47.49s`) + `rustTightLog_sound` |
 | 13 | `primesTwelveTrust` | **live** (`ThirteenRunners`, rust-trust) | 46 | 439 | 273.87 | **+1.30** DualCap | `[2,2,2,2]` (`ell=16`) Idea B, `lr-solver` tight-only + `rustTightLog_sound` |
-| 14 | `primes_13_G_baseLcm_p_gt_14` | S6+3a threshold (**Track `G`**) | 53 | 307 | 265.53 | +0.16 | U-curve `[19..307]` (`StagedCellsWLowG`; `B191`: 44 `[191..461]`, `+0.02`; `MultiRankWTest` **uncond. MR** `52p` `< 300`: `[109, 131..421]`, `300.39`) |
-| 15 | `primes_14_G_baseLcm_p_gt_15` | S6+3a threshold (**Track `G`**) | 62 | 373 | 314.39 | +0.03 | U-curve `[17..373]` (`StagedCellsWLowG`; `B211`: 52 `[211..523]`, `317.54`, `+3.18`) |
-| 16 | `primes_15_G_baseLcm_p_ge_181` | S6+3a threshold (**Track `G`**) | 62 | 571 | 376.04 | +0.73 | U-curve `[181..571]` (`StagedCellsW16`; `p_gt_16`: 72 `[17..431]`, `+0.09`) |
-| 17 | `primes_16_G_baseLcm_p_gt_17` | S6+3a threshold (**Track `G`**) | 82 | 491 | 441.36 | +0.01 | U-curve `[19..491]` (`StagedCellsW17`; `p_ge_257`: 70 `[257..691]`, `+2.79`) |
-| **18** | `primes_17_G_baseLcm_p_gt_18` | S6+3a threshold (**Track `G`**) | 94 | 571 | 515.42 | +2.76 | U-curve `[19..571]` (`StagedCellsW18`; consec. `94 [19..547]` drops `557`; `p_ge_211`: 82 `[211..733]` drops `727`; `p_ge_257`: 81 `[257..787]`) |
-| **19** | `primes_18_G_SetII_baseLcm_p_ge_211` | S6+3a threshold (**Track `G_SetII`**) | 94 | 811 | 596.50 | +3.32 | U-curve `[211..811]` (`StagedCellsW19`; consec. `94 [211..809]` drops `811`; `p_ge_331`: 90 `[331..929]`, `593.20`, `+0.02`) |
-| **19** | `primes_18_G_SetII_baseLcm_Silver_Q18` | S6+3a threshold (**Silver `Q18`**) | **102** | **733** | **615.29** | **+22.11** | `{31,37,53,71,73} ∪ ([127..733] \ {139,229,233})` (`+15.67` on `G_SetI`) |
-| **20** | `primes_19_G_baseLcm_p_gt_20` | S6+3a threshold (**Track `G`**) | 119 | 739 | 682.87 | +1.81 | U-curve knapsack `[23..739]` (`StagedCellsW20`; consec. `119 [23..709]`, `p_ge_347`: 103 `[347..1039]` `base`, `102` `D_19`; floor `p≥29\{41,43,61}`: **117** `[29..727]`, `ln D = 681.21`) |
-| **21** | `primes_20_G_baseLcm_p_gt_21` | S6+3a threshold (**Track `G`**) | 134 | 839 | 782.40 | +0.67 | U-curve knapsack `[23..839]` (`StagedCellsW21`; consec. `134 [23..821]`, `p_ge_401`: 116 `[401..1217]`; floor `p≥29\{43}`: **133** `[29..823]`, `ln D = 782.19`) |
+| 14 | `primes_13_G_baseLcm_p_gt_14` | S6+3a threshold (**Track `G`**) | 53 | 307 | 265.53 | +0.16 | U-curve `[19..307]` (`StagedCellsWLowG`; `B191`: 44 `[191..461]`, `+0.02`; `FourteenRunnersW` **uncond. MR**: `P` `49p` `283.76`, `G` `48p` `277.71`) |
+| 15 | `primes_14_G_baseLcm_p_gt_15` | S6+3a threshold (**Track `G`**) | 62 | 373 | 314.39 | +0.03 | U-curve `[17..373]` (`StagedCellsWLowG`; `B211`: 52 `[211..523]`, `317.54`, `+3.18`; `FifteenRunnersW` **uncond. MR**: `P` `56p` `339.50`, `G` `55p` `333.20`) |
+| 16 | `primes_15_G_baseLcm_p_ge_181` | S6+3a threshold (**Track `G`**) | 62 | 571 | 376.04 | +0.73 | U-curve `[181..571]` (`StagedCellsW16`; `p_gt_16`: 72 `[17..431]`, `+0.09`; `SixteenRunnersW` **uncond. MR**: `P` `65p` `396.24`, `G` `65p` `395.06`) |
+| 17 | `primes_16_G_baseLcm_p_gt_17` | Wave 1 threshold (**Track `G`**) | 82 | 509 | 441.18 | +0.01 | U-curve `[19..509]` (`StagedCellsW17` `M=2048,Q=256`; `p_ge_257`: 70 `[257..691]`, `444.14`, `+2.98`) |
+| **18** | `primes_17_G_baseLcm_p_gt_18` | Wave 1 threshold (**Track `G`**) | 93 | 571 | 512.47 | +0.07 | U-curve `[23..571]` (`StagedCellsW18` `M=2048,Q=256`, `94→93`; `p_ge_163`: 84 `[163..701]`, `+2.73`; `p_ge_211`: 82 `[211..733]`, `+1.56`; `p_ge_257`: 81 `[257..787]`, `+4.35`) |
+| **19** | `primes_18_G_SetII_baseLcm_p_ge_211` | Wave 1 threshold (**Track `G_SetII`**) | 94 | 811 | 596.50 | +3.65 | U-curve `[211..811]` (`StagedCellsW19` `M=2048,Q=256`; `p_gt_19`: 105 `[23..643]`, `592.85`, `+0.005`; `p_ge_331`: 90 `[331..929]` drops `919`, `593.18`, `+0.33`) |
+| **19** | `primes_18_G_SetII_baseLcm_Silver_Q18` | Wave 1 threshold (**Silver `Q18`**) | **102** | **733** | **615.29** | **+22.45** | `{31,37,53,71,73} ∪ ([127..733] \ {139,229,233})` (`+15.85` on `G_SetI`) |
+| **20** | `primes_19_G_baseLcm_p_gt_20` | Wave 1 threshold (**Track `G`**) | 119 | 739 | 682.87 | +1.90 | U-curve knapsack `[23..739]` (`StagedCellsW20` `M=2048,Q=256`; `p_ge_347`: 103 `[347..1039]`, `684.71`, `+3.74`; floor `p≥29\{41,43,61}`: **117** `[29..727]`, `ln D = 681.21`) |
+| **21** | `primes_20_G_baseLcm_p_gt_21` | Wave 1 threshold (**Track `G`**) | 134 | 839 | 782.40 | +1.67 | U-curve knapsack `[23..839]` (`StagedCellsW21` `M=2048,Q=256`; `p_ge_401`: 116 `[401..1217]`, `786.54`, `+5.81`; floor `p≥29\{43}`: **133** `[29..823]`, `ln D = 782.19`) |
 
 ### Live lists (`k ≤ 13`)
 

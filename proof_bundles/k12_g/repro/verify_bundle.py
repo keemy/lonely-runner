@@ -595,7 +595,18 @@ def verify_bundle(
             for ek, ev in (sh.get("env") or {}).items():
                 env[str(ek)] = str(ev)
             if ref_cpu:
-                for ek in ("LR_GPU", "LR_WGAIN", "LR_HW", "LR_CLIQUE", "LR_BRANCH", "LR_DUALINH", "LR_IRRED", "LR_NOGOOD"):
+                for ek in (
+                    "LR_GPU",
+                    "LR_WGAIN",
+                    "LR_HW",
+                    "LR_CLIQUE",
+                    "LR_BRANCH",
+                    "LR_DUALINH",
+                    "LR_IRRED",
+                    "LR_NOGOOD",
+                    "LR_DOM3",
+                    "LR_SAT_JOINT",
+                ):
                     env[ek] = "0"
             if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
                 env["LR_ORDERLY"] = "0"

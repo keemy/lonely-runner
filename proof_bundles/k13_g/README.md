@@ -11,7 +11,7 @@ See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 - **Lift chain & expectation:** `[2,2,2,2]` (`ell = 16`), `expect = TIGHT`
 - **Shards completed:** `54` across `36` primes (`primes.tsv`, `shards.jsonl`)
 - **Total L1 covers:** `2,511,182` | **Additive 128-bit `total_l1_hash`:** `791ef9bbd726e6c9d2a653239d342e25`
-- **Survivors collected:** `0` (`survivors.jsonl`)
+- **Survivors collected:** `288` (`survivors.jsonl`)
 - **Independent minimal-CPU reference replays:** `3/3` PASS (`replays.json`)
 - **Non-sieve proof dependencies (`inputs/`):** `inputs/genum_caps.json`, `inputs/lean_manifest.json`, `inputs/prime_power_gates.json`, `inputs/relation_caps.json`, `inputs/wbounds_scenario.json`
 

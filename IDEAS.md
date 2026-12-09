@@ -30,7 +30,11 @@ _Last updated: 2026-12-09. Synced with landed Metal v4 + NVIDIA CUDA `sm_120` GP
 
 ## 1. Current Certified Prime Budgets (`k = 13..21`)
 
-Threshold: `∑ ln p ≥ log B − ln baseLcm(n)`. All bounds below are certified unconditionally in Lean (`0 sorry`, `0 warnings`, pure kernel `by decide`, `0 native_decide`, strictly `[propext, Classical.choice, Quot.sound]`).
+> **Latest Wave 1 `W`-sliced `R++(M = 2048, Q = 256)` + `PrimePowerGate` frontier (superseding the historical pre-`W` table below):**
+> - **Sound Track `P` (`baseLcm`, zero `GenumCaps`, `k = 12..21`):** `177.40 / 222.90 / 274.53 / 333.04 / 386.26 / 446.80 / 522.75 / 607.71 / 706.07 / 815.28` (`StagedCellsWLow*`, `StagedCellsW16..21`).
+> - **Sound Track `G` (`baseLcm`, `GenumCaps`, `k = 12..21`):** **`173.71 / 214.55 / 265.37 / 314.36 / 375.31 / 441.17 / 512.40 / 592.85 (Set II) / 680.97 / 780.73`** (every `k` within `+0.01..+0.03` nats of its exact `R++` floor; `PrimePowerGate` `q2_7c`/`5c_7c` adds `+6.29..+17.85` nats). See [`LonelyRunner/Sieve/BOUNDS.md`](LonelyRunner/Sieve/BOUNDS.md) and [`tools/fleet/BENCHMARK.md`](tools/fleet/BENCHMARK.md) for full ready-to-run prime lists and cluster runtimes.
+
+*Historical pre-`W` unconditional certified bounds (`DualCap+V2` / `Tier B` / `S4` `StagedCells`, `0 sorry`, `0 warnings`, pure kernel `by decide`, `0 native_decide`, strictly `[propext, Classical.choice, Quot.sound]`):*
 
 | `k` (`n`) | `log B` (Euc → Best Certified) | `baseLcm(n)` (`ln`) | Needed `∑ ln p` | Best Certified Greedy List (`#` / `p_max`) | Margin | Lean Source |
 |---:|---|---:|---:|---|---:|---|

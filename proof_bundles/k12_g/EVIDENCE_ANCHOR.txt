@@ -2,11 +2,11 @@
 LONELY RUNNER PROOF EVIDENCE ANCHOR — k12_w_track_g (k = 12, n = 11)
 ================================================================================
 Schema Version     : lr-proof-bundle-v2
-Created (UTC)      : 2026-12-09T07:10:12Z
+Created (UTC)      : 2026-12-09T10:07:34Z
 Audit Verdict      : NO GAP
 Git Commit SHA     : e633504f251a0fa735e6df377f68fd4c007910b6
 Solver Binary SHA  : a62f9c44ba366f9bcbd5d560b6974cc5f69a31e053bf4a5612a2920f6064118e
-Manifest SHA-256   : b8d5dc2c226d6476411948aa8a5b0c9c180297c02c0860db0eb419bc55c17fa9
+Manifest SHA-256   : 092677eac6825cebd018fb4fcff65c0a4b8b75132a75709695730045148b9157
 
 THEOREM & TRUST BOUNDARY
 ------------------------
