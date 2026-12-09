@@ -1787,7 +1787,7 @@ inline void cover_dfs_impl(
                                 stall_cnt = 0u;
                                 continue;
                             }
-                            uint32_t gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                            uint32_t gap = (uint32_t)(fast::divide((float)(tot_g - sum_w), (float)max(1u, sum_w)) * 1024.0f);
                             if (any_del) {
                                 best_gap = gap;
                                 stall_cnt = 0u;
@@ -2513,11 +2513,8 @@ inline uint32_t refresh_min_deg_only(
             uint32_t pk = (dc << 10) | t;
             if (pk < best_packed) best_packed = pk;
         }
-        if (early_deg != 0u) {
-            uint32_t cur_min = simd_min(best_packed);
-            if ((cur_min >> 10) <= early_deg) {
-                return cur_min;
-            }
+        if (early_deg != 0u && simd_any((best_packed >> 10) <= early_deg)) {
+            return simd_min(best_packed);
         }
     }
     return simd_min(best_packed);
@@ -3389,7 +3386,7 @@ inline void cover_dfs_fast_impl(
                             g_next = pre_g_next;
                             if (pre_r0_del) {
                                 any_del_total = true;
-                                best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                                best_gap = (uint32_t)(fast::divide((float)(tot_g - sum_w), (float)max(1u, sum_w)) * 1024.0f);
                                 start_wr = 1u;
                             } else if (tot_g > sum_w + (sum_w >> 1)) {
                                 if (1u < node_max_wr) {
@@ -3399,7 +3396,7 @@ inline void cover_dfs_fast_impl(
                                     start_wr = node_max_wr;
                                 }
                             } else {
-                                best_gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                                best_gap = (uint32_t)(fast::divide((float)(tot_g - sum_w), (float)max(1u, sum_w)) * 1024.0f);
                                 start_wr = 1u;
                             }
                         } else {
@@ -3632,7 +3629,7 @@ inline void cover_dfs_fast_impl(
                                 stall_cnt = 0u;
                                 continue;
                             }
-                            uint32_t gap = ((tot_g - sum_w) << 10) / max(1u, sum_w);
+                            uint32_t gap = (uint32_t)(fast::divide((float)(tot_g - sum_w), (float)max(1u, sum_w)) * 1024.0f);
                             if (use_fast_stall) {
                                 if (any_del || gap + 4u < best_gap) {
                                     best_gap = gap;
