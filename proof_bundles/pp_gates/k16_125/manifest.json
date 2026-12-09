@@ -1,0 +1,62 @@
+{
+  "schema_version": "lr-proof-bundle-v2",
+  "bundle_id": "pp_gate_k16_125",
+  "created_utc": "2026-12-09T21:12:26Z",
+  "k": 16,
+  "n": 15,
+  "track": "P",
+  "bound_log_b": 13.488006,
+  "bound_log_b_str": "13.488006",
+  "lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper",
+  "lean_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "lean_files_count": 9,
+  "lean_axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustEmptyLog_sound"
+  ],
+  "base_lcm": 720720,
+  "prime_power_gates": [
+    125
+  ],
+  "effective_base_d": 18018000,
+  "effective_base_d_factored": "2^4 * 3^2 * 5^3 * 7 * 11 * 13",
+  "d_factored": "2^4 * 3^2 * 5^3 * 7 * 11 * 13 (base_lcm=720720 + pp_gates=[125])",
+  "exact_modulus_d": "18018000",
+  "primes_count": 0,
+  "primes": [],
+  "ln_d": 16.706882,
+  "margin": 3.218876,
+  "ln_d_exact_90": "16.7068818161935223294824807223299482344378452441715585657870557494027181914286862503234",
+  "margin_exact_90": "3.2188758161935223294824807223299482344378452441715585657870557494027181914286862503234",
+  "chain": "2,2,2,2,5",
+  "ell": 80,
+  "expect": "EMPTY",
+  "tight_lift_info": {
+    "mode": "not_needed_empty"
+  },
+  "genum_required": false,
+  "relation_caps_required": false,
+  "inputs_included": [
+    "inputs/genum_caps.json",
+    "inputs/lean_manifest.json",
+    "inputs/prime_power_gates.json",
+    "inputs/relation_caps.json",
+    "inputs/wbounds_scenario.json"
+  ],
+  "audit_verdict": "NO GAP",
+  "git_sha": "cecc69d761624365cc2a316b7d7227ee529cbf02",
+  "solver_binary_sha256": "097d24e8682cdaeb28f25e211553a4befa1d070be8bfa732eab9744ec66f5094",
+  "total_shards": 64,
+  "total_l1_covers": 46926138,
+  "total_l1_hash": "5d79f47d9b44d59028ae05e36da4da3f",
+  "total_lifts": 2065706909,
+  "total_wall_s": 475.0919,
+  "survivors_count": 0,
+  "ref_replays_total": 3,
+  "ref_replays_passed": 3,
+  "bundle_kind": "prime_power_gate",
+  "pp_gates_count": 1
+}
