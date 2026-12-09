@@ -28,6 +28,43 @@ const MAX_N: usize = 24;
 // ============================================================================
 
 #[inline(always)]
+fn splitmix64_mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// Order-independent 128-bit fingerprint of a sorted canonical level-1 cover.
+/// Matches `lr-solver`'s additive `l1_hash` convention (`wrapping_add` mod `2^128`).
+#[inline]
+fn l1_tuple_hash128(p: u32, sorted_cover: &[u32]) -> u128 {
+    let len = sorted_cover.len();
+    let mut h0: u64 = 0x243f_6a88_85a3_08d3 ^ ((len as u64) << 32) ^ (p as u64);
+    let mut h1: u64 = 0x1319_8a2e_0370_7344 ^ ((p as u64) << 32) ^ (len as u64);
+    for &x in sorted_cover {
+        let v = x as u64;
+        h0 = splitmix64_mix(h0 ^ v.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        h1 = splitmix64_mix(
+            h1 ^ v
+                .wrapping_mul(0xd1b5_4a32_d192_ed03)
+                .wrapping_add(0x517c_c1b7_2722_0a95),
+        );
+    }
+    ((splitmix64_mix(h1 ^ 0xa076_1d64_78bd_642f) as u128) << 64)
+        | (splitmix64_mix(h0 ^ 0xe703_7ed1_a0b4_28db) as u128)
+}
+
+fn parse_shard_spec(spec: &str) -> (usize, usize) {
+    let (i_s, n_s) = spec
+        .split_once('/')
+        .unwrap_or_else(|| panic!("invalid --shard spec '{spec}' (expected i/N)"));
+    let si: usize = i_s.parse().expect("invalid shard index");
+    let sn: usize = n_s.parse().expect("invalid shard total");
+    assert!(sn >= 1 && si < sn, "invalid shard {si}/{sn}");
+    (si, sn)
+}
+
+#[inline(always)]
 fn dist_mod(a: u64, q: u64) -> u64 {
     let r = a % q;
     r.min(q - r)
@@ -490,12 +527,13 @@ struct Clause {
     neg: u32,
 }
 
-/// Propagates unit clauses and branches via MRV on the shortest unsatisfied clause,
-/// invoking `on_solution(val_mask)` for every satisfying assignment `val_mask: u32`.
-/// Returns `false` if aborted early by `on_solution` returning `false`.
+/// Propagates unit clauses with active-clause compaction and branches via MRV on the
+/// shortest unsatisfied clause, invoking `on_solution(val_mask)` for every satisfying
+/// assignment `val_mask: u32`. Returns `false` if aborted early by `on_solution`.
 fn sat_enumerate(
     n: usize,
-    clauses: &[Clause],
+    clauses: &mut [Clause],
+    mut act_len: usize,
     mut assigned: u32,
     mut val: u32,
     require_any_even: bool,
@@ -503,14 +541,25 @@ fn sat_enumerate(
     on_solution: &mut impl FnMut(u32) -> bool,
 ) -> bool {
     let all_vars = (1u32 << n) - 1;
-    // Unit propagation loop
+    let mut best_len: u32;
+    let mut best_var: u32;
+    let mut best_prefer_one: bool;
+
+    // Unit propagation loop with in-place active-clause compaction
     loop {
         let mut changed = false;
-        let unassigned = all_vars & !assigned;
-        for &c in clauses {
+        best_len = u32::MAX;
+        best_var = 0;
+        best_prefer_one = true;
+        let mut i = 0;
+        while i < act_len {
+            let c = clauses[i];
             if ((val & c.pos) | ((assigned & !val) & c.neg)) != 0 {
-                continue; // already satisfied
+                act_len -= 1;
+                clauses.swap(i, act_len);
+                continue;
             }
+            let unassigned = all_vars & !assigned;
             let rem_pos = c.pos & unassigned;
             let rem_neg = c.neg & unassigned;
             let rem = rem_pos | rem_neg;
@@ -518,13 +567,23 @@ fn sat_enumerate(
                 return true; // conflict -> backtrack (not aborted)
             }
             if (rem & (rem - 1)) == 0 {
-                // Unit clause!
                 assigned |= rem;
                 if rem_pos != 0 {
                     val |= rem;
                 }
+                act_len -= 1;
+                clauses.swap(i, act_len);
                 changed = true;
+                continue;
             }
+            let len = rem.count_ones();
+            if len < best_len {
+                best_len = len;
+                let bit = rem & rem.wrapping_neg();
+                best_var = bit;
+                best_prefer_one = (rem_pos & bit) != 0;
+            }
+            i += 1;
         }
         // Optional half-period clause at e=1: at least one coordinate must be even
         if require_any_even {
@@ -554,31 +613,8 @@ fn sat_enumerate(
         return on_solution(val);
     }
 
-    // Pick shortest unsatisfied clause (MRV)
     let unassigned = all_vars & !assigned;
-    let mut best_len = u32::MAX;
-    let mut best_var = 0u32;
-    let mut best_prefer_one = true;
-    for &c in clauses {
-        if ((val & c.pos) | ((assigned & !val) & c.neg)) != 0 {
-            continue;
-        }
-        let rem_pos = c.pos & unassigned;
-        let rem_neg = c.neg & unassigned;
-        let rem = rem_pos | rem_neg;
-        let len = rem.count_ones();
-        if len < best_len {
-            best_len = len;
-            let bit = rem & rem.wrapping_neg();
-            best_var = bit;
-            best_prefer_one = (rem_pos & bit) != 0;
-            if len == 2 {
-                break;
-            }
-        }
-    }
-    if best_var == 0 {
-        // All clauses satisfied! Pick lowest unassigned variable
+    if best_var == 0 || act_len == 0 {
         best_var = unassigned & unassigned.wrapping_neg();
         best_prefer_one = false;
     }
@@ -596,6 +632,7 @@ fn sat_enumerate(
     if !sat_enumerate(
         n,
         clauses,
+        act_len,
         assigned | best_var,
         first_val,
         require_any_even,
@@ -607,6 +644,7 @@ fn sat_enumerate(
     sat_enumerate(
         n,
         clauses,
+        act_len,
         assigned | best_var,
         second_val,
         require_any_even,
@@ -707,13 +745,32 @@ impl<M: BitMask> PrimeTables<M> {
     }
 
     /// True iff `c` (1-based sorted values in `1..=h` with `c[0] == 1`) is the lexicographically
-    /// smallest representative of its `(Z/pZ)^*` unit orbit.
+    /// smallest representative of its `(Z/pZ)^*` unit orbit, with `c[1]` short-circuiting.
     #[inline]
     fn is_canonical_cover(&self, c: &[u32]) -> bool {
         let len = c.len();
+        if len <= 1 {
+            return true;
+        }
+        let c1 = c[1] as u16;
         let mut tmp = [0u32; MAX_N];
         for &x in &c[1..] {
             let row = ((x - 1) as usize) * self.h;
+            let mut has_tie = false;
+            for &y in c.iter() {
+                let r = self.ratio[row + (y - 1) as usize];
+                if r > 1 {
+                    if r < c1 {
+                        return false;
+                    }
+                    if r == c1 {
+                        has_tie = true;
+                    }
+                }
+            }
+            if !has_tie {
+                continue;
+            }
             for (dst, &y) in tmp[..len].iter_mut().zip(c.iter()) {
                 *dst = self.ratio[row + (y - 1) as usize] as u32;
             }
@@ -723,6 +780,21 @@ impl<M: BitMask> PrimeTables<M> {
             }
         }
         true
+    }
+
+    /// Precomputes bitmask `compat[xi]` of classes `zi` with `ratio[xi][zi] >= c1` and `ratio[zi][xi] >= c1`.
+    fn fill_compat_for_c1(&self, c1: u32, out: &mut [M]) {
+        let c1_u16 = c1 as u16;
+        for xi in 0..self.h {
+            let row = xi * self.h;
+            let mut m = M::zero();
+            for zi in 0..self.h {
+                if self.ratio[row + zi] >= c1_u16 && self.ratio[zi * self.h + xi] >= c1_u16 {
+                    m.set_bit(zi);
+                }
+            }
+            out[xi] = m;
+        }
     }
 }
 
@@ -747,8 +819,9 @@ enum LiftOutcome {
     TimedOut,
 }
 
-/// Lifts a full `n`-tuple `w` at level `e` (modulus `M = 2^e * p`) to level `e + 1` (`2M`),
-/// calling `on_lift(w_next)` for each witness-free lift (before closing checks).
+/// Lifts a full `n`-tuple `w` at level `e >= 1` (even modulus `M = 2^e * p`) to level
+/// `e + 1` (`2M`) using zero-division additive stepping, `u = 1 + M` symmetry breaking,
+/// and active-clause-compacting SAT enumeration.
 fn generate_full_lifts_ge2(
     n: usize,
     m: u32,
@@ -757,38 +830,61 @@ fn generate_full_lifts_ge2(
     mut on_lift: impl FnMut(&[u32]) -> bool,
 ) -> bool {
     let two_m = 2 * m;
-    let two_m64 = two_m as u64;
-    let m64 = m as u64;
-    let k = (n + 1) as u64;
+    let k = (n + 1) as u32;
+    let thresh = (two_m - 1) / k;
+    let hi_thresh = m - thresh;
+    let num_t = (m / 2) as usize; // odd times t = 1, 3, ..., m - 1
+
+    // Zero-division additive stepping into compact stack/heap arrays
+    // (Use clauses_buf as storage for (pos, neg) per odd time, then compact in place!)
     clauses_buf.clear();
+    clauses_buf.resize(num_t, Clause { pos: 0, neg: 0 });
+    for (i, &wi_raw) in w.iter().enumerate() {
+        let bit = 1u32 << i;
+        let wi = if wi_raw >= two_m { wi_raw % two_m } else { wi_raw };
+        let step = {
+            let s = wi + wi;
+            if s >= two_m { s - two_m } else { s }
+        };
+        let mut r = wi;
+        for cl in clauses_buf.iter_mut() {
+            let d = if r <= m { r } else { two_m - r };
+            if d <= thresh {
+                cl.neg |= bit;
+            } else if d >= hi_thresh {
+                cl.pos |= bit;
+            }
+            r += step;
+            if r >= two_m {
+                r -= two_m;
+            }
+        }
+    }
 
     let mut assigned = 0u32;
     let mut val = 0u32;
-
-    // Scan odd times t = 1, 3, ..., m - 1
-    let mut t = 1u32;
-    while t < m {
-        let t64 = t as u64;
-        let mut pos = 0u32;
-        let mut neg = 0u32;
-        for (i, &wi) in w.iter().enumerate() {
-            let d0 = dist_mod(t64 * (wi as u64), two_m64);
-            if k * d0 < two_m64 {
-                neg |= 1u32 << i;
-            } else if k * (m64 - d0) < two_m64 {
-                pos |= 1u32 << i;
-            }
+    // u = 1 + M unit-orbit symmetry (valid for even M): fix first odd coordinate to bit 0
+    for (i, &wi) in w.iter().enumerate() {
+        if (wi & 1) == 1 {
+            assigned |= 1u32 << i;
+            break;
         }
-        let any = pos | neg;
+    }
+
+    let mut write = 0usize;
+    for read in 0..num_t {
+        let cl = clauses_buf[read];
+        let any = cl.pos | cl.neg;
         if any == 0 {
             return true; // Empty clause -> 0 lifts!
         }
+        if ((val & cl.pos) | ((assigned & !val) & cl.neg)) != 0 {
+            continue;
+        }
         if (any & (any - 1)) == 0 {
-            // Unit clause!
-            let want_one = pos != 0;
+            let want_one = cl.pos != 0;
             if (assigned & any) != 0 {
-                let cur_one = (val & any) != 0;
-                if cur_one != want_one {
+                if ((val & any) != 0) != want_one {
                     return true; // Contradiction!
                 }
             } else {
@@ -798,15 +894,17 @@ fn generate_full_lifts_ge2(
                 }
             }
         } else {
-            clauses_buf.push(Clause { pos, neg });
+            clauses_buf[write] = cl;
+            write += 1;
         }
-        t += 2;
     }
+    clauses_buf.truncate(write);
 
     let mut next_w = [0u32; MAX_N];
     sat_enumerate(
         n,
         clauses_buf,
+        write,
         assigned,
         val,
         false,
@@ -946,9 +1044,11 @@ fn close_census_cover<M: BitMask>(
     let mut outcome = LiftOutcome::Closed;
     let mut w1 = [0u32; MAX_N];
 
+    let act_len = clauses_e1.len();
     sat_enumerate(
         n,
         clauses_e1,
+        act_len,
         assigned,
         val,
         true,
@@ -1113,6 +1213,7 @@ fn lift_full_recursive(
 struct WorkerStats {
     cover_nodes: u64,
     l1_covers: u64,
+    l1_hash: u128,
     census_covers: u64,
     tree_covers: u64,
     size_hist: [u64; MAX_N + 1],
@@ -1126,6 +1227,7 @@ impl WorkerStats {
         Self {
             cover_nodes: 0,
             l1_covers: 0,
+            l1_hash: 0,
             census_covers: 0,
             tree_covers: 0,
             size_hist: [0; MAX_N + 1],
@@ -1140,7 +1242,9 @@ struct DfsCtx<'a, M: BitMask> {
     tbl: &'a PrimeTables<M>,
     cfg: &'a LiftCfg,
     s0: usize,
+    use_wgain: bool,
     c1: u32,
+    compat_c1: Vec<M>,
     stats: &'a mut WorkerStats,
     clauses_e1: Vec<Clause>,
     clauses_stack: Vec<Vec<Clause>>,
@@ -1199,6 +1303,10 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 sorted[..len].sort_unstable();
                 if self.tbl.is_canonical_cover(&sorted[..len]) {
                     self.stats.l1_covers += 1;
+                    self.stats.l1_hash = self
+                        .stats
+                        .l1_hash
+                        .wrapping_add(l1_tuple_hash128(self.cfg.p, &sorted[..len]));
                     self.stats.size_hist[len] += 1;
                     if len > self.s0 {
                         // Census half (|C| = n, F = ∅): stream directly through dyadic lift!
@@ -1278,6 +1386,10 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                         sorted[..len].sort_unstable();
                         if self.tbl.is_canonical_cover(&sorted[..len]) {
                             self.stats.l1_covers += 1;
+                            self.stats.l1_hash = self
+                                .stats
+                                .l1_hash
+                                .wrapping_add(l1_tuple_hash128(self.cfg.p, &sorted[..len]));
                             self.stats.size_hist[len] += 1;
                             if len > self.s0 {
                                 self.stats.census_covers += 1;
@@ -1361,12 +1473,14 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 return;
             }
 
-            // Find MRV uncovered time + compute inverse-degree weights for (B)/(E) pruning
+            // Find MRV uncovered time + compute initial inverse-degree weights for (B)/(E) pruning
             let mut best_t = usize::MAX;
             let mut best_deg = u32::MAX;
             let mut forced_xi = usize::MAX;
-            let mut t_weights = [0u32; 256];
-            let mut total_w = 0u32;
+            let mut t_weights = [0u64; 256];
+            let mut total_w = 0u64;
+            let do_wgain = self.use_wgain && rem >= 2 && n_cand > rem;
+            const WSCALE: u64 = 1u64 << 16;
 
             uncov.for_each_bit(|ti| {
                 let deg = self.tbl.time_cands[ti].and(cand).count_ones();
@@ -1377,9 +1491,8 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                         forced_xi = self.tbl.time_cands[ti].and(cand).trailing_zeros();
                     }
                 }
-                if rem >= 3 && deg > 0 {
-                    // Integer inverse-degree weight w[t] = 2520 / min(deg, 2520)
-                    let w = 2520u32 / deg.min(2520);
+                if do_wgain && deg > 0 {
+                    let w = WSCALE / (deg as u64);
                     t_weights[ti] = w;
                     total_w += w;
                 }
@@ -1401,68 +1514,88 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 cov = cov.or(ax);
                 chosen.push(x);
                 cand.clear_bit(forced_xi);
-                // Apply orderly ratio >= c1 filter against newly added x
-                let row_x = forced_xi * self.tbl.h;
-                let mut next_cand = M::zero();
-                cand.for_each_bit(|zi| {
-                    if self.tbl.ratio[row_x + zi] as u32 >= self.c1
-                        && self.tbl.ratio[zi * self.tbl.h + forced_xi] as u32 >= self.c1
-                    {
-                        next_cand.set_bit(zi);
-                    }
-                });
-                cand = next_cand;
+                cand = cand.and(self.compat_c1[forced_xi]);
                 continue;
             }
 
-            // Silver-style 1-round inverse-degree weighted-gain (B) & (E) pruning for rem >= 3
-            if rem >= 3 && n_cand > rem {
+            // Adaptive multi-round subgradient weighted-gain (B) & (E) pruning (rem >= 2)
+            if do_wgain {
                 let mut c_idx = [0u16; 256];
-                let mut c_wg = [0u32; 256];
+                let mut c_wg = [0u64; 256];
+                let mut xi_to_pos = [0u16; 256];
                 let mut nc = 0usize;
                 cand.for_each_bit(|xi| {
-                    let mut wg = 0u32;
+                    let mut wg = 0u64;
                     self.tbl.cov[xi].and(uncov).for_each_bit(|ti| {
                         wg += t_weights[ti];
                     });
+                    xi_to_pos[xi] = nc as u16;
                     c_idx[nc] = xi as u16;
                     c_wg[nc] = wg;
                     nc += 1;
                 });
-                // Find top `rem` weighted gains
-                let mut top_wg = [0u32; MAX_N];
-                let mut top_id = [u16::MAX; MAX_N];
-                for i in 0..nc {
-                    let w = c_wg[i];
-                    if w > top_wg[rem - 1] {
-                        let mut pos = rem - 1;
-                        while pos > 0 && w > top_wg[pos - 1] {
-                            top_wg[pos] = top_wg[pos - 1];
-                            top_id[pos] = top_id[pos - 1];
-                            pos -= 1;
-                        }
-                        top_wg[pos] = w;
-                        top_id[pos] = c_idx[i];
-                    }
-                }
-                let top_w_sum: u32 = top_wg[..rem].iter().sum();
-                if top_w_sum < total_w {
-                    // Rule (B): even the top `rem` weighted gains cannot cover `total_w`!
-                    chosen.truncate(start_len);
-                    return;
-                }
-                // Rule (E): eliminate any candidate xi not in top `rem - 1` whose gain
-                // plus top `rem - 1` gains is `< total_w`!
-                let top_rm1_sum = top_w_sum - top_wg[rem - 1];
-                let min_need = total_w.saturating_sub(top_rm1_sum);
+
+                let max_rounds: usize = if rem >= 3 { 7 } else { 3 };
                 let mut eliminated = false;
-                for i in 0..nc {
-                    if c_wg[i] < min_need {
-                        let xi = c_idx[i] as usize;
-                        // Since c_wg[i] < min_need <= top_wg[rem - 1], xi is NOT in top `rem - 1`
-                        cand.clear_bit(xi);
-                        eliminated = true;
+                for round in 0..max_rounds {
+                    let mut top_wg = [0u64; MAX_N];
+                    let mut top_xi = [0usize; MAX_N];
+                    for i in 0..nc {
+                        let w = c_wg[i];
+                        if w > top_wg[rem - 1] {
+                            let mut pos = rem - 1;
+                            while pos > 0 && w > top_wg[pos - 1] {
+                                top_wg[pos] = top_wg[pos - 1];
+                                top_xi[pos] = top_xi[pos - 1];
+                                pos -= 1;
+                            }
+                            top_wg[pos] = w;
+                            top_xi[pos] = c_idx[i] as usize;
+                        }
                     }
+                    let top_w_sum: u64 = top_wg[..rem].iter().sum();
+                    if top_w_sum < total_w {
+                        // Rule (B): even the top `rem` weighted gains cannot cover `total_w`!
+                        chosen.truncate(start_len);
+                        return;
+                    }
+                    // Rule (E): eliminate any candidate xi with gain + top_{rem-1} < total_w
+                    let top_rm1_sum = top_w_sum - top_wg[rem - 1];
+                    let min_need = total_w.saturating_sub(top_rm1_sum);
+                    if min_need > 0 {
+                        for i in 0..nc {
+                            if c_wg[i] < min_need {
+                                cand.clear_bit(c_idx[i] as usize);
+                                eliminated = true;
+                            }
+                        }
+                        if eliminated {
+                            break;
+                        }
+                    }
+                    if round + 1 == max_rounds {
+                        break;
+                    }
+                    // Primal feasibility check on top `rem` candidates + Polyak subgradient step
+                    let mut top_cov = M::zero();
+                    for k in 0..rem {
+                        top_cov = top_cov.or(self.tbl.cov[top_xi[k]]);
+                    }
+                    let missed = uncov.and_not(top_cov);
+                    if missed.is_zero() {
+                        // Top `rem` candidates cover `uncov` (LP-feasible); stop subgradient rounds
+                        break;
+                    }
+                    let missed_cnt = missed.count_ones() as u64;
+                    let gap = top_w_sum - total_w;
+                    let delta = ((gap * 3) / (2 * missed_cnt) + 1).min(1u64 << 24);
+                    total_w += delta * missed_cnt;
+                    // Incremental gain update: only touch candidates covering `missed` times!
+                    missed.for_each_bit(|ti| {
+                        self.tbl.time_cands[ti].and(cand).for_each_bit(|xi| {
+                            c_wg[xi_to_pos[xi] as usize] += delta;
+                        });
+                    });
                 }
                 if eliminated {
                     // Re-run loop to pick up newly forced unit propagations!
@@ -1506,15 +1639,7 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 let ax = self.tbl.cov[xi];
                 let child_cov2 = cov2.or(cov.and(ax));
                 let child_cov = cov.or(ax);
-                let row_x = xi * self.tbl.h;
-                let mut child_cand = M::zero();
-                rem_cand.for_each_bit(|zi| {
-                    if self.tbl.ratio[row_x + zi] as u32 >= self.c1
-                        && self.tbl.ratio[zi * self.tbl.h + xi] as u32 >= self.c1
-                    {
-                        child_cand.set_bit(zi);
-                    }
-                });
+                let child_cand = rem_cand.and(self.compat_c1[xi]);
                 chosen.push(x);
                 self.dfs(chosen, child_cov, child_cov2, child_cand);
                 chosen.pop();
@@ -1878,41 +2003,48 @@ fn lift_partial_node(
     let f = cfg.n - s;
     let m = cfg.p << (e - 1);
     let two_m = m << 1;
-    let two_m64 = two_m as u64;
-    let m64 = m as u64;
-    let k = (cfg.n + 1) as u64;
 
-    // Build per-odd-time (pos_mask, neg_mask) over the s variables of x
+    // Build per-odd-time (pos_mask, neg_mask) over the s variables of x via zero-division additive stepping
     let n_times = ft.odd_times.len();
     let mut t_pos = vec![0u32; n_times];
     let mut t_neg = vec![0u32; n_times];
     let mut init_uncov = Vec::new();
+    let k32 = (cfg.n + 1) as u32;
+    let thresh = (two_m - 1) / k32;
+    let hi_thresh = m - thresh;
+    let n_regular = if e == 1 { n_times - 1 } else { n_times };
 
-    for (ti, &t_odd) in ft.odd_times.iter().enumerate() {
-        let mut pos = 0u32;
-        let mut neg = 0u32;
-        if e == 1 && t_odd == cfg.p {
-            for (i, &xi) in x.iter().enumerate() {
-                if (xi & 1) == 0 {
-                    neg |= 1u32 << i;
-                } else {
-                    pos |= 1u32 << i;
-                }
+    for (i, &xi_raw) in x.iter().enumerate() {
+        let bit = 1u32 << i;
+        let xi = if xi_raw >= two_m { xi_raw % two_m } else { xi_raw };
+        let step = {
+            let st = xi + xi;
+            if st >= two_m { st - two_m } else { st }
+        };
+        let mut r = xi;
+        for ti in 0..n_regular {
+            let d = if r <= m { r } else { two_m - r };
+            if d <= thresh {
+                t_neg[ti] |= bit;
+            } else if d >= hi_thresh {
+                t_pos[ti] |= bit;
             }
-        } else {
-            let t64 = t_odd as u64;
-            for (i, &xi) in x.iter().enumerate() {
-                let d0 = dist_mod(t64 * (xi as u64), two_m64);
-                if k * d0 < two_m64 {
-                    neg |= 1u32 << i;
-                } else if k * (m64 - d0) < two_m64 {
-                    pos |= 1u32 << i;
-                }
+            r += step;
+            if r >= two_m {
+                r -= two_m;
             }
         }
-        t_pos[ti] = pos;
-        t_neg[ti] = neg;
-        if (pos | neg) == 0 {
+        if e == 1 {
+            // Half-period time t_odd == p
+            if (xi & 1) == 0 {
+                t_neg[n_regular] |= bit;
+            } else {
+                t_pos[n_regular] |= bit;
+            }
+        }
+    }
+    for ti in 0..n_times {
+        if (t_pos[ti] | t_neg[ti]) == 0 {
             init_uncov.push(ti);
         }
     }
@@ -2395,8 +2527,11 @@ struct HybridResult {
     phase2_ms: f64,
     cover_nodes: u64,
     l1_covers: u64,
+    l1_hash: u128,
     census_covers: u64,
     tree_covers: u64,
+    work_items: usize,
+    total_work_items: usize,
     size_hist: [u64; MAX_N + 1],
     tree_levels: Vec<usize>,
     example_survivor: Option<Vec<u32>>,
@@ -2407,6 +2542,8 @@ fn solve_hybrid_with_mask<M: BitMask>(
     s0: usize,
     threads: usize,
     timeout_ms: Option<u64>,
+    shard: (usize, usize),
+    use_wgain: bool,
 ) -> HybridResult {
     let t0 = Instant::now();
     let deadline = timeout_ms.map(|ms| t0 + Duration::from_millis(ms));
@@ -2414,7 +2551,23 @@ fn solve_hybrid_with_mask<M: BitMask>(
     let found_survivor = AtomicBool::new(false);
 
     let tbl = PrimeTables::<M>::new(cfg.n, cfg.p);
-    let tasks = build_cover_tasks(&tbl, cfg.n);
+    let all_tasks = build_cover_tasks(&tbl, cfg.n);
+    let total_work_items = all_tasks.len();
+    let (shard_idx, shard_total) = shard;
+    let tasks: Vec<CoverTask<M>> = if shard_total <= 1 {
+        all_tasks
+    } else {
+        all_tasks
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, t)| if idx % shard_total == shard_idx { Some(t) } else { None })
+            .collect()
+    };
+    let work_items = tasks.len();
+    if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
+        eprintln!("SHARD {shard_idx}/{shard_total}: {work_items} of {total_work_items} work items");
+    }
+
     let next_task = AtomicUsize::new(0);
     let n_tasks = tasks.len();
     let worker_results: Mutex<Vec<WorkerStats>> = Mutex::new(Vec::new());
@@ -2434,7 +2587,9 @@ fn solve_hybrid_with_mask<M: BitMask>(
                     tbl: tbl_ref,
                     cfg: &cfg,
                     s0,
-                    c1: 2,
+                    use_wgain,
+                    c1: 0,
+                    compat_c1: vec![M::zero(); tbl_ref.h],
                     stats: &mut stats,
                     clauses_e1: Vec::with_capacity(tbl_ref.h),
                     clauses_stack: vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1],
@@ -2452,7 +2607,10 @@ fn solve_hybrid_with_mask<M: BitMask>(
                         break;
                     }
                     let task = &tasks_ref[idx];
-                    ctx.c1 = task.c1;
+                    if task.c1 != ctx.c1 {
+                        ctx.c1 = task.c1;
+                        tbl_ref.fill_compat_for_c1(task.c1, &mut ctx.compat_c1);
+                    }
                     chosen.clear();
                     chosen.extend_from_slice(&task.chosen);
                     ctx.dfs(&mut chosen, task.cov, task.cov2, task.cand);
@@ -2466,6 +2624,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
 
     let mut cover_nodes = 0u64;
     let mut l1_covers = 0u64;
+    let mut l1_hash = 0u128;
     let mut census_covers = 0u64;
     let mut tree_covers = 0u64;
     let mut size_hist = [0u64; MAX_N + 1];
@@ -2476,6 +2635,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
     for st in worker_results.into_inner().unwrap() {
         cover_nodes += st.cover_nodes;
         l1_covers += st.l1_covers;
+        l1_hash = l1_hash.wrapping_add(st.l1_hash);
         census_covers += st.census_covers;
         tree_covers += st.tree_covers;
         for i in 0..=MAX_N {
@@ -2531,15 +2691,19 @@ fn solve_hybrid_with_mask<M: BitMask>(
         phase2_ms,
         cover_nodes,
         l1_covers,
+        l1_hash,
         census_covers,
         tree_covers,
+        work_items,
+        total_work_items,
         size_hist,
         tree_levels,
         example_survivor,
     }
 }
 
-fn solve_hybrid(
+#[allow(clippy::too_many_arguments)]
+fn solve_hybrid_full(
     n: usize,
     p: u32,
     max_e: u32,
@@ -2548,6 +2712,8 @@ fn solve_hybrid(
     strict_parity: bool,
     threads: usize,
     timeout_ms: Option<u64>,
+    shard: (usize, usize),
+    use_wgain: bool,
 ) -> HybridResult {
     assert!(n >= 2 && n <= MAX_N, "n={n} out of range 2..={MAX_N}");
     assert!(p >= 3 && (p & 1) == 1 && is_prime(p), "p={p} must be an odd prime");
@@ -2560,19 +2726,34 @@ fn solve_hybrid(
     };
     let h = ((p - 1) / 2) as usize;
     if h <= 128 {
-        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms)
+        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms, shard, use_wgain)
     } else if h <= 256 {
-        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms)
+        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms, shard, use_wgain)
     } else {
         panic!("p={p} exceeds supported max prime 513 (h={h} > 256)");
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn solve_hybrid(
+    n: usize,
+    p: u32,
+    max_e: u32,
+    s0: usize,
+    q0: u32,
+    strict_parity: bool,
+    threads: usize,
+    timeout_ms: Option<u64>,
+) -> HybridResult {
+    solve_hybrid_full(n, p, max_e, s0, q0, strict_parity, threads, timeout_ms, (0, 1), true)
 }
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--strict-parity] [--verbose]"
+            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--shard i/N] [--no-wgain] [--strict-parity] [--verbose]"
         );
         std::process::exit(2);
     }
@@ -2585,6 +2766,11 @@ fn main() {
     let mut s0: usize = n - 1;
     let mut q0: u32 = (n as u32) * ((n as u32) + 1) + 1;
     let mut strict_parity = false;
+    let mut use_wgain = true;
+    let mut shard: (usize, usize) = env::var("LR_SHARD")
+        .ok()
+        .map(|s| parse_shard_spec(&s))
+        .unwrap_or((0, 1));
     let mut verbose = false;
 
     let mut i = 3;
@@ -2610,6 +2796,13 @@ fn main() {
                 i += 1;
                 q0 = args[i].parse().expect("invalid --q0");
             }
+            "--shard" => {
+                i += 1;
+                shard = parse_shard_spec(&args[i]);
+            }
+            "--no-wgain" => {
+                use_wgain = false;
+            }
             "--strict-parity" => {
                 strict_parity = true;
             }
@@ -2624,7 +2817,18 @@ fn main() {
         i += 1;
     }
 
-    let res = solve_hybrid(n, p, max_e, s0, q0, strict_parity, threads, timeout_ms);
+    let res = solve_hybrid_full(
+        n,
+        p,
+        max_e,
+        s0,
+        q0,
+        strict_parity,
+        threads,
+        timeout_ms,
+        shard,
+        use_wgain,
+    );
 
     if verbose {
         let hist_str: Vec<String> = (1..=n)
@@ -2632,19 +2836,22 @@ fn main() {
             .map(|s| format!("s{s}:{}", res.size_hist[s]))
             .collect();
         eprintln!(
-            "HYBRID n={} (k={}) p={} s0={} max_e={} q0={} verdict={} time={:.2}ms (p1={:.2}ms p2={:.2}ms) nodes={} l1={} (cens={} tree={}) hist=[{}] tree_levels={:?}",
+            "HYBRID n={} (k={}) p={} s0={} max_e={} q0={} shard={}/{} verdict={} time={:.2}ms (p1={:.2}ms p2={:.2}ms) nodes={} l1={} l1_hash={:032x} (cens={} tree={}) hist=[{}] tree_levels={:?}",
             n,
             n + 1,
             p,
             s0,
             max_e,
             q0,
+            shard.0,
+            shard.1,
             res.verdict,
             res.wall_ms,
             res.phase1_ms,
             res.phase2_ms,
             res.cover_nodes,
             res.l1_covers,
+            res.l1_hash,
             res.census_covers,
             res.tree_covers,
             hist_str.join(","),
@@ -2655,15 +2862,18 @@ fn main() {
         }
     }
 
-    // Machine-readable JSON line parsed by scripts/bench_vs_silver.py
+    // Machine-readable JSON line parsed by scripts/bench_vs_silver.py and tools/fleet/*.py
     println!(
-        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"cover_nodes\":{},\"l1_covers\":{},\"census_covers\":{},\"tree_covers\":{},\"phase1_ms\":{:.2},\"phase2_ms\":{:.2},\"survivors\":{}}}",
+        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"cover_nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"census_covers\":{},\"tree_covers\":{},\"work_items\":{},\"total_work_items\":{},\"phase1_ms\":{:.2},\"phase2_ms\":{:.2},\"survivors\":{}}}",
         res.verdict,
         res.wall_ms,
         res.cover_nodes,
         res.l1_covers,
+        res.l1_hash,
         res.census_covers,
         res.tree_covers,
+        res.work_items,
+        res.total_work_items,
         res.phase1_ms,
         res.phase2_ms,
         if res.verdict == "SURVIVOR" { 1 } else { 0 }
@@ -2753,5 +2963,57 @@ mod tests {
         // n=13 (k=14), p=151, e=4 -> SURVIVOR (exact parity with lr-solver)
         let r151 = solve_hybrid(13, 151, 4, 12, u32::MAX, true, 4, Some(10000));
         assert_eq!(r151.verdict, "SURVIVOR");
+    }
+
+    #[test]
+    fn test_sharding_and_wgain_l1_hash_invariance() {
+        // Test exact l1_covers & 128-bit additive l1_hash invariance across:
+        // (1) adaptive wgain enabled vs --no-wgain reference mode
+        // (2) 1-thread vs 4-thread execution
+        // (3) 4-way deterministic sharding (sum(work_items) == total_work_items, sum(l1_hash) mod 2^128)
+        for &(n, p) in &[(11usize, 47u32), (11, 53), (11, 59)] {
+            let full_opt = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 4, Some(10000), (0, 1), true);
+            let full_ref = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 1, Some(10000), (0, 1), false);
+            assert_eq!(full_opt.verdict, full_ref.verdict, "verdict mismatch n={n} p={p}");
+            assert_eq!(full_opt.l1_covers, full_ref.l1_covers, "l1_covers mismatch n={n} p={p}");
+            assert_eq!(full_opt.l1_hash, full_ref.l1_hash, "l1_hash mismatch n={n} p={p}");
+            assert_ne!(full_opt.l1_hash, 0, "expected nonzero l1_hash n={n} p={p}");
+            assert_eq!(full_opt.work_items, full_opt.total_work_items);
+
+            let mut sum_l1 = 0u64;
+            let mut sum_hash = 0u128;
+            let mut sum_items = 0usize;
+            let mut any_tight = false;
+            for si in 0..4 {
+                let sh = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 2, Some(10000), (si, 4), true);
+                assert_eq!(sh.total_work_items, full_opt.total_work_items);
+                assert!(sh.verdict == "EMPTY" || sh.verdict == "TIGHT");
+                if sh.verdict == "TIGHT" {
+                    any_tight = true;
+                }
+                sum_l1 += sh.l1_covers;
+                sum_hash = sum_hash.wrapping_add(sh.l1_hash);
+                sum_items += sh.work_items;
+            }
+            assert_eq!(sum_items, full_opt.total_work_items, "work_items partition mismatch n={n} p={p}");
+            assert_eq!(sum_l1, full_opt.l1_covers, "sharded l1_covers mismatch n={n} p={p}");
+            assert_eq!(sum_hash, full_opt.l1_hash, "sharded l1_hash mismatch n={n} p={p}");
+            assert_eq!(any_tight, full_opt.verdict == "TIGHT");
+        }
+        // Also verify 4-way sharding invariance on k=13 (n=12, p=97)
+        let full97 = solve_hybrid_full(12, 97, 4, 11, 1000, false, 4, Some(10000), (0, 1), true);
+        assert_eq!(full97.verdict, "TIGHT");
+        let mut s_l1 = 0u64;
+        let mut s_hash = 0u128;
+        let mut s_items = 0usize;
+        for si in 0..4 {
+            let sh = solve_hybrid_full(12, 97, 4, 11, 1000, false, 2, Some(10000), (si, 4), true);
+            s_l1 += sh.l1_covers;
+            s_hash = s_hash.wrapping_add(sh.l1_hash);
+            s_items += sh.work_items;
+        }
+        assert_eq!(s_items, full97.total_work_items);
+        assert_eq!(s_l1, full97.l1_covers);
+        assert_eq!(s_hash, full97.l1_hash);
     }
 }

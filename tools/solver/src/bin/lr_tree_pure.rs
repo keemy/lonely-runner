@@ -158,6 +158,43 @@ impl SmallVec {
 // ============================================================================
 
 #[inline(always)]
+fn splitmix64_mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// Order-independent 128-bit fingerprint of a sorted canonical work item (orbit or cover).
+/// Matches `lr-solver`'s additive `l1_hash` convention (`wrapping_add` mod `2^128`).
+#[inline]
+fn l1_tuple_hash128(q: u32, sorted_vals: &[u32]) -> u128 {
+    let len = sorted_vals.len();
+    let mut h0: u64 = 0x243f_6a88_85a3_08d3 ^ ((len as u64) << 32) ^ (q as u64);
+    let mut h1: u64 = 0x1319_8a2e_0370_7344 ^ ((q as u64) << 32) ^ (len as u64);
+    for &x in sorted_vals {
+        let v = x as u64;
+        h0 = splitmix64_mix(h0 ^ v.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        h1 = splitmix64_mix(
+            h1 ^ v
+                .wrapping_mul(0xd1b5_4a32_d192_ed03)
+                .wrapping_add(0x517c_c1b7_2722_0a95),
+        );
+    }
+    ((splitmix64_mix(h1 ^ 0xa076_1d64_78bd_642f) as u128) << 64)
+        | (splitmix64_mix(h0 ^ 0xe703_7ed1_a0b4_28db) as u128)
+}
+
+fn parse_shard_spec(spec: &str) -> (usize, usize) {
+    let (i_s, n_s) = spec
+        .split_once('/')
+        .unwrap_or_else(|| panic!("invalid --shard spec '{spec}' (expected i/N)"));
+    let si: usize = i_s.parse().expect("invalid shard index");
+    let sn: usize = n_s.parse().expect("invalid shard total");
+    assert!(sn >= 1 && si < sn, "invalid shard {si}/{sn}");
+    (si, sn)
+}
+
+#[inline(always)]
 fn gcd(mut a: u32, mut b: u32) -> u32 {
     while b != 0 {
         let t = b;
@@ -357,25 +394,59 @@ fn is_all_even(w: &[u32]) -> bool {
     w.iter().all(|&x| (x & 1) == 0)
 }
 
-/// `closedLeaf d` (weighted shift `W`) + `divLeaf d` for all divisors `d = 2, 4, ..., pow2` of `2^j`.
-/// When `d_rem > 0`, applies the conservative bound adding `d_rem * ceil(2*d / (n+1))`.
-/// Note: if `bad < d` even when all fixed entries are divisible by `d`, every primitive completion
-/// is closed (either all `n` entries are divisible by `d` -> `divLeaf d`, or some free entry is
-/// not divisible by `d` -> `closedLeaf d`).
-#[inline]
-fn is_weighted_shift_closed(n: u32, pow2: u32, w: &[u32], d_rem: usize) -> bool {
-    let k = n + 1;
-    let mut d = 2u32;
-    while d <= pow2 {
-        let max_free = ((2 * d - 1) / k + 1) * (d_rem as u32);
-        if max_free < d {
-            let mut bad = max_free;
+/// Precomputed division-free weighted-shift cost table for dyadic divisors `d = 2^a` (`1 <= a <= 10`).
+struct WShiftTable {
+    cost: [[u32; 11]; 11],
+    max_cost: [u32; 11],
+}
+
+impl WShiftTable {
+    fn new(n: u32) -> Self {
+        let k = n + 1;
+        let mut cost = [[0u32; 11]; 11];
+        let mut max_cost = [0u32; 11];
+        for a in 1..=10 {
+            let d = 1u32 << a;
+            let mut mc = 0u32;
+            for tz in 0..a {
+                let g = 1u32 << tz;
+                let dg = d / g;
+                let c = g * ((2 * dg - 1) / k + 1);
+                cost[a][tz] = c;
+                if c > mc {
+                    mc = c;
+                }
+            }
+            max_cost[a] = mc;
+        }
+        Self { cost, max_cost }
+    }
+
+    /// Division-free `closedLeaf d` (weighted shift `W`) + `divLeaf d` check for all `d = 2^a` (`1 <= a <= e`).
+    #[inline(always)]
+    fn closes(&self, n: usize, e: usize, w: &[u32], d_rem: usize) -> bool {
+        if e == 0 {
+            return false;
+        }
+        let k_odd = w.iter().filter(|&&x| (x & 1) == 1).count();
+        let min_odd = if n >= 3 { 2 } else { 1 };
+        if k_odd + d_rem < min_odd {
+            return true;
+        }
+        let need_odd = min_odd.saturating_sub(k_odd);
+        let free_other = d_rem - need_odd;
+        let max_a = e.min(10);
+        for a in 1..=max_a {
+            let d = 1u32 << a;
+            let mut bad =
+                (need_odd as u32) * self.cost[a][0] + (free_other as u32) * self.max_cost[a];
+            if bad >= d {
+                continue;
+            }
             for &x in w {
-                let r = x & (d - 1);
-                if r != 0 {
-                    let g = 1u32 << r.trailing_zeros();
-                    let dg = d / g;
-                    bad += g * ((2 * dg - 1) / k + 1);
+                let tz = (x.trailing_zeros() as usize).min(a);
+                if tz < a {
+                    bad += self.cost[a][tz];
                     if bad >= d {
                         break;
                     }
@@ -385,9 +456,23 @@ fn is_weighted_shift_closed(n: u32, pow2: u32, w: &[u32], d_rem: usize) -> bool 
                 return true;
             }
         }
-        d <<= 1;
+        false
     }
-    false
+}
+
+/// 2-adic valuation histogram `[count(2^1 | x), ..., count(2^8 | x)]` used as a ~5ns
+/// pre-filter before calling `canon_vec_fast` for tight-orbit checks.
+#[inline(always)]
+fn two_adic_hist(w: &[u32], e: usize) -> [u8; 9] {
+    let mut h = [0u8; 9];
+    let max_a = e.min(8);
+    for &x in w {
+        let tz = (x.trailing_zeros() as usize).min(max_a);
+        for a in 1..=tz {
+            h[a] += 1;
+        }
+    }
+    h
 }
 
 /// Precomputed canonical tight-orbit keys at modulus `M = q << e`.
@@ -1255,13 +1340,41 @@ fn lift_full_mod_2m(
 
     let num_t = build_odd_clauses(n, m, parent, scratch);
     scratch.clauses.clear();
+
+    // u = 1 + M symmetry for M even (e >= 1): fix first odd coordinate to δ = 0
+    let mut a0 = 0u32;
+    let mut a1 = 0u32;
+    if e >= 1 {
+        for i in 0..n {
+            if (parent[i] & 1) == 1 {
+                a0 |= 1u32 << i;
+                break;
+            }
+        }
+    }
+
+    // Upfront unit-clause folding + early contradiction exit before entering sat_dfs
     for idx in 0..num_t {
         let p = scratch.pos[idx];
         let g = scratch.neg[idx];
-        if (p | g) == 0 {
+        if ((p & a1) | (g & a0)) != 0 {
+            continue;
+        }
+        let rp = p & !a0;
+        let rg = g & !a1;
+        let rem = rp | rg;
+        if rem == 0 {
             return; // UNSAT: odd time 2*idx+1 cannot be covered by any lift
         }
-        scratch.clauses.push(SatClause { pos: p, neg: g });
+        if (rem & (rem - 1)) == 0 {
+            if rp != 0 {
+                a1 |= rp;
+            } else {
+                a0 |= rg;
+            }
+        } else {
+            scratch.clauses.push(SatClause { pos: p, neg: g });
+        }
     }
 
     // Duplicate-value symmetry: if parent[i] == parent[i+1], enforce δ_i <= δ_{i+1}
@@ -1271,18 +1384,6 @@ fn lift_full_mod_2m(
                 pos: 1u32 << (i + 1),
                 neg: 1u32 << i,
             });
-        }
-    }
-
-    // u = 1 + M symmetry for M even (e >= 1): fix first odd coordinate to δ = 0
-    let mut a0 = 0u32;
-    let a1 = 0u32;
-    if e >= 1 {
-        for i in 0..n {
-            if (parent[i] & 1) == 1 {
-                a0 |= 1u32 << i;
-                break;
-            }
         }
     }
 
@@ -1606,7 +1707,9 @@ struct TreeContext {
     q: u32,
     max_e: usize,
     inv_tbl: InvTables,
+    wshift: WShiftTable,
     tight_keys: Vec<Vec<SmallVec>>,
+    tight_hists: Vec<Vec<[u8; 9]>>,
     max_odd_cov: Vec<usize>,
     level_orbits: Vec<AtomicU64>,
     closed_div: AtomicU64,
@@ -1623,14 +1726,20 @@ impl TreeContext {
     fn new(n: usize, q: u32, q0: u32, max_e: usize, timeout_ms: u64) -> Self {
         let require_coprime = is_prime((n + 1) as u32);
         let inv_tbl = InvTables::new(q, max_e);
+        let wshift = WShiftTable::new(n as u32);
         let mut tight_keys = Vec::with_capacity(max_e + 1);
+        let mut tight_hists = Vec::with_capacity(max_e + 1);
         let mut max_odd_cov = vec![0usize; max_e + 1];
         for e in 0..=max_e {
             let m = q.checked_shl(e as u32).unwrap_or(u32::MAX);
             if m != u32::MAX && m >= q0 && (!require_coprime || gcd(m, (n + 1) as u32) == 1) {
-                tight_keys.push(tight_canon_keys(n, q, e, &inv_tbl));
+                let keys = tight_canon_keys(n, q, e, &inv_tbl);
+                let hists: Vec<[u8; 9]> = keys.iter().map(|k| two_adic_hist(k.as_slice(), e)).collect();
+                tight_keys.push(keys);
+                tight_hists.push(hists);
             } else {
                 tight_keys.push(Vec::new());
+                tight_hists.push(Vec::new());
             }
             if e >= 1 && m != u32::MAX {
                 max_odd_cov[e] = max_odd_coverage(n as u32, q, m / 2);
@@ -1642,7 +1751,9 @@ impl TreeContext {
             q,
             max_e,
             inv_tbl,
+            wshift,
             tight_keys,
+            tight_hists,
             max_odd_cov,
             level_orbits,
             closed_div: AtomicU64::new(0),
@@ -1675,30 +1786,31 @@ impl TreeContext {
         }
         self.level_orbits[e].fetch_add(1, Ordering::Relaxed);
 
-        let pow2 = 1u32 << e;
-
         // 1. divLeaf 2
         if e >= 1 && is_all_even(w.as_slice()) {
             self.closed_div.fetch_add(1, Ordering::Relaxed);
             return;
         }
 
-        // 2. closedLeaf d (weighted shift W)
-        if e >= 1 && is_weighted_shift_closed(self.n as u32, pow2, w.as_slice(), 0) {
+        // 2. closedLeaf d (division-free precomputed weighted shift W)
+        if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), 0) {
             self.closed_wshift.fetch_add(1, Ordering::Relaxed);
             return;
         }
 
-        // 3. tightLeaf
+        // 3. tightLeaf (guarded by ~5ns 2-adic valuation histogram filter before canon_vec_fast!)
         if !self.tight_keys[e].is_empty() {
-            let cw = canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl);
-            if self.tight_keys[e].contains(&cw) {
-                self.closed_tight.fetch_add(1, Ordering::Relaxed);
-                let mut th = self.tight_hits.lock().unwrap();
-                if !th.contains(&(e, cw)) {
-                    th.push((e, cw));
+            let h = two_adic_hist(w.as_slice(), e);
+            if self.tight_hists[e].contains(&h) {
+                let cw = canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl);
+                if self.tight_keys[e].contains(&cw) {
+                    self.closed_tight.fetch_add(1, Ordering::Relaxed);
+                    let mut th = self.tight_hits.lock().unwrap();
+                    if !th.contains(&(e, cw)) {
+                        th.push((e, cw));
+                    }
+                    return;
                 }
-                return;
             }
         }
 
@@ -1713,14 +1825,15 @@ impl TreeContext {
         }
 
         // 5. Lift M -> 2M (reusing per-depth children buffer — zero heap allocation!)
-        let need_canon_single = !self.tight_keys[e + 1].is_empty();
+        // Skip canonicalization for single children: tightLeaf above canonicalizes on demand
+        // only when the 2-adic valuation histogram matches!
         let mut children = std::mem::take(&mut scratch.level_children[e]);
         lift_full_mod_2m(
             self.n,
             self.q,
             e,
             w.as_slice(),
-            need_canon_single,
+            false,
             &self.inv_tbl,
             scratch,
             &mut children,
@@ -1750,31 +1863,42 @@ impl TreeContext {
         let len = w.len as usize;
         let d_rem = self.n - len;
         let m = self.q << e;
-        let pow2 = 1u32 << e;
 
-        if e >= 1 && is_weighted_shift_closed(self.n as u32, pow2, w.as_slice(), d_rem) {
+        if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), d_rem) {
             self.closed_wshift.fetch_add(1, Ordering::Relaxed);
             return;
         }
 
-        // Find uncovered odd times mod M
+        // Find uncovered odd times mod M using zero-division additive stepping
         let half = m / 2;
+        let num_t = ((half + 1) / 2) as usize; // odd t = 1, 3, ..., <= half
         let thresh = (m - 1) / ((self.n as u32) + 1);
-        let mut uncov_times: Vec<u32> = Vec::new();
-        let mut t = 1u32;
-        while t <= half {
-            let mut covered = false;
-            for &v in w.as_slice() {
-                let d = fold_mod((t as u64) * (v as u64), m as u64);
-                if d <= thresh {
-                    covered = true;
-                    break;
+        let mut cov_flags = vec![false; num_t];
+        for &v_raw in w.as_slice() {
+            let v = if v_raw >= m { v_raw % m } else { v_raw };
+            let step = {
+                let s = v + v;
+                if s >= m { s - m } else { s }
+            };
+            let mut r = v;
+            for flag in cov_flags.iter_mut() {
+                if !*flag {
+                    let d = if r <= half { r } else { m - r };
+                    if d <= thresh {
+                        *flag = true;
+                    }
+                }
+                r += step;
+                if r >= m {
+                    r -= m;
                 }
             }
-            if !covered {
-                uncov_times.push(t);
+        }
+        let mut uncov_times: Vec<u32> = Vec::new();
+        for (idx, &is_cov) in cov_flags.iter().enumerate() {
+            if !is_cov {
+                uncov_times.push((2 * idx + 1) as u32);
             }
-            t += 2;
         }
 
         if uncov_times.is_empty() {
@@ -1885,9 +2009,8 @@ impl TreeContext {
         }
         self.level_orbits[e].fetch_add(1, Ordering::Relaxed);
         let d_rem = self.n - len;
-        let pow2 = 1u32 << e;
 
-        if e >= 1 && is_weighted_shift_closed(self.n as u32, pow2, w.as_slice(), d_rem) {
+        if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), d_rem) {
             self.closed_wshift.fetch_add(1, Ordering::Relaxed);
             return;
         }
@@ -1945,6 +2068,9 @@ struct SolveReport {
     band1: bool,
     horn_words: u64,
     l1_roots: usize,
+    l1_hash: u128,
+    work_items: usize,
+    total_work_items: usize,
     verdict: &'static str,
     wall_ms: f64,
     nodes: u64,
@@ -1956,13 +2082,15 @@ struct SolveReport {
     survivors: usize,
 }
 
-fn solve_tree_pure(
+#[allow(clippy::too_many_arguments)]
+fn solve_tree_pure_full(
     n: usize,
     q: u32,
     threads: usize,
     timeout_ms: u64,
     max_e_opt: Option<usize>,
     q0_opt: Option<u32>,
+    shard: (usize, usize),
 ) -> SolveReport {
     let t0 = Instant::now();
     let q0 = q0_opt.unwrap_or_else(|| default_q0(n as u32));
@@ -1975,20 +2103,38 @@ fn solve_tree_pure(
     };
     let max_e = max_e_opt.unwrap_or(default_max_e);
     let ctx = Arc::new(TreeContext::new(n, q, q0, max_e, timeout_ms));
-    let threads = threads.clamp(1, 4);
+    let threads = threads.max(1);
     let max_m = (q as usize) << max_e;
+    let (shard_idx, shard_total) = shard;
 
     let cap_n = (n + 1) as u32;
     let band1 = q > cap_n && q < 2 * cap_n;
 
-    let (horn_words, l1_roots) = if band1 {
+    let (horn_words, l1_roots, l1_hash, work_items, total_work_items) = if band1 {
         let horn = band1_dyadic_horn(n, q, &ctx.inv_tbl);
-        let l1_roots = horn.orbits_2q.len();
-        let orbits = Arc::new(horn.orbits_2q);
+        let total_items = horn.orbits_2q.len();
+        let shard_orbits: Vec<SmallVec> = if shard_total <= 1 {
+            horn.orbits_2q
+        } else {
+            horn.orbits_2q
+                .into_iter()
+                .enumerate()
+                .filter_map(|(idx, o)| if idx % shard_total == shard_idx { Some(o) } else { None })
+                .collect()
+        };
+        let shard_len = shard_orbits.len();
+        if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
+            eprintln!("SHARD {shard_idx}/{shard_total}: {shard_len} of {total_items} work items");
+        }
+        let mut l1_hash = 0u128;
+        for o in &shard_orbits {
+            l1_hash = l1_hash.wrapping_add(l1_tuple_hash128(q, o.as_slice()));
+        }
+        let orbits = Arc::new(shard_orbits);
         let next_idx = Arc::new(AtomicUsize::new(0));
 
         std::thread::scope(|s| {
-            for _ in 0..threads {
+            for _ in 0..threads.min(shard_len.max(1)) {
                 let ctx = Arc::clone(&ctx);
                 let orbits = Arc::clone(&orbits);
                 let next_idx = Arc::clone(&next_idx);
@@ -2007,15 +2153,32 @@ fn solve_tree_pure(
                 });
             }
         });
-        (horn.horn_words_nonempty, l1_roots)
+        (horn.horn_words_nonempty, shard_len, l1_hash, shard_len, total_items)
     } else {
         match enumerate_minimal_covers(n, q, &ctx.inv_tbl, &ctx.stop, ctx.deadline) {
-            Ok(covers) => {
-                let l1_roots = covers.len();
-                let covers = Arc::new(covers);
+            Ok(all_covers) => {
+                let total_items = all_covers.len();
+                let shard_covers: Vec<SmallVec> = if shard_total <= 1 {
+                    all_covers
+                } else {
+                    all_covers
+                        .into_iter()
+                        .enumerate()
+                        .filter_map(|(idx, c)| if idx % shard_total == shard_idx { Some(c) } else { None })
+                        .collect()
+                };
+                let shard_len = shard_covers.len();
+                if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
+                    eprintln!("SHARD {shard_idx}/{shard_total}: {shard_len} of {total_items} work items");
+                }
+                let mut l1_hash = 0u128;
+                for c in &shard_covers {
+                    l1_hash = l1_hash.wrapping_add(l1_tuple_hash128(q, c.as_slice()));
+                }
+                let covers = Arc::new(shard_covers);
                 let next_idx = Arc::new(AtomicUsize::new(0));
                 std::thread::scope(|s| {
-                    for _ in 0..threads {
+                    for _ in 0..threads.min(shard_len.max(1)) {
                         let ctx = Arc::clone(&ctx);
                         let covers = Arc::clone(&covers);
                         let next_idx = Arc::clone(&next_idx);
@@ -2039,9 +2202,9 @@ fn solve_tree_pure(
                         });
                     }
                 });
-                (0u64, l1_roots)
+                (0u64, shard_len, l1_hash, shard_len, total_items)
             }
-            Err(()) => (0u64, 0),
+            Err(()) => (0u64, 0, 0u128, 0, 0),
         }
     };
 
@@ -2075,6 +2238,9 @@ fn solve_tree_pure(
         band1,
         horn_words,
         l1_roots,
+        l1_hash,
+        work_items,
+        total_work_items,
         verdict,
         wall_ms,
         nodes: ctx.nodes_visited.load(Ordering::Relaxed),
@@ -2087,11 +2253,23 @@ fn solve_tree_pure(
     }
 }
 
+#[cfg(test)]
+fn solve_tree_pure(
+    n: usize,
+    q: u32,
+    threads: usize,
+    timeout_ms: u64,
+    max_e_opt: Option<usize>,
+    q0_opt: Option<u32>,
+) -> SolveReport {
+    solve_tree_pure_full(n, q, threads, timeout_ms, max_e_opt, q0_opt, (0, 1))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--trace]",
+            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--no-wgain] [--trace]",
             args[0]
         );
         std::process::exit(2);
@@ -2105,6 +2283,10 @@ fn main() {
     let mut timeout_ms: u64 = 12000;
     let mut max_e: Option<usize> = None;
     let mut q0: Option<u32> = None;
+    let mut shard: (usize, usize) = std::env::var("LR_SHARD")
+        .ok()
+        .map(|s| parse_shard_spec(&s))
+        .unwrap_or((0, 1));
     let mut trace = false;
 
     let mut i = 3;
@@ -2126,6 +2308,13 @@ fn main() {
                 i += 1;
                 q0 = Some(args[i].parse().expect("invalid --q0"));
             }
+            "--shard" => {
+                i += 1;
+                shard = parse_shard_spec(&args[i]);
+            }
+            "--no-wgain" => {
+                // Accepted for uniform --ref-cpu CLI parity across engines
+            }
             "--trace" => {
                 trace = true;
             }
@@ -2137,19 +2326,22 @@ fn main() {
         i += 1;
     }
 
-    let rep = solve_tree_pure(n, q, threads, timeout_ms, max_e, q0);
+    let rep = solve_tree_pure_full(n, q, threads, timeout_ms, max_e, q0, shard);
 
     if trace {
         eprintln!(
-            "[lr_tree_pure] k={} (n={}) q={} Q0={} max_e={} band1={} verdict={} wall={:.2}ms",
+            "[lr_tree_pure] k={} (n={}) q={} Q0={} max_e={} band1={} shard={}/{} verdict={} wall={:.2}ms l1_hash={:032x}",
             rep.n + 1,
             rep.n,
             rep.q,
             rep.q0,
             rep.max_e,
             rep.band1,
+            shard.0,
+            shard.1,
             rep.verdict,
-            rep.wall_ms
+            rep.wall_ms,
+            rep.l1_hash
         );
         if rep.band1 {
             eprintln!(
@@ -2180,11 +2372,14 @@ fn main() {
     }
 
     println!(
-        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
+        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
         rep.verdict,
         rep.wall_ms,
         rep.nodes,
         rep.l1_roots,
+        rep.l1_hash,
+        rep.work_items,
+        rep.total_work_items,
         rep.horn_words,
         rep.survivors,
         rep.closed_tight,
@@ -2267,5 +2462,47 @@ mod tests {
         let r16 = solve_tree_pure(15, 31, 4, 5000, Some(6), Some(default_q0(15)));
         assert_eq!(r16.verdict, "TIGHT");
         assert_eq!(r16.survivors, 0);
+    }
+
+    #[test]
+    fn test_sharding_and_l1_hash_invariance() {
+        // Band-1 (k=15 q=29) and Band-2+ (k=7 q=29): verify exact partition & additive l1_hash
+        for &(n, q, max_e) in &[(14usize, 29u32, 6usize), (6, 29, 6)] {
+            let full = solve_tree_pure_full(n, q, 4, 10_000, Some(max_e), Some(default_q0(n as u32)), (0, 1));
+            let single = solve_tree_pure_full(n, q, 1, 10_000, Some(max_e), Some(default_q0(n as u32)), (0, 1));
+            assert_eq!(full.verdict, single.verdict);
+            assert_eq!(full.l1_roots, single.l1_roots);
+            assert_eq!(full.l1_hash, single.l1_hash);
+            assert_ne!(full.l1_hash, 0);
+            assert_eq!(full.work_items, full.total_work_items);
+
+            let mut sum_l1 = 0usize;
+            let mut sum_hash = 0u128;
+            let mut sum_items = 0usize;
+            let mut any_tight = false;
+            for si in 0..4 {
+                let sh = solve_tree_pure_full(
+                    n,
+                    q,
+                    2,
+                    10_000,
+                    Some(max_e),
+                    Some(default_q0(n as u32)),
+                    (si, 4),
+                );
+                assert_eq!(sh.total_work_items, full.total_work_items);
+                assert!(sh.verdict == "EMPTY" || sh.verdict == "TIGHT");
+                if sh.verdict == "TIGHT" {
+                    any_tight = true;
+                }
+                sum_l1 += sh.l1_roots;
+                sum_hash = sum_hash.wrapping_add(sh.l1_hash);
+                sum_items += sh.work_items;
+            }
+            assert_eq!(sum_items, full.total_work_items);
+            assert_eq!(sum_l1, full.l1_roots);
+            assert_eq!(sum_hash, full.l1_hash);
+            assert_eq!(any_tight, full.verdict == "TIGHT");
+        }
     }
 }

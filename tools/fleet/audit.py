@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Reuse parser from sibling worker.py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from worker import parse_solver_output  # noqa: E402
+from worker import build_engine_cmd, parse_solver_output, resolve_engine_binary  # noqa: E402
 
 
 def is_prime(x: int) -> bool:
@@ -70,6 +70,8 @@ def is_prime_power(m: int) -> bool:
 def verdict_ok(expect: str, verdict: Optional[str], tight_only: Optional[int], non_tight: Optional[int]) -> bool:
     if verdict == "EMPTY":
         return True
+    if expect == "TIGHT" and verdict == "TIGHT" and non_tight in (None, 0):
+        return True
     if expect == "TIGHT" and verdict == "SURVIVOR" and tight_only == 1 and non_tight == 0:
         return True
     return False
@@ -81,51 +83,62 @@ def replay_shard(
     threads: int,
     use_gpu: bool,
     ref_cpu: bool = False,
+    engine_override: str = "auto",
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
 ) -> Dict[str, Any]:
+    row_keys = set(row.keys())
+    engine = (row["engine"] if "engine" in row_keys and row["engine"] else "lr-solver")
+    if engine_override != "auto":
+        engine = engine_override
+    bin_path = resolve_engine_binary(solver_bin, engine, solver_hybrid, solver_tree_pure)
+
     env = os.environ.copy()
-    task_env = json.loads(row["env_json"])
-    for k, v in task_env.items():
-        env[str(k)] = str(v)
-    if ref_cpu:
-        env["LR_GPU"] = "0"
-        env["LR_WGAIN"] = "0"
-        env["LR_HW"] = "0"
-        env["LR_CLIQUE"] = "0"
-        env["LR_BRANCH"] = "0"
-        env["LR_DUALINH"] = "0"
-        env["LR_IRRED"] = "0"
-        env["LR_NOGOOD"] = "0"
-        env["LR_DOM3"] = "0"
-        env["LR_SAT_JOINT"] = "0"
-    else:
-        env["LR_GPU"] = "1" if use_gpu else "0"
-    mod_kind = row["modulus_kind"] if "modulus_kind" in row.keys() else "prime"
-    if mod_kind == "prime_power" or not is_prime(int(row["p"])):
-        if "LR_ORDERLY" not in task_env:
-            env["LR_ORDERLY"] = "0"
-        if "LR_ORDERLY_LEAF" not in task_env:
-            env["LR_ORDERLY_LEAF"] = "0"
+    task_env = {str(k): str(v) for k, v in json.loads(row["env_json"]).items()}
+    env.update(task_env)
+    if engine == "lr-solver":
+        if ref_cpu:
+            env["LR_GPU"] = "0"
+            env["LR_WGAIN"] = "0"
+            env["LR_HW"] = "0"
+            env["LR_CLIQUE"] = "0"
+            env["LR_BRANCH"] = "0"
+            env["LR_DUALINH"] = "0"
+            env["LR_IRRED"] = "0"
+            env["LR_NOGOOD"] = "0"
+            env["LR_DOM3"] = "0"
+            env["LR_SAT_JOINT"] = "0"
+        else:
+            env["LR_GPU"] = "1" if use_gpu else "0"
+        mod_kind = row["modulus_kind"] if "modulus_kind" in row_keys else "prime"
+        if mod_kind == "prime_power" or not is_prime(int(row["p"])):
+            if "LR_ORDERLY" not in task_env:
+                env["LR_ORDERLY"] = "0"
+            if "LR_ORDERLY_LEAF" not in task_env:
+                env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
 
     max_surv = 1 if row["expect"] == "EMPTY" else 1000
-    cmd = [
-        solver_bin,
-        "solve",
-        str(row["n"]),
-        str(row["p"]),
-        str(row["chain"]),
-        "--threads",
-        str(threads),
-        "--max-survivors",
-        str(max_surv),
-    ]
+    cmd = build_engine_cmd(
+        bin_path=bin_path,
+        engine=engine,
+        n=int(row["n"]),
+        p=int(row["p"]),
+        chain=str(row["chain"]),
+        threads=threads,
+        max_surv=max_surv,
+        shard_idx=int(row["shard_idx"]),
+        shard_total=int(row["shard_total"]),
+        task_env=task_env,
+        ref_cpu=ref_cpu,
+    )
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
     dt = time.perf_counter() - t0
     if proc.returncode != 0:
-        raise RuntimeError(f"Replay solver failed (rc={proc.returncode}): {proc.stderr}")
+        raise RuntimeError(f"Replay solver ({engine}) failed (rc={proc.returncode}): {proc.stderr}")
     parsed = parse_solver_output(proc.stdout, proc.stderr)
     parsed["wall_s"] = dt
     return parsed
@@ -144,6 +157,9 @@ def audit_run(
     skip_replay: bool,
     strict_lifts: bool = False,
     ref_cpu: bool = False,
+    engine_override: str = "auto",
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
 ) -> Tuple[bool, Dict[str, Any]]:
     run_id = run_row["run_id"]
     rows = conn.execute(
@@ -290,7 +306,16 @@ def audit_run(
             flush=True,
         )
         for r in sampled:
-            rep = replay_shard(solver_bin, r, threads=threads, use_gpu=replay_gpu, ref_cpu=ref_cpu)
+            rep = replay_shard(
+                solver_bin,
+                r,
+                threads=threads,
+                use_gpu=replay_gpu,
+                ref_cpu=ref_cpu,
+                engine_override=engine_override,
+                solver_hybrid=solver_hybrid,
+                solver_tree_pure=solver_tree_pure,
+            )
             diffs: List[str] = []
             # Mathematically invariant fields across CPU / Metal / CUDA & CPU-steal ratios.
             # (`lifts` includes fast-lift heuristic counts that can vary slightly with acc[] leaf order.)
@@ -340,8 +365,14 @@ def audit_run(
             )
 
     passed = len(errors) == 0
+    run_engine = (
+        run_row["engine"]
+        if "engine" in run_row.keys() and run_row["engine"]
+        else "lr-solver"
+    )
     report = {
         "run_id": run_id,
+        "engine": run_engine if engine_override == "auto" else engine_override,
         "k": run_row["k"],
         "n": run_row["n"],
         "bound": run_row["bound"],
@@ -373,6 +404,14 @@ def main() -> None:
     ap.add_argument("--db", default="tools/fleet/fleet.db")
     ap.add_argument("--run-id", default=None, help="Audit a specific run_id (default: all runs)")
     ap.add_argument("--solver", default="tools/solver/target/release/lr-solver")
+    ap.add_argument(
+        "--engine",
+        choices=["auto", "lr-solver", "hybrid", "tree-pure"],
+        default="auto",
+        help="Solver engine override (default: auto = follow DB run/task engine)",
+    )
+    ap.add_argument("--solver-hybrid", default=None, help="Optional explicit path to lr_hybrid binary")
+    ap.add_argument("--solver-tree-pure", default=None, help="Optional explicit path to lr_tree_pure binary")
     ap.add_argument("--replay-rate", type=float, default=0.01, help="Fraction of shards to replay (default 0.01 = 1%%)")
     ap.add_argument("--replay-count", type=int, default=None, help="Override exact number of shards to replay")
     ap.add_argument("--replay-max-wall-s", type=float, default=None, help="Optional cap on original shard wall time when sampling")
@@ -412,6 +451,9 @@ def main() -> None:
             skip_replay=args.skip_replay,
             strict_lifts=args.strict_lifts,
             ref_cpu=args.ref_cpu,
+            engine_override=args.engine,
+            solver_hybrid=args.solver_hybrid,
+            solver_tree_pure=args.solver_tree_pure,
         )
         reports.append(rep)
         all_passed = all_passed and passed
