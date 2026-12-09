@@ -1,0 +1,12 @@
+{
+  "schema": "lr-wbounds-scenario-v1",
+  "k": 12,
+  "n": 11,
+  "track": "P",
+  "divisor_key": "baseLcm",
+  "effective_base_d": 693000,
+  "bound_log_b": 10.22991,
+  "lean_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "mode": "prime_power_gate_only",
+  "note": "Standalone PrimePowerGate divisibility certificate (no W-bounds geometry slice required)."
+}
