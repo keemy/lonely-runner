@@ -658,4 +658,43 @@ theorem genumCaps18_SetII_r5_r6_checks :
 
 theorem survivingOrbits18_SetII_length : survivingOrbits18_SetII.length = 53 := rfl
 
+/-! ## §5. Sound `mOut > 0` Clean Relation-Cell Caps (`n = 17`, `k = 18`) -/
+
+/-- Sound relation-cell caps for `n = 17` (`k = 18`, 30 cells): `(5, 7)` updated from the
+unsound `n = a` Theorem-K cap `0` to the 100% sound pure-DFS cap `maxg := 963` (zero `thmk`
+dependency on `a < n`; `k = 18` Track `G` `B_scen = 512.3958` / `B_target = 512.3971` unchanged). -/
+def genumCaps17_clean : List CellCapEntry :=
+[
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 6, maxg := 0 },
+  { r := 4, a := 7, maxg := 0 },
+  { r := 4, a := 8, maxg := 0 },
+  { r := 4, a := 9, maxg := 0 },
+  { r := 4, a := 10, maxg := 0 },
+  { r := 4, a := 11, maxg := 0 },
+  { r := 4, a := 12, maxg := 0 },
+  { r := 4, a := 13, maxg := 0 },
+  { r := 4, a := 14, maxg := 0 },
+  { r := 4, a := 15, maxg := 0 },
+  { r := 4, a := 16, maxg := 0 },
+  { r := 4, a := 17, maxg := 0 },
+  { r := 5, a := 6, maxg := 0 },
+  { r := 5, a := 7, maxg := 963 },
+  { r := 5, a := 8, maxg := 960 },
+  { r := 5, a := 9, maxg := 1149 },
+  { r := 5, a := 10, maxg := 1399 },
+  { r := 5, a := 11, maxg := 1599 },
+  { r := 5, a := 12, maxg := 1599 },
+  { r := 5, a := 13, maxg := 1599 },
+  { r := 5, a := 14, maxg := 1672 },
+  { r := 5, a := 15, maxg := 1819 },
+  { r := 5, a := 16, maxg := 1938 },
+  { r := 5, a := 17, maxg := 2085 },
+  { r := 6, a := 7, maxg := 5364 },
+  { r := 6, a := 8, maxg := 9499 },
+  { r := 6, a := 9, maxg := 21999 },
+  { r := 6, a := 10, maxg := 41999 },
+  { r := 7, a := 9, maxg := 249999 }
+]
+
 end LonelyRunner.GenumCaps

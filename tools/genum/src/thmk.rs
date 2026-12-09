@@ -1,5 +1,12 @@
 //! Exact rational Theorem K certificate generator and self-verifier,
-//! matching `LonelyRunner.RelationCaps.checkThmKCert` bit-for-bit.
+//! matching `LonelyRunner.RelationCaps.checkThmKCert` (for `a = n`) and
+//! `LonelyRunner.RelationCaps.checkThmKMOutCert` (for general `mOut = n - a >= 0`) bit-for-bit.
+
+pub use crate::thmk_mout::{
+    encode_sos_cert_str, find_thmk_mout_cert, ThmKMOutCert,
+};
+#[cfg(test)]
+pub use crate::thmk_mout::verify_thm_k_mout_cert;
 
 use std::collections::{BTreeMap, HashMap};
 

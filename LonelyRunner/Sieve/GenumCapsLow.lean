@@ -601,14 +601,20 @@ theorem genumCaps16_r4_ge6_zero :
     (List.range 11).all (fun i => cellMaxg? genumCaps16 4 (6 + i) == some 0) = true := rfl
 
 
-/-! ## Clean Relation-Cell Caps (`thmk_cert_n_eq_a` Bug Cells Removed, `n = 11..16`) -/
+/-! ## Sound `mOut > 0` Relation-Cell Caps (`n = 11..16`, 100% Sound `lr-genum v2.1.0`) -/
 
-/-- Clean relation-cell caps for `n = 11` (`k = 12`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (15 cells). -/
+/-- Sound relation-cell caps for `n = 11` (`k = 12`, 20 cells): all 5 `a < n` cells restored with
+100% sound `mOut = n - a > 0` caps (`(2,4)≤9, (3,5)≤39, (3,6)≤75, (4,5)≤100, (4,6)≤525`). -/
 def genumCaps11_clean : List CellCapEntry :=
 [
+  { r := 2, a := 4, maxg := 9 },
   { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 5, maxg := 39 },
+  { r := 4, a := 5, maxg := 100 },
+  { r := 4, a := 6, maxg := 525 },
   { r := 4, a := 7, maxg := 600 },
   { r := 2, a := 5, maxg := 0 },
+  { r := 3, a := 6, maxg := 75 },
   { r := 2, a := 7, maxg := 0 },
   { r := 2, a := 6, maxg := 15 },
   { r := 2, a := 8, maxg := 0 },
@@ -623,13 +629,18 @@ def genumCaps11_clean : List CellCapEntry :=
   { r := 4, a := 8, maxg := 1029 }
 ]
 
-/-- Clean relation-cell caps for `n = 12` (`k = 13`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (21 cells). -/
+/-- Sound relation-cell caps for `n = 12` (`k = 13`, 25 cells): all 4 `a < n` cells restored with
+100% sound `mOut = n - a > 0` caps (`(3,5)≤39, (3,6)≤49, (4,5)≤100, (4,6)≤350`). -/
 def genumCaps12_clean : List CellCapEntry :=
 [
   { r := 2, a := 4, maxg := 0 },
   { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 5, maxg := 39 },
+  { r := 4, a := 5, maxg := 100 },
+  { r := 4, a := 6, maxg := 350 },
   { r := 4, a := 7, maxg := 470 },
   { r := 2, a := 5, maxg := 0 },
+  { r := 3, a := 6, maxg := 49 },
   { r := 2, a := 6, maxg := 0 },
   { r := 5, a := 7, maxg := 2399 },
   { r := 4, a := 8, maxg := 525 },
@@ -649,12 +660,15 @@ def genumCaps12_clean : List CellCapEntry :=
   { r := 5, a := 6, maxg := 1785 }
 ]
 
-/-- Clean relation-cell caps for `n = 13` (`k = 14`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (16 cells). -/
+/-- Sound relation-cell caps for `n = 13` (`k = 14`, 18 cells): both `a < n` cells restored with
+100% sound `mOut = n - a > 0` caps (`(3,5)≤39, (4,6)≤245`). -/
 def genumCaps13_clean : List CellCapEntry :=
 [
   { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 5, maxg := 39 },
   { r := 3, a := 6, maxg := 0 },
   { r := 4, a := 5, maxg := 55 },
+  { r := 4, a := 6, maxg := 245 },
   { r := 4, a := 7, maxg := 308 },
   { r := 4, a := 8, maxg := 441 },
   { r := 3, a := 7, maxg := 57 },
@@ -670,12 +684,16 @@ def genumCaps13_clean : List CellCapEntry :=
   { r := 5, a := 6, maxg := 1345 }
 ]
 
-/-- Clean relation-cell caps for `n = 14` (`k = 15`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (21 cells). -/
+/-- Sound relation-cell caps for `n = 14` (`k = 15`, 24 cells): all 3 `a < n` cells restored with
+100% sound `mOut = n - a > 0` caps (`(3,6)≤45, (4,6)≤225, (4,7)≤276`). -/
 def genumCaps14_clean : List CellCapEntry :=
 [
   { r := 3, a := 4, maxg := 0 },
   { r := 3, a := 5, maxg := 0 },
+  { r := 3, a := 6, maxg := 45 },
   { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 6, maxg := 225 },
+  { r := 4, a := 7, maxg := 276 },
   { r := 4, a := 8, maxg := 315 },
   { r := 3, a := 7, maxg := 0 },
   { r := 5, a := 7, maxg := 1491 },
@@ -696,10 +714,14 @@ def genumCaps14_clean : List CellCapEntry :=
   { r := 5, a := 8, maxg := 2142 }
 ]
 
-/-- Clean relation-cell caps for `n = 15` (`k = 16`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (18 cells). -/
+/-- Sound relation-cell caps for `n = 15` (`k = 16`, 21 cells): all 3 `a < n` cells restored with
+100% sound `mOut = n - a > 0` Ternary-Riesz SOS caps (`(4,6)≤133` [15/19 refuted],
+`(4,7)≤216`, `(5,6)≤419` [112/114 refuted]). -/
 def genumCaps15_clean : List CellCapEntry :=
 [
   { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 6, maxg := 133 },
+  { r := 4, a := 7, maxg := 216 },
   { r := 4, a := 8, maxg := 225 },
   { r := 4, a := 9, maxg := 135 },
   { r := 4, a := 10, maxg := 0 },
@@ -708,6 +730,7 @@ def genumCaps15_clean : List CellCapEntry :=
   { r := 4, a := 13, maxg := 0 },
   { r := 4, a := 14, maxg := 0 },
   { r := 4, a := 15, maxg := 0 },
+  { r := 5, a := 6, maxg := 419 },
   { r := 5, a := 7, maxg := 899 },
   { r := 5, a := 8, maxg := 1530 },
   { r := 5, a := 9, maxg := 1785 },
@@ -719,10 +742,12 @@ def genumCaps15_clean : List CellCapEntry :=
   { r := 6, a := 8, maxg := 13048 }
 ]
 
-/-- Clean relation-cell caps for `n = 16` (`k = 17`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (26 cells). -/
+/-- Sound relation-cell caps for `n = 16` (`k = 17`, 27 cells): `(4,6)` restored with 100% sound
+`mOut = 10` Ternary-Riesz SOS cap `maxg := 55` (`4/6` orbits refuted). -/
 def genumCaps16_clean : List CellCapEntry :=
 [
   { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 6, maxg := 55 },
   { r := 4, a := 7, maxg := 0 },
   { r := 4, a := 8, maxg := 0 },
   { r := 4, a := 9, maxg := 0 },
