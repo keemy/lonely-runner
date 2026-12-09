@@ -2,11 +2,11 @@
 LONELY RUNNER PROOF EVIDENCE ANCHOR — k14_w_track_g (k = 14, n = 13)
 ================================================================================
 Schema Version     : lr-proof-bundle-v2
-Created (UTC)      : 2026-12-08T15:22:40Z
+Created (UTC)      : 2026-12-09T07:10:15Z
 Audit Verdict      : NO GAP
-Git Commit SHA     : 8adf19a00971e2ace480e61029ab5f61da93db9e
-Solver Binary SHA  : 7fd9bdd8c884750c0f30513dcf65b9ae5184f16dd4019cd7069fe66ad4bbe49d
-Manifest SHA-256   : b9513f7bce505959fd6cf9848ae9366ff3f311a4c4a304554549045272c1a514
+Git Commit SHA     : e633504f251a0fa735e6df377f68fd4c007910b6
+Solver Binary SHA  : a62f9c44ba366f9bcbd5d560b6974cc5f69a31e053bf4a5612a2920f6064118e
+Manifest SHA-256   : 92c9a5eedd2180e5a5d8b5716de6b9b351951b47c3485fe1d856af7fc913f103
 
 THEOREM & TRUST BOUNDARY
 ------------------------
@@ -15,7 +15,7 @@ Geometry Track     : Track G
 Lean Module        : LonelyRunner.Sieve.StagedCellsWLowG
 Lean Theorem       : LonelyRunner.StagedCellsWLowG.tables_13_G_baseLcm_all_ok
 Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
-Lean Closure Files : 88 modules (hashes in inputs/lean_manifest.json)
+Lean Closure Files : 326 modules (hashes in inputs/lean_manifest.json)
 Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustEmptyLog_sound, GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13
 Tight-Lift Mode    : {"mode": "not_needed_empty"}
 
@@ -36,8 +36,8 @@ Lift Chain         : [2,2,2,2,7] (ell = 112)
 Expectation        : EMPTY
 Shards Completed   : 91 across 46 primes
 Total L1 Covers    : 79,954,572
-Total L1 Hash128   : N/A
-Total Lifts        : 329,699,871
+Total L1 Hash128   : 518b037f730b22a61413ab1f51d10efc
+Total Lifts        : 142,931,826
 Survivors Stored   : 0
 Ref-CPU Replays    : 3/3 PASS
 
@@ -48,8 +48,8 @@ Relation Caps      : REQUIRED (scCap13, 7 ranks, 49 cells, decide +kernel)
 W-Bounds Scenario  : mode=staged_cells_w_sliced (inputs/wbounds_scenario.json)
 Input File Hashes  :
   inputs/genum_caps.json         05839b13c676d8bc3a1cd87a777478c696b61bf81d7d85c05f71adef067fe0ca
-  inputs/lean_manifest.json      23caf89e1efc879381e56c954825ebe9090260375ff2ae50413b9ee801904904
-  inputs/prime_power_gates.json  d34a178069a483a1677cfa80d29610f79fcfd6b8fc788fb403635bea0a6f406c
+  inputs/lean_manifest.json      9e931295a2cf5a28bc6ca3db450140082281e0494f1dfff82a78187fed05aa19
+  inputs/prime_power_gates.json  a985ef0456428fcd2095571d180583cc574fee90d321ccee1d0db98289239d0a
   inputs/relation_caps.json      a97d986304b818f2dd13746fc1dca5e2fe9935c3bb92b7c53223ec42515a2038
   inputs/wbounds_scenario.json   3dc5dba1718571aec0d106aae8980b702394a41b9b71d313d4e1780c05d7c54c
 

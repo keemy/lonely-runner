@@ -224,6 +224,10 @@ def detect_git_sha() -> str:
     global _GIT_SHA_CACHE
     if _GIT_SHA_CACHE is not None:
         return _GIT_SHA_CACHE
+    env_sha = os.environ.get("LR_GIT_SHA", "").strip()
+    if env_sha:
+        _GIT_SHA_CACHE = env_sha
+        return _GIT_SHA_CACHE
     try:
         out = subprocess.check_output(
             ["git", "rev-parse", "HEAD"],

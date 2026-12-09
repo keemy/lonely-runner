@@ -5,12 +5,12 @@ See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 
 ## Summary
 - **Audit verdict:** `NO GAP`
-- **Lean theorem / module:** `LonelyRunner.StagedCellsWLowG.tables_13_G_baseLcm_all_ok` (`LonelyRunner.Sieve.StagedCellsWLowG`, `88` Lean files, `leanprover/lean4:v4.37.0-rc1`)
+- **Lean theorem / module:** `LonelyRunner.StagedCellsWLowG.tables_13_G_baseLcm_all_ok` (`LonelyRunner.Sieve.StagedCellsWLowG`, `326` Lean files, `leanprover/lean4:v4.37.0-rc1`)
 - **Geometry track & bound:** Track `G`, `log B = 265.3835`
 - **Divisor product:** `D = 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(46 primes)`, `ln D = 265.686529` (margin `+0.303029` nats; 90-digit values in `manifest.json`)
 - **Lift chain & expectation:** `[2,2,2,2,7]` (`ell = 112`), `expect = EMPTY`
 - **Shards completed:** `91` across `46` primes (`primes.tsv`, `shards.jsonl`)
-- **Total L1 covers:** `79,954,572` | **Additive 128-bit `total_l1_hash`:** `N/A`
+- **Total L1 covers:** `79,954,572` | **Additive 128-bit `total_l1_hash`:** `518b037f730b22a61413ab1f51d10efc`
 - **Survivors collected:** `0` (`survivors.jsonl`)
 - **Independent minimal-CPU reference replays:** `3/3` PASS (`replays.json`)
 - **Non-sieve proof dependencies (`inputs/`):** `inputs/genum_caps.json`, `inputs/lean_manifest.json`, `inputs/prime_power_gates.json`, `inputs/relation_caps.json`, `inputs/wbounds_scenario.json`
