@@ -108,7 +108,7 @@ ENV:
   LR_UTIL=0..100             LR_CPU_UTIL=0..100 (def 85)   LR_GPU_UTIL=0..100 (def 85)
   LR_GPU_WGAIN=0..4          LR_GPU_WGAIN_ROUNDS=0|1..32   LR_GPU_WGAIN_MIN_REM=0|R
   LR_GPU_HW=0..2             LR_GPU_BRANCH4=0|1            LR_GPU_UNIT_PROP=0|1
-  LR_GPU_FLAGS (def 259269: argmax|UP|casc-warm|O4|warm-stack|warm-first|skip-hw1|w0-64|skip-cap|step1|branch4-cpu)
+  LR_GPU_FLAGS (def 124511301: argmax|UP|casc-warm|warm-stack|warm-first|skip-hw1|w0-64|skip-cap|step1|branch4-cpu|B1-delta|B3-defer-UP|child0-inh|fast-adap|fast-rem2|fast-stall)
   LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
   LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for prime lifts c in 3..=7)
   LR_DOM_MID=0|1 (default 1; also use dom_dfs on intermediate prime lifts)
