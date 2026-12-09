@@ -17,6 +17,10 @@ name = "FastSieve"
 precompileModules = true
 
 [[lean_lib]]
+name = "FastGenum"
+precompileModules = true
+
+[[lean_lib]]
 name = "LonelyRunner"
 
 [[lean_exe]]

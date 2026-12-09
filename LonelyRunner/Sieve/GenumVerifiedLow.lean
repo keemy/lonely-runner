@@ -1,0 +1,3392 @@
+module
+
+public import LonelyRunner.Sieve.FastGenumSound
+public meta import LonelyRunner.Sieve.FastGenumSound
+public import LonelyRunner.Sieve.GenumCapsLow
+public import LonelyRunner.Sieve.RelationRank
+public import LonelyRunner.Sieve.RelationRankLow
+public import LonelyRunner.Sieve.StagedCellsLow
+public import LonelyRunner.Genum.Orbits16
+public import LonelyRunner.Genum.OrbitsLow
+public import LonelyRunner.Genum.ShardsLow11_14_Fast
+public import LonelyRunner.Genum.ShardsN15_Fast
+public import LonelyRunner.Genum.ShardsN15_H00
+public import LonelyRunner.Genum.ShardsN15_H01
+public import LonelyRunner.Genum.ShardsN15_H02
+public import LonelyRunner.Genum.ShardsN15_H03
+public import LonelyRunner.Genum.ShardsN15_H04
+public import LonelyRunner.Genum.ShardsN15_H05
+public import LonelyRunner.Genum.ShardsN15_H06
+public import LonelyRunner.Genum.ShardsN15_H07
+public import LonelyRunner.Genum.ShardsN15_H08
+public import LonelyRunner.Genum.ShardsN15_H09
+public import LonelyRunner.Genum.ShardsN15_H10
+public import LonelyRunner.Genum.ShardsN15_H11
+public import LonelyRunner.Genum.ShardsN15_H12
+public import LonelyRunner.Genum.ShardsN15_H13
+public import LonelyRunner.Genum.ShardsN15_H14
+public import LonelyRunner.Genum.ShardsN15_H15
+public import LonelyRunner.Genum.ShardsN15_H16
+public import LonelyRunner.Genum.ShardsN15_H17
+public import LonelyRunner.Genum.ShardsN16_Fast
+public import LonelyRunner.Genum.ShardsN16_H00
+public import LonelyRunner.Genum.ShardsN16_H01
+public import LonelyRunner.Genum.ShardsN16_H02
+public import LonelyRunner.Genum.ShardsN16_H03
+public import LonelyRunner.Genum.ShardsN16_H04
+public import LonelyRunner.Genum.ShardsN16_H05
+public import LonelyRunner.Genum.ShardsN16_H06
+public import LonelyRunner.Genum.ShardsN16_H07
+public import LonelyRunner.Genum.ShardsN16_H08
+public import LonelyRunner.Genum.ShardsN16_H09
+public import LonelyRunner.Genum.ShardsN16_H10
+public import LonelyRunner.Genum.ShardsN16_H11
+public import LonelyRunner.Genum.ShardsN16_H12
+public import LonelyRunner.Genum.ShardsN16_H13
+public import LonelyRunner.Genum.ShardsN16_H14
+public import LonelyRunner.Genum.ShardsN16_H15
+public import LonelyRunner.Genum.ShardsN16_H16
+public import LonelyRunner.Genum.ShardsN16_H17
+public import LonelyRunner.Genum.ShardsN16_H18
+public import LonelyRunner.Genum.ShardsN16_H19
+public import LonelyRunner.Genum.ShardsN16_H20
+public import LonelyRunner.Genum.ShardsN16_H21
+public import LonelyRunner.Genum.ShardsN16_H22
+public import LonelyRunner.Genum.ShardsN16_H23
+public import LonelyRunner.Genum.ShardsN16_H24
+public import LonelyRunner.Genum.ShardsN16_H25
+public import LonelyRunner.Genum.ShardsN16_H26
+public import LonelyRunner.Genum.ShardsN16_H27
+public import LonelyRunner.Genum.ShardsN16_H28
+public import LonelyRunner.Genum.ShardsN16_H29
+public import LonelyRunner.Genum.ShardsN16_H30
+public import LonelyRunner.Genum.ShardsN16_H31
+public import LonelyRunner.Genum.ShardsN16_H32
+public import LonelyRunner.Genum.ShardsN16_H33
+public import LonelyRunner.Genum.ShardsN16_H34
+public import LonelyRunner.Genum.ShardsN16_H35
+public import LonelyRunner.Genum.ShardsN16_H36
+public import LonelyRunner.Genum.ShardsN16_H37
+public import LonelyRunner.Genum.ShardsN16_H38
+public import LonelyRunner.Genum.ShardsN16_H39
+public import LonelyRunner.Genum.ShardsN16_H40
+public import LonelyRunner.Genum.ShardsN16_H41
+public import LonelyRunner.Genum.ShardsN16_H42
+public import LonelyRunner.Genum.ShardsN16_H43
+public import LonelyRunner.Genum.ShardsN16_H44
+public import LonelyRunner.Genum.ShardsN16_H45
+public import LonelyRunner.Genum.ShardsN16_H46
+public import LonelyRunner.Genum.ShardsN16_H47
+public import LonelyRunner.Genum.ShardsN16_H48
+public import LonelyRunner.Genum.ShardsN16_H49
+public import LonelyRunner.Genum.ShardsN16_H50
+public import LonelyRunner.Genum.ShardsN16_H51
+public import LonelyRunner.Genum.ShardsN16_H52
+public import LonelyRunner.Genum.ShardsN16_H53
+public import LonelyRunner.Genum.ShardsN16_H54
+public import LonelyRunner.Genum.ShardsN16_H55
+public import LonelyRunner.Genum.ShardsN16_H56
+public import LonelyRunner.Genum.ShardsN16_H57
+public import LonelyRunner.Genum.ShardsN16_H58
+public import LonelyRunner.Genum.ShardsN16_H59
+public import LonelyRunner.Genum.ShardsN16_H60
+public import LonelyRunner.Genum.ShardsN16_H61
+public import LonelyRunner.Genum.ShardsN16_H62
+public import LonelyRunner.Genum.ShardsN16_H63
+public import LonelyRunner.Genum.ShardsN16_H64
+public import LonelyRunner.Genum.ShardsN16_H65
+public import LonelyRunner.Genum.ShardsN16_H66
+public import LonelyRunner.Genum.ShardsN16_H67
+public import LonelyRunner.Genum.ShardsN16_H68
+public import LonelyRunner.Genum.ShardsN16_H69
+public import LonelyRunner.Genum.ShardsN16_H70
+public import LonelyRunner.Genum.ShardsN16_H71
+
+@[expose] public section
+
+/-!
+# In-Lean Verified Track G Relation-Cell Caps (`LonelyRunner.GenumVerifiedLow`)
+
+Generated by `scripts/emit_genum_verified.py` from `scripts/genum_manifests/`.
+Soundness proofs (`FastGenum*`) use strictly `[propext, Classical.choice, Quot.sound]`;
+computational DFS and exact rational Ternary-SOS orbit discharges rely on Lean 4 `native_decide`.
+
+Verified tables in this module:
+- `hasRelationCellCaps_11_verified` (`GenumCapsLow.genumCaps11`: `15/20` cells, verified sublist)
+- `hasRelationCellCaps_12_verified` (`GenumCapsLow.genumCaps12`: `20/25` cells, verified sublist)
+- `hasRelationCellCaps_13_verified` (`GenumCapsLow.genumCaps13`: `16/18` cells, verified sublist)
+- `hasRelationCellCaps_14_verified` (`GenumCapsLow.genumCaps14`: `21/24` cells, verified sublist)
+- `hasRelationCellCaps_15_verified` (`GenumCapsLow.genumCaps15`: `16/21` cells, verified sublist)
+- `hasRelationCellCaps_16_verified` (`GenumCapsLow.genumCaps16`: `25/27` cells, verified sublist)
+-/
+
+namespace LonelyRunner.GenumVerifiedLow
+
+open LonelyRunner LonelyRunner.FastGenum LonelyRunner.FastGenumSound LonelyRunner.GenumCaps LonelyRunner.Genum
+
+private inductive SliceRangeProof (P : ℕ → ℕ → Prop) : ℕ → ℕ → Prop
+  | single {lo hi : ℕ} : P lo hi → SliceRangeProof P lo hi
+  | concat {lo mid hi : ℕ} : SliceRangeProof P lo mid → SliceRangeProof P mid hi → SliceRangeProof P lo hi
+
+private lemma sliceRangeProof_mem {P : ℕ → ℕ → Prop} {lo hi : ℕ}
+    (h : SliceRangeProof P lo hi) : ∀ idx, lo ≤ idx → idx < hi → ∃ a b, a ≤ idx ∧ idx < b ∧ P a b := by
+  induction h with
+  | single hp => intro idx h1 h2; exact ⟨_, _, h1, h2, hp⟩
+  | concat _ _ ih1 ih2 =>
+    rename_i lo0 mid0 hi0 _ _
+    intro idx hlo hhi
+    by_cases hmid : idx < mid0
+    · exact ih1 idx hlo hmid
+    · exact ih2 idx (by omega) hhi
+
+private inductive ListAllProof {α : Type*} (Q : α → Prop) : List α → Prop
+  | nil : ListAllProof Q []
+  | cons {x : α} {xs : List α} : Q x → ListAllProof Q xs → ListAllProof Q (x :: xs)
+
+private lemma listAllProof_mem {α : Type*} {Q : α → Prop} {xs : List α}
+    (h : ListAllProof Q xs) : ∀ x ∈ xs, Q x := by
+  induction h with
+  | nil => intro _ hm; simp at hm
+  | cons hq _ ih =>
+    intro x hm
+    rcases List.mem_cons.mp hm with rfl | hrest
+    · exact hq
+    · exact ih x hrest
+
+private theorem empty_certs_ok (n r a : ℕ) : checkEncodedSOSCerts n r a #[] = true := by simp [checkEncodedSOSCerts]
+
+private theorem checkProfile_sound_empty {n r a maxg dNum dDen : ℕ}
+    (hn : 2 ≤ n) (hδ : (dNum : ℝ) / (dDen : ℝ) ≤ rieszDelta n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v) (hce : ¬ HasLR v)
+    {h : Fin r → Fin n → ℤ} (C : CanonicalDFSBasis (a := a) v h)
+    {profile : Array ℕ} (hprof_eq : ∀ i (hi : i < r), profile[i]! = l1Weight (h ⟨i, hi⟩))
+    (hchk : checkProfile n r a (maxg + 1) dNum dDen profile #[] = true) :
+    CellCapGoal v h maxg :=
+  checkProfile_sound hn hδ hv_pos hv_inj hce C hprof_eq (entries := #[]) (empty_certs_ok n r a) (by simpa using hchk)
+
+private theorem checkProfileTaskRange_sound_empty {n r a maxg dNum dDen splitEll : ℕ}
+    (hn : 2 ≤ n) (hδ : (dNum : ℝ) / (dDen : ℝ) ≤ rieszDelta n)
+    {v : Fin n → ℕ} (hv_pos : ∀ i, 0 < v i) (hv_inj : Function.Injective v) (hce : ¬ HasLR v)
+    {h : Fin r → Fin n → ℤ} (C : CanonicalDFSBasis (a := a) v h)
+    {profile : Array ℕ} (hprof_eq : ∀ i (hi : i < r), profile[i]! = l1Weight (h ⟨i, hi⟩))
+    (hvp : validProfileParams r a (maxg + 1) dNum dDen profile = true)
+    (hcover : ∀ idx < countProfileTasks n r a (maxg + 1) dNum dDen profile splitEll,
+      ∃ lo hi, lo ≤ idx ∧ idx < hi ∧
+        checkProfileTaskRange n r a (maxg + 1) dNum dDen profile splitEll lo hi #[] = true)
+    (hnonempty : 0 < countProfileTasks n r a (maxg + 1) dNum dDen profile splitEll ∨
+      checkProfileTaskRange n r a (maxg + 1) dNum dDen profile splitEll 0 1 #[] = true) :
+    CellCapGoal v h maxg :=
+  checkProfileTaskRange_sound hn hδ hv_pos hv_inj hce C hprof_eq (entries := #[]) (empty_certs_ok n r a) hvp
+    (fun idx hidx => let ⟨lo, hi, h1, h2, hc⟩ := hcover idx hidx; ⟨lo, hi, h1, h2, by simpa using hc⟩)
+    (hnonempty.imp id (fun hc => by simpa using hc))
+
+private lemma rieszDelta_11_nat : ((1464 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 11 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_eleven_ge
+
+private lemma rieszDelta_12_nat : ((2230 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 12 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_twelve_ge
+
+private lemma rieszDelta_13_nat : ((3097 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 13 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_thirteen_ge
+
+private lemma rieszDelta_14_nat : ((4066 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 14 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_fourteen_ge
+
+private lemma rieszDelta_15_nat : ((5137 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 15 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_fifteen_ge
+
+private lemma rieszDelta_16_nat : ((6308 : ℕ) : ℝ) / ((1000 : ℕ) : ℝ) ≤ rieszDelta 16 := by
+  simpa [Rat.cast_div] using LonelyRunner.rieszDelta_sixteen_ge
+
+private theorem cell_11_3_4_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 4 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 4 0 1464 1000 [[3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_3_4_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_11_4_7_600 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 600 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 7 600 1464 1000 [[5, 5, 5, 7], [5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_4_7_600_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_4_7_600_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_11_2_5_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 5 0 1464 1000 [[3, 5], [3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' entries_11_2_5_ok p_11_2_5_0_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' entries_11_2_5_ok p_11_2_5_0_3_3
+  exact ListAllProof.nil
+
+private theorem cell_11_2_7_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 7 0 1464 1000 [[3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_2_7_0_3_5
+  exact ListAllProof.nil
+
+private theorem cell_11_2_6_15 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 15 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 6 15 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_2_8_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 8 0 1464 1000 [[3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_2_8_0_3_5
+  exact ListAllProof.nil
+
+private theorem cell_11_2_9_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 9 0 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_2_10_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 10 0 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_2_11_0 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 11 0 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_3_7_97 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 97 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 7 97 1464 1000 [[3, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_3_7_97_3_5_7
+  exact ListAllProof.nil
+
+private theorem cell_11_3_8_105 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 105 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 8 105 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_3_9_127 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 127 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 9 127 1464 1000 [[3, 5, 9]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_3_9_127_3_5_9
+  exact ListAllProof.nil
+
+private theorem cell_11_3_10_135 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 135 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 10 135 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_11_3_11_157 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 157 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 11 157 1464 1000 [[3, 5, 11]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_11_nat hv_pos' hv_inj' hce' C' hprof' p_11_3_11_157_3_5_11
+  exact ListAllProof.nil
+
+private theorem cell_11_4_8_1029 :
+    ∀ (v : Fin 11 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 11 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 1029 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 1029 1464 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_11_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_4_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 4 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 4 0 2230 1000 [[3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' entries_12_2_4_ok p_12_2_4_0_3_3
+  exact ListAllProof.nil
+
+private theorem cell_12_3_4_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 4 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 4 0 2230 1000 [[3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_3_4_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_12_4_7_470 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 470 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 7 470 2230 1000 [[3, 5, 5, 7], [5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_4_7_470_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_4_7_470_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_12_2_5_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 5 0 2230 1000 [[3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_2_5_0_3_3
+  exact ListAllProof.nil
+
+private theorem cell_12_2_6_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 6 0 2230 1000 [[3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_2_6_0_3_3
+  exact ListAllProof.nil
+
+private theorem cell_12_4_8_525 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 525 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 525 2230 1000 [[3, 5, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_4_8_525_3_5_7_7
+  exact ListAllProof.nil
+
+private theorem cell_12_2_7_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 7 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_8_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 8 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_9_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 9 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_10_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 10 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_11_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 11 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_2_12_0 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 2 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 2 12 0 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_3_7_60 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 60 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 7 60 2230 1000 [[3, 3, 7], [3, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_3_7_60_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_3_7_60_3_5_5
+  exact ListAllProof.nil
+
+private theorem cell_12_3_8_63 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 63 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 8 63 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_3_9_75 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 75 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 9 75 2230 1000 [[3, 3, 9]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_3_9_75_3_3_9
+  exact ListAllProof.nil
+
+private theorem cell_12_3_10_81 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 81 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 10 81 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_3_11_93 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 93 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 11 93 2230 1000 [[3, 3, 11]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_3_11_93_3_3_11
+  exact ListAllProof.nil
+
+private theorem cell_12_3_12_99 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 99 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 12 99 2230 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_12_4_9_620 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 620 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 9 620 2230 1000 [[3, 5, 5, 9], [3, 7, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_4_9_620_3_5_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_4_9_620_3_7_7_7
+  exact ListAllProof.nil
+
+private theorem cell_12_5_6_1785 :
+    ∀ (v : Fin 12 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 12 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 1785 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 6 1785 2230 1000 [[5, 5, 5, 5, 5], [3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_12_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_5_6_1785_5_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_12_nat hv_pos' hv_inj' hce' C' hprof' p_12_5_6_1785_3_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_13_3_4_0 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 4 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 4 0 3097 1000 [[3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_4_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_13_3_6_0 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 6 0 3097 1000 [[3, 3, 5], [3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' entries_13_3_6_ok p_13_3_6_0_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' entries_13_3_6_ok p_13_3_6_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_13_4_5_55 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 55 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 5 55 3097 1000 [[3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' entries_13_4_5_ok p_13_4_5_55_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' entries_13_4_5_ok p_13_4_5_55_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_13_4_7_308 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 308 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 7 308 3097 1000 [[3, 5, 5, 7], [3, 3, 5, 7], [5, 5, 5, 5], [3, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_4_7_308_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_4_7_308_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_4_7_308_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_4_7_308_3_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_13_4_8_441 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 441 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 441 3097 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_13_3_7_57 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 57 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 7 57 3097 1000 [[3, 3, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_7_57_3_3_7
+  exact ListAllProof.nil
+
+private theorem cell_13_5_7_2208 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 2208 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 7 2208 3097 1000 [[5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_5_7_2208_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_5_7_2208_3_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_5_7_2208_5_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_13_3_8_63 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 63 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 8 63 3097 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_13_3_9_60 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 60 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 9 60 3097 1000 [[3, 3, 9], [3, 3, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_9_60_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_9_60_3_3_7
+  exact ListAllProof.nil
+
+private theorem cell_13_3_10_0 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 10 0 3097 1000 [[3, 3, 9], [3, 3, 7], [3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_10_0_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_10_0_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_10_0_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_13_3_11_63 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 63 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 11 63 3097 1000 [[3, 3, 9]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_11_63_3_3_9
+  exact ListAllProof.nil
+
+private theorem cell_13_3_12_0 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 12 0 3097 1000 [[3, 3, 9], [3, 3, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_12_0_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_12_0_3_3_7
+  exact ListAllProof.nil
+
+private theorem cell_13_3_13_0 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 13 0 3097 1000 [[3, 3, 9], [3, 3, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_13_0_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_3_13_0_3_3_7
+  exact ListAllProof.nil
+
+private theorem cell_13_4_9_516 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 516 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 9 516 3097 1000 [[3, 3, 7, 9]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_4_9_516_3_3_7_9
+  exact ListAllProof.nil
+
+private theorem cell_13_4_10_729 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 729 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 10 729 3097 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_13_5_6_1345 :
+    ∀ (v : Fin 13 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 13 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 1345 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 6 1345 3097 1000 [[3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_13_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_13_nat hv_pos' hv_inj' hce' C' hprof' p_13_5_6_1345_3_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_14_3_4_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 4 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 4 0 4066 1000 [[3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_4_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_3_5_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 5 0 4066 1000 [[3, 3, 5], [3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' entries_14_3_5_ok p_14_3_5_0_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' entries_14_3_5_ok p_14_3_5_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_4_5_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 5 0 4066 1000 [[3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' entries_14_4_5_ok p_14_4_5_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' entries_14_4_5_ok p_14_4_5_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_4_8_315 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 315 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 315 4066 1000 [[3, 3, 7, 7], [3, 5, 5, 7], [5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_8_315_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_8_315_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_8_315_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_14_3_7_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 7 0 4066 1000 [[3, 3, 5], [3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_7_0_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_7_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_5_7_1491 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 1491 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 7 1491 4066 1000 [[3, 5, 5, 5, 7], [3, 3, 5, 5, 7], [5, 5, 5, 5, 5], [3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_7_1491_3_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_7_1491_3_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_7_1491_5_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_7_1491_3_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_14_4_9_366 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 366 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 9 366 4066 1000 [[3, 3, 7, 9], [3, 3, 5, 9], [3, 3, 7, 7], [5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_9_366_3_3_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_9_366_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_9_366_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_9_366_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_14_3_8_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 8 0 4066 1000 [[3, 3, 5], [3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_8_0_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_8_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_3_9_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 9 0 4066 1000 [[3, 3, 5], [3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_9_0_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_9_0_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_14_3_10_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 10 0 4066 1000 [[3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_10_0_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_14_3_11_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 11 0 4066 1000 [[3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_3_11_0_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_14_3_12_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 12 0 4066 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_14_3_13_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 13 0 4066 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_14_3_14_0 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 3 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 14 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 3 14 0 4066 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_14_4_10_405 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 405 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 10 405 4066 1000 [[3, 3, 7, 9], [3, 3, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_10_405_3_3_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_10_405_3_3_7_7
+  exact ListAllProof.nil
+
+private theorem cell_14_4_11_456 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 456 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 11 456 4066 1000 [[3, 3, 5, 11], [3, 3, 7, 9]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_11_456_3_3_5_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_11_456_3_3_7_9
+  exact ListAllProof.nil
+
+private theorem cell_14_4_12_495 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 495 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 12 495 4066 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_14_4_13_546 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 546 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 13 546 4066 1000 [[3, 3, 5, 13]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_4_13_546_3_3_5_13
+  exact ListAllProof.nil
+
+private theorem cell_14_4_14_585 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 14 →
+        CellCapGoal v h 585 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 14 585 4066 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_14_5_6_945 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 945 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 6 945 4066 1000 [[3, 5, 5, 5, 5], [3, 3, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_6_945_3_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_6_945_3_3_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_14_5_8_2142 :
+    ∀ (v : Fin 14 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 14 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 2142 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 8 2142 4066 1000 [[3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_14_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_3_3_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_3_5_5_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_3_3_5_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_3_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_14_nat hv_pos' hv_inj' hce' C' hprof' p_14_5_8_2142_5_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_15_4_5_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 5 0 5137 1000 [[3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' entries_15_4_5_ok p_15_4_5_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' entries_15_4_5_ok p_15_4_5_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_15_4_8_225 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 225 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 225 5137 1000 [[3, 3, 7, 7], [3, 3, 5, 7], [3, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_8_225_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_8_225_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_8_225_3_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_15_4_9_135 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 135 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 9 135 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_9_135_3_3_5_5
+  exact ListAllProof.nil
+
+private theorem cell_15_4_10_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 10 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_10_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_15_4_11_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 11 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_11_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_15_4_12_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 12 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_12_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_15_4_13_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 13 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_13_0_3_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_15_4_14_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 14 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 14 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_14_0_3_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_15_4_15_0 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 15 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 15 0 5137 1000 [[3, 3, 5, 9], [3, 3, 3, 9], [3, 3, 7, 7], [3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_3_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_4_15_0_3_3_5_5
+  exact ListAllProof.nil
+
+private theorem cell_15_5_8_1530 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 1530 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 8 1530 5137 1000 [[3, 3, 7, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [3, 3, 5, 5, 7], [5, 5, 5, 5, 5], [3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_3_3_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_3_3_5_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_15_5_8_1530_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_8_1530_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_7_s1) (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_7_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_15_5_8_1530_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_8_1530_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_8_1530_3_5_5_5_7_s0) (SliceRangeProof.single p_15_5_8_1530_3_5_5_5_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_3_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_15_5_8_1530_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_15_5_8_1530_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_5_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_5_s1) (SliceRangeProof.single p_15_5_8_1530_5_5_5_5_5_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_8_1530_3_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_15_5_9_1785 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 1785 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 9 1785 5137 1000 [[3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [5, 5, 5, 5, 9], [3, 5, 5, 5, 9], [3, 3, 5, 5, 9], [3, 5, 7, 7, 7], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_3_7_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_3_5_7_9_s0) (SliceRangeProof.single p_15_5_9_1785_3_3_5_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_5_5_5_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_9_s0) (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_9_s2) (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_9_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_3_5_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_7_7_7_s0) (SliceRangeProof.single p_15_5_9_1785_3_5_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_3_7_7_7_s0) (SliceRangeProof.single p_15_5_9_1785_3_3_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_7_7_s0) (SliceRangeProof.single p_15_5_9_1785_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_7_7_s2) (SliceRangeProof.single p_15_5_9_1785_3_5_5_7_7_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_3_5_7_7_s0) (SliceRangeProof.single p_15_5_9_1785_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s0) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s3) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s5) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s6) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s7))) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s8) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s9) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_7_s10))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_15_5_9_1785_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_7_s1) (SliceRangeProof.single p_15_5_9_1785_3_5_5_5_7_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_9_1785_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_15_5_9_1785_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_15_5_9_1785_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s0) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s2) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s4) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s6) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s7) (SliceRangeProof.single p_15_5_9_1785_5_5_5_5_5_s8))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_15_5_10_2599 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 2599 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 10 2599 5137 1000 [[3, 3, 5, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [5, 5, 5, 5, 9], [3, 5, 7, 7, 7], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [5, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_3_5_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_15_5_10_2599_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_10_2599_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_3_3_7_7_9_s0) (SliceRangeProof.single p_15_5_10_2599_3_3_7_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_3_5_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_5_5_5_5_9_vp ?_ (Or.inl (by rw [p_15_5_10_2599_5_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_10_2599_5_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_9_s1) (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_10_2599_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_10_2599_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_3_5_7_7_7_s0) (SliceRangeProof.single p_15_5_10_2599_3_5_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_3_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_10_2599_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_10_2599_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_3_5_5_7_7_s0) (SliceRangeProof.single p_15_5_10_2599_3_5_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_10_2599_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_15_5_10_2599_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_10_2599_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_7_s0) (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_7_s3) (SliceRangeProof.single p_15_5_10_2599_5_5_5_5_7_s4)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_15_5_11_2799 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 2799 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 11 2799 5137 1000 [[3, 3, 5, 9, 11], [3, 3, 7, 7, 11], [3, 3, 5, 7, 11], [5, 5, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 7, 7, 9], [5, 5, 5, 5, 9], [3, 5, 7, 7, 7], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_5_9_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_7_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_5_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_5_5_5_5_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_15_5_11_2799_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_11_2799_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_3_3_5_9_9_s0) (SliceRangeProof.single p_15_5_11_2799_3_3_5_9_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_15_5_11_2799_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_11_2799_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_3_3_7_7_9_s0) (SliceRangeProof.single p_15_5_11_2799_3_3_7_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_5_5_5_5_9_vp ?_ (Or.inl (by rw [p_15_5_11_2799_5_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_11_2799_5_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_5_5_5_5_9_s0) (SliceRangeProof.single p_15_5_11_2799_5_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_5_5_5_5_9_s2) (SliceRangeProof.single p_15_5_11_2799_5_5_5_5_9_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_11_2799_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_11_2799_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_3_5_7_7_7_s0) (SliceRangeProof.single p_15_5_11_2799_3_5_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_3_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_11_2799_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_11_2799_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_11_2799_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_11_2799_3_5_5_7_7_s0) (SliceRangeProof.single p_15_5_11_2799_3_5_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_15_5_12_2799 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 2799 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 12 2799 5137 1000 [[3, 3, 3, 11, 11], [3, 3, 5, 9, 11], [3, 3, 7, 7, 11], [3, 3, 5, 7, 11], [5, 5, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 7, 7, 9], [5, 5, 5, 5, 9], [3, 5, 7, 7, 7], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_3_11_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_5_9_11_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_3_5_9_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_3_5_9_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_5_9_11_s0) (SliceRangeProof.single p_15_5_12_2799_3_3_5_9_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_7_7_11_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_3_7_7_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_3_7_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_11_s1) (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_11_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_5_7_11_s0) (SliceRangeProof.single p_15_5_12_2799_3_3_5_7_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_5_5_5_5_11_vp ?_ (Or.inl (by rw [p_15_5_12_2799_5_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_5_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s0) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s2) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s4) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s6) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s7) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_11_s8))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_5_9_9_s0) (SliceRangeProof.single p_15_5_12_2799_3_3_5_9_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_9_s1) (SliceRangeProof.single p_15_5_12_2799_3_3_7_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_5_5_5_5_9_vp ?_ (Or.inl (by rw [p_15_5_12_2799_5_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_5_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s0) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s2) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s4) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s6) (SliceRangeProof.single p_15_5_12_2799_5_5_5_5_9_s7)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_5_7_7_7_s0) (SliceRangeProof.single p_15_5_12_2799_3_5_7_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_5_7_7_7_s2) (SliceRangeProof.single p_15_5_12_2799_3_5_7_7_7_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_3_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_12_2799_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_12_2799_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_12_2799_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_5_5_7_7_s0) (SliceRangeProof.single p_15_5_12_2799_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_12_2799_3_5_5_7_7_s2) (SliceRangeProof.single p_15_5_12_2799_3_5_5_7_7_s3))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_15_5_13_2799 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 2799 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 13 2799 5137 1000 [[3, 3, 5, 9, 13], [3, 3, 3, 9, 13], [3, 3, 7, 7, 13], [3, 3, 5, 7, 13], [3, 5, 5, 5, 13], [3, 3, 5, 5, 13], [3, 3, 3, 11, 11], [3, 3, 5, 9, 11], [3, 3, 7, 7, 11], [3, 3, 5, 7, 11], [5, 5, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 7, 7, 9], [5, 5, 5, 5, 9], [3, 5, 7, 7, 7], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_9_13_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_5_9_13_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_5_9_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_13_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_13_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_3_9_13_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_3_9_13_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_3_9_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_3_9_13_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_3_9_13_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_7_7_13_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_7_7_13_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_7_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_13_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_13_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_7_13_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_5_7_13_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_5_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_7_13_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_7_13_s1) (SliceRangeProof.single p_15_5_13_2799_3_3_5_7_13_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_5_5_5_13_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_5_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_5_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s0) (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s2) (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s4) (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s6) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s7) (SliceRangeProof.single p_15_5_13_2799_3_5_5_5_13_s8))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_5_13
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_3_11_11_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_3_11_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_3_11_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_3_11_11_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_3_11_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_9_11_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_5_9_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_5_9_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_11_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_7_7_11_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_7_7_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_7_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_11_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_11_s2) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_11_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_7_11_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_5_7_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_5_5_5_5_11_vp ?_ (Or.inl (by rw [p_15_5_13_2799_5_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_5_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s1) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s3) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s5) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s7) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s8) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s10) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s12) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_11_s13))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_9_s1) (SliceRangeProof.single p_15_5_13_2799_3_3_5_9_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_9_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_9_s2) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_9_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_5_5_5_5_9_vp ?_ (Or.inl (by rw [p_15_5_13_2799_5_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_5_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s1) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s3) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s4) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s6) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s7) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s8))) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s9) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s10) (SliceRangeProof.single p_15_5_13_2799_5_5_5_5_9_s11))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s1) (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s3) (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s5) (SliceRangeProof.single p_15_5_13_2799_3_5_7_7_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_7_s0) (SliceRangeProof.single p_15_5_13_2799_3_3_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_5_13_2799_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_15_5_13_2799_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_15_5_13_2799_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s1) (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s3) (SliceRangeProof.concat (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s4) (SliceRangeProof.single p_15_5_13_2799_3_5_5_7_7_s5)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_15_6_7_7499 :
+    ∀ (v : Fin 15 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 6 → Fin 15 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 7499 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 6 7 7499 5137 1000 [[5, 5, 5, 5, 5, 7], [3, 5, 5, 5, 5, 7], [3, 3, 5, 5, 5, 7], [5, 5, 5, 5, 5, 5], [3, 5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_15_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_6_7_7499_5_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_6_7_7499_3_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_6_7_7499_3_3_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_6_7_7499_5_5_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_15_nat hv_pos' hv_inj' hce' C' hprof' p_15_6_7_7499_3_5_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_16_4_5_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 5 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 5 0 6308 1000 [[3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_4_5_ok p_16_4_5_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_4_5_ok p_16_4_5_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_7_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 7 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_7_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_8_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 8 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_8_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_9_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 9 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_9_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_10_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 10 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_10_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_11_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 11 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_11_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_12_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 12 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5], [3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_12_0_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_4_13_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 13 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_13_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_13_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_13_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_13_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_13_0_3_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_16_4_14_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 14 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 14 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5], [3, 3, 3, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_14_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_14_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_14_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_14_0_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_14_0_3_3_3_5
+  exact ListAllProof.nil
+
+private theorem cell_16_4_15_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 15 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 15 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_15_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_15_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_15_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_15_0_3_3_5_5
+  exact ListAllProof.nil
+
+private theorem cell_16_4_16_0 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 4 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 16 →
+        CellCapGoal v h 0 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 4 16 0 6308 1000 [[3, 3, 5, 7], [3, 3, 3, 7], [3, 5, 5, 5], [3, 3, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_16_0_3_3_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_16_0_3_3_3_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_16_0_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_4_16_0_3_3_5_5
+  exact ListAllProof.nil
+
+private theorem cell_16_5_6_179 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 6 →
+        CellCapGoal v h 179 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 6 179 6308 1000 [[3, 3, 5, 5, 5], [3, 3, 3, 5, 5], [3, 3, 3, 3, 5], [3, 3, 3, 3, 3]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_5_6_ok p_16_5_6_179_3_3_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_5_6_ok p_16_5_6_179_3_3_3_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_5_6_ok p_16_5_6_179_3_3_3_3_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' entries_16_5_6_ok p_16_5_6_179_3_3_3_3_3
+  exact ListAllProof.nil
+
+private theorem cell_16_5_8_1162 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 1162 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 8 1162 6308 1000 [[3, 3, 5, 7, 7], [3, 3, 3, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [3, 3, 5, 5, 7], [5, 5, 5, 5, 5], [3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_8_1162_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_8_1162_3_3_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_3_5_7_7_s2) (SliceRangeProof.single p_16_5_8_1162_3_3_5_7_7_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_3_3_3_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_8_1162_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s5) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_8_1162_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s1) (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s5) (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_3_3_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_8_1162_3_3_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_3_3_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_3_5_5_7_s0) (SliceRangeProof.single p_16_5_8_1162_3_3_5_5_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_5_8_1162_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s0) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s2) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s4) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s6) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s8) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s10) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s12) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s15) (SliceRangeProof.single p_16_5_8_1162_5_5_5_5_5_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_8_1162_3_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_5_8_1162_3_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_5_8_1162_3_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_5_s0) (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_5_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_5_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_5_s3) (SliceRangeProof.single p_16_5_8_1162_3_5_5_5_5_s4)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_9_1399 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 1399 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 9 1399 6308 1000 [[3, 3, 5, 7, 9], [3, 3, 3, 7, 9], [3, 5, 5, 5, 9], [3, 3, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [3, 3, 5, 5, 7], [5, 5, 5, 5, 5], [3, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_5_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_3_7_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_9_s0) (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_9_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_9_s3) (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_9_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_3_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_3_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_3_5_5_9_s0) (SliceRangeProof.single p_16_5_9_1399_3_3_5_5_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_3_7_7_7_s0) (SliceRangeProof.single p_16_5_9_1399_3_3_7_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_7_7_s1) (SliceRangeProof.single p_16_5_9_1399_3_5_5_7_7_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_9_1399_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_9_1399_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s4) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s7) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s8))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s9) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s11) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_7_s12))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_7_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_3_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_5_9_1399_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s1) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s4) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s7) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s8))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s9) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s10) (SliceRangeProof.single p_16_5_9_1399_5_5_5_5_5_s11))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_9_1399_3_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_5_9_1399_3_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_5_9_1399_3_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_5_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_5_s1) (SliceRangeProof.single p_16_5_9_1399_3_5_5_5_5_s2))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_10_1799 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 10 →
+        CellCapGoal v h 1799 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 10 1799 6308 1000 [[3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7], [5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_5_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_7_7_9_s0) (SliceRangeProof.single p_16_5_10_1799_3_3_7_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_5_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_5_7_9_s1) (SliceRangeProof.single p_16_5_10_1799_3_3_5_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s1) (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s3) (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s5) (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_9_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_5_5_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_7_7_7_s1) (SliceRangeProof.single p_16_5_10_1799_3_3_7_7_7_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_10_1799_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_7_7_s2) (SliceRangeProof.single p_16_5_10_1799_3_5_5_7_7_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_10_1799_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_10_1799_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s0) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s5) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s6) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s7))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s8) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s9) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s10))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s11) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s12)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s13) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s14) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s15)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s17) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s18))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s19) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s20) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_7_s21)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_10_1799_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_10_1799_3_5_5_5_7_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_10_1799_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_5_10_1799_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_5_10_1799_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s0) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s2) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s4) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s7) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s9) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s12) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s13)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s14) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s15)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s17) (SliceRangeProof.single p_16_5_10_1799_5_5_5_5_5_s18)))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_11_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 11 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 11 1999 6308 1000 [[3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_5_7_11_s0) (SliceRangeProof.single p_16_5_11_1999_3_3_5_7_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s0) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s2) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s4) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s7) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_11_s8))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_5_5_11_s0) (SliceRangeProof.single p_16_5_11_1999_3_3_5_5_11_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_5_9_9_s0) (SliceRangeProof.single p_16_5_11_1999_3_3_5_9_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_9_s0) (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_5_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_5_7_9_s1) (SliceRangeProof.single p_16_5_11_1999_3_3_5_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s0) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s2) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s4) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s6) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_9_s7)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_7_s0) (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_7_s2) (SliceRangeProof.single p_16_5_11_1999_3_3_7_7_7_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_11_1999_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_7_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_7_7_s3) (SliceRangeProof.single p_16_5_11_1999_3_5_5_7_7_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_3_5_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_11_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s5) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s8) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s10) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s12) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s13))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s15) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s16))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s17) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s18)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s19) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s20)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s21) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s22)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s23) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s24))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s25) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s26)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s27) (SliceRangeProof.single p_16_5_11_1999_5_5_5_5_7_s28)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_11_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_11_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_11_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_11_1999_3_5_5_5_7_s4)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_12_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 12 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 12 1999 6308 1000 [[3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_11_s0) (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_11_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_11_s3) (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_11_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s1) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s4) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s7) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s8))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s9) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s10) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_11_s11))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_5_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_5_11_s1) (SliceRangeProof.single p_16_5_12_1999_3_3_5_5_11_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_9_9_s0) (SliceRangeProof.single p_16_5_12_1999_3_3_5_9_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_9_s0) (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_9_s1) (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s0) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s3) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s5) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s6)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s8) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_9_s9))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_7_s0) (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_7_s3) (SliceRangeProof.single p_16_5_12_1999_3_3_7_7_7_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s1) (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s3) (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s5) (SliceRangeProof.single p_16_5_12_1999_3_5_5_7_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_12_1999_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_12_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s0) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s5) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s6)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s8) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s9))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s10) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s12) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s13) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s14)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s15) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s16)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s17) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s18) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s19)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s20) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s21)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s22) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s23) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s24)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s25) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s26)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s27) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s28) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s29))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s30) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s31)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s32) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s33) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s34)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s35) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s36)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s37) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s38) (SliceRangeProof.single p_16_5_12_1999_5_5_5_5_7_s39))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_12_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_12_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_12_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s1) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s5) (SliceRangeProof.single p_16_5_12_1999_3_5_5_5_7_s6)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_13_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 13 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 13 1999 6308 1000 [[3, 3, 5, 7, 13], [3, 3, 3, 7, 13], [3, 5, 5, 5, 13], [3, 3, 5, 5, 13], [3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_7_13_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_7_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_13_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_13_s1) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_13_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_3_7_13
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_5_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_5_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_5_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s1) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s3) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s5) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s7) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s8)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s9) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s10))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s11) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s12)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s13) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_13_s14))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_13_s0) (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_13_s2) (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_13_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_11_s0) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_11_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_11_s3) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_11_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s1) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s3) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s5) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s8) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s10) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s12) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_11_s13))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_11_s1) (SliceRangeProof.single p_16_5_13_1999_3_3_5_5_11_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_9_9_s0) (SliceRangeProof.single p_16_5_13_1999_3_3_5_9_9_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_9_s1) (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_9_s0) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_9_s2) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_9_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s1) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s4) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s7) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s8))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s9) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s10) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_9_s11))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s1) (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s4) (SliceRangeProof.single p_16_5_13_1999_3_3_7_7_7_s5)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s2) (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s4) (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s6) (SliceRangeProof.single p_16_5_13_1999_3_5_5_7_7_s7)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_13_1999_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_13_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s0) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s5) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s6) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s7))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s8) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s9) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s10))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s12) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s13))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s15) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s16)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s17) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s18) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s19))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s20) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s21) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s22)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s23) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s24) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s25))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s26) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s27) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s28)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s29) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s30) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s31))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s32) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s33) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s34))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s35) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s36) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s37))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s38) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s39) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s40)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s41) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s42) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s43))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s44) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s45) (SliceRangeProof.single p_16_5_13_1999_5_5_5_5_7_s46))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_13_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_13_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_13_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s2) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s4) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s6) (SliceRangeProof.single p_16_5_13_1999_3_5_5_5_7_s7)))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_14_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 14 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 14 1999 6308 1000 [[3, 3, 5, 7, 13], [3, 3, 3, 7, 13], [3, 5, 5, 5, 13], [3, 3, 5, 5, 13], [3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_7_13_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_7_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_13_s0) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_13_s2) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_13_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_3_7_13
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_5_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_5_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_5_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s0) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s2) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s4) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s7) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s9) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s11) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s12))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s13) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s14)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s15) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s16) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_13_s17)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_13_s0) (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_13_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_13_s3) (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_13_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s1) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s4) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_11_s5)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s0) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s2) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s4) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s6) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s8) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s10) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s12) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s15) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_11_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_11_s0) (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_11_s2) (SliceRangeProof.single p_16_5_14_1999_3_3_5_5_11_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_9_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_9_9_s1) (SliceRangeProof.single p_16_5_14_1999_3_3_5_9_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_9_s1) (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_9_s0) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_9_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_9_s3) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_9_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s1) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s3) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s5) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s7) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s8)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s9) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s10))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s11) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s12)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s13) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_9_s14))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s1) (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s3) (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s5) (SliceRangeProof.single p_16_5_14_1999_3_3_7_7_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s2) (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s4) (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s7) (SliceRangeProof.single p_16_5_14_1999_3_5_5_7_7_s8))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_14_1999_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_14_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s5) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s8) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s10) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s12) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s13))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s15) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s16))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s17) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s18)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s19) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s20)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s21) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s22) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s23))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s24) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s25)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s26) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s27)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s28) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s29) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s30))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s31) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s32)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s33) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s34)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s35) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s36) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s37))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s38) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s39)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s40) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s41))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s42) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s43) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s44))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s45) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s46)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s47) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s48)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s49) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s50)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s51) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s52))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s53) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s54)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s55) (SliceRangeProof.single p_16_5_14_1999_5_5_5_5_7_s56))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_14_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_14_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_14_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s2) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s4) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s7) (SliceRangeProof.single p_16_5_14_1999_3_5_5_5_7_s8))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_15_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 15 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 15 1999 6308 1000 [[3, 3, 5, 7, 15], [3, 3, 3, 7, 15], [3, 5, 5, 5, 15], [3, 3, 5, 5, 15], [3, 3, 3, 5, 15], [3, 3, 5, 7, 13], [3, 3, 3, 7, 13], [3, 5, 5, 5, 13], [3, 3, 5, 5, 13], [3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_7_15_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_7_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_7_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_15_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_15_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_15_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_3_7_15_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_3_7_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_3_7_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_3_7_15_s0) (SliceRangeProof.single p_16_5_15_1999_3_3_3_7_15_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_5_15_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_5_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_5_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s0) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s2) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s4) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s6) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s8) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s10) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s12) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s15) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_15_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_5_15_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_5_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_5_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s4) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_15_s5)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_3_5_15
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_7_13_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_7_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_13_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_13_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_13_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_3_7_13
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s0) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s2) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s4) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s6) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s8) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s10) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s12) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s15) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_13_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_13_s0) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_13_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_13_s3) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_13_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s4) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_11_s5)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s0) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s2) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s4) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s6) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s8) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s10) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s12) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s15) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_11_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_11_s0) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_11_s2) (SliceRangeProof.single p_16_5_15_1999_3_3_5_5_11_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_9_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_9_9_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_5_9_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_9_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_9_s0) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_9_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_9_s3) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_9_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s1) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s3) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s5) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s8) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s10) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s12) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_9_s13))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s1) (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s4) (SliceRangeProof.single p_16_5_15_1999_3_3_7_7_7_s5)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s2) (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s4) (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s7) (SliceRangeProof.single p_16_5_15_1999_3_5_5_7_7_s8))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_15_1999_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_15_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s4) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s7) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s8))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s9) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s11) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s12))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s13) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s14) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s15))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s16) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s17)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s18) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s19)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s20) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s21) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s22))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s23) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s24)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s25) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s26)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s27) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s28) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s29))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s30) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s31)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s32) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s33)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s34) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s35) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s36))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s37) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s38)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s39) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s40))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s41) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s42) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s43))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s44) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s45)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s46) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s47)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s48) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s49) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s50))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s51) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s52)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s53) (SliceRangeProof.single p_16_5_15_1999_5_5_5_5_7_s54))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_15_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_15_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_15_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s2) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s4) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s7) (SliceRangeProof.single p_16_5_15_1999_3_5_5_5_7_s8))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_5_16_1999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 5 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 16 →
+        CellCapGoal v h 1999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 5 16 1999 6308 1000 [[3, 3, 5, 7, 15], [3, 3, 3, 7, 15], [3, 5, 5, 5, 15], [3, 3, 5, 5, 15], [3, 3, 3, 5, 15], [3, 3, 5, 7, 13], [3, 3, 3, 7, 13], [3, 5, 5, 5, 13], [3, 3, 5, 5, 13], [3, 3, 5, 7, 11], [3, 3, 3, 7, 11], [3, 5, 5, 5, 11], [3, 3, 5, 5, 11], [3, 3, 5, 9, 9], [3, 3, 3, 9, 9], [3, 3, 7, 7, 9], [3, 3, 5, 7, 9], [3, 5, 5, 5, 9], [3, 3, 7, 7, 7], [3, 5, 5, 7, 7], [3, 3, 5, 7, 7], [5, 5, 5, 5, 7], [3, 5, 5, 5, 7]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_7_15_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_7_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_7_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_15_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_15_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_15_s2) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_15_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_3_7_15_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_3_7_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_3_7_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_3_7_15_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_3_7_15_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_5_15_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_5_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_5_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s2) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s4) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s7) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s9) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s12) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s13)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s14) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s15)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s17) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_15_s18)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_5_15_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_5_15_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_5_15_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s1) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s3) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s5) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_15_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_3_5_15
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_7_13_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_7_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_13_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_13_s2) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_13_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_3_7_13_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_3_7_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_3_7_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_3_7_13_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_3_7_13_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s2) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s4) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s7) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s9) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s12) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s13)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s14) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s15)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s17) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_13_s18)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_5_13_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_5_13_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_5_13_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_13_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_13_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_13_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_13_s3) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_13_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_7_11_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_7_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_7_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s1) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s3) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s5) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_11_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_3_7_11
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s2) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s4) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s7) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s9) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s12) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s13)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s14) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s15)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s17) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_11_s18)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_5_11_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_5_11_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_5_11_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_11_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_11_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_11_s2) (SliceRangeProof.single p_16_5_16_1999_3_3_5_5_11_s3))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_9_9_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_9_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_9_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_9_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_9_9_s1) (SliceRangeProof.single p_16_5_16_1999_3_3_5_9_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_3_9_9
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_7_7_9_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_7_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_7_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_9_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_9_s1) (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_9_s2))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_7_9_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_7_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_7_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_9_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_9_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_9_s3) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_9_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_5_9_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_5_9_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_5_9_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s2) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s4) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s6) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s8) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s10) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s12) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s14) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_9_s15))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_7_7_7_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s1) (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s3) (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s5) (SliceRangeProof.single p_16_5_16_1999_3_3_7_7_7_s6)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s3) (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s5) (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s6)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s8) (SliceRangeProof.single p_16_5_16_1999_3_5_5_7_7_s9))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_3_5_7_7_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_3_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_3_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_7_s0) (SliceRangeProof.single p_16_5_16_1999_3_3_5_7_7_s1)) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_16_1999_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s1) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s3) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s5) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s7) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s8)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s9) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s10))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s11) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s12)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s13) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s14))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s15) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s16)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s17) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s18))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s19) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s20)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s21) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s22)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s23) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s24)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s25) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s26))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s27) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s28)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s29) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s30)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s31) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s32) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s33))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s34) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s35)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s36) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s37)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s38) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s39)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s40) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s41))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s42) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s43)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s44) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s45))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s46) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s47)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s48) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s49))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s50) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s51)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s52) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s53)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s54) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s55)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s56) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s57))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s58) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s59)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s60) (SliceRangeProof.single p_16_5_16_1999_5_5_5_5_7_s61))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_5_16_1999_3_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_5_16_1999_3_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_5_16_1999_3_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s0) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s3) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s4)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s5) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s6)) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s8) (SliceRangeProof.single p_16_5_16_1999_3_5_5_5_7_s9))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_6_7_5914 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 6 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 7 →
+        CellCapGoal v h 5914 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 6 7 5914 6308 1000 [[5, 5, 5, 5, 5, 7], [3, 5, 5, 5, 5, 7], [3, 3, 5, 5, 5, 7], [5, 5, 5, 5, 5, 5], [3, 5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_7_5914_5_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_7_5914_3_5_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_7_5914_3_3_5_5_5_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_7_5914_5_5_5_5_5_5
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_7_5914_3_5_5_5_5_5
+  exact ListAllProof.nil
+
+private theorem cell_16_6_8_10999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 6 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 8 →
+        CellCapGoal v h 10999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 6 8 10999 6308 1000 [[3, 3, 7, 7, 7, 7], [3, 3, 5, 7, 7, 7], [5, 5, 5, 5, 7, 7], [3, 5, 5, 5, 7, 7], [3, 3, 5, 5, 7, 7], [5, 5, 5, 5, 5, 7], [5, 5, 5, 5, 5, 5]] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_3_3_7_7_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_3_3_5_7_7_7_vp ?_ (Or.inl (by rw [p_16_6_8_10999_3_3_5_7_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_6_8_10999_3_3_5_7_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_3_5_7_7_7_s0) (SliceRangeProof.single p_16_6_8_10999_3_3_5_7_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_3_5_7_7_7_s2) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_3_5_7_7_7_s3) (SliceRangeProof.single p_16_6_8_10999_3_3_5_7_7_7_s4)))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_5_5_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_6_8_10999_5_5_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_6_8_10999_5_5_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s0) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s2) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s4) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s6) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s7)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s8) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s9)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s10) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s11))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s12) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s13)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s14) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s15) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_7_7_s16)))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_3_5_5_5_7_7_vp ?_ (Or.inl (by rw [p_16_6_8_10999_3_5_5_5_7_7_cnt]; omega))
+    intro idx hidx; rw [p_16_6_8_10999_3_5_5_5_7_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s1) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s2))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s3) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s4)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s5) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s6)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s7) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s8) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s9))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s10) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s11)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s12) (SliceRangeProof.single p_16_6_8_10999_3_5_5_5_7_7_s13))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    exact checkProfile_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_3_3_5_5_7_7
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_5_5_5_5_5_7_vp ?_ (Or.inl (by rw [p_16_6_8_10999_5_5_5_5_5_7_cnt]; omega))
+    intro idx hidx; rw [p_16_6_8_10999_5_5_5_5_5_7_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s0) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s1)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s2) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s3))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s4) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s5)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s7) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s8))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s9) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s10)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s11) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s12) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s13)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s14) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s15)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s16) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s17) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s18)))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s19) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s20)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s21) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s22) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s23)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s24) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s25)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s26) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s27) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s28))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s29) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s30)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s31) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s32) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s33)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s34) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s35)) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s36) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s37) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_7_s38))))))) idx (Nat.zero_le idx) hidx
+  refine ListAllProof.cons ?_ ?_
+  · intro v' hv_pos' hv_inj' hce' h' C' hprof'
+    refine checkProfileTaskRange_sound_empty (by omega) rieszDelta_16_nat hv_pos' hv_inj' hce' C' hprof' p_16_6_8_10999_5_5_5_5_5_5_vp ?_ (Or.inl (by rw [p_16_6_8_10999_5_5_5_5_5_5_cnt]; omega))
+    intro idx hidx; rw [p_16_6_8_10999_5_5_5_5_5_5_cnt] at hidx
+    exact sliceRangeProof_mem (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s0) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s1) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s2))) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s3) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s4) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s5)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s6) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s7) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s8))) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s9) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s10) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s11))))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s12) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s13) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s14))) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s15) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s16) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s17)))) (SliceRangeProof.concat (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s18) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s19) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s20))) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s21) (SliceRangeProof.concat (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s22) (SliceRangeProof.single p_16_6_8_10999_5_5_5_5_5_5_s23)))))) idx (Nat.zero_le idx) hidx
+  exact ListAllProof.nil
+
+private theorem cell_16_6_9_27999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 6 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 27999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 6 9 27999 6308 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+private theorem cell_16_7_9_299999 :
+    ∀ (v : Fin 16 → ℕ), (∀ i, 0 < v i) → Function.Injective v → ¬ HasLR v →
+      ∀ (h : Fin 7 → Fin 16 → ℤ), IsGreedyOddBasis v h →
+        (suppSub (Submodule.span ℚ (Set.range fun k => vecQ (h k)))).card = 9 →
+        CellCapGoal v h 299999 := by
+  intro v hv_pos hv_inj hce h hh hsupp
+  have hallow : checkAllNonSCInList 7 9 299999 6308 1000 [] = true := by native_decide
+  refine cellCapGoal_of_sc_and_profiles (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) rieszDelta_16_nat hallow (listAllProof_mem ?_) hv_pos hv_inj hce hh hsupp
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps11` (15/20 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps11_verified : List CellCapEntry := [
+  { r := 3, a := 4, maxg := 0 },
+  { r := 4, a := 7, maxg := 600 },
+  { r := 2, a := 5, maxg := 0 },
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 6, maxg := 15 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 3, a := 7, maxg := 97 },
+  { r := 3, a := 8, maxg := 105 },
+  { r := 3, a := 9, maxg := 127 },
+  { r := 3, a := 10, maxg := 135 },
+  { r := 3, a := 11, maxg := 157 },
+  { r := 4, a := 8, maxg := 1029 }
+]
+
+theorem genumCaps11_verified_subset :
+    ∀ e ∈ genumCaps11_verified, e ∈ GenumCapsLow.genumCaps11 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps11_verified`, 15/20 cells).** -/
+theorem hasRelationCellCaps_11_verified : HasRelationCellCaps 11 genumCaps11_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps11_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_11_3_4_0 ?_
+  refine ListAllProof.cons cell_11_4_7_600 ?_
+  refine ListAllProof.cons cell_11_2_5_0 ?_
+  refine ListAllProof.cons cell_11_2_7_0 ?_
+  refine ListAllProof.cons cell_11_2_6_15 ?_
+  refine ListAllProof.cons cell_11_2_8_0 ?_
+  refine ListAllProof.cons cell_11_2_9_0 ?_
+  refine ListAllProof.cons cell_11_2_10_0 ?_
+  refine ListAllProof.cons cell_11_2_11_0 ?_
+  refine ListAllProof.cons cell_11_3_7_97 ?_
+  refine ListAllProof.cons cell_11_3_8_105 ?_
+  refine ListAllProof.cons cell_11_3_9_127 ?_
+  refine ListAllProof.cons cell_11_3_10_135 ?_
+  refine ListAllProof.cons cell_11_3_11_157 ?_
+  refine ListAllProof.cons cell_11_4_8_1029 ?_
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps12` (20/25 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps12_verified : List CellCapEntry := [
+  { r := 2, a := 4, maxg := 0 },
+  { r := 3, a := 4, maxg := 0 },
+  { r := 4, a := 7, maxg := 470 },
+  { r := 2, a := 5, maxg := 0 },
+  { r := 2, a := 6, maxg := 0 },
+  { r := 4, a := 8, maxg := 525 },
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 2, a := 12, maxg := 0 },
+  { r := 3, a := 7, maxg := 60 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 75 },
+  { r := 3, a := 10, maxg := 81 },
+  { r := 3, a := 11, maxg := 93 },
+  { r := 3, a := 12, maxg := 99 },
+  { r := 4, a := 9, maxg := 620 },
+  { r := 5, a := 6, maxg := 1785 }
+]
+
+theorem genumCaps12_verified_subset :
+    ∀ e ∈ genumCaps12_verified, e ∈ GenumCapsLow.genumCaps12 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps12_verified`, 20/25 cells).** -/
+theorem hasRelationCellCaps_12_verified : HasRelationCellCaps 12 genumCaps12_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps12_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_12_2_4_0 ?_
+  refine ListAllProof.cons cell_12_3_4_0 ?_
+  refine ListAllProof.cons cell_12_4_7_470 ?_
+  refine ListAllProof.cons cell_12_2_5_0 ?_
+  refine ListAllProof.cons cell_12_2_6_0 ?_
+  refine ListAllProof.cons cell_12_4_8_525 ?_
+  refine ListAllProof.cons cell_12_2_7_0 ?_
+  refine ListAllProof.cons cell_12_2_8_0 ?_
+  refine ListAllProof.cons cell_12_2_9_0 ?_
+  refine ListAllProof.cons cell_12_2_10_0 ?_
+  refine ListAllProof.cons cell_12_2_11_0 ?_
+  refine ListAllProof.cons cell_12_2_12_0 ?_
+  refine ListAllProof.cons cell_12_3_7_60 ?_
+  refine ListAllProof.cons cell_12_3_8_63 ?_
+  refine ListAllProof.cons cell_12_3_9_75 ?_
+  refine ListAllProof.cons cell_12_3_10_81 ?_
+  refine ListAllProof.cons cell_12_3_11_93 ?_
+  refine ListAllProof.cons cell_12_3_12_99 ?_
+  refine ListAllProof.cons cell_12_4_9_620 ?_
+  refine ListAllProof.cons cell_12_5_6_1785 ?_
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps13` (16/18 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps13_verified : List CellCapEntry := [
+  { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 6, maxg := 0 },
+  { r := 4, a := 5, maxg := 55 },
+  { r := 4, a := 7, maxg := 308 },
+  { r := 4, a := 8, maxg := 441 },
+  { r := 3, a := 7, maxg := 57 },
+  { r := 5, a := 7, maxg := 2208 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 60 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 63 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 4, a := 9, maxg := 516 },
+  { r := 4, a := 10, maxg := 729 },
+  { r := 5, a := 6, maxg := 1345 }
+]
+
+theorem genumCaps13_verified_subset :
+    ∀ e ∈ genumCaps13_verified, e ∈ GenumCapsLow.genumCaps13 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps13_verified`, 16/18 cells).** -/
+theorem hasRelationCellCaps_13_verified : HasRelationCellCaps 13 genumCaps13_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps13_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_13_3_4_0 ?_
+  refine ListAllProof.cons cell_13_3_6_0 ?_
+  refine ListAllProof.cons cell_13_4_5_55 ?_
+  refine ListAllProof.cons cell_13_4_7_308 ?_
+  refine ListAllProof.cons cell_13_4_8_441 ?_
+  refine ListAllProof.cons cell_13_3_7_57 ?_
+  refine ListAllProof.cons cell_13_5_7_2208 ?_
+  refine ListAllProof.cons cell_13_3_8_63 ?_
+  refine ListAllProof.cons cell_13_3_9_60 ?_
+  refine ListAllProof.cons cell_13_3_10_0 ?_
+  refine ListAllProof.cons cell_13_3_11_63 ?_
+  refine ListAllProof.cons cell_13_3_12_0 ?_
+  refine ListAllProof.cons cell_13_3_13_0 ?_
+  refine ListAllProof.cons cell_13_4_9_516 ?_
+  refine ListAllProof.cons cell_13_4_10_729 ?_
+  refine ListAllProof.cons cell_13_5_6_1345 ?_
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps14` (21/24 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps14_verified : List CellCapEntry := [
+  { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 5, maxg := 0 },
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 8, maxg := 315 },
+  { r := 3, a := 7, maxg := 0 },
+  { r := 5, a := 7, maxg := 1491 },
+  { r := 4, a := 9, maxg := 366 },
+  { r := 3, a := 8, maxg := 0 },
+  { r := 3, a := 9, maxg := 0 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 0 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 3, a := 14, maxg := 0 },
+  { r := 4, a := 10, maxg := 405 },
+  { r := 4, a := 11, maxg := 456 },
+  { r := 4, a := 12, maxg := 495 },
+  { r := 4, a := 13, maxg := 546 },
+  { r := 4, a := 14, maxg := 585 },
+  { r := 5, a := 6, maxg := 945 },
+  { r := 5, a := 8, maxg := 2142 }
+]
+
+theorem genumCaps14_verified_subset :
+    ∀ e ∈ genumCaps14_verified, e ∈ GenumCapsLow.genumCaps14 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps14_verified`, 21/24 cells).** -/
+theorem hasRelationCellCaps_14_verified : HasRelationCellCaps 14 genumCaps14_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps14_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_14_3_4_0 ?_
+  refine ListAllProof.cons cell_14_3_5_0 ?_
+  refine ListAllProof.cons cell_14_4_5_0 ?_
+  refine ListAllProof.cons cell_14_4_8_315 ?_
+  refine ListAllProof.cons cell_14_3_7_0 ?_
+  refine ListAllProof.cons cell_14_5_7_1491 ?_
+  refine ListAllProof.cons cell_14_4_9_366 ?_
+  refine ListAllProof.cons cell_14_3_8_0 ?_
+  refine ListAllProof.cons cell_14_3_9_0 ?_
+  refine ListAllProof.cons cell_14_3_10_0 ?_
+  refine ListAllProof.cons cell_14_3_11_0 ?_
+  refine ListAllProof.cons cell_14_3_12_0 ?_
+  refine ListAllProof.cons cell_14_3_13_0 ?_
+  refine ListAllProof.cons cell_14_3_14_0 ?_
+  refine ListAllProof.cons cell_14_4_10_405 ?_
+  refine ListAllProof.cons cell_14_4_11_456 ?_
+  refine ListAllProof.cons cell_14_4_12_495 ?_
+  refine ListAllProof.cons cell_14_4_13_546 ?_
+  refine ListAllProof.cons cell_14_4_14_585 ?_
+  refine ListAllProof.cons cell_14_5_6_945 ?_
+  refine ListAllProof.cons cell_14_5_8_2142 ?_
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps15` (16/21 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps15_verified : List CellCapEntry := [
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 8, maxg := 225 },
+  { r := 4, a := 9, maxg := 135 },
+  { r := 4, a := 10, maxg := 0 },
+  { r := 4, a := 11, maxg := 0 },
+  { r := 4, a := 12, maxg := 0 },
+  { r := 4, a := 13, maxg := 0 },
+  { r := 4, a := 14, maxg := 0 },
+  { r := 4, a := 15, maxg := 0 },
+  { r := 5, a := 8, maxg := 1530 },
+  { r := 5, a := 9, maxg := 1785 },
+  { r := 5, a := 10, maxg := 2599 },
+  { r := 5, a := 11, maxg := 2799 },
+  { r := 5, a := 12, maxg := 2799 },
+  { r := 5, a := 13, maxg := 2799 },
+  { r := 6, a := 7, maxg := 7499 }
+]
+
+theorem genumCaps15_verified_subset :
+    ∀ e ∈ genumCaps15_verified, e ∈ GenumCapsLow.genumCaps15 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps15_verified`, 16/21 cells).** -/
+theorem hasRelationCellCaps_15_verified : HasRelationCellCaps 15 genumCaps15_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps15_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_15_4_5_0 ?_
+  refine ListAllProof.cons cell_15_4_8_225 ?_
+  refine ListAllProof.cons cell_15_4_9_135 ?_
+  refine ListAllProof.cons cell_15_4_10_0 ?_
+  refine ListAllProof.cons cell_15_4_11_0 ?_
+  refine ListAllProof.cons cell_15_4_12_0 ?_
+  refine ListAllProof.cons cell_15_4_13_0 ?_
+  refine ListAllProof.cons cell_15_4_14_0 ?_
+  refine ListAllProof.cons cell_15_4_15_0 ?_
+  refine ListAllProof.cons cell_15_5_8_1530 ?_
+  refine ListAllProof.cons cell_15_5_9_1785 ?_
+  refine ListAllProof.cons cell_15_5_10_2599 ?_
+  refine ListAllProof.cons cell_15_5_11_2799 ?_
+  refine ListAllProof.cons cell_15_5_12_2799 ?_
+  refine ListAllProof.cons cell_15_5_13_2799 ?_
+  refine ListAllProof.cons cell_15_6_7_7499 ?_
+  exact ListAllProof.nil
+
+/-- Verified sublist of `GenumCapsLow.genumCaps16` (25/27 cells; excludes
+cells invalidated by `tools/genum` `thmk_cert_n_eq_a` unsoundness or uncompacted 3D/huge orbit tables). -/
+def genumCaps16_verified : List CellCapEntry := [
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 7, maxg := 0 },
+  { r := 4, a := 8, maxg := 0 },
+  { r := 4, a := 9, maxg := 0 },
+  { r := 4, a := 10, maxg := 0 },
+  { r := 4, a := 11, maxg := 0 },
+  { r := 4, a := 12, maxg := 0 },
+  { r := 4, a := 13, maxg := 0 },
+  { r := 4, a := 14, maxg := 0 },
+  { r := 4, a := 15, maxg := 0 },
+  { r := 4, a := 16, maxg := 0 },
+  { r := 5, a := 6, maxg := 179 },
+  { r := 5, a := 8, maxg := 1162 },
+  { r := 5, a := 9, maxg := 1399 },
+  { r := 5, a := 10, maxg := 1799 },
+  { r := 5, a := 11, maxg := 1999 },
+  { r := 5, a := 12, maxg := 1999 },
+  { r := 5, a := 13, maxg := 1999 },
+  { r := 5, a := 14, maxg := 1999 },
+  { r := 5, a := 15, maxg := 1999 },
+  { r := 5, a := 16, maxg := 1999 },
+  { r := 6, a := 7, maxg := 5914 },
+  { r := 6, a := 8, maxg := 10999 },
+  { r := 6, a := 9, maxg := 27999 },
+  { r := 7, a := 9, maxg := 299999 }
+]
+
+theorem genumCaps16_verified_subset :
+    ∀ e ∈ genumCaps16_verified, e ∈ GenumCapsLow.genumCaps16 := by decide
+
+/-- **In-Lean Verified Relation-Cell Caps (`genumCaps16_verified`, 25/27 cells).** -/
+theorem hasRelationCellCaps_16_verified : HasRelationCellCaps 16 genumCaps16_verified := by
+  apply hasRelationCellCaps_of_cells
+  unfold genumCaps16_verified
+  refine listAllProof_mem ?_
+  refine ListAllProof.cons cell_16_4_5_0 ?_
+  refine ListAllProof.cons cell_16_4_7_0 ?_
+  refine ListAllProof.cons cell_16_4_8_0 ?_
+  refine ListAllProof.cons cell_16_4_9_0 ?_
+  refine ListAllProof.cons cell_16_4_10_0 ?_
+  refine ListAllProof.cons cell_16_4_11_0 ?_
+  refine ListAllProof.cons cell_16_4_12_0 ?_
+  refine ListAllProof.cons cell_16_4_13_0 ?_
+  refine ListAllProof.cons cell_16_4_14_0 ?_
+  refine ListAllProof.cons cell_16_4_15_0 ?_
+  refine ListAllProof.cons cell_16_4_16_0 ?_
+  refine ListAllProof.cons cell_16_5_6_179 ?_
+  refine ListAllProof.cons cell_16_5_8_1162 ?_
+  refine ListAllProof.cons cell_16_5_9_1399 ?_
+  refine ListAllProof.cons cell_16_5_10_1799 ?_
+  refine ListAllProof.cons cell_16_5_11_1999 ?_
+  refine ListAllProof.cons cell_16_5_12_1999 ?_
+  refine ListAllProof.cons cell_16_5_13_1999 ?_
+  refine ListAllProof.cons cell_16_5_14_1999 ?_
+  refine ListAllProof.cons cell_16_5_15_1999 ?_
+  refine ListAllProof.cons cell_16_5_16_1999 ?_
+  refine ListAllProof.cons cell_16_6_7_5914 ?_
+  refine ListAllProof.cons cell_16_6_8_10999 ?_
+  refine ListAllProof.cons cell_16_6_9_27999 ?_
+  refine ListAllProof.cons cell_16_7_9_299999 ?_
+  exact ListAllProof.nil
+
+end LonelyRunner.GenumVerifiedLow
