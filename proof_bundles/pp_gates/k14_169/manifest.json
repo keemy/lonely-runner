@@ -1,0 +1,62 @@
+{
+  "schema_version": "lr-proof-bundle-v2",
+  "bundle_id": "pp_gate_k14_169",
+  "created_utc": "2026-12-09T13:22:05Z",
+  "k": 14,
+  "n": 13,
+  "track": "P",
+  "bound_log_b": 12.794859,
+  "bound_log_b_str": "12.794859",
+  "lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper",
+  "lean_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "lean_files_count": 9,
+  "lean_axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustEmptyLog_sound"
+  ],
+  "base_lcm": 360360,
+  "prime_power_gates": [
+    169
+  ],
+  "effective_base_d": 4684680,
+  "effective_base_d_factored": "2^3 * 3^2 * 5 * 7 * 11 * 13^2",
+  "d_factored": "2^3 * 3^2 * 5 * 7 * 11 * 13^2 (base_lcm=360360 + pp_gates=[169])",
+  "exact_modulus_d": "4684680",
+  "primes_count": 0,
+  "primes": [],
+  "ln_d": 15.359808,
+  "margin": 2.564949,
+  "ln_d_exact_90": "15.3598081682269130069172173759847149921164103460344749842601254676244312613680861848568",
+  "margin_exact_90": "2.5649491682269130069172173759847149921164103460344749842601254676244312613680861848568",
+  "chain": "2,2,2,2,7",
+  "ell": 112,
+  "expect": "EMPTY",
+  "tight_lift_info": {
+    "mode": "not_needed_empty"
+  },
+  "genum_required": false,
+  "relation_caps_required": false,
+  "inputs_included": [
+    "inputs/genum_caps.json",
+    "inputs/lean_manifest.json",
+    "inputs/prime_power_gates.json",
+    "inputs/relation_caps.json",
+    "inputs/wbounds_scenario.json"
+  ],
+  "audit_verdict": "NO GAP",
+  "git_sha": "db127d4f0f3f55793d894fd9e27a31f4a74757c8",
+  "solver_binary_sha256": "17f7b63af0adba85a8c14314aa30eec23635de4eafe0296d0549290f0b81cf36",
+  "total_shards": 32,
+  "total_l1_covers": 41320645,
+  "total_l1_hash": "93378d4aa2d95be0d435dda400c941a8",
+  "total_lifts": 49144153,
+  "total_wall_s": 89.3659,
+  "survivors_count": 0,
+  "ref_replays_total": 3,
+  "ref_replays_passed": 3,
+  "bundle_kind": "prime_power_gate",
+  "pp_gates_count": 1
+}
