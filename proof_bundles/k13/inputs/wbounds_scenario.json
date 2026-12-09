@@ -1,0 +1,444 @@
+{
+  "schema": "lr-wbounds-scenario-v1",
+  "k": 13,
+  "n": 12,
+  "track": "P",
+  "divisor_key": "baseLcm",
+  "effective_base_d": 360360,
+  "bound_log_b": 225.5,
+  "lean_module": "LonelyRunner.ThirteenRunnersW",
+  "lean_certs_file": "LonelyRunner/Sieve/ThirteenWCerts.lean",
+  "lean_certs_sha256": "7dd2248a58b15c55cb3501e1449d5d9faa3b9725ead7e715fd2ff499177b6e9c",
+  "mode": "pure_r0_w_sliced_rat_bootstrap",
+  "Mn": "639/500000",
+  "H0_base": 659,
+  "phase1_bootstrap": {
+    "B_mid1": 246.0,
+    "B_mid2": 236.0
+  },
+  "B_target": 225.5,
+  "pure_r0_intervals": [
+    {
+      "index": 0,
+      "W_lo": [
+        1,
+        2
+      ],
+      "W_hi": [
+        7,
+        8
+      ]
+    },
+    {
+      "index": 1,
+      "W_lo": [
+        7,
+        8
+      ],
+      "W_hi": [
+        1,
+        1
+      ]
+    },
+    {
+      "index": 2,
+      "W_lo": [
+        1,
+        1
+      ],
+      "W_hi": [
+        5,
+        4
+      ]
+    },
+    {
+      "index": 3,
+      "W_lo": [
+        5,
+        4
+      ],
+      "W_hi": [
+        7,
+        4
+      ]
+    },
+    {
+      "index": 4,
+      "W_lo": [
+        7,
+        4
+      ],
+      "W_hi": [
+        3,
+        1
+      ]
+    },
+    {
+      "index": 5,
+      "W_lo": [
+        3,
+        1
+      ],
+      "W_hi": [
+        4,
+        1
+      ]
+    },
+    {
+      "index": 6,
+      "W_lo": [
+        4,
+        1
+      ],
+      "W_hi": [
+        6,
+        1
+      ]
+    }
+  ],
+  "wbounds_reference": {
+    "source_json_path": "scripts/staged_cells_w_low_data.json",
+    "source_json_sha256": "05b5ae66ef8909869f0d31a855ce1e0c0f4f55a51fcff46a913fad2c09ad2953",
+    "metadata": {
+      "algo": "Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW shift_den=128, PddWaste + Dmax, Rust lr-wbounds)",
+      "shift_den": 128,
+      "mit_attribution": "David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)",
+      "total_elapsed_s": 7.65
+    },
+    "B_PB_strict_float": 261.5096,
+    "B_rppW_only_float": 222.8716,
+    "B0_PB_float": 261.5096,
+    "B_scen_float": 222.9076,
+    "B_target_float": 222.9366,
+    "num_intervals": 8,
+    "total_stages": 52,
+    "total_dmax_witnesses": 72,
+    "total_pd_witnesses": 373,
+    "worst_interval": {
+      "index": 6,
+      "W_lo": [
+        2,
+        1
+      ],
+      "W_hi": [
+        53,
+        16
+      ],
+      "B_scen_float": 222.9076
+    },
+    "intervals": [
+      {
+        "index": 0,
+        "W_lo": [
+          1,
+          2
+        ],
+        "W_hi": [
+          7,
+          8
+        ],
+        "S": 7,
+        "B_scen_float": 222.899,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          256,
+          263,
+          249,
+          220,
+          178,
+          128,
+          72,
+          13
+        ]
+      },
+      {
+        "index": 1,
+        "W_lo": [
+          7,
+          8
+        ],
+        "W_hi": [
+          1,
+          1
+        ],
+        "S": 7,
+        "B_scen_float": 222.8878,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          253,
+          260,
+          246,
+          216,
+          174,
+          124,
+          68,
+          9
+        ]
+      },
+      {
+        "index": 2,
+        "W_lo": [
+          1,
+          1
+        ],
+        "W_hi": [
+          9,
+          8
+        ],
+        "S": 6,
+        "B_scen_float": 222.8452,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          250,
+          257,
+          243,
+          213,
+          171,
+          121,
+          65,
+          6
+        ]
+      },
+      {
+        "index": 3,
+        "W_lo": [
+          9,
+          8
+        ],
+        "W_hi": [
+          5,
+          4
+        ],
+        "S": 6,
+        "B_scen_float": 222.7039,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          247,
+          254,
+          239,
+          209,
+          168,
+          118,
+          62,
+          4
+        ]
+      },
+      {
+        "index": 4,
+        "W_lo": [
+          5,
+          4
+        ],
+        "W_hi": [
+          11,
+          8
+        ],
+        "S": 6,
+        "B_scen_float": 222.6679,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          245,
+          251,
+          236,
+          206,
+          165,
+          115,
+          59,
+          1
+        ]
+      },
+      {
+        "index": 5,
+        "W_lo": [
+          11,
+          8
+        ],
+        "W_hi": [
+          2,
+          1
+        ],
+        "S": 6,
+        "B_scen_float": 222.8286,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          154,
+          224,
+          242,
+          239,
+          224,
+          194,
+          153,
+          103,
+          49,
+          17
+        ]
+      },
+      {
+        "index": 6,
+        "W_lo": [
+          2,
+          1
+        ],
+        "W_hi": [
+          53,
+          16
+        ],
+        "S": 11,
+        "B_scen_float": 222.9076,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          150,
+          224,
+          241,
+          233,
+          209,
+          177,
+          136,
+          88,
+          36,
+          7
+        ]
+      },
+      {
+        "index": 7,
+        "W_lo": [
+          53,
+          16
+        ],
+        "W_hi": [
+          6,
+          1
+        ],
+        "S": 3,
+        "B_scen_float": 221.8526,
+        "cells_count": 1,
+        "a_init": [
+          144,
+          128,
+          112,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          144,
+          169,
+          241,
+          233,
+          209,
+          173,
+          125,
+          79,
+          16,
+          0
+        ]
+      }
+    ]
+  }
+}

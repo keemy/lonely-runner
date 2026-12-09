@@ -112,11 +112,14 @@ CREATE TABLE IF NOT EXISTS tasks (
     tight_only INTEGER,
     non_tight INTEGER,
     l1_covers INTEGER,
+    l1_hash TEXT,
     lifts INTEGER,
     cover_nodes INTEGER,
     gpu_nodes INTEGER,
     work_items INTEGER,
     total_work_items INTEGER,
+    binary_sha256 TEXT,
+    git_sha TEXT,
     stdout_line TEXT,
     error_msg TEXT,
     UNIQUE(run_id, n, p, chain, split_depth, shard_idx, shard_total)
@@ -148,6 +151,10 @@ def open_db(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_SQL)
+    existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+    for col, typ in (("l1_hash", "TEXT"), ("binary_sha256", "TEXT"), ("git_sha", "TEXT")):
+        if col not in existing_cols:
+            conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typ}")
     conn.commit()
     return conn
 
@@ -479,11 +486,14 @@ class FleetStore:
                            tight_only = ?,
                            non_tight = ?,
                            l1_covers = ?,
+                           l1_hash = ?,
                            lifts = ?,
                            cover_nodes = ?,
                            gpu_nodes = ?,
                            work_items = ?,
                            total_work_items = ?,
+                           binary_sha256 = ?,
+                           git_sha = ?,
                            stdout_line = ?,
                            error_msg = NULL
                      WHERE task_id = ? AND lease_token = ?
@@ -495,11 +505,14 @@ class FleetStore:
                         payload.get("tight_only"),
                         payload.get("non_tight"),
                         payload.get("l1_covers"),
+                        payload.get("l1_hash"),
                         payload.get("lifts"),
                         payload.get("cover_nodes"),
                         payload.get("gpu_nodes"),
                         payload.get("work_items"),
                         payload.get("total_work_items"),
+                        payload.get("binary_sha256"),
+                        payload.get("git_sha"),
                         payload.get("stdout_line"),
                         task_id,
                         lease_token,
@@ -779,6 +792,13 @@ def main() -> None:
     p_enq.add_argument("--lease-ttl-s", type=float, default=180.0)
     p_enq.add_argument("--max-attempts", type=int, default=5)
     p_enq.add_argument("--priority-mode", choices=["lpt", "asc", "flat"], default="lpt")
+    p_enq.add_argument(
+        "--cascade",
+        nargs="?",
+        const="auto",
+        default=None,
+        help='Smallest-level-first cascade spec (e.g. "auto" or "2,2,5;2,2,7;5,7;2,2,5,7")',
+    )
     p_enq.add_argument("--env", action="append", default=[], help="Extra KEY=VAL solver env override")
     p_enq.add_argument("--notes", default="")
 
@@ -830,6 +850,8 @@ def main() -> None:
             primes = pick_primes_via_wbounds(args.wbounds, k, bound, d_val, p_min, exclude)
 
         env_overrides: Dict[str, str] = {}
+        if args.cascade:
+            env_overrides["LR_CASCADE"] = args.cascade
         for kv in args.env:
             key, val = kv.split("=", 1)
             env_overrides[key] = val

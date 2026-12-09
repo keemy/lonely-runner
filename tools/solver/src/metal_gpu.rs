@@ -51,7 +51,9 @@ pub struct GpuParams {
 pub struct GpuWorkItem {
     pub covered: [u32; ITEM_WORDS],
     pub forb: [u32; ITEM_WORDS],
-    pub acc: [u16; 24],
+    pub acc: [u16; 22],
+    pub tau: u16,
+    pub t2: u16,
     pub rem: u16,
     pub depth: u16,
     pub branch_t: u16,
@@ -66,8 +68,10 @@ impl GpuWorkItem {
     #[inline]
     pub fn with_rho(mut self, rho: u16) -> Self {
         self.rho = rho;
-        self.sigma = 0;
+        self.sigma = 0xFFFF;
         self.t1 = 0xFFFF;
+        self.tau = 0xFFFF;
+        self.t2 = 0xFFFF;
         self
     }
 
@@ -76,6 +80,18 @@ impl GpuWorkItem {
         self.rho = rho;
         self.sigma = sigma;
         self.t1 = t1;
+        self.tau = 0xFFFF;
+        self.t2 = 0xFFFF;
+        self
+    }
+
+    #[inline]
+    pub fn with_o5(mut self, rho: u16, sigma: u16, t1: u16, tau: u16, t2: u16) -> Self {
+        self.rho = rho;
+        self.sigma = sigma;
+        self.t1 = t1;
+        self.tau = tau;
+        self.t2 = t2;
         self
     }
 
@@ -94,20 +110,22 @@ impl GpuWorkItem {
             forb32[2 * i] = forb.w[i] as u32;
             forb32[2 * i + 1] = (forb.w[i] >> 32) as u32;
         }
-        let mut acc16 = [0u16; 24];
-        for i in 0..depth.min(24) {
+        let mut acc16 = [0u16; 22];
+        for i in 0..depth.min(22) {
             acc16[i] = acc[i] as u16;
         }
         Self {
             covered: cov32,
             forb: forb32,
             acc: acc16,
+            tau: 0xFFFF,
+            t2: 0xFFFF,
             rem: rem as u16,
             depth: depth as u16,
             branch_t: 0xFFFF,
             cand_pos: 0,
             rho: 0,
-            sigma: 0,
+            sigma: 0xFFFF,
             t1: 0xFFFF,
             _pad: 0,
         }
@@ -128,20 +146,22 @@ impl GpuWorkItem {
             forb32[2 * i] = forb.w[i] as u32;
             forb32[2 * i + 1] = (forb.w[i] >> 32) as u32;
         }
-        let mut acc16 = [0u16; 24];
-        for i in 0..depth.min(24) {
+        let mut acc16 = [0u16; 22];
+        for i in 0..depth.min(22) {
             acc16[i] = acc[i] as u16;
         }
         Self {
             covered: cov32,
             forb: forb32,
             acc: acc16,
+            tau: 0xFFFF,
+            t2: 0xFFFF,
             rem: rem as u16,
             depth: depth as u16,
             branch_t: 0xFFFF,
             cand_pos: 0,
             rho: 0,
-            sigma: 0,
+            sigma: 0xFFFF,
             t1: 0xFFFF,
             _pad: 0,
         }
@@ -555,9 +575,11 @@ impl MetalDfsContext {
                     std::ptr::copy_nonoverlapping(
                         it.acc.as_ptr() as *const u8,
                         base.add(knw * 8),
-                        48,
+                        44,
                     );
-                    let tail: [u16; 8] = [
+                    let tail: [u16; 10] = [
+                        it.tau,
+                        it.t2,
                         it.rem,
                         it.depth,
                         it.branch_t,
@@ -569,8 +591,8 @@ impl MetalDfsContext {
                     ];
                     std::ptr::copy_nonoverlapping(
                         tail.as_ptr() as *const u8,
-                        base.add(knw * 8 + 48),
-                        16,
+                        base.add(knw * 8 + 44),
+                        20,
                     );
                 }
             }
@@ -684,8 +706,8 @@ impl MetalDfsContext {
                         let base = ov_ptr.add(idx * stride);
                         let mut covered = [0u32; ITEM_WORDS];
                         let mut forb = [0u32; ITEM_WORDS];
-                        let mut acc = [0u16; 24];
-                        let mut tail = [0u16; 8];
+                        let mut acc = [0u16; 22];
+                        let mut tail = [0u16; 10];
                         std::ptr::copy_nonoverlapping(
                             base,
                             covered.as_mut_ptr() as *mut u8,
@@ -699,25 +721,27 @@ impl MetalDfsContext {
                         std::ptr::copy_nonoverlapping(
                             base.add(knw * 8),
                             acc.as_mut_ptr() as *mut u8,
-                            48,
+                            44,
                         );
                         std::ptr::copy_nonoverlapping(
-                            base.add(knw * 8 + 48),
+                            base.add(knw * 8 + 44),
                             tail.as_mut_ptr() as *mut u8,
-                            16,
+                            20,
                         );
                         ov_out.push(GpuWorkItem {
                             covered,
                             forb,
                             acc,
-                            rem: tail[0],
-                            depth: tail[1],
-                            branch_t: tail[2],
-                            cand_pos: tail[3],
-                            rho: tail[4],
-                            sigma: tail[5],
-                            t1: tail[6],
-                            _pad: tail[7],
+                            tau: tail[0],
+                            t2: tail[1],
+                            rem: tail[2],
+                            depth: tail[3],
+                            branch_t: tail[4],
+                            cand_pos: tail[5],
+                            rho: tail[6],
+                            sigma: tail[7],
+                            t1: tail[8],
+                            _pad: tail[9],
                         });
                     }
                 }

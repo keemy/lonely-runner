@@ -67,6 +67,7 @@ fn main() {
         // Ordered heaviest-first (simd_nw20..fast_nw4) to minimize parallel tail latency.
         const KERNEL_TUS: &[(&str, &str)] = &[
             ("simd_nw20", "LR_CUDA_TU_SIMD_NW20"),
+            ("simd_nw20_u8", "LR_CUDA_TU_SIMD_NW20_U8"),
             ("simd_nw16", "LR_CUDA_TU_SIMD_NW16"),
             ("simd_nw14", "LR_CUDA_TU_SIMD_NW14"),
             ("simd_nw12", "LR_CUDA_TU_SIMD_NW12"),

@@ -58,12 +58,23 @@ def replay_shard(
     row: sqlite3.Row,
     threads: int,
     use_gpu: bool,
+    ref_cpu: bool = False,
 ) -> Dict[str, Any]:
     env = os.environ.copy()
     task_env = json.loads(row["env_json"])
     for k, v in task_env.items():
         env[str(k)] = str(v)
-    env["LR_GPU"] = "1" if use_gpu else "0"
+    if ref_cpu:
+        env["LR_GPU"] = "0"
+        env["LR_WGAIN"] = "0"
+        env["LR_HW"] = "0"
+        env["LR_CLIQUE"] = "0"
+        env["LR_BRANCH"] = "0"
+        env["LR_DUALINH"] = "0"
+        env["LR_IRRED"] = "0"
+        env["LR_NOGOOD"] = "0"
+    else:
+        env["LR_GPU"] = "1" if use_gpu else "0"
     env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
@@ -102,6 +113,7 @@ def audit_run(
     replay_gpu: bool,
     skip_replay: bool,
     strict_lifts: bool = False,
+    ref_cpu: bool = False,
 ) -> Tuple[bool, Dict[str, Any]]:
     run_id = run_row["run_id"]
     rows = conn.execute(
@@ -165,12 +177,19 @@ def audit_run(
             if r["status"] == "done":
                 done_rows.append(r)
 
+        p_hashes = [r["l1_hash"] for r in p_rows if "l1_hash" in r.keys() and r["l1_hash"]]
+        p_l1_hash = (
+            f"{sum(int(h, 16) for h in p_hashes) % (1 << 128):032x}"
+            if len(p_hashes) == len(p_rows) and len(p_rows) > 0
+            else None
+        )
         prime_summaries.append({
             "p": p,
             "shards": n_shards,
             "done": len(p_rows) - len(not_done),
             "wall_s": round(sum((r["wall_s"] or 0.0) for r in p_rows), 2),
             "l1_covers": sum((r["l1_covers"] or 0) for r in p_rows),
+            "l1_hash": p_l1_hash,
             "lifts": sum((r["lifts"] or 0) for r in p_rows),
             "cover_nodes": sum((r["cover_nodes"] or 0) for r in p_rows),
             "gpu_nodes": sum((r["gpu_nodes"] or 0) for r in p_rows),
@@ -206,11 +225,14 @@ def audit_run(
             flush=True,
         )
         for r in sampled:
-            rep = replay_shard(solver_bin, r, threads=threads, use_gpu=replay_gpu)
+            rep = replay_shard(solver_bin, r, threads=threads, use_gpu=replay_gpu, ref_cpu=ref_cpu)
             diffs: List[str] = []
             # Mathematically invariant fields across CPU / Metal / CUDA & CPU-steal ratios.
             # (`lifts` includes fast-lift heuristic counts that can vary slightly with acc[] leaf order.)
             check_fields = ["verdict", "l1_covers", "tight_only", "non_tight", "work_items", "total_work_items"]
+            rec_l1_hash = r["l1_hash"] if "l1_hash" in r.keys() else None
+            if rec_l1_hash is not None:
+                check_fields.append("l1_hash")
             if strict_lifts:
                 check_fields.append("lifts")
             for field in check_fields:
@@ -231,10 +253,13 @@ def audit_run(
                 "p": r["p"],
                 "shard": f"{r['shard_idx']}/{r['shard_total']}",
                 "worker_id": r["worker_id"],
+                "ref_cpu": ref_cpu,
                 "worker_wall_s": round(r["wall_s"] or 0.0, 2),
                 "replay_wall_s": round(rep["wall_s"], 2),
                 "verdict": rep["verdict"],
                 "l1_covers": rep["l1_covers"],
+                "recorded_l1_hash": rec_l1_hash,
+                "replay_l1_hash": rep.get("l1_hash"),
                 "worker_lifts": r["lifts"],
                 "replay_lifts": rep["lifts"],
                 "lifts_delta": lifts_delta,
@@ -286,6 +311,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261208)
     ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
     ap.add_argument("--replay-cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of Metal GPU")
+    ap.add_argument("--ref-cpu", action="store_true", help="Minimal scalar CPU reference replay (disables GPU, WGAIN, HW, CLIQUE, BRANCH, DUALINH, IRRED, NOGOOD)")
     ap.add_argument("--strict-lifts", action="store_true", help="Also require exact lifts equality (only valid for same-kernel no-steal replay)")
     ap.add_argument("--skip-replay", action="store_true", help="Check completeness/partition/threshold only")
     ap.add_argument("--emit-json", default=None, help="Write full JSON audit report to file")
@@ -314,9 +340,10 @@ def main() -> None:
             replay_max_wall_s=args.replay_max_wall_s,
             seed=args.seed,
             threads=args.threads,
-            replay_gpu=not args.replay_cpu,
+            replay_gpu=not args.replay_cpu and not args.ref_cpu,
             skip_replay=args.skip_replay,
             strict_lifts=args.strict_lifts,
+            ref_cpu=args.ref_cpu,
         )
         reports.append(rep)
         all_passed = all_passed and passed

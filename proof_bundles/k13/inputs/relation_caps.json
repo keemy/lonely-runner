@@ -1,0 +1,9 @@
+{
+  "schema": "lr-relation-caps-v1",
+  "k": 13,
+  "n": 12,
+  "track": "P",
+  "relation_caps_required": false,
+  "note": "Pure r = 0 W-sliced certificates (no rank r >= 3 RelationCaps required).",
+  "rows": []
+}
