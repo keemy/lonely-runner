@@ -200,7 +200,7 @@ void *lr_metal_init(
         const char *kernel_name = "cover_dfs_simd_nw20";
         const char *fast_kernel_name = "cover_dfs_fast_nw20";
         uint32_t sgs_per_tg = 2;
-        uint32_t fast_sgs_per_tg = 3;
+        uint32_t fast_sgs_per_tg = 4;
         if (kernel_nw <= 4) {
             kernel_nw = 4;
             kernel_name = "cover_dfs_simd_nw4";
@@ -248,7 +248,7 @@ void *lr_metal_init(
             kernel_name = "cover_dfs_simd_nw16";
             fast_kernel_name = "cover_dfs_fast_nw16";
             sgs_per_tg = 2;
-            fast_sgs_per_tg = 3;
+            fast_sgs_per_tg = 4;
         } else {
             kernel_nw = 20;
             fast_sgs_per_tg = 3;

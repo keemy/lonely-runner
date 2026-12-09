@@ -159,9 +159,8 @@ struct alignas(8) FastSgScratch {
     uint16_t t1;
     uint16_t tau;
     uint16_t t2;
-    uint16_t w[MAX_H];
     int32_t g[MAX_H];
-    static constexpr uint32_t CH_CAP = (MAX_H < 192u) ? MAX_H : 192u;
+    static constexpr uint32_t CH_CAP = (MAX_H <= 320u) ? 128u : ((MAX_H <= 512u) ? 96u : 88u);
     union {
         uint32_t ch_pack[CH_CAP];
         uint32_t ch_packed[64];
@@ -171,6 +170,7 @@ struct alignas(8) FastSgScratch {
 #if LR_CUDA_SIB_IN_SMEM
     uint32_t stk_sib_vd[MAX_STACK - 1][32];
 #endif
+    uint8_t w[MAX_H];
 };
 
 // ---------------- Host Launcher Declarations (Split-TU Build) ----------------
@@ -1096,6 +1096,12 @@ __device__ void cover_dfs_impl(
                         if (cur_leaves + leaf_margin >= params.max_leaves
                             || cur_ov + ov_margin >= params.max_overflow) {
                             spill = true;
+                        }
+                        if (!spill && ((params.gpu_flags & 536870912u) != 0u) && params.num_items >= 2048u && iters >= 64u) {
+                            uint32_t cur_claimed = global_load_relaxed_u32(&ctrl[0]);
+                            if (cur_claimed >= params.num_items) {
+                                spill = true;
+                            }
                         }
                     }
                     do_spill_u = spill ? 1u : 0u;
@@ -2689,7 +2695,8 @@ __device__ __forceinline__ uint32_t refresh_min_deg_only(
     const uint32_t *forb,
     const uint32_t * __restrict__ coverer_bits_soa,
     uint32_t half_p,
-    uint32_t lane
+    uint32_t lane,
+    uint32_t early_deg = 0u
 ) {
     uint32_t best_packed = 0xFFFFFFFFu;
     #pragma unroll 1
@@ -2711,6 +2718,12 @@ __device__ __forceinline__ uint32_t refresh_min_deg_only(
             uint32_t dc = lr_min_u32(d, 255u);
             uint32_t pk = (dc << 10) | t;
             if (pk < best_packed) best_packed = pk;
+        }
+        if (early_deg != 0u) {
+            uint32_t cur_min = warp_min_u32(best_packed);
+            if ((cur_min >> 10) <= early_deg) {
+                return cur_min;
+            }
         }
     }
     return warp_min_u32(best_packed);
@@ -3033,6 +3046,12 @@ __device__ void cover_dfs_fast_impl(
                             || cur_ov + ov_margin >= params.max_overflow) {
                             spill = true;
                         }
+                        if (!spill && ((params.gpu_flags & 536870912u) != 0u) && params.num_items >= 2048u && iters >= 64u) {
+                            uint32_t cur_claimed = global_load_relaxed_u32(&ctrl[0]);
+                            if (cur_claimed >= params.num_items) {
+                                spill = true;
+                            }
+                        }
                     }
                     do_spill_u = spill ? 1u : 0u;
                 }
@@ -3186,7 +3205,7 @@ __device__ void cover_dfs_fast_impl(
                         if (ukw != 0u) pre_any_uc = true;
                         uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
                         if (is_uc) {
-                            sg.w[t] = (uint16_t)wt;
+                            sg.w[t] = (uint8_t)wt;
                             my_pre_sum += wt;
                         }
                         uint32_t off, cnt;
@@ -3195,7 +3214,7 @@ __device__ void cover_dfs_fast_impl(
                             sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
                         }
                         n_pre_ch += cnt;
-                        if (MAX_H > 192u && n_pre_ch > 160u) {
+                        if (n_pre_ch > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                             flush_ch_pack_rare<false, MAX_H>(n_pre_ch, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                         }
                     }
@@ -3368,8 +3387,11 @@ __device__ void cover_dfs_fast_impl(
                             break;
                         }
 
+                        uint32_t early_d = ((params.gpu_flags & 1073741824u) != 0u)
+                            ? ((F.rem == 2u && ((params.gpu_flags & 33554432u) != 0u) && !use_o4 && !use_o5) ? 3u : 1u)
+                            : 0u;
                         uint32_t g_pk = refresh_min_deg_only<NW, MAX_H>(
-                            sg.uc, cur_forb, coverer_bits_soa, params.half_p, lane
+                            sg.uc, cur_forb, coverer_bits_soa, params.half_p, lane, early_d
                         );
                         min_deg = g_pk >> 10;
                         chosen_bt = g_pk & 1023u;
@@ -3611,8 +3633,8 @@ __device__ void cover_dfs_fast_impl(
                                         if (ukw != 0u) {
                                             uint32_t t = lane + (k << 5);
                                             if (t < params.half_p && ((ukw >> lane) & 1u) != 0u) {
-                                                sg.w[t] = 64u;
-                                                my_sum_w += 64u;
+                                                sg.w[t] = 32u;
+                                                my_sum_w += 32u;
                                             }
                                         }
                                     }
@@ -3623,9 +3645,9 @@ __device__ void cover_dfs_fast_impl(
                                     for (uint32_t k = 0u; k < NW; k++) {
                                         uint32_t t = lane + (k << 5);
                                         if (t < params.half_p) {
-                                            sg.w[t] = 64u;
+                                            sg.w[t] = 32u;
                                             if (((sg.uc[k] >> lane) & 1u) != 0u) {
-                                                my_sum_w += 64u;
+                                                my_sum_w += 32u;
                                             }
                                         }
                                     }
@@ -3643,7 +3665,7 @@ __device__ void cover_dfs_fast_impl(
                                         bool is_uc = (t < params.half_p) && (((ukw >> lane) & 1u) != 0u);
                                         uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
                                         if (is_uc) {
-                                            sg.w[t] = (uint16_t)wt;
+                                            sg.w[t] = (uint8_t)wt;
                                             my_sum_w += wt;
                                         }
                                         uint32_t off, cnt;
@@ -3652,7 +3674,7 @@ __device__ void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
                                         }
                                         n_ch += cnt;
-                                        if (MAX_H > 192u && n_ch > 160u) {
+                                        if (n_ch > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                                             flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                                         }
                                     }
@@ -3696,13 +3718,13 @@ __device__ void cover_dfs_fast_impl(
                                         uint32_t old_wt = lr_max_u32(1u, (uint32_t)sg.w[t]);
                                         uint32_t new_wt = old_wt;
                                         if (((zw >> lane) & 1u) != 0u) {
-                                            new_wt = lr_min_u32(old_wt + lr_max_u32(1u, old_wt >> sh), 2048u);
+                                            new_wt = lr_min_u32(old_wt + lr_max_u32(1u, old_wt >> sh), 255u);
                                         } else {
                                             uint32_t d1 = old_wt >> (sh + 1u);
                                             uint32_t dec = d1 + ((((g3 >> lane) & 1u) != 0u) ? d1 : 0u);
                                             new_wt = (old_wt > dec + 1u) ? (old_wt - dec) : 1u;
                                         }
-                                        sg.w[t] = (uint16_t)new_wt;
+                                        sg.w[t] = (uint8_t)new_wt;
                                         dwt = (int32_t)new_wt - (int32_t)old_wt;
                                         my_dsum += dwt;
                                         if (new_wt > my_mw) my_mw = new_wt;
@@ -3714,12 +3736,12 @@ __device__ void cover_dfs_fast_impl(
                                         sg.u.ch_pack[n_ch + off] = ((uint32_t)(uint16_t)(int16_t)dwt << 16) | t;
                                     }
                                     n_ch += cnt;
-                                    if (MAX_H > 192u && n_ch > 160u) {
+                                    if (n_ch > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                                         flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                                     }
                                 }
                                 uint32_t g_mw = warp_max_u32(my_mw);
-                                if (g_mw > 1536u) {
+                                if (g_mw > 192u) {
                                     uint32_t my_sum_w = 0u;
                                     n_ch = 0u;
                                     #pragma unroll
@@ -3734,7 +3756,7 @@ __device__ void cover_dfs_fast_impl(
                                         uint32_t wt = 0u;
                                         if (t < params.half_p) {
                                             wt = lr_max_u32(1u, ((uint32_t)sg.w[t]) >> 1);
-                                            sg.w[t] = (uint16_t)wt;
+                                            sg.w[t] = (uint8_t)wt;
                                             if (((sg.uc[tw] >> lane) & 1u) != 0u) {
                                                 is_uc = true;
                                                 my_sum_w += wt;
@@ -3746,7 +3768,7 @@ __device__ void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
                                         }
                                         n_ch += cnt;
-                                        if (MAX_H > 192u && n_ch > 160u) {
+                                        if (n_ch > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                                             flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                                         }
                                     }
@@ -3769,7 +3791,7 @@ __device__ void cover_dfs_fast_impl(
                                             if (uw != 0u) cnt += lr_popcnt(lr_ldg(&masks_soa[w * MAX_H + v]) & uw);
                                         }
                                     }
-                                    sg.g[v] = (int32_t)(cnt << 6);
+                                    sg.g[v] = (int32_t)(cnt << 5);
                                 }
                                 __syncwarp(FULL_MASK);
                             } else if (n_ch > 0u) {
@@ -3845,7 +3867,8 @@ __device__ void cover_dfs_fast_impl(
                             }
                             if (any_del_total || (((params.gpu_flags & 2097152u) != 0u) && casc == 0u)) {
                                 uint32_t g_pk2 = refresh_min_deg_only<NW, MAX_H>(
-                                    sg.uc, cur_forb, coverer_bits_soa, params.half_p, lane
+                                    sg.uc, cur_forb, coverer_bits_soa, params.half_p, lane,
+                                    ((params.gpu_flags & 1073741824u) != 0u) ? 1u : 0u
                                 );
                                 min_deg = g_pk2 >> 10;
                                 chosen_bt = g_pk2 & 1023u;
@@ -3947,7 +3970,7 @@ __device__ void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_dwm + off] = ((uint32_t)sg.w[t] << 16) | t;
                                         }
                                         n_dwm += cnt;
-                                        if (MAX_H > 192u && n_dwm > 160u) {
+                                        if (n_dwm > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                                             flush_ch_pack_rare<true, MAX_H>(n_dwm, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                                             dwm_flushed = true;
                                         }
@@ -3989,7 +4012,7 @@ __device__ void cover_dfs_fast_impl(
                                                     sg.u.ch_pack[n_rst + off] = ((uint32_t)sg.w[t] << 16) | t;
                                                 }
                                                 n_rst += cnt;
-                                                if (MAX_H > 192u && n_rst > 160u) {
+                                                if (n_rst > FastSgScratch<NW, MAX_H>::CH_CAP - 32u) {
                                                     flush_ch_pack_rare<false, MAX_H>(n_rst, sg.u.ch_pack, coverers_soa, params.max_cov_deg, params.cov_uniform_deg, lane, sg.g);
                                                 }
                                             }
