@@ -151,6 +151,9 @@ trait BitMask: Copy + Eq + Default + Send + Sync {
     fn clear_bit(&mut self, idx: usize);
     fn set_bit(&mut self, idx: usize);
     fn get_bit(self, idx: usize) -> bool;
+    fn get_u16_chunk(self, blk: usize) -> u16;
+    fn get_nib(self, nib: usize) -> u8;
+    fn clear_u16_chunk(&mut self, blk: usize, mask: u16);
     fn for_each_bit(self, f: impl FnMut(usize));
 }
 
@@ -207,6 +210,18 @@ impl BitMask for u128 {
     #[inline(always)]
     fn get_bit(self, idx: usize) -> bool {
         ((self >> idx) & 1) != 0
+    }
+    #[inline(always)]
+    fn get_u16_chunk(self, blk: usize) -> u16 {
+        (self >> (blk << 4)) as u16
+    }
+    #[inline(always)]
+    fn get_nib(self, nib: usize) -> u8 {
+        ((self >> (nib << 2)) & 0xF) as u8
+    }
+    #[inline(always)]
+    fn clear_u16_chunk(&mut self, blk: usize, mask: u16) {
+        *self &= !((mask as u128) << (blk << 4));
     }
     #[inline(always)]
     fn for_each_bit(mut self, mut f: impl FnMut(usize)) {
@@ -301,6 +316,24 @@ impl BitMask for Mask256 {
     #[inline(always)]
     fn get_bit(self, idx: usize) -> bool {
         ((self.0[idx >> 6] >> (idx & 63)) & 1) != 0
+    }
+    #[inline(always)]
+    fn get_u16_chunk(self, blk: usize) -> u16 {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        (self.0[w] >> sh) as u16
+    }
+    #[inline(always)]
+    fn get_nib(self, nib: usize) -> u8 {
+        let w = nib >> 4;
+        let sh = (nib & 15) << 2;
+        ((self.0[w] >> sh) & 0xF) as u8
+    }
+    #[inline(always)]
+    fn clear_u16_chunk(&mut self, blk: usize, mask: u16) {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        self.0[w] &= !((mask as u64) << sh);
     }
     #[inline(always)]
     fn for_each_bit(self, mut f: impl FnMut(usize)) {
@@ -585,7 +618,8 @@ fn sat_enumerate(
             }
             i += 1;
         }
-        // Optional half-period clause at e=1: at least one coordinate must be even
+        // Optional half-period clause at e=1: at least one coordinate must be even,
+        // and for n >= 3 at least two coordinates must be odd (else closed by all-even or d=2 W).
         if require_any_even {
             let even_if_zero = all_vars & !even_if_one;
             let any_even_sat =
@@ -601,6 +635,23 @@ fn sat_enumerate(
                         val |= rem;
                     }
                     changed = true;
+                }
+            }
+            if n >= 3 {
+                let fixed_odd = (val & even_if_zero) | ((assigned & !val) & even_if_one);
+                let n_odd = fixed_odd.count_ones();
+                if n_odd < 2 {
+                    let rem = all_vars & !assigned;
+                    let n_rem = rem.count_ones();
+                    if n_odd + n_rem < 2 {
+                        return true; // conflict: cannot reach 2 odd coords (closed by all-even / d=2 W)
+                    }
+                    if n_odd + n_rem == 2 && n_rem > 0 {
+                        // All remaining unassigned vars must be odd!
+                        assigned |= rem;
+                        val |= rem & even_if_zero;
+                        changed = true;
+                    }
                 }
             }
         }
@@ -658,30 +709,78 @@ fn sat_enumerate(
 // ============================================================================
 
 struct PrimeTables<M: BitMask> {
+    p: u32,
     h: usize,
     all_times: M,
     /// `cov[x]` = bitmask of folded times `t in 1..=h` covered by `x in 1..=h` (0-indexed: `x-1`, `t-1`).
     cov: Vec<M>,
     /// `time_cands[t]` = bitmask of classes `x in 1..=h` covering time `t`.
     time_cands: Vec<M>,
-    /// `ratio[x * h + y]` = `fold_p(x^{-1} * y)` for `x, y in 1..=h` (0-indexed).
+    /// `coverers[t]` = sorted list of 1-based classes `x in 1..=h` covering time `t`.
+    coverers: Vec<Vec<u16>>,
+    /// `ratio[x * h + y]` = `fold_p((x+1)^{-1} * (y+1))` for `x, y in 0..h` (1-based value in `1..=h`).
     ratio: Vec<u16>,
+    /// `prod[x * h + y]` = `fold_p((x+1) * (y+1))` for `x, y in 0..h` (1-based value in `1..=h`).
+    prod: Vec<u16>,
+    /// O3/O4/O5 orderly symmetry tables:
+    /// `root_t0` = root MRV uncovered time after choosing `{1}` (`usize::MAX` if `{1}` covers all).
+    root_t0: usize,
+    /// `root_rank[xi]` = index of `xi + 1` in `coverers[root_t0]`, or `u16::MAX`.
+    root_rank: Vec<u16>,
+    /// `tau1_time[rho]` = depth-2 MRV uncovered time after `{1, r_rho}` with `R_{<rho}` forbidden.
+    tau1_time: Vec<usize>,
+    /// `rank1[rho][xi]` = index of `xi + 1` in `coverers[tau1_time[rho]]`, or `u16::MAX`.
+    rank1: Vec<Vec<u16>>,
     /// For `e = 1` (`2p`): `e1_cov0[x]` = odd times `2*idx+1` (`idx < h`) covered by `lift0 = x`,
     /// `e1_cov1[x]` = odd times covered by `lift1 = p - x`.
     e1_cov0: Vec<M>,
     e1_cov1: Vec<M>,
     e1_any: Vec<M>,
+    /// Precomputed nibble-LUT tables for SIMD weighted-gain `(B)/(E)` pruning:
+    /// `n_v_pad` = `h` rounded up to multiple of 16 (`<= 256`), `n_blks = n_v_pad / 16`,
+    /// `n_nibs = (h + 3) / 4` (`<= 64`).
+    n_v_pad: usize,
+    n_blks: usize,
+    n_nibs: usize,
+    max_cov_deg: usize,
+    /// `mask_nibs[nib * n_v_pad + xi]` = 4-bit nibble `(cov[xi] >> (4 * nib)) & 0xF`.
+    mask_nibs: Vec<u8>,
+    /// Precomputed inverse-degree weights `(512 / d).max(1)` for `d in 1..=256`.
+    inv_deg_u16: [u16; 257],
     /// `wshift` table for dyadic divisors.
     wshift: WShiftTable,
 }
 
 impl<M: BitMask> PrimeTables<M> {
+    fn pick_mrv_time_raw(
+        all_times: M,
+        time_cands: &[M],
+        cov: M,
+        forb: M,
+    ) -> Option<(usize, u32)> {
+        let uncov = all_times.and_not(cov);
+        if uncov.is_zero() {
+            return None;
+        }
+        let mut best_t = usize::MAX;
+        let mut best_deg = u32::MAX;
+        uncov.for_each_bit(|ti| {
+            let deg = time_cands[ti].and_not(forb).count_ones();
+            if deg < best_deg {
+                best_deg = deg;
+                best_t = ti;
+            }
+        });
+        Some((best_t, best_deg))
+    }
+
     fn new(n: usize, p: u32) -> Self {
         let h = ((p - 1) / 2) as usize;
         assert!(h <= M::CAP, "h={h} exceeds mask capacity {}", M::CAP);
         let all_times = M::all_bits(h);
         let mut cov = vec![M::zero(); h];
         let mut time_cands = vec![M::zero(); h];
+        let mut coverers = vec![Vec::new(); h];
         for xi in 0..h {
             let x = (xi + 1) as u32;
             let mut m = M::zero();
@@ -690,23 +789,59 @@ impl<M: BitMask> PrimeTables<M> {
                 if covers_time(n as u32, t, p, x) {
                     m.set_bit(ti);
                     time_cands[ti].set_bit(xi);
+                    coverers[ti].push(x as u16);
                 }
             }
             cov[xi] = m;
         }
-        // Ratio table: ratio[xi * h + yi] = fold_p((xi+1)^{-1} * (yi+1))
+        // Ratio and product tables:
+        // ratio[xi * h + yi] = fold_p((xi+1)^{-1} * (yi+1))
+        // prod[xi * h + yi]  = fold_p((xi+1) * (yi+1))
         let mut invs = vec![0u32; h];
         for xi in 0..h {
             invs[xi] = mod_inv((xi + 1) as u32, p).unwrap();
         }
         let mut ratio = vec![0u16; h * h];
+        let mut prod = vec![0u16; h * h];
         for xi in 0..h {
             let inv = invs[xi] as u64;
+            let x_val = (xi + 1) as u64;
             let row = xi * h;
             for yi in 0..h {
-                ratio[row + yi] = fold_mod(inv * ((yi + 1) as u64), p as u64) as u16;
+                let y_val = (yi + 1) as u64;
+                ratio[row + yi] = fold_mod(inv * y_val, p as u64) as u16;
+                prod[row + yi] = fold_mod(x_val * y_val, p as u64) as u16;
             }
         }
+
+        // O3/O4 root_t0, root_rank, tau1_time, rank1 (matching lr-solver LR_ORDERLY=5)
+        let mut root_t0 = usize::MAX;
+        let mut root_rank = vec![u16::MAX; h];
+        let mut tau1_time = Vec::new();
+        let mut rank1 = Vec::new();
+        if let Some((t0, _)) = Self::pick_mrv_time_raw(all_times, &time_cands, cov[0], M::zero()) {
+            root_t0 = t0;
+            for (i, &v16) in coverers[t0].iter().enumerate() {
+                root_rank[(v16 - 1) as usize] = i as u16;
+            }
+            let mut f = M::zero();
+            for &r16 in &coverers[t0] {
+                let ri = (r16 - 1) as usize;
+                let cov1 = cov[0].or(cov[ri]);
+                let mut rk = vec![u16::MAX; h];
+                let mut t1 = usize::MAX;
+                if let Some((t, _)) = Self::pick_mrv_time_raw(all_times, &time_cands, cov1, f) {
+                    t1 = t;
+                    for (i, &v16) in coverers[t].iter().enumerate() {
+                        rk[(v16 - 1) as usize] = i as u16;
+                    }
+                }
+                tau1_time.push(t1);
+                rank1.push(rk);
+                f.set_bit(ri);
+            }
+        }
+
         // Level-1 (mod 2p) odd-time coverage bitmasks
         let two_p = 2 * p;
         let mut e1_cov0 = vec![M::zero(); h];
@@ -731,70 +866,1233 @@ impl<M: BitMask> PrimeTables<M> {
             e1_any[xi] = m0.or(m1);
         }
 
+        // Precompute nibble-LUT matrix `mask_nibs[nib * n_v_pad + xi]` for SIMD wgain
+        let n_v_pad = (h + 15) & !15;
+        let n_blks = n_v_pad >> 4;
+        let n_nibs = (h + 3) >> 2;
+        let mut mask_nibs = vec![0u8; n_nibs * n_v_pad];
+        let mut max_cov_deg = 0usize;
+        for xi in 0..h {
+            let deg = cov[xi].count_ones() as usize;
+            if deg > max_cov_deg {
+                max_cov_deg = deg;
+            }
+            for nib in 0..n_nibs {
+                mask_nibs[nib * n_v_pad + xi] = cov[xi].get_nib(nib);
+            }
+        }
+        let mut inv_deg_u16 = [0u16; 257];
+        // Scale 4096 gives 8x finer precision than 512 while keeping max_cov_deg * (4096/2) safely < 65535
+        // (clamp to 2048 max per time so even large max_cov_deg never overflows u16).
+        let w_cap = (30000 / max_cov_deg.max(1)).clamp(256, 2048);
+        for d in 1..=256 {
+            inv_deg_u16[d] = (4096 / d).clamp(1, w_cap) as u16;
+        }
+
         Self {
+            p,
             h,
             all_times,
             cov,
             time_cands,
+            coverers,
             ratio,
+            prod,
+            root_t0,
+            root_rank,
+            tau1_time,
+            rank1,
             e1_cov0,
             e1_cov1,
             e1_any,
+            n_v_pad,
+            n_blks,
+            n_nibs,
+            max_cov_deg,
+            mask_nibs,
+            inv_deg_u16,
             wshift: WShiftTable::new(n as u32),
         }
     }
 
-    /// True iff `c` (1-based sorted values in `1..=h` with `c[0] == 1`) is the lexicographically
-    /// smallest representative of its `(Z/pZ)^*` unit orbit, with `c[1]` short-circuiting.
+    /// Computes the orbit-invariant 128-bit hash of the lexicographically smallest
+    /// `(Z/pZ)^*` unit-orbit representative of `c`.
+    /// This ensures `l1_hash` is bit-for-bit identical across all symmetry-breaking
+    /// orderings (O2/O3/O4/O5), scalar vs SIMD wgain, thread counts, and shards.
     #[inline]
-    fn is_canonical_cover(&self, c: &[u32]) -> bool {
+    fn canon_lex_min_hash(&self, c: &[u32]) -> u128 {
         let len = c.len();
         if len <= 1 {
-            return true;
+            return l1_tuple_hash128(self.p, c);
         }
-        let c1 = c[1] as u16;
-        let mut tmp = [0u32; MAX_N];
-        for &x in &c[1..] {
-            let row = ((x - 1) as usize) * self.h;
-            let mut has_tie = false;
-            for &y in c.iter() {
-                let r = self.ratio[row + (y - 1) as usize];
-                if r > 1 {
-                    if r < c1 {
-                        return false;
-                    }
-                    if r == c1 {
-                        has_tie = true;
+        let h = self.h;
+        // Pass 1: find the minimum second element `min_r` across all copies `x^{-1} c`
+        let mut min_r = u16::MAX;
+        for &x in c {
+            let row = ((x - 1) as usize) * h;
+            for &y in c {
+                if y != x {
+                    let r = self.ratio[row + (y - 1) as usize];
+                    if r < min_r {
+                        min_r = r;
                     }
                 }
             }
-            if !has_tie {
+        }
+        // Pass 2: materialize & sort only copies achieving `min_r`
+        let mut best = [u32::MAX; MAX_N];
+        let mut tmp = [0u32; MAX_N];
+        for &x in c {
+            let row = ((x - 1) as usize) * h;
+            let mut has_min = false;
+            for &y in c {
+                if y != x && self.ratio[row + (y - 1) as usize] == min_r {
+                    has_min = true;
+                    break;
+                }
+            }
+            if !has_min {
                 continue;
             }
             for (dst, &y) in tmp[..len].iter_mut().zip(c.iter()) {
                 *dst = self.ratio[row + (y - 1) as usize] as u32;
             }
             tmp[..len].sort_unstable();
-            if tmp[..len] < *c {
+            if tmp[..len] < best[..len] {
+                best[..len].copy_from_slice(&tmp[..len]);
+            }
+        }
+        l1_tuple_hash128(self.p, &best[..len])
+    }
+
+    /// Fast O(n^2) zero-division check whether an `n`-element set `c ⊆ {1, ..., h}`
+    /// lies in the `(Z/pZ)^*` unit-orbit of `{1, 2, ..., n}` modulo `p`.
+    /// Because `|c| = n <= h`, a lift of `c` modulo `2^e * p` can be in the tight orbit
+    /// ONLY if `c` itself is in the tight orbit modulo `p`.
+    #[inline]
+    fn is_tight_mod_p(&self, c: &[u32]) -> bool {
+        let n = c.len();
+        if n == 0 || n > self.h {
+            return false;
+        }
+        let h = self.h;
+        let n16 = n as u16;
+        for &x in c {
+            let row = ((x - 1) as usize) * h;
+            let mut ok = true;
+            for &y in c {
+                if self.ratio[row + (y - 1) as usize] > n16 {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Per-worker cache for O3 forbid bitmasks (`rho`) and O5 depth-3 MRV rank tables (`rho`, `sigma`).
+struct O5Cache<M: BitMask> {
+    o3_valid: bool,
+    o3_rho: u16,
+    o3_forb: Vec<M>,
+    o5_valid: bool,
+    o5_rho: u16,
+    o5_sigma: u16,
+    o5_t2: usize,
+    o5_rank2: Vec<u16>,
+}
+
+impl<M: BitMask> O5Cache<M> {
+    fn new(h: usize) -> Self {
+        Self {
+            o3_valid: false,
+            o3_rho: u16::MAX,
+            o3_forb: vec![M::zero(); h],
+            o5_valid: false,
+            o5_rho: u16::MAX,
+            o5_sigma: u16::MAX,
+            o5_t2: usize::MAX,
+            o5_rank2: vec![u16::MAX; h],
+        }
+    }
+
+    fn ensure_o3(&mut self, tbl: &PrimeTables<M>, rho: u16) {
+        if self.o3_valid && self.o3_rho == rho {
+            return;
+        }
+        self.o3_valid = true;
+        self.o3_rho = rho;
+        if tbl.root_t0 == usize::MAX || rho == 0 {
+            for m in self.o3_forb.iter_mut() {
+                *m = M::zero();
+            }
+            return;
+        }
+        let r_less = &tbl.coverers[tbl.root_t0][..rho as usize];
+        let h = tbl.h;
+        for xi in 0..h {
+            let mut f = M::zero();
+            let row_x = xi * h;
+            for &r16 in r_less {
+                let ri = (r16 - 1) as usize;
+                // fold(x * r) = prod[xi * h + ri]
+                let p_xr = (tbl.prod[row_x + ri] - 1) as usize;
+                f.set_bit(p_xr);
+                // fold(x * r^{-1}) = fold(r^{-1} * x) = ratio[ri * h + xi]
+                let q_xr = (tbl.ratio[ri * h + xi] - 1) as usize;
+                f.set_bit(q_xr);
+            }
+            self.o3_forb[xi] = f;
+        }
+    }
+
+    fn ensure_o5(&mut self, tbl: &PrimeTables<M>, rho: u16, sigma: u16) {
+        if self.o5_valid && self.o5_rho == rho && self.o5_sigma == sigma {
+            return;
+        }
+        self.o5_valid = true;
+        self.o5_rho = rho;
+        self.o5_sigma = sigma;
+        self.o5_t2 = usize::MAX;
+        self.o5_rank2.fill(u16::MAX);
+        if tbl.root_t0 == usize::MAX
+            || (rho as usize) >= tbl.tau1_time.len()
+            || sigma == u16::MAX
+        {
+            return;
+        }
+        let t1 = tbl.tau1_time[rho as usize];
+        if t1 == usize::MAX || (sigma as usize) >= tbl.coverers[t1].len() {
+            return;
+        }
+        let r_rho = (tbl.coverers[tbl.root_t0][rho as usize] - 1) as usize;
+        let s_sigma = (tbl.coverers[t1][sigma as usize] - 1) as usize;
+        let cov = tbl.cov[0].or(tbl.cov[r_rho]).or(tbl.cov[s_sigma]);
+        let mut f = M::zero();
+        for &v16 in &tbl.coverers[tbl.root_t0][..rho as usize] {
+            f.set_bit((v16 - 1) as usize);
+        }
+        for &v16 in &tbl.coverers[t1][..sigma as usize] {
+            f.set_bit((v16 - 1) as usize);
+        }
+        if let Some((t2, _)) =
+            PrimeTables::pick_mrv_time_raw(tbl.all_times, &tbl.time_cands, cov, f)
+        {
+            self.o5_t2 = t2;
+            for (i, &v16) in tbl.coverers[t2].iter().enumerate() {
+                self.o5_rank2[(v16 - 1) as usize] = i as u16;
+            }
+        }
+    }
+
+    /// O4 cut: canonical key `(rho, sigma)`. Returns `true` if `chosen[0..depth]` is non-canonical.
+    #[inline]
+    fn o4_cut(tbl: &PrimeTables<M>, chosen: &[u32], full: bool) -> bool {
+        let depth = chosen.len();
+        if depth < 3 || tbl.root_t0 == usize::MAX {
+            return false;
+        }
+        let rho = tbl.root_rank[(chosen[1] - 1) as usize] as usize;
+        if rho >= tbl.rank1.len() {
+            return false;
+        }
+        let rk1 = &tbl.rank1[rho];
+        let sigma = rk1[(chosen[2] - 1) as usize];
+        if sigma == u16::MAX {
+            return false;
+        }
+        let h = tbl.h;
+        let r_rho_i = (chosen[1] - 1) as usize;
+        let lo = if full { 0 } else { depth - 1 };
+        let new_v = chosen[lo];
+        let mut pre = M::zero();
+        for &v in chosen {
+            pre.set_bit((v - 1) as usize);
+        }
+        for si in 0..depth {
+            let s = chosen[si];
+            if s == 1 {
+                continue;
+            }
+            let s_i = (s - 1) as usize;
+            let b1_i = (tbl.prod[s_i * h + r_rho_i] - 1) as usize;
+            if !pre.get_bit(b1_i) {
+                continue;
+            }
+            let bnew = !full && si < lo && (b1_i + 1) as u32 == new_v;
+            let a_lo = if full || si >= lo || bnew { 0 } else { lo };
+            let row_s = s_i * h;
+            for &a in &chosen[a_lo..depth] {
+                let q_i = (tbl.ratio[row_s + (a - 1) as usize] - 1) as usize;
+                if rk1[q_i] < sigma {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// O5 cut: canonical key `(rho, sigma, tau, sorted)`. Returns `true` if `chosen` is non-canonical.
+    #[inline]
+    fn o5_cut(&mut self, tbl: &PrimeTables<M>, chosen: &[u32], full: bool) -> bool {
+        let depth = chosen.len();
+        if depth < 4 || tbl.root_t0 == usize::MAX {
+            return false;
+        }
+        let rho = tbl.root_rank[(chosen[1] - 1) as usize];
+        if (rho as usize) >= tbl.rank1.len() {
+            return false;
+        }
+        let sigma = tbl.rank1[rho as usize][(chosen[2] - 1) as usize];
+        if sigma == u16::MAX {
+            return false;
+        }
+        self.ensure_o5(tbl, rho, sigma);
+        let rk2 = &self.o5_rank2;
+        let tau = rk2[(chosen[3] - 1) as usize];
+        if tau == u16::MAX {
+            return false;
+        }
+        let h = tbl.h;
+        let r_rho_i = (chosen[1] - 1) as usize;
+        let s_sig_i = (chosen[2] - 1) as usize;
+        let lo = if full { 0 } else { depth - 1 };
+        let new_v = chosen[lo];
+        let mut pre = M::zero();
+        for &v in chosen {
+            pre.set_bit((v - 1) as usize);
+        }
+        for si in 0..depth {
+            let s = chosen[si];
+            if s == 1 {
+                continue;
+            }
+            let s_i = (s - 1) as usize;
+            let b1_i = (tbl.prod[s_i * h + r_rho_i] - 1) as usize;
+            if !pre.get_bit(b1_i) {
+                continue;
+            }
+            let b2_i = (tbl.prod[s_i * h + s_sig_i] - 1) as usize;
+            if !pre.get_bit(b2_i) {
+                continue;
+            }
+            let bnew = !full
+                && si < lo
+                && ((b1_i + 1) as u32 == new_v || (b2_i + 1) as u32 == new_v);
+            let a_lo = if full || si >= lo || bnew { 0 } else { lo };
+            let row_s = s_i * h;
+            for &a in &chosen[a_lo..depth] {
+                let q_i = (tbl.ratio[row_s + (a - 1) as usize] - 1) as usize;
+                if rk2[q_i] < tau {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Sound O4 forbid propagation: clears candidates from `cand` that would violate O4.
+    #[inline]
+    fn apply_o4_forb(tbl: &PrimeTables<M>, chosen: &[u32], full: bool, cand: &mut M) {
+        let depth = chosen.len();
+        if depth < 3 || tbl.root_t0 == usize::MAX {
+            return;
+        }
+        let rho = tbl.root_rank[(chosen[1] - 1) as usize] as usize;
+        if rho >= tbl.rank1.len() || rho >= tbl.tau1_time.len() {
+            return;
+        }
+        let t1 = tbl.tau1_time[rho];
+        if t1 == usize::MAX {
+            return;
+        }
+        let rk1 = &tbl.rank1[rho];
+        let sigma = rk1[(chosen[2] - 1) as usize];
+        if sigma == 0 || sigma == u16::MAX {
+            return;
+        }
+        let s_less = &tbl.coverers[t1][..sigma as usize];
+        let h = tbl.h;
+        let r_rho_i = (chosen[1] - 1) as usize;
+        let lo = if full { 0 } else { depth - 1 };
+        let new_v = chosen[lo];
+        let new_i = (new_v - 1) as usize;
+        let mut pre = M::zero();
+        for &v in chosen {
+            pre.set_bit((v - 1) as usize);
+        }
+        for si in 0..depth {
+            let s = chosen[si];
+            if s == 1 {
+                continue;
+            }
+            let s_i = (s - 1) as usize;
+            let row_s = s_i * h;
+            let b1_i = (tbl.prod[row_s + r_rho_i] - 1) as usize;
+            if pre.get_bit(b1_i) {
+                if full || si >= lo || (b1_i + 1) as u32 == new_v {
+                    for &w16 in s_less {
+                        cand.clear_bit((tbl.prod[row_s + (w16 - 1) as usize] - 1) as usize);
+                    }
+                }
+            } else if full || si >= lo {
+                if chosen.iter().any(|&a| rk1[(tbl.ratio[row_s + (a - 1) as usize] - 1) as usize] < sigma) {
+                    cand.clear_bit(b1_i);
+                }
+            } else if rk1[(tbl.ratio[row_s + new_i] - 1) as usize] < sigma {
+                cand.clear_bit(b1_i);
+            }
+        }
+        let row_rr = r_rho_i * h;
+        if full {
+            for &b in chosen {
+                let x = tbl.ratio[row_rr + (b - 1) as usize];
+                if x > 1 {
+                    let x_i = (x - 1) as usize;
+                    let row_x = x_i * h;
+                    if chosen.iter().any(|&a| rk1[(tbl.ratio[row_x + (a - 1) as usize] - 1) as usize] < sigma) {
+                        cand.clear_bit(x_i);
+                    }
+                }
+            }
+        } else {
+            let x_new = tbl.ratio[row_rr + new_i];
+            if x_new > 1 {
+                let x_i = (x_new - 1) as usize;
+                let row_x = x_i * h;
+                if chosen.iter().any(|&a| rk1[(tbl.ratio[row_x + (a - 1) as usize] - 1) as usize] < sigma) {
+                    cand.clear_bit(x_i);
+                }
+            }
+            for &b in &chosen[..lo] {
+                let x = tbl.ratio[row_rr + (b - 1) as usize];
+                if x > 1 {
+                    let x_i = (x - 1) as usize;
+                    if rk1[(tbl.ratio[x_i * h + new_i] - 1) as usize] < sigma {
+                        cand.clear_bit(x_i);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sound O5 forbid propagation: clears candidates from `cand` that would violate O5.
+    #[inline]
+    fn apply_o5_forb(&mut self, tbl: &PrimeTables<M>, chosen: &[u32], full: bool, cand: &mut M) {
+        let depth = chosen.len();
+        if depth < 4 || tbl.root_t0 == usize::MAX {
+            return;
+        }
+        let rho = tbl.root_rank[(chosen[1] - 1) as usize];
+        if (rho as usize) >= tbl.rank1.len() {
+            return;
+        }
+        let sigma = tbl.rank1[rho as usize][(chosen[2] - 1) as usize];
+        if sigma == u16::MAX {
+            return;
+        }
+        self.ensure_o5(tbl, rho, sigma);
+        if self.o5_t2 == usize::MAX {
+            return;
+        }
+        let rk2 = &self.o5_rank2;
+        let tau = rk2[(chosen[3] - 1) as usize];
+        if tau == 0 || tau == u16::MAX {
+            return;
+        }
+        let t_less = &tbl.coverers[self.o5_t2][..tau as usize];
+        let h = tbl.h;
+        let r_rho_i = (chosen[1] - 1) as usize;
+        let s_sig_i = (chosen[2] - 1) as usize;
+        let lo = if full { 0 } else { depth - 1 };
+        let new_v = chosen[lo];
+        let new_i = (new_v - 1) as usize;
+        let mut pre = M::zero();
+        for &v in chosen {
+            pre.set_bit((v - 1) as usize);
+        }
+        for si in 0..depth {
+            let s = chosen[si];
+            if s == 1 {
+                continue;
+            }
+            let s_i = (s - 1) as usize;
+            let row_s = s_i * h;
+            let b1_i = (tbl.prod[row_s + r_rho_i] - 1) as usize;
+            let b2_i = (tbl.prod[row_s + s_sig_i] - 1) as usize;
+            let hb1 = pre.get_bit(b1_i);
+            let hb2 = pre.get_bit(b2_i);
+            if hb1 && hb2 {
+                if full || si >= lo || (b1_i + 1) as u32 == new_v || (b2_i + 1) as u32 == new_v {
+                    for &w16 in t_less {
+                        cand.clear_bit((tbl.prod[row_s + (w16 - 1) as usize] - 1) as usize);
+                    }
+                }
+            } else if hb1 {
+                if full || si >= lo || (b1_i + 1) as u32 == new_v {
+                    if chosen.iter().any(|&a| rk2[(tbl.ratio[row_s + (a - 1) as usize] - 1) as usize] < tau) {
+                        cand.clear_bit(b2_i);
+                    }
+                } else if rk2[(tbl.ratio[row_s + new_i] - 1) as usize] < tau {
+                    cand.clear_bit(b2_i);
+                }
+            } else if hb2 {
+                if full || si >= lo || (b2_i + 1) as u32 == new_v {
+                    if chosen.iter().any(|&a| rk2[(tbl.ratio[row_s + (a - 1) as usize] - 1) as usize] < tau) {
+                        cand.clear_bit(b1_i);
+                    }
+                } else if rk2[(tbl.ratio[row_s + new_i] - 1) as usize] < tau {
+                    cand.clear_bit(b1_i);
+                }
+            }
+        }
+        let row_rr = r_rho_i * h;
+        for (bi, &b) in chosen.iter().enumerate() {
+            let x = tbl.ratio[row_rr + (b - 1) as usize];
+            if x <= 1 {
+                continue;
+            }
+            let x_i = (x - 1) as usize;
+            let row_x = x_i * h;
+            let b2_i = (tbl.prod[row_x + s_sig_i] - 1) as usize;
+            if pre.get_bit(b2_i) {
+                if full || bi >= lo || (b2_i + 1) as u32 == new_v {
+                    if chosen.iter().any(|&a| rk2[(tbl.ratio[row_x + (a - 1) as usize] - 1) as usize] < tau) {
+                        cand.clear_bit(x_i);
+                    }
+                } else if rk2[(tbl.ratio[row_x + new_i] - 1) as usize] < tau {
+                    cand.clear_bit(x_i);
+                }
+            }
+        }
+    }
+
+    /// Exact leaf dedupe under O5 canonical key `(rho, sigma, tau, sorted_tuple)`.
+    /// Keeps `sorted` (already sorted, 1-based, containing `1`) iff its key is minimal
+    /// among all copies `s^{-1} * sorted` for `s in sorted`.
+    #[inline]
+    fn leaf_is_canonical_o5(&mut self, tbl: &PrimeTables<M>, sorted: &[u32]) -> bool {
+        let len = sorted.len();
+        if len <= 1 || tbl.root_t0 == usize::MAX {
+            return true;
+        }
+        let h = tbl.h;
+        let mut rho = u16::MAX;
+        for &v in sorted {
+            rho = rho.min(tbl.root_rank[(v - 1) as usize]);
+        }
+        let mut st = u16::MAX;
+        let mut tt = u16::MAX;
+        if (rho as usize) < tbl.rank1.len() {
+            let rk1 = &tbl.rank1[rho as usize];
+            for &v in sorted {
+                st = st.min(rk1[(v - 1) as usize]);
+            }
+            if st != u16::MAX {
+                self.ensure_o5(tbl, rho, st);
+                let rk2 = &self.o5_rank2;
+                for &v in sorted {
+                    tt = tt.min(rk2[(v - 1) as usize]);
+                }
+            }
+        }
+        let mut u = [0u32; MAX_N];
+        for &s in sorted {
+            if s == 1 {
+                continue;
+            }
+            let row_s = ((s - 1) as usize) * h;
+            let mut ru = u16::MAX;
+            for i in 0..len {
+                let y = tbl.ratio[row_s + (sorted[i] - 1) as usize];
+                u[i] = y as u32;
+                ru = ru.min(tbl.root_rank[(y - 1) as usize]);
+            }
+            if ru < rho {
                 return false;
+            }
+            if ru == rho {
+                if (rho as usize) < tbl.rank1.len() {
+                    let rk1 = &tbl.rank1[rho as usize];
+                    let mut su = u16::MAX;
+                    for &y in &u[..len] {
+                        su = su.min(rk1[(y - 1) as usize]);
+                    }
+                    if su < st {
+                        return false;
+                    }
+                    if su > st {
+                        continue;
+                    }
+                    if st != u16::MAX {
+                        let rk2 = &self.o5_rank2;
+                        let mut tu = u16::MAX;
+                        for &y in &u[..len] {
+                            tu = tu.min(rk2[(y - 1) as usize]);
+                        }
+                        if tu < tt {
+                            return false;
+                        }
+                        if tu > tt {
+                            continue;
+                        }
+                    }
+                }
+                u[..len].sort_unstable();
+                if u[..len] < *sorted {
+                    return false;
+                }
             }
         }
         true
     }
+}
 
-    /// Precomputes bitmask `compat[xi]` of classes `zi` with `ratio[xi][zi] >= c1` and `ratio[zi][xi] >= c1`.
-    fn fill_compat_for_c1(&self, c1: u32, out: &mut [M]) {
-        let c1_u16 = c1 as u16;
-        for xi in 0..self.h {
-            let row = xi * self.h;
-            let mut m = M::zero();
-            for zi in 0..self.h {
-                if self.ratio[row + zi] >= c1_u16 && self.ratio[zi * self.h + xi] >= c1_u16 {
-                    m.set_bit(zi);
+// ============================================================================
+// SIMD Weighted-Gain (B)/(E) Pruning (ARM64 NEON + x86-64 AVX2 + Scalar)
+// ============================================================================
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WGainOutcome {
+    Keep,
+    Pruned,
+    Eliminated,
+}
+
+/// Zero-allocation per-worker scratch buffers for nibble-LUT SIMD weighted-gain `(B)/(E)` pruning.
+struct WGainSimdScratch {
+    w_u16: [u16; 256],
+    gains_u16: [u16; 256],
+    active_blks: [u8; 16],
+    active_blk_masks: [u16; 16],
+    u8_row_offs: [usize; 64],
+    lut_u8: [[u8; 16]; 64],
+    u16_row_offs: [usize; 64],
+    lut_lo: [[u8; 16]; 64],
+    lut_hi: [[u8; 16]; 64],
+}
+
+impl WGainSimdScratch {
+    fn new() -> Self {
+        Self {
+            w_u16: [0; 256],
+            gains_u16: [0; 256],
+            active_blks: [0; 16],
+            active_blk_masks: [0; 16],
+            u8_row_offs: [0; 64],
+            lut_u8: [[0; 16]; 64],
+            u16_row_offs: [0; 64],
+            lut_lo: [[0; 16]; 64],
+            lut_hi: [[0; 16]; 64],
+        }
+    }
+
+    #[inline(always)]
+    fn build_lut_u8(w0: u8, w1: u8, w2: u8, w3: u8, out: &mut [u8; 16]) {
+        let w01 = w0.wrapping_add(w1);
+        out[0] = 0;
+        out[1] = w0;
+        out[2] = w1;
+        out[3] = w01;
+        out[4] = w2;
+        out[5] = w0.wrapping_add(w2);
+        out[6] = w1.wrapping_add(w2);
+        out[7] = w01.wrapping_add(w2);
+        for i in 0..8 {
+            out[8 + i] = out[i].wrapping_add(w3);
+        }
+    }
+
+    #[inline(always)]
+    fn build_lut_u16(w0: u16, w1: u16, w2: u16, w3: u16, lo: &mut [u8; 16], hi: &mut [u8; 16]) {
+        let w01 = w0.wrapping_add(w1);
+        let base: [u16; 8] = [
+            0,
+            w0,
+            w1,
+            w01,
+            w2,
+            w0.wrapping_add(w2),
+            w1.wrapping_add(w2),
+            w01.wrapping_add(w2),
+        ];
+        for i in 0..8 {
+            let v0 = base[i];
+            lo[i] = v0 as u8;
+            hi[i] = (v0 >> 8) as u8;
+            let v1 = v0.wrapping_add(w3);
+            lo[8 + i] = v1 as u8;
+            hi[8 + i] = (v1 >> 8) as u8;
+        }
+    }
+
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    #[inline]
+    unsafe fn eval_gains_neon(
+        &mut self,
+        mask_nibs: &[u8],
+        n_u8: usize,
+        n_u16: usize,
+        n_blks: usize,
+        accumulate: bool,
+    ) {
+        use std::arch::aarch64::*;
+        const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+        const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+        unsafe {
+            let mask_ptr = mask_nibs.as_ptr();
+            let out_ptr = self.gains_u16.as_mut_ptr();
+            let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+            let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+
+            let mut bi = 0usize;
+            while bi + 3 < n_blks {
+                let b0 = (*self.active_blks.get_unchecked(bi) as usize) << 4;
+                let b1 = (*self.active_blks.get_unchecked(bi + 1) as usize) << 4;
+                let b2 = (*self.active_blks.get_unchecked(bi + 2) as usize) << 4;
+                let b3 = (*self.active_blks.get_unchecked(bi + 3) as usize) << 4;
+                let (mut a0l, mut a0h, mut a1l, mut a1h, mut a2l, mut a2h, mut a3l, mut a3h) =
+                    if accumulate {
+                        (
+                            vld1q_u16(out_ptr.add(b0)),
+                            vld1q_u16(out_ptr.add(b0 + 8)),
+                            vld1q_u16(out_ptr.add(b1)),
+                            vld1q_u16(out_ptr.add(b1 + 8)),
+                            vld1q_u16(out_ptr.add(b2)),
+                            vld1q_u16(out_ptr.add(b2 + 8)),
+                            vld1q_u16(out_ptr.add(b3)),
+                            vld1q_u16(out_ptr.add(b3 + 8)),
+                        )
+                    } else {
+                        (
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                            vdupq_n_u16(0),
+                        )
+                    };
+                for a in 0..n_u8 {
+                    let tlut = vld1q_u8(self.lut_u8.get_unchecked(a).as_ptr());
+                    let row = mask_ptr.add(*self.u8_row_offs.get_unchecked(a));
+                    let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(b0)));
+                    let g1 = vqtbl1q_u8(tlut, vld1q_u8(row.add(b1)));
+                    let g2 = vqtbl1q_u8(tlut, vld1q_u8(row.add(b2)));
+                    let g3 = vqtbl1q_u8(tlut, vld1q_u8(row.add(b3)));
+                    a0l = vaddw_u8(a0l, vget_low_u8(g0));
+                    a0h = vaddw_high_u8(a0h, g0);
+                    a1l = vaddw_u8(a1l, vget_low_u8(g1));
+                    a1h = vaddw_high_u8(a1h, g1);
+                    a2l = vaddw_u8(a2l, vget_low_u8(g2));
+                    a2h = vaddw_high_u8(a2h, g2);
+                    a3l = vaddw_u8(a3l, vget_low_u8(g3));
+                    a3h = vaddw_high_u8(a3h, g3);
+                }
+                for a in 0..n_u16 {
+                    let tlo = vld1q_u8(self.lut_lo.get_unchecked(a).as_ptr());
+                    let thi = vld1q_u8(self.lut_hi.get_unchecked(a).as_ptr());
+                    let row = mask_ptr.add(*self.u16_row_offs.get_unchecked(a));
+                    let i0 = vld1q_u8(row.add(b0));
+                    let i1 = vld1q_u8(row.add(b1));
+                    let i2 = vld1q_u8(row.add(b2));
+                    let i3 = vld1q_u8(row.add(b3));
+                    let lo0 = vqtbl1q_u8(tlo, i0);
+                    let hi0 = vqtbl1q_u8(thi, i0);
+                    let lo1 = vqtbl1q_u8(tlo, i1);
+                    let hi1 = vqtbl1q_u8(thi, i1);
+                    let lo2 = vqtbl1q_u8(tlo, i2);
+                    let hi2 = vqtbl1q_u8(thi, i2);
+                    let lo3 = vqtbl1q_u8(tlo, i3);
+                    let hi3 = vqtbl1q_u8(thi, i3);
+                    a0l = vaddq_u16(a0l, vreinterpretq_u16_u8(vzip1q_u8(lo0, hi0)));
+                    a0h = vaddq_u16(a0h, vreinterpretq_u16_u8(vzip2q_u8(lo0, hi0)));
+                    a1l = vaddq_u16(a1l, vreinterpretq_u16_u8(vzip1q_u8(lo1, hi1)));
+                    a1h = vaddq_u16(a1h, vreinterpretq_u16_u8(vzip2q_u8(lo1, hi1)));
+                    a2l = vaddq_u16(a2l, vreinterpretq_u16_u8(vzip1q_u8(lo2, hi2)));
+                    a2h = vaddq_u16(a2h, vreinterpretq_u16_u8(vzip2q_u8(lo2, hi2)));
+                    a3l = vaddq_u16(a3l, vreinterpretq_u16_u8(vzip1q_u8(lo3, hi3)));
+                    a3h = vaddq_u16(a3h, vreinterpretq_u16_u8(vzip2q_u8(lo3, hi3)));
+                }
+                let m0 = vdupq_n_u16(*self.active_blk_masks.get_unchecked(bi));
+                let m1 = vdupq_n_u16(*self.active_blk_masks.get_unchecked(bi + 1));
+                let m2 = vdupq_n_u16(*self.active_blk_masks.get_unchecked(bi + 2));
+                let m3 = vdupq_n_u16(*self.active_blk_masks.get_unchecked(bi + 3));
+                vst1q_u16(out_ptr.add(b0), vandq_u16(a0l, vtstq_u16(m0, v_pow_lo)));
+                vst1q_u16(out_ptr.add(b0 + 8), vandq_u16(a0h, vtstq_u16(m0, v_pow_hi)));
+                vst1q_u16(out_ptr.add(b1), vandq_u16(a1l, vtstq_u16(m1, v_pow_lo)));
+                vst1q_u16(out_ptr.add(b1 + 8), vandq_u16(a1h, vtstq_u16(m1, v_pow_hi)));
+                vst1q_u16(out_ptr.add(b2), vandq_u16(a2l, vtstq_u16(m2, v_pow_lo)));
+                vst1q_u16(out_ptr.add(b2 + 8), vandq_u16(a2h, vtstq_u16(m2, v_pow_hi)));
+                vst1q_u16(out_ptr.add(b3), vandq_u16(a3l, vtstq_u16(m3, v_pow_lo)));
+                vst1q_u16(out_ptr.add(b3 + 8), vandq_u16(a3h, vtstq_u16(m3, v_pow_hi)));
+                bi += 4;
+            }
+            while bi < n_blks {
+                let b0 = (*self.active_blks.get_unchecked(bi) as usize) << 4;
+                let (mut a0l, mut a0h) = if accumulate {
+                    (vld1q_u16(out_ptr.add(b0)), vld1q_u16(out_ptr.add(b0 + 8)))
+                } else {
+                    (vdupq_n_u16(0), vdupq_n_u16(0))
+                };
+                for a in 0..n_u8 {
+                    let tlut = vld1q_u8(self.lut_u8.get_unchecked(a).as_ptr());
+                    let row = mask_ptr.add(*self.u8_row_offs.get_unchecked(a));
+                    let g0 = vqtbl1q_u8(tlut, vld1q_u8(row.add(b0)));
+                    a0l = vaddw_u8(a0l, vget_low_u8(g0));
+                    a0h = vaddw_high_u8(a0h, g0);
+                }
+                for a in 0..n_u16 {
+                    let tlo = vld1q_u8(self.lut_lo.get_unchecked(a).as_ptr());
+                    let thi = vld1q_u8(self.lut_hi.get_unchecked(a).as_ptr());
+                    let row = mask_ptr.add(*self.u16_row_offs.get_unchecked(a));
+                    let i0 = vld1q_u8(row.add(b0));
+                    let lo0 = vqtbl1q_u8(tlo, i0);
+                    let hi0 = vqtbl1q_u8(thi, i0);
+                    a0l = vaddq_u16(a0l, vreinterpretq_u16_u8(vzip1q_u8(lo0, hi0)));
+                    a0h = vaddq_u16(a0h, vreinterpretq_u16_u8(vzip2q_u8(lo0, hi0)));
+                }
+                let m0 = vdupq_n_u16(*self.active_blk_masks.get_unchecked(bi));
+                vst1q_u16(out_ptr.add(b0), vandq_u16(a0l, vtstq_u16(m0, v_pow_lo)));
+                vst1q_u16(out_ptr.add(b0 + 8), vandq_u16(a0h, vtstq_u16(m0, v_pow_hi)));
+                bi += 1;
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn eval_gains_avx2(
+        &mut self,
+        mask_nibs: &[u8],
+        n_u8: usize,
+        n_u16: usize,
+        n_blks: usize,
+        accumulate: bool,
+    ) {
+        use std::arch::x86_64::*;
+        const POW16: [u16; 16] = [
+            1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768,
+        ];
+        unsafe {
+            let mask_ptr = mask_nibs.as_ptr();
+            let out_ptr = self.gains_u16.as_mut_ptr();
+            let v_pow16 = _mm256_loadu_si256(POW16.as_ptr() as *const __m256i);
+            let zero256 = _mm256_setzero_si256();
+
+            let mut bi = 0usize;
+            while bi + 1 < n_blks {
+                let b0 = (*self.active_blks.get_unchecked(bi) as usize) << 4;
+                let b1 = (*self.active_blks.get_unchecked(bi + 1) as usize) << 4;
+                // Lane 0 of acc_lo = b0[0..8], Lane 1 of acc_lo = b1[0..8]
+                // Lane 0 of acc_hi = b0[8..16], Lane 1 of acc_hi = b1[8..16]
+                let (mut acc_lo, mut acc_hi) = if accumulate {
+                    let g0 = _mm256_loadu_si256(out_ptr.add(b0) as *const __m256i);
+                    let g1 = _mm256_loadu_si256(out_ptr.add(b1) as *const __m256i);
+                    (
+                        _mm256_permute2x128_si256::<0x20>(g0, g1),
+                        _mm256_permute2x128_si256::<0x31>(g0, g1),
+                    )
+                } else {
+                    (zero256, zero256)
+                };
+                for a in 0..n_u8 {
+                    let tlut = _mm256_broadcastsi128_si256(_mm_loadu_si128(
+                        self.lut_u8.get_unchecked(a).as_ptr() as *const __m128i,
+                    ));
+                    let row = mask_ptr.add(*self.u8_row_offs.get_unchecked(a));
+                    let lo128 = _mm_loadu_si128(row.add(b0) as *const __m128i);
+                    let hi128 = _mm_loadu_si128(row.add(b1) as *const __m128i);
+                    let idx = _mm256_inserti128_si256(_mm256_castsi128_si256(lo128), hi128, 1);
+                    let g = _mm256_shuffle_epi8(tlut, idx);
+                    acc_lo = _mm256_add_epi16(acc_lo, _mm256_unpacklo_epi8(g, zero256));
+                    acc_hi = _mm256_add_epi16(acc_hi, _mm256_unpackhi_epi8(g, zero256));
+                }
+                for a in 0..n_u16 {
+                    let tlo = _mm256_broadcastsi128_si256(_mm_loadu_si128(
+                        self.lut_lo.get_unchecked(a).as_ptr() as *const __m128i,
+                    ));
+                    let thi = _mm256_broadcastsi128_si256(_mm_loadu_si128(
+                        self.lut_hi.get_unchecked(a).as_ptr() as *const __m128i,
+                    ));
+                    let row = mask_ptr.add(*self.u16_row_offs.get_unchecked(a));
+                    let lo128 = _mm_loadu_si128(row.add(b0) as *const __m128i);
+                    let hi128 = _mm_loadu_si128(row.add(b1) as *const __m128i);
+                    let idx = _mm256_inserti128_si256(_mm256_castsi128_si256(lo128), hi128, 1);
+                    let lo = _mm256_shuffle_epi8(tlo, idx);
+                    let hi = _mm256_shuffle_epi8(thi, idx);
+                    acc_lo = _mm256_add_epi16(acc_lo, _mm256_unpacklo_epi8(lo, hi));
+                    acc_hi = _mm256_add_epi16(acc_hi, _mm256_unpackhi_epi8(lo, hi));
+                }
+                let am0 = _mm256_set1_epi16(*self.active_blk_masks.get_unchecked(bi) as i16);
+                let mask0 = _mm256_cmpeq_epi16(_mm256_and_si256(am0, v_pow16), v_pow16);
+                let am1 = _mm256_set1_epi16(*self.active_blk_masks.get_unchecked(bi + 1) as i16);
+                let mask1 = _mm256_cmpeq_epi16(_mm256_and_si256(am1, v_pow16), v_pow16);
+                let g0 = _mm256_and_si256(_mm256_permute2x128_si256::<0x20>(acc_lo, acc_hi), mask0);
+                let g1 = _mm256_and_si256(_mm256_permute2x128_si256::<0x31>(acc_lo, acc_hi), mask1);
+                _mm256_storeu_si256(out_ptr.add(b0) as *mut __m256i, g0);
+                _mm256_storeu_si256(out_ptr.add(b1) as *mut __m256i, g1);
+                bi += 2;
+            }
+            if bi < n_blks {
+                let b0 = (*self.active_blks.get_unchecked(bi) as usize) << 4;
+                let mut acc = if accumulate {
+                    _mm256_loadu_si256(out_ptr.add(b0) as *const __m256i)
+                } else {
+                    zero256
+                };
+                for a in 0..n_u8 {
+                    let tlut = _mm_loadu_si128(
+                        self.lut_u8.get_unchecked(a).as_ptr() as *const __m128i,
+                    );
+                    let row = mask_ptr.add(*self.u8_row_offs.get_unchecked(a));
+                    let idx = _mm_loadu_si128(row.add(b0) as *const __m128i);
+                    let g = _mm_shuffle_epi8(tlut, idx);
+                    acc = _mm256_add_epi16(acc, _mm256_cvtepu8_epi16(g));
+                }
+                for a in 0..n_u16 {
+                    let tlo = _mm_loadu_si128(
+                        self.lut_lo.get_unchecked(a).as_ptr() as *const __m128i,
+                    );
+                    let thi = _mm_loadu_si128(
+                        self.lut_hi.get_unchecked(a).as_ptr() as *const __m128i,
+                    );
+                    let row = mask_ptr.add(*self.u16_row_offs.get_unchecked(a));
+                    let idx = _mm_loadu_si128(row.add(b0) as *const __m128i);
+                    let lo = _mm_shuffle_epi8(tlo, idx);
+                    let hi = _mm_shuffle_epi8(thi, idx);
+                    let v_lo = _mm_unpacklo_epi8(lo, hi);
+                    let v_hi = _mm_unpackhi_epi8(lo, hi);
+                    let v256 = _mm256_inserti128_si256(_mm256_castsi128_si256(v_lo), v_hi, 1);
+                    acc = _mm256_add_epi16(acc, v256);
+                }
+                let am0 = _mm256_set1_epi16(*self.active_blk_masks.get_unchecked(bi) as i16);
+                let mask0 = _mm256_cmpeq_epi16(_mm256_and_si256(am0, v_pow16), v_pow16);
+                _mm256_storeu_si256(out_ptr.add(b0) as *mut __m256i, _mm256_and_si256(acc, mask0));
+            }
+        }
+    }
+
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    #[inline]
+    fn eval_gains_scalar(
+        &mut self,
+        mask_nibs: &[u8],
+        n_u8: usize,
+        n_u16: usize,
+        n_blks: usize,
+        accumulate: bool,
+    ) {
+        for bi in 0..n_blks {
+            let base = (self.active_blks[bi] as usize) << 4;
+            let amask = self.active_blk_masks[bi];
+            if !accumulate {
+                self.gains_u16[base..base + 16].fill(0);
+            }
+            for a in 0..n_u8 {
+                let row = &mask_nibs[self.u8_row_offs[a] + base..];
+                let lut = &self.lut_u8[a];
+                for r in 0..16 {
+                    self.gains_u16[base + r] =
+                        self.gains_u16[base + r].wrapping_add(lut[row[r] as usize] as u16);
                 }
             }
-            out[xi] = m;
+            for a in 0..n_u16 {
+                let row = &mask_nibs[self.u16_row_offs[a] + base..];
+                let llo = &self.lut_lo[a];
+                let lhi = &self.lut_hi[a];
+                for r in 0..16 {
+                    let idx = row[r] as usize;
+                    let v = (llo[idx] as u16) | ((lhi[idx] as u16) << 8);
+                    self.gains_u16[base + r] = self.gains_u16[base + r].wrapping_add(v);
+                }
+            }
+            for r in 0..16 {
+                if ((amask >> r) & 1) == 0 {
+                    self.gains_u16[base + r] = 0;
+                }
+            }
         }
+    }
+
+    #[inline(always)]
+    fn eval_gains(
+        &mut self,
+        mask_nibs: &[u8],
+        n_u8: usize,
+        n_u16: usize,
+        n_blks: usize,
+        accumulate: bool,
+    ) {
+        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+        unsafe {
+            self.eval_gains_neon(mask_nibs, n_u8, n_u16, n_blks, accumulate);
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::arch::is_x86_feature_detected!("avx2") {
+                unsafe {
+                    self.eval_gains_avx2(mask_nibs, n_u8, n_u16, n_blks, accumulate);
+                }
+            } else {
+                self.eval_gains_scalar(mask_nibs, n_u8, n_u16, n_blks, accumulate);
+            }
+        }
+        #[cfg(not(any(
+            all(target_arch = "aarch64", target_endian = "little"),
+            target_arch = "x86_64"
+        )))]
+        {
+            self.eval_gains_scalar(mask_nibs, n_u8, n_u16, n_blks, accumulate);
+        }
+    }
+
+    /// Runs adaptive multi-round subgradient weighted-gain `(B)/(E)` pruning using
+    /// SIMD nibble-LUT evaluation (NEON on ARM64, AVX2 on x86-64).
+    #[inline]
+    fn prune<M: BitMask>(
+        &mut self,
+        tbl: &PrimeTables<M>,
+        uncov: M,
+        cand: &mut M,
+        rem: usize,
+        mut total_w: u64,
+    ) -> WGainOutcome {
+        // 1. Collect active 16-candidate blocks from `cand`
+        let mut n_act_blks = 0usize;
+        for blk in 0..tbl.n_blks {
+            let m = cand.get_u16_chunk(blk);
+            if m != 0 {
+                self.active_blks[n_act_blks] = blk as u8;
+                self.active_blk_masks[n_act_blks] = m;
+                n_act_blks += 1;
+            }
+        }
+        if n_act_blks == 0 {
+            return WGainOutcome::Pruned;
+        }
+
+        // 2. Build round-0 nibble LUTs (split into 8-bit fast path vs 16-bit path)
+        let mut n_u8 = 0usize;
+        let mut n_u16 = 0usize;
+        let n_v_pad = tbl.n_v_pad;
+        for nib in 0..tbl.n_nibs {
+            let um = uncov.get_nib(nib);
+            if um == 0 {
+                continue;
+            }
+            let t0 = nib << 2;
+            let w0 = if (um & 1) != 0 { self.w_u16[t0] } else { 0 };
+            let w1 = if (um & 2) != 0 { self.w_u16[t0 + 1] } else { 0 };
+            let w2 = if (um & 4) != 0 { self.w_u16[t0 + 2] } else { 0 };
+            let w3 = if (um & 8) != 0 { self.w_u16[t0 + 3] } else { 0 };
+            let sum4 = (w0 as u32) + (w1 as u32) + (w2 as u32) + (w3 as u32);
+            if sum4 <= 255 {
+                self.u8_row_offs[n_u8] = nib * n_v_pad;
+                Self::build_lut_u8(w0 as u8, w1 as u8, w2 as u8, w3 as u8, &mut self.lut_u8[n_u8]);
+                n_u8 += 1;
+            } else {
+                self.u16_row_offs[n_u16] = nib * n_v_pad;
+                Self::build_lut_u16(
+                    w0,
+                    w1,
+                    w2,
+                    w3,
+                    &mut self.lut_lo[n_u16],
+                    &mut self.lut_hi[n_u16],
+                );
+                n_u16 += 1;
+            }
+        }
+
+        // 3. Evaluate round-0 gains across all active blocks via SIMD
+        self.eval_gains(&tbl.mask_nibs, n_u8, n_u16, n_act_blks, false);
+
+        let mut max_rounds: usize = if rem >= 3 { 7 } else { 3 };
+
+        for round in 0..max_rounds {
+            // Find top-`rem` candidates across active blocks (with NEON block-max skip on aarch64)
+            let mut top_wg = [0u16; MAX_N];
+            let mut top_xi = [0usize; MAX_N];
+            let mut kth = 0u16;
+            for bi in 0..n_act_blks {
+                let base = (self.active_blks[bi] as usize) << 4;
+                #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+                if kth > 0 {
+                    use std::arch::aarch64::*;
+                    let bmax = unsafe {
+                        let ptr = self.gains_u16.as_ptr().add(base);
+                        let v0 = vld1q_u16(ptr);
+                        let v1 = vld1q_u16(ptr.add(8));
+                        vmaxvq_u16(vmaxq_u16(v0, v1))
+                    };
+                    if bmax <= kth {
+                        continue;
+                    }
+                }
+                let mut m = self.active_blk_masks[bi];
+                while m != 0 {
+                    let lane = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    let xi = base + lane;
+                    let w = self.gains_u16[xi];
+                    if w > kth {
+                        let mut pos = rem - 1;
+                        while pos > 0 && w > top_wg[pos - 1] {
+                            top_wg[pos] = top_wg[pos - 1];
+                            top_xi[pos] = top_xi[pos - 1];
+                            pos -= 1;
+                        }
+                        top_wg[pos] = w;
+                        top_xi[pos] = xi;
+                        kth = top_wg[rem - 1];
+                    }
+                }
+            }
+
+            let mut top_w_sum = 0u64;
+            for k in 0..rem {
+                top_w_sum += top_wg[k] as u64;
+            }
+            if top_w_sum < total_w {
+                return WGainOutcome::Pruned;
+            }
+
+            // Rule (E): eliminate any candidate xi with gain[xi] + top_{rem-1} < total_w
+            let top_rm1_sum = top_w_sum - (top_wg[rem - 1] as u64);
+            let min_need = total_w.saturating_sub(top_rm1_sum);
+            if min_need > 0 {
+                let min_need_u16 = min_need.min(u16::MAX as u64) as u16;
+                let mut eliminated = false;
+                #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+                {
+                    use std::arch::aarch64::*;
+                    const POW_LO: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+                    const POW_HI: [u16; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
+                    unsafe {
+                        let v_min = vdupq_n_u16(min_need_u16);
+                        let v_pow_lo = vld1q_u16(POW_LO.as_ptr());
+                        let v_pow_hi = vld1q_u16(POW_HI.as_ptr());
+                        let ptr_base = self.gains_u16.as_ptr();
+                        for bi in 0..n_act_blks {
+                            let blk = *self.active_blks.get_unchecked(bi) as usize;
+                            let base = blk << 4;
+                            let amask = *self.active_blk_masks.get_unchecked(bi);
+                            let c_lo = vcltq_u16(vld1q_u16(ptr_base.add(base)), v_min);
+                            let c_hi = vcltq_u16(vld1q_u16(ptr_base.add(base + 8)), v_min);
+                            let kill = (vaddvq_u16(vandq_u16(c_lo, v_pow_lo))
+                                | vaddvq_u16(vandq_u16(c_hi, v_pow_hi)))
+                                & amask;
+                            if kill != 0 {
+                                cand.clear_u16_chunk(blk, kill);
+                                eliminated = true;
+                            }
+                        }
+                    }
+                }
+                #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+                {
+                    for bi in 0..n_act_blks {
+                        let blk = self.active_blks[bi] as usize;
+                        let base = blk << 4;
+                        let mut m = self.active_blk_masks[bi];
+                        let mut kill = 0u16;
+                        while m != 0 {
+                            let lane = m.trailing_zeros() as usize;
+                            m &= m - 1;
+                            if self.gains_u16[base + lane] < min_need_u16 {
+                                kill |= 1u16 << lane;
+                            }
+                        }
+                        if kill != 0 {
+                            cand.clear_u16_chunk(blk, kill);
+                            eliminated = true;
+                        }
+                    }
+                }
+                if eliminated {
+                    return WGainOutcome::Eliminated;
+                }
+            }
+
+            let gap = top_w_sum - total_w;
+            // Adaptive round budget from round-0 slack: avoid wasting 6 subgradient rounds
+            // on loose nodes where LP slack is huge.
+            if round == 0 {
+                if gap * 3 > total_w {
+                    break;
+                } else if gap * 7 > total_w {
+                    max_rounds = max_rounds.min(3);
+                }
+            }
+            if round + 1 >= max_rounds {
+                break;
+            }
+
+            // Primal feasibility check on top `rem` candidates
+            let mut top_cov = M::zero();
+            for k in 0..rem {
+                top_cov = top_cov.or(tbl.cov[top_xi[k]]);
+            }
+            let missed = uncov.and_not(top_cov);
+            if missed.is_zero() {
+                break;
+            }
+
+            let missed_cnt = missed.count_ones() as u64;
+            let raw_delta = (gap * 3) / (2 * missed_cnt) + 1;
+            // Strict u16 overflow guard: ensure max gain never exceeds 65000
+            let max_hit = missed_cnt.min(tbl.max_cov_deg as u64).max(1);
+            let headroom = 65000u64.saturating_sub(top_wg[0] as u64);
+            let max_safe_delta = headroom / max_hit;
+            if max_safe_delta == 0 {
+                break;
+            }
+            let delta = raw_delta.min(max_safe_delta).min(8192) as u16;
+            total_w += (delta as u64) * missed_cnt;
+
+            // Build incremental delta LUTs ONLY for nibbles containing `missed` bits
+            let mut d_u8 = 0usize;
+            let mut d_u16 = 0usize;
+            for nib in 0..tbl.n_nibs {
+                let mm = missed.get_nib(nib);
+                if mm == 0 {
+                    continue;
+                }
+                let d0 = if (mm & 1) != 0 { delta } else { 0 };
+                let d1 = if (mm & 2) != 0 { delta } else { 0 };
+                let d2 = if (mm & 4) != 0 { delta } else { 0 };
+                let d3 = if (mm & 8) != 0 { delta } else { 0 };
+                let sum4 = (d0 as u32) + (d1 as u32) + (d2 as u32) + (d3 as u32);
+                if sum4 <= 255 {
+                    self.u8_row_offs[d_u8] = nib * n_v_pad;
+                    Self::build_lut_u8(d0 as u8, d1 as u8, d2 as u8, d3 as u8, &mut self.lut_u8[d_u8]);
+                    d_u8 += 1;
+                } else {
+                    self.u16_row_offs[d_u16] = nib * n_v_pad;
+                    Self::build_lut_u16(
+                        d0,
+                        d1,
+                        d2,
+                        d3,
+                        &mut self.lut_lo[d_u16],
+                        &mut self.lut_hi[d_u16],
+                    );
+                    d_u16 += 1;
+                }
+            }
+
+            // Incremental SIMD accumulate into `gains_u16`
+            self.eval_gains(&tbl.mask_nibs, d_u8, d_u16, n_act_blks, true);
+        }
+
+        WGainOutcome::Keep
     }
 }
 
@@ -930,6 +2228,8 @@ fn close_census_cover<M: BitMask>(
     c: &[u32],
     clauses_e1: &mut Vec<Clause>,
     clauses_stack: &mut [Vec<Clause>],
+    pos_arr: &mut [u32; 256],
+    neg_arr: &mut [u32; 256],
     saw_tight: &mut bool,
     example_survivor: &mut Option<Vec<u32>>,
     deadline: Option<Instant>,
@@ -939,13 +2239,15 @@ fn close_census_cover<M: BitMask>(
         return LiftOutcome::TimedOut;
     }
     let n = cfg.n;
+    // Exact O(n^2) zero-division check mod p: no lift mod 2^e p can be tight unless c is tight mod p!
+    let may_be_tight = tbl.is_tight_mod_p(c);
     // Check e = 0 tight orbit if p >= q0 (non-strict mode)
-    if !cfg.strict_parity && cfg.p >= cfg.q0 && is_tight_orbit_mod_q(c, cfg.p, 0) {
+    if !cfg.strict_parity && cfg.p >= cfg.q0 && may_be_tight {
         *saw_tight = true;
         return LiftOutcome::TightOnly;
     }
     if cfg.max_e == 0 {
-        if is_tight_orbit_mod_q(c, cfg.p, 0) {
+        if may_be_tight {
             *saw_tight = true;
             return LiftOutcome::TightOnly;
         }
@@ -994,51 +2296,58 @@ fn close_census_cover<M: BitMask>(
         }
     }
 
-    // Build e = 1 clauses ONLY for odd times not already satisfied by forced variables
+    // Build e = 1 clauses via sparse scatter ONLY for unassigned coords & remaining odd times.
+    // `pos_arr` and `neg_arr` are kept zeroed between calls by clearing each touched `ti` on read.
     clauses_e1.clear();
     let rem_times = tbl.all_times.and_not(sat_times);
-    let mut conflict = false;
-    rem_times.for_each_bit(|ti| {
-        if conflict {
-            return;
-        }
-        let mut pos = 0u32;
-        let mut neg = 0u32;
+    if !rem_times.is_zero() {
         for (i, &x) in c.iter().enumerate() {
             if ((assigned >> i) & 1) != 0 {
                 continue;
             }
             let xi = (x - 1) as usize;
-            if tbl.e1_cov0[xi].get_bit(ti) {
-                neg |= 1u32 << i;
-            } else if tbl.e1_cov1[xi].get_bit(ti) {
-                pos |= 1u32 << i;
+            let bit = 1u32 << i;
+            tbl.e1_cov0[xi].and(rem_times).for_each_bit(|ti| {
+                neg_arr[ti] |= bit;
+            });
+            tbl.e1_cov1[xi].and(rem_times).for_each_bit(|ti| {
+                pos_arr[ti] |= bit;
+            });
+        }
+        let mut conflict = false;
+        rem_times.for_each_bit(|ti| {
+            let pos = pos_arr[ti];
+            let neg = neg_arr[ti];
+            pos_arr[ti] = 0;
+            neg_arr[ti] = 0;
+            if conflict {
+                return;
             }
-        }
-        let any = pos | neg;
-        if any == 0 {
-            conflict = true;
-            return;
-        }
-        if (any & (any - 1)) == 0 {
-            let want_one = pos != 0;
-            if (assigned & any) != 0 {
-                if ((val & any) != 0) != want_one {
-                    conflict = true;
-                    return;
+            let any = pos | neg;
+            if any == 0 {
+                conflict = true;
+                return;
+            }
+            if (any & (any - 1)) == 0 {
+                let want_one = pos != 0;
+                if (assigned & any) != 0 {
+                    if ((val & any) != 0) != want_one {
+                        conflict = true;
+                        return;
+                    }
+                } else {
+                    assigned |= any;
+                    if want_one {
+                        val |= any;
+                    }
                 }
             } else {
-                assigned |= any;
-                if want_one {
-                    val |= any;
-                }
+                clauses_e1.push(Clause { pos, neg });
             }
-        } else {
-            clauses_e1.push(Clause { pos, neg });
+        });
+        if conflict {
+            return LiftOutcome::Closed;
         }
-    });
-    if conflict {
-        return LiftOutcome::Closed;
     }
 
     let mut outcome = LiftOutcome::Closed;
@@ -1066,7 +2375,11 @@ fn close_census_cover<M: BitMask>(
                 return true;
             }
             let q1 = 2 * cfg.p;
-            if !cfg.strict_parity && q1 >= cfg.q0 && is_tight_orbit_mod_q(&w1[..n], q1, 1) {
+            if may_be_tight
+                && !cfg.strict_parity
+                && q1 >= cfg.q0
+                && is_tight_orbit_mod_q(&w1[..n], q1, 1)
+            {
                 *saw_tight = true;
                 if outcome == LiftOutcome::Closed {
                     outcome = LiftOutcome::TightOnly;
@@ -1074,7 +2387,7 @@ fn close_census_cover<M: BitMask>(
                 return true;
             }
             if cfg.max_e == 1 {
-                if is_tight_orbit_mod_q(&w1[..n], q1, 1) {
+                if may_be_tight && is_tight_orbit_mod_q(&w1[..n], q1, 1) {
                     *saw_tight = true;
                     if outcome == LiftOutcome::Closed {
                         outcome = LiftOutcome::TightOnly;
@@ -1093,6 +2406,7 @@ fn close_census_cover<M: BitMask>(
                 cfg,
                 1,
                 &w1[..n],
+                may_be_tight,
                 clauses_stack,
                 saw_tight,
                 example_survivor,
@@ -1127,6 +2441,7 @@ fn lift_full_recursive(
     cfg: &LiftCfg,
     e: u32,
     w: &[u32],
+    may_be_tight: bool,
     clauses_stack: &mut [Vec<Clause>],
     saw_tight: &mut bool,
     example_survivor: &mut Option<Vec<u32>>,
@@ -1149,7 +2464,8 @@ fn lift_full_recursive(
         if wshift.closes(cfg.n, next_e, w_next) {
             return true;
         }
-        if !cfg.strict_parity
+        if may_be_tight
+            && !cfg.strict_parity
             && next_m >= cfg.q0
             && is_tight_orbit_mod_q(w_next, next_m, next_e)
         {
@@ -1160,7 +2476,7 @@ fn lift_full_recursive(
             return true;
         }
         if next_e == cfg.max_e {
-            if is_tight_orbit_mod_q(w_next, next_m, next_e) {
+            if may_be_tight && is_tight_orbit_mod_q(w_next, next_m, next_e) {
                 *saw_tight = true;
                 if outcome == LiftOutcome::Closed {
                     outcome = LiftOutcome::TightOnly;
@@ -1178,6 +2494,7 @@ fn lift_full_recursive(
             cfg,
             next_e,
             w_next,
+            may_be_tight,
             rest_stack,
             saw_tight,
             example_survivor,
@@ -1243,11 +2560,13 @@ struct DfsCtx<'a, M: BitMask> {
     cfg: &'a LiftCfg,
     s0: usize,
     use_wgain: bool,
-    c1: u32,
-    compat_c1: Vec<M>,
+    o5: O5Cache<M>,
+    wgain: WGainSimdScratch,
     stats: &'a mut WorkerStats,
     clauses_e1: Vec<Clause>,
     clauses_stack: Vec<Vec<Clause>>,
+    pos_arr: [u32; 256],
+    neg_arr: [u32; 256],
     deadline: Option<Instant>,
     timed_out: &'a AtomicBool,
     found_survivor: &'a AtomicBool,
@@ -1296,17 +2615,17 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
         // Unit propagation + candidate filtering loop
         loop {
             if cov == self.tbl.all_times {
-                // Found an inclusion-minimal cover! Check canonical unit-orbit representative.
+                // Found an inclusion-minimal cover! Check O5 canonical unit-orbit representative.
                 let mut sorted = [0u32; MAX_N];
                 let len = chosen.len();
                 sorted[..len].copy_from_slice(chosen);
                 sorted[..len].sort_unstable();
-                if self.tbl.is_canonical_cover(&sorted[..len]) {
+                if self.o5.leaf_is_canonical_o5(self.tbl, &sorted[..len]) {
                     self.stats.l1_covers += 1;
                     self.stats.l1_hash = self
                         .stats
                         .l1_hash
-                        .wrapping_add(l1_tuple_hash128(self.cfg.p, &sorted[..len]));
+                        .wrapping_add(self.tbl.canon_lex_min_hash(&sorted[..len]));
                     self.stats.size_hist[len] += 1;
                     if len > self.s0 {
                         // Census half (|C| = n, F = ∅): stream directly through dyadic lift!
@@ -1317,6 +2636,8 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                             &sorted[..len],
                             &mut self.clauses_e1,
                             &mut self.clauses_stack,
+                            &mut self.pos_arr,
+                            &mut self.neg_arr,
                             &mut self.stats.saw_tight,
                             &mut self.stats.non_tight_survivor,
                             self.deadline,
@@ -1384,12 +2705,12 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                         sorted[..len - 1].copy_from_slice(chosen);
                         sorted[len - 1] = (xi + 1) as u32;
                         sorted[..len].sort_unstable();
-                        if self.tbl.is_canonical_cover(&sorted[..len]) {
+                        if self.o5.leaf_is_canonical_o5(self.tbl, &sorted[..len]) {
                             self.stats.l1_covers += 1;
                             self.stats.l1_hash = self
                                 .stats
                                 .l1_hash
-                                .wrapping_add(l1_tuple_hash128(self.cfg.p, &sorted[..len]));
+                                .wrapping_add(self.tbl.canon_lex_min_hash(&sorted[..len]));
                             self.stats.size_hist[len] += 1;
                             if len > self.s0 {
                                 self.stats.census_covers += 1;
@@ -1399,6 +2720,8 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                                     &sorted[..len],
                                     &mut self.clauses_e1,
                                     &mut self.clauses_stack,
+                                    &mut self.pos_arr,
+                                    &mut self.neg_arr,
                                     &mut self.stats.saw_tight,
                                     &mut self.stats.non_tight_survivor,
                                     self.deadline,
@@ -1414,6 +2737,174 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                                     .push(NodeKey::from_slice(&sorted[..len]));
                             }
                         }
+                    });
+                }
+                chosen.truncate(start_len);
+                return;
+            }
+
+            // Fast exact bitset-intersection solver for rem == 2 (bypasses wgain, O4/O5 forb, recursion)
+            if rem == 2 {
+                let mut best_t = usize::MAX;
+                let mut best_deg = u32::MAX;
+                uncov.for_each_bit(|ti| {
+                    let deg = self.tbl.time_cands[ti].and(cand).count_ones();
+                    if deg < best_deg {
+                        best_deg = deg;
+                        best_t = ti;
+                    }
+                });
+                if best_deg > 0 {
+                    let mut rem_cand = cand;
+                    let mut sorted = [0u32; MAX_N];
+                    let base_len = chosen.len();
+                    let t_cands = self.tbl.time_cands[best_t].and(cand);
+                    t_cands.for_each_bit(|xi| {
+                        if self.found_survivor.load(Ordering::Relaxed)
+                            || self.timed_out.load(Ordering::Relaxed)
+                        {
+                            return;
+                        }
+                        rem_cand.clear_bit(xi);
+                        let ax = self.tbl.cov[xi];
+                        for k in 0..n_multi {
+                            if multi_priv[k].and_not(ax).is_zero() {
+                                return;
+                            }
+                        }
+                        let u2 = uncov.and_not(ax);
+                        if u2.is_zero() {
+                            // Minimal (n-1)-cover!
+                            let len = base_len + 1;
+                            sorted[..base_len].copy_from_slice(chosen);
+                            sorted[base_len] = (xi + 1) as u32;
+                            sorted[..len].sort_unstable();
+                            if self.o5.leaf_is_canonical_o5(self.tbl, &sorted[..len]) {
+                                self.stats.l1_covers += 1;
+                                self.stats.l1_hash = self
+                                    .stats
+                                    .l1_hash
+                                    .wrapping_add(self.tbl.canon_lex_min_hash(&sorted[..len]));
+                                self.stats.size_hist[len] += 1;
+                                if len > self.s0 {
+                                    self.stats.census_covers += 1;
+                                    let out = close_census_cover(
+                                        self.tbl,
+                                        self.cfg,
+                                        &sorted[..len],
+                                        &mut self.clauses_e1,
+                                        &mut self.clauses_stack,
+                                        &mut self.pos_arr,
+                                        &mut self.neg_arr,
+                                        &mut self.stats.saw_tight,
+                                        &mut self.stats.non_tight_survivor,
+                                        self.deadline,
+                                        self.timed_out,
+                                    );
+                                    if out == LiftOutcome::NonTightSurvivor {
+                                        self.found_survivor.store(true, Ordering::Relaxed);
+                                    }
+                                } else {
+                                    self.stats.tree_covers += 1;
+                                    self.stats
+                                        .tree_roots
+                                        .push(NodeKey::from_slice(&sorted[..len]));
+                                }
+                            }
+                            return;
+                        }
+                        let mut valid = rem_cand.and_not(self.o5.o3_forb[xi]);
+                        if valid.is_zero() {
+                            return;
+                        }
+                        // Intersect all uncovered times in u2 (early exit as soon as valid == 0)
+                        let mut u2_rem = u2;
+                        while !u2_rem.is_zero() {
+                            let ti = u2_rem.trailing_zeros();
+                            u2_rem.clear_bit(ti);
+                            valid = valid.and(self.tbl.time_cands[ti]);
+                            if valid.is_zero() {
+                                return;
+                            }
+                        }
+                        // Check irredundance of `chosen ∪ {xi+1}` for each surviving partner `yi`
+                        let child_cov = cov.or(ax);
+                        let child_cov2 = cov2.or(cov.and(ax));
+                        let child_priv = child_cov.and_not(child_cov2);
+                        let x_priv = ax.and(child_priv);
+                        let mut c_priv = [M::zero(); MAX_N];
+                        let mut n_cp = 0usize;
+                        if x_priv.is_single_bit() {
+                            valid = valid.and_not(self.tbl.time_cands[x_priv.trailing_zeros()]);
+                            if valid.is_zero() {
+                                return;
+                            }
+                        } else {
+                            c_priv[n_cp] = x_priv;
+                            n_cp += 1;
+                        }
+                        for k in 0..n_multi {
+                            let pc = multi_priv[k].and_not(ax);
+                            if pc.is_single_bit() {
+                                valid = valid.and_not(self.tbl.time_cands[pc.trailing_zeros()]);
+                                if valid.is_zero() {
+                                    return;
+                                }
+                            } else {
+                                c_priv[n_cp] = pc;
+                                n_cp += 1;
+                            }
+                        }
+                        let len = max_len;
+                        valid.for_each_bit(|yi| {
+                            if self.found_survivor.load(Ordering::Relaxed)
+                                || self.timed_out.load(Ordering::Relaxed)
+                            {
+                                return;
+                            }
+                            let ay = self.tbl.cov[yi];
+                            for k in 0..n_cp {
+                                if c_priv[k].and_not(ay).is_zero() {
+                                    return;
+                                }
+                            }
+                            sorted[..base_len].copy_from_slice(chosen);
+                            sorted[base_len] = (xi + 1) as u32;
+                            sorted[base_len + 1] = (yi + 1) as u32;
+                            sorted[..len].sort_unstable();
+                            if self.o5.leaf_is_canonical_o5(self.tbl, &sorted[..len]) {
+                                self.stats.l1_covers += 1;
+                                self.stats.l1_hash = self
+                                    .stats
+                                    .l1_hash
+                                    .wrapping_add(self.tbl.canon_lex_min_hash(&sorted[..len]));
+                                self.stats.size_hist[len] += 1;
+                                if len > self.s0 {
+                                    self.stats.census_covers += 1;
+                                    let out = close_census_cover(
+                                        self.tbl,
+                                        self.cfg,
+                                        &sorted[..len],
+                                        &mut self.clauses_e1,
+                                        &mut self.clauses_stack,
+                                        &mut self.pos_arr,
+                                        &mut self.neg_arr,
+                                        &mut self.stats.saw_tight,
+                                        &mut self.stats.non_tight_survivor,
+                                        self.deadline,
+                                        self.timed_out,
+                                    );
+                                    if out == LiftOutcome::NonTightSurvivor {
+                                        self.found_survivor.store(true, Ordering::Relaxed);
+                                    }
+                                } else {
+                                    self.stats.tree_covers += 1;
+                                    self.stats
+                                        .tree_roots
+                                        .push(NodeKey::from_slice(&sorted[..len]));
+                                }
+                            }
+                        });
                     });
                 }
                 chosen.truncate(start_len);
@@ -1473,14 +2964,12 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 return;
             }
 
-            // Find MRV uncovered time + compute initial inverse-degree weights for (B)/(E) pruning
+            // Find MRV uncovered time + compute initial inverse-degree weights for SIMD (B)/(E) pruning
             let mut best_t = usize::MAX;
             let mut best_deg = u32::MAX;
             let mut forced_xi = usize::MAX;
-            let mut t_weights = [0u64; 256];
             let mut total_w = 0u64;
             let do_wgain = self.use_wgain && rem >= 2 && n_cand > rem;
-            const WSCALE: u64 = 1u64 << 16;
 
             uncov.for_each_bit(|ti| {
                 let deg = self.tbl.time_cands[ti].and(cand).count_ones();
@@ -1492,9 +2981,9 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                     }
                 }
                 if do_wgain && deg > 0 {
-                    let w = WSCALE / (deg as u64);
-                    t_weights[ti] = w;
-                    total_w += w;
+                    let w = self.tbl.inv_deg_u16[deg as usize];
+                    self.wgain.w_u16[ti] = w;
+                    total_w += w as u64;
                 }
             });
 
@@ -1509,97 +2998,35 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                     chosen.truncate(start_len);
                     return;
                 }
+                chosen.push(x);
+                if O5Cache::o4_cut(self.tbl, chosen, false)
+                    || self.o5.o5_cut(self.tbl, chosen, false)
+                {
+                    chosen.truncate(start_len);
+                    return;
+                }
                 let ax = self.tbl.cov[forced_xi];
                 cov2 = cov2.or(cov.and(ax));
                 cov = cov.or(ax);
-                chosen.push(x);
                 cand.clear_bit(forced_xi);
-                cand = cand.and(self.compat_c1[forced_xi]);
+                cand = cand.and_not(self.o5.o3_forb[forced_xi]);
+                O5Cache::apply_o4_forb(self.tbl, chosen, false, &mut cand);
+                self.o5.apply_o5_forb(self.tbl, chosen, false, &mut cand);
                 continue;
             }
 
-            // Adaptive multi-round subgradient weighted-gain (B) & (E) pruning (rem >= 2)
+            // Adaptive multi-round SIMD nibble-LUT weighted-gain (B) & (E) pruning (rem >= 2)
             if do_wgain {
-                let mut c_idx = [0u16; 256];
-                let mut c_wg = [0u64; 256];
-                let mut xi_to_pos = [0u16; 256];
-                let mut nc = 0usize;
-                cand.for_each_bit(|xi| {
-                    let mut wg = 0u64;
-                    self.tbl.cov[xi].and(uncov).for_each_bit(|ti| {
-                        wg += t_weights[ti];
-                    });
-                    xi_to_pos[xi] = nc as u16;
-                    c_idx[nc] = xi as u16;
-                    c_wg[nc] = wg;
-                    nc += 1;
-                });
-
-                let max_rounds: usize = if rem >= 3 { 7 } else { 3 };
-                let mut eliminated = false;
-                for round in 0..max_rounds {
-                    let mut top_wg = [0u64; MAX_N];
-                    let mut top_xi = [0usize; MAX_N];
-                    for i in 0..nc {
-                        let w = c_wg[i];
-                        if w > top_wg[rem - 1] {
-                            let mut pos = rem - 1;
-                            while pos > 0 && w > top_wg[pos - 1] {
-                                top_wg[pos] = top_wg[pos - 1];
-                                top_xi[pos] = top_xi[pos - 1];
-                                pos -= 1;
-                            }
-                            top_wg[pos] = w;
-                            top_xi[pos] = c_idx[i] as usize;
-                        }
-                    }
-                    let top_w_sum: u64 = top_wg[..rem].iter().sum();
-                    if top_w_sum < total_w {
-                        // Rule (B): even the top `rem` weighted gains cannot cover `total_w`!
+                match self.wgain.prune(self.tbl, uncov, &mut cand, rem, total_w) {
+                    WGainOutcome::Pruned => {
                         chosen.truncate(start_len);
                         return;
                     }
-                    // Rule (E): eliminate any candidate xi with gain + top_{rem-1} < total_w
-                    let top_rm1_sum = top_w_sum - top_wg[rem - 1];
-                    let min_need = total_w.saturating_sub(top_rm1_sum);
-                    if min_need > 0 {
-                        for i in 0..nc {
-                            if c_wg[i] < min_need {
-                                cand.clear_bit(c_idx[i] as usize);
-                                eliminated = true;
-                            }
-                        }
-                        if eliminated {
-                            break;
-                        }
+                    WGainOutcome::Eliminated => {
+                        // Re-run loop to pick up newly forced unit propagations!
+                        continue;
                     }
-                    if round + 1 == max_rounds {
-                        break;
-                    }
-                    // Primal feasibility check on top `rem` candidates + Polyak subgradient step
-                    let mut top_cov = M::zero();
-                    for k in 0..rem {
-                        top_cov = top_cov.or(self.tbl.cov[top_xi[k]]);
-                    }
-                    let missed = uncov.and_not(top_cov);
-                    if missed.is_zero() {
-                        // Top `rem` candidates cover `uncov` (LP-feasible); stop subgradient rounds
-                        break;
-                    }
-                    let missed_cnt = missed.count_ones() as u64;
-                    let gap = top_w_sum - total_w;
-                    let delta = ((gap * 3) / (2 * missed_cnt) + 1).min(1u64 << 24);
-                    total_w += delta * missed_cnt;
-                    // Incremental gain update: only touch candidates covering `missed` times!
-                    missed.for_each_bit(|ti| {
-                        self.tbl.time_cands[ti].and(cand).for_each_bit(|xi| {
-                            c_wg[xi_to_pos[xi] as usize] += delta;
-                        });
-                    });
-                }
-                if eliminated {
-                    // Re-run loop to pick up newly forced unit propagations!
-                    continue;
+                    WGainOutcome::Keep => {}
                 }
             }
 
@@ -1636,11 +3063,19 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                 let xi = branch_cands[i] as usize;
                 rem_cand.clear_bit(xi);
                 let x = (xi + 1) as u32;
+                chosen.push(x);
+                if O5Cache::o4_cut(self.tbl, chosen, false)
+                    || self.o5.o5_cut(self.tbl, chosen, false)
+                {
+                    chosen.pop();
+                    continue;
+                }
                 let ax = self.tbl.cov[xi];
                 let child_cov2 = cov2.or(cov.and(ax));
                 let child_cov = cov.or(ax);
-                let child_cand = rem_cand.and(self.compat_c1[xi]);
-                chosen.push(x);
+                let mut child_cand = rem_cand.and_not(self.o5.o3_forb[xi]);
+                O5Cache::apply_o4_forb(self.tbl, chosen, false, &mut child_cand);
+                self.o5.apply_o5_forb(self.tbl, chosen, false, &mut child_cand);
                 self.dfs(chosen, child_cov, child_cov2, child_cand);
                 chosen.pop();
             }
@@ -1651,9 +3086,10 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
     }
 }
 
-/// Depth-2 work item for balanced parallel cover enumeration.
+/// Depth-3 O5 work item for balanced parallel cover enumeration & deterministic sharding.
 struct CoverTask<M: BitMask> {
-    c1: u32,
+    rho: u16,
+    sigma: u16,
     chosen: Vec<u32>,
     cov: M,
     cov2: M,
@@ -1665,91 +3101,135 @@ fn build_cover_tasks<M: BitMask>(tbl: &PrimeTables<M>, n: usize) -> Vec<CoverTas
     let cov0 = tbl.cov[0];
     let cov2_0 = M::zero();
 
-    for c1_idx in 1..tbl.h {
-        let c1 = (c1_idx + 1) as u32;
-        let a1 = tbl.cov[c1_idx];
-        // Check irredundance of {1, c1}
+    if cov0 == tbl.all_times || tbl.root_t0 == usize::MAX {
+        tasks.push(CoverTask {
+            rho: u16::MAX,
+            sigma: u16::MAX,
+            chosen: vec![1],
+            cov: cov0,
+            cov2: cov2_0,
+            cand: M::zero(),
+        });
+        return tasks;
+    }
+
+    let t0 = tbl.root_t0;
+    let mut o5 = O5Cache::new(tbl.h);
+    let mut r_forb = M::zero();
+    r_forb.set_bit(0); // class 1 is already chosen
+
+    for (rho, &r16) in tbl.coverers[t0].iter().enumerate() {
+        let rho_u16 = rho as u16;
+        let ri = (r16 - 1) as usize;
+        r_forb.set_bit(ri);
+
+        let a1 = tbl.cov[ri];
         let cov1 = cov0.or(a1);
         let cov2_1 = cov2_0.or(cov0.and(a1));
         let priv1 = cov1.and_not(cov2_1);
         if cov0.and(priv1).is_zero() || a1.and(priv1).is_zero() {
             continue;
         }
-        // Build initial candidate set for this c1:
-        // z > c1, ratio[z][1] >= c1, ratio[c1][z] >= c1, ratio[z][c1] >= c1
-        let mut cand1 = M::zero();
-        let row_c1 = c1_idx * tbl.h;
-        for zi in (c1_idx + 1)..tbl.h {
-            if tbl.ratio[zi * tbl.h] as u32 >= c1
-                && tbl.ratio[row_c1 + zi] as u32 >= c1
-                && tbl.ratio[zi * tbl.h + c1_idx] as u32 >= c1
-            {
-                cand1.set_bit(zi);
-            }
-        }
-        if cov1 == tbl.all_times || n <= 2 || cand1.is_zero() {
+
+        o5.ensure_o3(tbl, rho_u16);
+        let cand1 = tbl
+            .all_times
+            .and_not(r_forb)
+            .and_not(o5.o3_forb[0])
+            .and_not(o5.o3_forb[ri]);
+
+        if cov1 == tbl.all_times || n <= 2 || tbl.tau1_time[rho] == usize::MAX {
             tasks.push(CoverTask {
-                c1,
-                chosen: vec![1, c1],
+                rho: rho_u16,
+                sigma: u16::MAX,
+                chosen: vec![1, r16 as u32],
                 cov: cov1,
                 cov2: cov2_1,
                 cand: cand1,
             });
             continue;
         }
-        // Split small c1 branches one level deeper via MRV for smooth 4-thread load balance
-        if c1 <= 12 {
-            let uncov = tbl.all_times.and_not(cov1);
-            let mut best_t = usize::MAX;
-            let mut best_deg = u32::MAX;
-            uncov.for_each_bit(|ti| {
-                let d = tbl.time_cands[ti].and(cand1).count_ones();
-                if d < best_deg {
-                    best_deg = d;
-                    best_t = ti;
-                }
-            });
-            if best_deg == 0 {
+
+        let t1 = tbl.tau1_time[rho];
+        let mut rem_cand1 = cand1;
+        for (sigma, &s16) in tbl.coverers[t1].iter().enumerate() {
+            let si = (s16 - 1) as usize;
+            if !rem_cand1.get_bit(si) {
                 continue;
             }
-            let mut rem_cand = cand1;
-            tbl.time_cands[best_t].and(cand1).for_each_bit(|xi| {
-                rem_cand.clear_bit(xi);
-                let ax = tbl.cov[xi];
-                let c_cov = cov1.or(ax);
-                let c_cov2 = cov2_1.or(cov1.and(ax));
-                let priv_c = c_cov.and_not(c_cov2);
-                if cov0.and(priv_c).is_zero()
-                    || a1.and(priv_c).is_zero()
-                    || ax.and(priv_c).is_zero()
-                {
-                    return;
-                }
-                let row_x = xi * tbl.h;
-                let mut child_cand = M::zero();
-                rem_cand.for_each_bit(|zi| {
-                    if tbl.ratio[row_x + zi] as u32 >= c1
-                        && tbl.ratio[zi * tbl.h + xi] as u32 >= c1
-                    {
-                        child_cand.set_bit(zi);
-                    }
-                });
+            rem_cand1.clear_bit(si);
+
+            let a2 = tbl.cov[si];
+            let cov_d2 = cov1.or(a2);
+            let cov2_d2 = cov2_1.or(cov1.and(a2));
+            let priv_d2 = cov_d2.and_not(cov2_d2);
+            if cov0.and(priv_d2).is_zero()
+                || a1.and(priv_d2).is_zero()
+                || a2.and(priv_d2).is_zero()
+            {
+                continue;
+            }
+
+            let chosen2 = [1u32, r16 as u32, s16 as u32];
+            if O5Cache::o4_cut(tbl, &chosen2, true) {
+                continue;
+            }
+            let mut cand2 = rem_cand1.and_not(o5.o3_forb[si]);
+            O5Cache::apply_o4_forb(tbl, &chosen2, true, &mut cand2);
+
+            let sigma_u16 = sigma as u16;
+            o5.ensure_o5(tbl, rho_u16, sigma_u16);
+
+            if cov_d2 == tbl.all_times || n <= 3 || o5.o5_t2 == usize::MAX {
                 tasks.push(CoverTask {
-                    c1,
-                    chosen: vec![1, c1, (xi + 1) as u32],
-                    cov: c_cov,
-                    cov2: c_cov2,
-                    cand: child_cand,
+                    rho: rho_u16,
+                    sigma: sigma_u16,
+                    chosen: chosen2.to_vec(),
+                    cov: cov_d2,
+                    cov2: cov2_d2,
+                    cand: cand2,
                 });
-            });
-        } else {
-            tasks.push(CoverTask {
-                c1,
-                chosen: vec![1, c1],
-                cov: cov1,
-                cov2: cov2_1,
-                cand: cand1,
-            });
+                continue;
+            }
+
+            let t2 = o5.o5_t2;
+            let mut rem_cand2 = cand2;
+            for &u16_v in &tbl.coverers[t2] {
+                let ui = (u16_v - 1) as usize;
+                if !rem_cand2.get_bit(ui) {
+                    continue;
+                }
+                rem_cand2.clear_bit(ui);
+
+                let a3 = tbl.cov[ui];
+                let cov_d3 = cov_d2.or(a3);
+                let cov2_d3 = cov2_d2.or(cov_d2.and(a3));
+                let priv_d3 = cov_d3.and_not(cov2_d3);
+                if cov0.and(priv_d3).is_zero()
+                    || a1.and(priv_d3).is_zero()
+                    || a2.and(priv_d3).is_zero()
+                    || a3.and(priv_d3).is_zero()
+                {
+                    continue;
+                }
+
+                let chosen3 = [1u32, r16 as u32, s16 as u32, u16_v as u32];
+                if O5Cache::o4_cut(tbl, &chosen3, false) || o5.o5_cut(tbl, &chosen3, true) {
+                    continue;
+                }
+                let mut cand3 = rem_cand2.and_not(o5.o3_forb[ui]);
+                O5Cache::apply_o4_forb(tbl, &chosen3, false, &mut cand3);
+                o5.apply_o5_forb(tbl, &chosen3, true, &mut cand3);
+
+                tasks.push(CoverTask {
+                    rho: rho_u16,
+                    sigma: sigma_u16,
+                    chosen: chosen3.to_vec(),
+                    cov: cov_d3,
+                    cov2: cov2_d3,
+                    cand: cand3,
+                });
+            }
         }
     }
     tasks
@@ -2588,11 +4068,13 @@ fn solve_hybrid_with_mask<M: BitMask>(
                     cfg: &cfg,
                     s0,
                     use_wgain,
-                    c1: 0,
-                    compat_c1: vec![M::zero(); tbl_ref.h],
+                    o5: O5Cache::new(tbl_ref.h),
+                    wgain: WGainSimdScratch::new(),
                     stats: &mut stats,
                     clauses_e1: Vec::with_capacity(tbl_ref.h),
                     clauses_stack: vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1],
+                    pos_arr: [0u32; 256],
+                    neg_arr: [0u32; 256],
                     deadline,
                     timed_out: to_ref,
                     found_survivor: fs_ref,
@@ -2607,9 +4089,11 @@ fn solve_hybrid_with_mask<M: BitMask>(
                         break;
                     }
                     let task = &tasks_ref[idx];
-                    if task.c1 != ctx.c1 {
-                        ctx.c1 = task.c1;
-                        tbl_ref.fill_compat_for_c1(task.c1, &mut ctx.compat_c1);
+                    if task.rho != u16::MAX {
+                        ctx.o5.ensure_o3(tbl_ref, task.rho);
+                        if task.sigma != u16::MAX {
+                            ctx.o5.ensure_o5(tbl_ref, task.rho, task.sigma);
+                        }
                     }
                     chosen.clear();
                     chosen.extend_from_slice(&task.chosen);
