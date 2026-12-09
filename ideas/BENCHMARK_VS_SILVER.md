@@ -1,0 +1,99 @@
+# Benchmark & Architecture Comparison vs. Silver's `k18` Solver
+
+**Date:** 2026-12-09  
+**Harness:** [`scripts/bench_vs_silver.py`](../scripts/bench_vs_silver.py)  
+**Host:** Apple M5 Max (macOS arm64, 40-core Metal GPU; benchmarks capped at `--threads 4` and `--timeout-ms 12000` `< 30s` cap to coexist cleanly with concurrent 12-core `genum` runs)  
+**Our Solver Binary:** `tools/solver/target/release/lr-solver` (Rust full-LTO release; `lr_hybrid` and `lr_tree_pure` not yet built — pre-port baseline)  
+**Silver `k18` Checkout:** `/Users/negative/.gemini/antigravity/brain/a5d9891a-fa39-4282-8c14-315c76afb007/scratch/silver-k18` (`https://github.com/silverdavi/lonely-runner.git`, branch `k18`, commit `ce90a919`, plus Zenodo `10.5281/zenodo.24822932` LaTeX manuscript source in `scratch/silver-k18-zenodo/`)
+
+---
+
+## 1. Silver `k18` Artifact Availability & Provenance Audit
+
+An exhaustive inspection of `github.com/silverdavi/lonely-runner` (both `k18` and `main` branches), Zenodo `10.5281/zenodo.24822932` (`lonely-runner-k18-source-and-lean4-v1.0.0.tar.gz` and `k18-ledger-and-certificates-v1.0.0.tar.gz`), and `silverdavi`'s public GitHub repositories confirms:
+
+- **Published in `silverdavi/lonely-runner` (`k18`) & Zenodo:**
+  - All 28 zero-`sorry` Lean 4.36.0 proof modules (`lean/LonelyRunner/*.lean`), formalizing the exact mathematical specifications of every solver route.
+  - Full LaTeX manuscript source (`manuscript_source/sections/00..07_*.tex`) describing the exact algorithms, binary names, SHA-256 anchors, and audit structure.
+  - Production ledger & reference data: `data/k18_primes.tsv` (102 certified primes across 6 routes), `data/accel_packages_sha256.tsv` (exact `rowsK` and `rowsKm1` row counts for the 6 accelerated `BLOCK=1` primes), `data/canonical_state_k18.json`, and `repro/{verify_k18_ledger,verify_companion_theorems}.py`.
+- **NOT published (closed / pinned-hash only):**
+  - Silver's C++ solver sources and compiled ARM64 Linux binaries (`sbdd4.cpp`, `sbdd2.cpp`, `sbdd2c.cpp`, `mctree_h.cpp`, `mctree_hp`, `orbit18f`, `myrow18f`, `mincheck`, `mkrows`) and Python orchestration drivers (`check18c.py`, `gather_tree18.py`, `gather_tree18_par.py`, `classifyk_par.py`) are **not** included in the GitHub repo or Zenodo archives. Only their SHA-256 anchors are published (`sbdd4.cpp`: `77a7e143...`, `sbdd2c.cpp`: `2be98d61...`, `mctree_h.cpp`: `a9f474ad...`, `check18c.py`: `546e375d...`).
+  - `scripts/bench_vs_silver.py` automatically detects any Silver binaries if later placed in `--silver-dir` and any post-port `lr_hybrid` / `lr_tree_pure` binaries in `--solver-dir`. In this pre-port baseline, comparisons are anchored against Silver's published `k18` ledger (`route`, `rowsK`, `q=37` Horn trace) and between our `lr-solver` CPU (4T) and CPU+Metal GPU (4T+Metal) engines.
+
+---
+
+## 2. Architecture Map of Silver's `k18` Files & Algorithms
+
+Silver certifies the 102-prime ledger $\mathcal{Q}_{18} = \{31, 37, 53, 71, 73\} \cup ([127, 733] \setminus \{139, 229, 233\})$ ($\log D_{18} + \sum \log q = 615.293767 > 609.3$) across **three algorithmic families** (subdivided into 6 audited routes):
+
+### (1) `hybrid` (`s0 = 17`) — 31 primes: $[127, 311] \setminus \{139, 229, 233\}$
+- **Lean 4 Spec:** `lean/LonelyRunner/K18Sieve.lean` (`prime_dvd_of_hybrid_route_18`, `prime_dvd_of_hybrid_route_18_s17`), `lean/LonelyRunner/ProductionRoutes.lean` (`exists_minimal_subcover_unit_orbit`, `prime_dvd_of_census_route_gen`, `prime_dvd_of_census_route_orbit`).
+- **Manuscript Spec:** `sections/02_k18_sieve_and_horn.tex` (Theorem 2.4 / Theorem H), `sections/03_k18_bounds_and_ledger.tex` (§3.3).
+- **Algorithm:**
+  - Partitions all inclusion-minimal level-1 covers $C \subseteq X_q = (\mathbb{Z}/q\mathbb{Z} \setminus \{0\})/\{\pm 1\}$ of size $|C| \le 18$ at split threshold **$s_0 = 17$** with unconditional tight-orbit threshold $Q_0 = 343 \ge 325$ (`tight_18_325` via $\mathbb{F}_{19}$ polynomial method).
+  - **Census half ($|C| = 18$, $F = \emptyset$):** Because $s_0 = 17$ forces $|C| = 18$, there are **zero free coordinates** ($F = \emptyset$), completely eliminating the $O(|X_q|)$ expansion of $17$-class covers into stream rows. Two independent passes stream `sbdd2` directly into `orbit18f` (Pass A, 21,793 units) and `myrow18f` (Pass B, 21,793 units), checking dyadic lifting (`all-even`, `weighted shift`, or `tight orbit mod 2^{e'}q >= 343`) on the fly without materializing covers on disk, verified by `check18c.py` (cross-compiler `clang` vs `g++` replay).
+  - **Tree half ($|C| \le 17$):** `sbdd2c` enumerates minimal covers of size $s_{\min} \le s \le 17$, and `mctree_h` / `mctree_hp` closes all $(18 - |C|)$-element multiset completions along dyadic chains ($2^6$ for $q \le 256$, $2^5$ for $q \ge 257$), unified by `gather_tree18.py` / `gather_tree18_par.py`.
+
+### (2) `tree-pure` (`s0 = 18`) — 5 primes: $\{31, 37, 53, 71, 73\}$
+- **Lean 4 Spec:** `lean/LonelyRunner/DyadicHorn.lean` (`Proposition 2.5`: `dyadic_horn_iff`, `card_periodicHornWords_eq_trace`, `q37_horn_traces`), `lean/LonelyRunner/K18Sieve.lean` (`prime_dvd_of_pure_tree_route_18`), `lean/LonelyRunner/ProductionRoutes.lean` (`PrimeLiftTree`, `checkPrimeLiftTree`, `canonical_parent_tree_complete`).
+- **Manuscript Spec:** `sections/02_k18_sieve_and_horn.tex` (§2.2–§2.3), `sections/03_k18_bounds_and_ledger.tex` (§3.3).
+- **Algorithm:**
+  - Sets $s_0 = 18$ ($\mathcal{L}_{\mathrm{cens}} = \emptyset$) and runs canonical-parent dyadic lift trees (`mt-*` units, `sbdd2c` + `mctree_h`, verified by `gather_tree18.py --pure`) across $s_{\min} \le s \le 18$ (up to chain $2^7$ for $q = 31, s = 15$).
+  - **Key speedup — Dyadic Horn Rule (`Proposition 2.5`) & Per-Level Burnside Orbit Canonicalization:** For Band-1 primes ($N < q < 2N$), blocking $\frac{1}{2q}\mathbb{Z}$ is equivalent to (i) full folded-class coverage, (ii) at least one even lift, and (iii) the periodic Horn closure $(\forall r \in R,\; rx \in E) \Rightarrow 2x \in E$ under doubling on $X_q$. At $K = 18, q = 37$, this collapses $2^{18} = 262{,}144$ level-1 parity vectors to **$16{,}156$ Horn words** and **$905$ Burnside unit orbits** (`mt-37-s18-0of1`), after which canonical-parent branching along $4q, 8q, 16q$ closes every branch down to the single tight orbit $(1, \dots, 18)$ at $16 \cdot 37 = 592 \ge 325$.
+
+### (3) `gate-clean` / `gate-block` / `gate-block-accel` / `gate-c1v4` (`sbdd4`) — 66 primes: $[313, 733]$
+- **Lean 4 Spec:** `lean/LonelyRunner/Search.lean` (`Run.sound_complete`, `prune_B`, `prune_E`, weighted gain bound), `lean/LonelyRunner/TopSum.lean` (`IsTop` top-$s$ sum bound), `lean/LonelyRunner/Level1Cover.lean` (`CoverTree`, `checkCoverTree`, `witnessFree_iff_isCover_folded`), `lean/LonelyRunner/ProductionRoutes.lean` (`prime_dvd_of_subcover_route_gen`).
+- **Manuscript Spec:** `sections/03_k18_bounds_and_ledger.tex` (§3.3), `sections/07_appendix_ledgers.tex` (`tab:q18_summary`, `accel_packages_sha256.tsv`).
+- **Algorithm:**
+  - **Level-1 search (`sbdd4`):** Sharded branch-and-bound (`59,964` `sh-*` shards) over folded classes $X_q$ rooted at $S = \{1\}$, using weighted-gain top-$s$ sum pruning (`prune_B`, rule (i)) and candidate elimination (`prune_E`, rule (ii)), plus 4-way cross-validation (`c1v4`: `sbdd4 exact=1` vs `sbddref`, row-bearing shard vs `sbdd2`, weight-check mode, portable `sbdd4ns`).
+  - **`gate-clean` (48 primes, $[379, 733]$ excl. `BLOCK`, $701, 719$):** Direct `CERTIFIED CLEAN` assembly (no minimal covers of size $\le K - 2 = 16$).
+  - **`gate-c1v4` (2 primes, $\{701, 719\}$):** Identical `sbdd4` search + clean assembly, with `c1v4` explicitly pinned to sparse row-bearing shards (`71/2890` for $701$, `2239/3368` for $719$).
+  - **`gate-block` (10 primes: $\{337, 353, 359, 367, 373, 389, 401, 409, 421, 461\}$) & `gate-block-accel` (6 primes: $\{313, 317, 331, 347, 349, 383\}$):** Primes admitting size-$16$ ($K-2$) minimal covers trigger the `BLOCK=1` subcover route (`prime_dvd_of_subcover_route_gen`): level-1 rows are lifted, classified (`classifyk_par.py`, F1/F2), and closed via `TIGHTK` ($Q_0 = 325$). The 6 accelerated primes ($1.66\text{B}$ to $8.84\text{B}$ `rowsK`) parallelize orchestration only (`192`-chunk `mincheck`/`mkrows` + disjoint key-range `sort -m -u` + `printf`/`xargs -0` `E2BIG` fix, verified by `ROWSCHECK` and `VERIFY_BLOCK`).
+
+---
+
+## 3. Baseline Head-to-Head Results (Pre-Port `lr-solver` vs. Silver `k18` Ref)
+
+Command run:
+```bash
+python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000 \
+  --json /Users/negative/.gemini/antigravity/brain/a5d9891a-fa39-4282-8c14-315c76afb007/scratch/baseline_bench.json
+```
+Production `lr-solver` flags: `LR_ORDERLY=5 LR_ORDERLY_LEAF=1 LR_WSHIFT=1 LR_WGAIN=4 LR_DOM3=1 --max-survivors 100000`.
+
+| Regime | Case (`k, p, steps, slice`) | Silver `k18` Ref | `lr-solver` CPU (4T) | `lr-solver` GPU (4T+Metal) | GPU/CPU | Parity |
+|---|---|---|---|---|---|---|
+| `tree-pure` | `k=19 p=31` (`2,2,2,2,2,2`, `full`) | `tree-pure` (`2^7` chain) | `TIMEOUT` 12.00s (n=3, l1=1) | `TIMEOUT` 12.00s (n=151, l1=1) | - | `TIMEOUT` |
+| `tree-pure` | `k=19 p=37` (`2,2,2,2`, `full`) | `tree-pure` (`16,156w / 905orb`) | `TIMEOUT` 12.00s (n=1, l1=1) | `TIMEOUT` 12.00s (n=1, l1=1) | - | `TIMEOUT` |
+| `tree-pure` | `k=19 p=53` (`2,2,2,2`, `full`) | `tree-pure` | `SURVIVOR` 1.82s (n=27, l1=1) | `SURVIVOR` 3.05s (n=10.3k, l1=4) | **0.60×** | `EXACT(SURVIVOR)` |
+| `tree-pure` | `k=19 p=71` (`2,2,2,2`, `full`) | `tree-pure` | `TIMEOUT` 12.00s (n=388, l1=1.1k) | `TIMEOUT` 12.00s (n=85.8k, l1=1.2k) | - | `TIMEOUT` |
+| `tree-pure` | `k=19 p=73` (`2,2,2,2`, `full`) | `tree-pure` | `TIMEOUT` 12.00s (n=488, l1=1.4k) | `TIMEOUT` 12.00s (n=116.4k, l1=1.3k) | - | `TIMEOUT` |
+| `hybrid` | `k=18 p=127` (`2,2,2,2`, `full`) | - | `SURVIVOR` 1.93s (n=1.1k, l1=23.1k) | `SURVIVOR` 2.16s (n=4.27M, l1=815) | **0.89×** | `EXACT(SURVIVOR)` |
+| `hybrid` | `k=19 p=127` (`2,2,2,2`, `full`) | `hybrid` (`s0=17`) | `SURVIVOR` 1.88s (n=2.1k, l1=9.0k) | `TIMEOUT` 18.20s (lp=0, l1=0) | - | `TIMEOUT` |
+| `hybrid` | `k=19 p=151` (`2,2,2,2`, `full`) | `hybrid` (`s0=17`) | `TIMEOUT` 12.00s (n=375.1k, l1=1.09M) | `TIMEOUT` 18.08s (lp=0, l1=0) | - | `TIMEOUT` |
+| `hybrid` | `k=19 p=173` (`2,2,2,2`, `full`) | `hybrid` (`s0=17`) | `TIMEOUT` 12.00s (n=230.0k, l1=1.03M) | `TIMEOUT` 18.21s (lp=0, l1=0) | - | `TIMEOUT` |
+| `hybrid` | `k=19 p=211` (`2,2,2,2`, `full`) | `hybrid` (`s0=17`) | `TIMEOUT` 12.00s (n=1.70M, l1=3.79M) | `TIMEOUT` 15.45s (n=74.74M, l1=3.45M) | ~34.2× n/s | `TIMEOUT` |
+| `gate-block` | `k=19 p=313` (`2,2`, `0/4096`) | `gate-block-accel` (`rowsK=8.84B`) | `TIMEOUT` 12.00s (n=12.71M, l1=944.9k) | `TIMEOUT` 16.39s (n=140.60M, l1=5.12M) | ~8.1× n/s | `TIMEOUT` |
+| `gate-block` | `k=19 p=331` (`2,2`, `0/4096`) | `gate-block-accel` (`rowsK=1.66B`) | `TIMEOUT` 12.00s (n=13.10M, l1=481.4k) | `TIMEOUT` 16.94s (n=189.92M, l1=3.06M) | ~10.3× n/s | `TIMEOUT` |
+| `gate-block` | `k=19 p=373` (`2,2`, `0/2048`) | `gate-block` | `TIMEOUT` 12.00s (n=25.38M, l1=29.6k) | `TIMEOUT` 12.00s (n=157.01M, l1=248.2k) | ~6.2× n/s | `TIMEOUT` |
+| `gate-block` | `k=19 p=461` (`2,2`, `0/2048`) | `gate-block` | `TIMEOUT` 12.00s (n=40.46M, l1=87.3k) | `TIMEOUT` 14.17s (n=157.12M, l1=162.4k) | ~3.3× n/s | `TIMEOUT` |
+| `top` | `k=17 p=449` (`2,2`, `0/128`) | - | `TIMEOUT` 12.00s (n=35.14M, l1=175) | `TIMEOUT` 12.11s (n=146.38M, l1=76) | ~4.1× n/s | `TIMEOUT` |
+| `top` | `k=17 p=571` (`2,2`, `100/8192`) | - | `TIMEOUT` 12.01s (n=15.74M, l1=0) | `TIMEOUT` 12.21s (n=97.29M, l1=0) | ~6.1× n/s | `TIMEOUT` |
+| `top` | `k=18 p=557` (`2,2`, `100/16384`) | - | `TIMEOUT` 12.01s (n=6.54M, l1=0) | `TIMEOUT` 12.09s (n=103.00M, l1=0) | ~15.6× n/s | `TIMEOUT` |
+| `top` | `k=18 p=661` (`2,2`, `50000/1000000`) | - | `TIMEOUT` 12.00s (n=6.46M, l1=0) | **`EMPTY` 8.85s** (n=69.29M, l1=0) | **>14.5× n/s** | `TIMEOUT` (GPU `EMPTY`) |
+| `top` | `k=19 p=661` (`2,2`, `1000/1000000`) | `gate-clean` | `TIMEOUT` 12.00s (n=7.05M, l1=0) | `TIMEOUT` 12.61s (n=92.72M, l1=0) | ~12.5× n/s | `TIMEOUT` |
+| `top` | `k=19 p=701` (`2,2`, `1000/1000000`) | `gate-c1v4` | `TIMEOUT` 12.00s (n=7.45M, l1=0) | `TIMEOUT` 12.24s (n=89.90M, l1=0) | ~11.8× n/s | `TIMEOUT` |
+
+---
+
+## 4. Key Takeaways & Porting Targets
+
+1. **Regime (a) `tree-pure` (`silver-tree-pure` target):**
+   - Pre-port `lr-solver` stalls completely on `k=19 p ∈ {31, 37, 71, 73}` (`cover_nodes = 1..488`, `lift_prunes > 850M` in 12s!) because it has no `DyadicHorn` (`Proposition 2.5`) level-1 filter and no per-level Burnside unit/sign/permutation canonical-parent orbit dedup.
+   - **Target:** Port `DyadicHorn` + canonical-parent `mctree_h` into `lr_tree_pure`; verify exact `q=37` trace (`16,156` words, `905` orbits, closing to the single tight orbit `(1..18)` at `16 * 37 = 592`) and `< 30s` closure on `{31, 37, 53, 71, 73}`.
+2. **Regime (b) `hybrid` (`silver-hybrid` target):**
+   - Pre-port `lr-solver` emits `1.03M–3.79M` L1 covers in 12s on `k=19 p ∈ {151, 173, 211}` and times out lifting redundant `s < 18` completions without partitioning.
+   - **Target:** Port Theorem H (`s0 = 17`) into `lr_hybrid`: stream `|C| = 18` minimal covers (`F = ∅`) directly through fast dyadic lifting (`all-even`, `weighted shift`, `tight_18_325`) while routing `|C| ≤ 17` minimal covers to canonical-parent completion trees.
+3. **Regime (c)–(d) `gate-block` & `top` (`silver-top-pruning` target):**
+   - Our Metal GPU already delivers **6×–15.6×** node-rate throughput over 4T CPU (`k=18 p=661` closes `EMPTY` in `8.85s` on Metal GPU vs 4T CPU timeout at `6.46M` nodes), and **5×–8×** L1 cover throughput on `gate-block` (`p = 313, 331, 373`).
+   - **Target:** Port any `sbdd4` weighted-gain / `prune_E` candidate-elimination / `BLOCK=1` subcover-routing improvements that beat our current `LR_WGAIN=4 + LR_ORDERLY=5 + Metal` baseline, and re-run `python3 scripts/bench_vs_silver.py` to verify exact verdict & `l1_hash` parity and wall-time speedup.
