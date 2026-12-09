@@ -596,6 +596,8 @@ def run_solver_shard(
         env["LR_DUALINH"] = "0"
         env["LR_IRRED"] = "0"
         env["LR_NOGOOD"] = "0"
+        env["LR_DOM3"] = "0"
+        env["LR_SAT_JOINT"] = "0"
     else:
         env["LR_GPU"] = "1" if use_gpu else "0"
     if not is_prime(p):
@@ -1438,6 +1440,59 @@ def cmd_export(args: argparse.Namespace) -> None:
         else ""
     )
 
+    survivors: List[Dict[str, Any]] = []
+    if getattr(args, "collect_survivors", False) and rr["expect"] == "TIGHT":
+        surv_shards = [sh for sh in shards if sh.get("verdict") == "SURVIVOR"]
+        print(
+            f"[export] Collecting tight survivors for {len(surv_shards)}/{len(shards)} SURVIVOR shards...",
+            flush=True,
+        )
+        with tempfile.TemporaryDirectory(prefix="lr_export_surv_") as tmpdir:
+            for sh in surv_shards:
+                p = int(sh["p"])
+                s_idx = int(sh["shard_idx"])
+                s_tot = int(sh["shard_total"])
+                surv_file = os.path.join(tmpdir, f"surv_{p}_{s_idx}.txt")
+                sh_env = dict(sh.get("env") or {})
+                sh_use_gpu = bool(getattr(args, "gpu", 1))
+                res = run_solver_shard(
+                    solver_bin=args.solver,
+                    n=rr["n"],
+                    p=p,
+                    chain=sh["chain"],
+                    expect=rr["expect"],
+                    split_depth=int(sh["split_depth"]),
+                    shard_idx=s_idx,
+                    shard_total=s_tot,
+                    threads=getattr(args, "threads", max(1, os.cpu_count() or 4)),
+                    env_overrides=sh_env,
+                    use_gpu=sh_use_gpu,
+                    ref_cpu=False,
+                    surv_dump_path=surv_file,
+                )
+                if not verdict_ok(rr["expect"], res["verdict"], res["tight_only"], res["non_tight"]):
+                    raise RuntimeError(f"Survivor collection verdict mismatch p={p} shard={s_idx}/{s_tot}: {res}")
+                if res.get("l1_covers") != sh.get("l1_covers") or (
+                    sh.get("l1_hash") is not None and res.get("l1_hash") != sh.get("l1_hash")
+                ):
+                    raise RuntimeError(
+                        f"Survivor collection l1 parity mismatch p={p} shard={s_idx}/{s_tot}: "
+                        f"db=({sh.get('l1_covers')},{sh.get('l1_hash')}) vs local=({res.get('l1_covers')},{res.get('l1_hash')})"
+                    )
+                if os.path.exists(surv_file):
+                    with open(surv_file, "r", encoding="utf-8") as sf:
+                        for ln in sf:
+                            parts = ln.strip().split()
+                            if len(parts) == 4:
+                                _, sp, sell, svec = parts
+                                survivors.append({
+                                    "p": int(sp),
+                                    "ell": int(sell),
+                                    "shard_idx": s_idx,
+                                    "shard_total": s_tot,
+                                    "v": [int(x) for x in svec.split(",")],
+                                })
+
     manifest = write_bundle(
         out_dir=args.out,
         bundle_id=args.bundle_id or args.run_id,
@@ -1455,7 +1510,7 @@ def cmd_export(args: argparse.Namespace) -> None:
         binary_sha256=bin_sha,
         shards=shards,
         replays=replays,
-        survivors=[],
+        survivors=survivors,
         extra_lean_modules=extra_mods,
         axiom_footprint=axioms,
         genum_key=args.genum_key,
@@ -1526,6 +1581,13 @@ def main() -> None:
     p_exp.add_argument("--bundle-id", default=None)
     p_exp.add_argument("--track", default="G")
     p_exp.add_argument("--audit-json", default=None)
+    p_exp.add_argument(
+        "--collect-survivors",
+        action="store_true",
+        help="For TIGHT runs, replay SURVIVOR shards locally with LR_DUMP_SURV and include verified tuples in survivors.jsonl",
+    )
+    p_exp.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
+    p_exp.add_argument("--gpu", type=int, default=1)
     add_common_metadata_args(p_exp)
 
     args = ap.parse_args()

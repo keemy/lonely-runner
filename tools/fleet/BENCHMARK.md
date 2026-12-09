@@ -25,10 +25,10 @@ All five v2 runs (`k12_g_v2`..`k16_g_v2`) are recorded in [`tools/fleet/fleet.db
 \* *Queue overhead on sub-second tasks:* For `k12_g_v2`, `cafe-1` (`13` shards, `2.12s`) and `cafe-2` (`20` shards, `1.72s`) finished in `7.70s` wall (including HTTP claim/complete overhead). For `k13_g_v2`, `cafe-1` (`24` shards, `13.10s`) and `cafe-2` (`30` shards, `13.96s`) finished in `22.46s` wall (`~8.5s` HTTP/CUDA-init across 54 tiny shards).  
 † *Lifting-heavy small primes & CUDA init* lower average `nodes/s` on `k = 12` (`p = 67..199`) and `k = 14` (`p = 131..241`, `80.0M` `l1_covers`).  
 ‡ *Important `LR_SAT_JOINT` tuning finding on `k = 14` (`[2,2,2,2,7]`):* Running `k14_g_v2` with Stage 2's default `LR_SAT_JOINT=1` initially took `617.2s` 1-node (`331.2s` 2-node) because `LR_SAT_JOINT=1` escalated `T13`/`U13*` covers on `ell = 112` to CDCL SAT instead of letting `dom_dfs_prime_lift` close the final `c = 7` step (`k=14 p=139`: `16.46s` with `SJ=1` vs `0.53s` with `SJ=0`, `31×`). Setting `LR_SAT_JOINT=0` restored full speed (`217.8s` 1-node / `128.9s` 2-node) with identical `l1_covers = 79,954,572`. Keep `LR_SAT_JOINT=1|2` for deep composite chains (`k = 20 [2,2,5,7]`, `k = 21 [3,7,7]`) and `LR_SAT_JOINT=0` when `dom_dfs_prime_lift` already dominates (`k = 14 [2,2,2,2,7]`).  
-§ *`k = 15` (`[2,3,5]`) `LR_DOM3=1` speedup:* Direct live A/B on `cafe-1` (`k=15 p=191`, 17T) measured **`50.35s → 13.41s` (`3.75×` speedup)** with exact `l1_covers = 48,679,318` and bit-identical `l1_hash = 2ee01bdaf0fc662df7b4ff2b2f509773`. Across the full `k = 15` run, `k15_g_v2` ran **`1.98×` faster** than v1 (`48.69m → 24.64m` 1-node; `25.82m → 13.01m` 2-node, **`1.89×` cluster efficiency** across `cafe-1` `730.1s` / `cafe-2` `748.2s`), and **`9.6%` faster** than v1's fast-binary recalibration (`27.0m → 24.64m`).  
+§ *`k = 15` (`[2,3,5]`) `LR_DOM3=1` speedup:* Direct live A/B on `cafe-1` (`k=15 p=191`, 17T) measured **`50.35s → 13.41s` (`3.75×` speedup)** with exact `l1_covers = 48,679,318` and bit-identical `l1_hash = 2ee01bdaf0fc662df7b4ff2b2f509773`. Across the full `k = 15` run, `k15_g_v2` ran **`1.98×` faster** than v1 (`48.69m → 24.64m` 1-node; `25.82m → 13.01m` 2-node, **`1.89×` cluster efficiency** across `cafe-1` `730.1s` / `cafe-2` `748.2s`), and **`1.096×` faster** (`-8.7%` runtime) than v1's fast-binary recalibration (`27.0m → 24.64m`).  
 ‖ *`k = 16` (`[2,2,2,2]`) v2 full-cluster run:* `k16_g_v2` finished **`1.51×` faster** in real wall time than v1's mixed-binary run (`3.49h → 2.31h`, **`1.961×` cluster efficiency** across `cafe-1` `8,073.6s` / `cafe-2` `8,269.1s`, with lifting outlier `p = 193` prioritized early so zero tail straggler occurred). Live A/B on `cafe-1` (`k=16 p=541 0/32`, 85% GPU) confirmed `LR_GPU_DBUF_PACE=1` gives **`+2.1%`** (`26.93s → 26.37s`, exact `l1_hash`). On `nw8` (`p = 491, 499`), v2 is `~4%` slower than v1 `fast` (`20.1–20.6 M/s` vs `20.9–21.6 M/s`) due to opt-in GPU O4/O5 kernel plumbing & `l1_hash`, whereas `nw12` (`k = 17..20`) gains **`+13%..+34%`** from `FastSgScratch` SMEM packing (Section 2 below).
 
-*(Note: All five `k = 12..16` Track `G` prime lists beat both the conservative `scripts/staged_cells_w_low_data.json` `B_target` values shown above and the tightened Lean `StagedCellsWLowG` / `StagedCellsW16` `B_target` values `173.7118 / 214.5499 / 265.3735 / 314.3562 / 375.3093`.)*
+*(Note: All five `k = 12..16` Track `G` prime lists beat both the conservative `scripts/staged_cells_w_low_data.json` `B_target` values shown above and the tightened Lean `StagedCellsWLowG` / `StagedCellsW16` `B_target` values `173.7118 / 214.5499 / 265.3735 / 314.3562 / 375.3093`. `proof_bundles/k13_g/survivors.jsonl` also stores all `288` (`36 × 8`) tight-orbit survivor vectors independently verified via pure-Python `in_tight_orbit_mod_p`.)*
 
 ---
 
@@ -60,6 +60,8 @@ All high-`k` projections combine:
 | **21** (`20`) | `967` (`0`, `nw16`) | `6.22e15 ± 1.43e15` | `~11.4 M/s` | **`10.6–11.4 M/s`** *(983: 10.6 M/s)* | — | **17.9y** |
 | **21** (`20`) | `1009` (`0`, `nw16`) | `7.63e15 ± 1.45e15` | `11.4 M/s` | **`11.4 M/s`** | `1.00×` | **21.2y** |
 | **21** (`20`) | `1049` (`19`, **`nw20_u8`**‡) | `5.39e15 ± 1.01e15` | `~11.0 M/s` *(unprobed est.)* | **`7.82 M/s`** *(**9.03 M/s** @ 100%)* | **measured!** | **21.8y**‡ *(18.9y @ 100%)* |
+
+‡ *`p = 1049 > 1025` is the first prime crossing into CUDA's `nw20_u8` (`640`-bit `BitSet10`) kernel; eliminated completely when `q2_7c` lowers `k = 21` `p_max` to `983`.*
 
 **Key live hardware findings:**
 1. **Major CUDA `nw12` occupancy win (`+13%..+34%`):** Stage 2's `FastSgScratch` SMEM packing + `CH_CAP=192` + `LR_GPU_DBUF_PACE=1` boosted every `nw12` anchor (`p ∈ [577..769]`) by **`1.13×–1.34×`** on RTX 5060 Ti (`k=17 p=661`: `12.5 → 14.2 M/s`; `k=18 p=661`: `11.8 → 15.8 M/s`; `k=18 p=733`: `11.9 → 15.3 M/s`; `k=19 p=733`: `10.5 → 13.0 M/s`; `k=20 p=757`: `10.6 → 12.7 M/s`).
@@ -93,9 +95,11 @@ giving posterior node slopes $\hat{b}_k/(k-1) = 0.353, 0.362, 0.423, 0.397, 0.37
 | **20** (`19`) | **`680.97`** (`232.8M`) | `107p` (`211..919`) | **`q2_7c`**: `105p` (`211..919`) | **25.8y** *(30.7y)* | `21.2y – 31.2y` *(±19%)* | **12.9y** *(15.3y)* | **2.57y** | **94.0d** |
 | **21** (`20`) | **`780.73`** (`232.8M`) | `121p` (`211..1049`‡) | **`q2_7c`**: `119p` (`211..983`, **no `nw20`**) | **202y** *(255y)* | `166y – 246y` *(±20%)* | **101y** *(127y)* | **20.2y** | **2.02y** |
 
+‡ *In the `k = 21` baseline safe list (`121p [211..1049]`), `p = 1049` is the sole prime exceeding `p = 1025` (`nw20_u8`, `7.82 M/s`); adding `PrimePowerGate` `q2_7c` lowers `p_max` to `983` (`nw16`), eliminating `nw20` entirely.*
+
 ### B. Aggressive Unvalidated Floor-Lowered Lists (`p < 211`, Cover-Tree Cost Only†)
 
-If future fleet-scale lifting/tree screening validates lower-floor primes below `p = 211` (cf. [`ideas/FLOOR_VALIDATED_k17_k21.md`](../../ideas/FLOOR_VALIDATED_k17_k21.md) §3 — note `p ∈ [127..211]` require distributed shards rather than local 45s validation), cover-tree work drops an additional **`2.2–8.3×`**:
+If future fleet-scale lifting/tree screening validates lower-floor primes below `p = 211` (cf. [`ideas/FLOOR_VALIDATED_k17_k21.md`](../../ideas/FLOOR_VALIDATED_k17_k21.md) §3 — note `p ∈ [127..211]` require distributed shards rather than local 45s validation), cover-tree work drops an additional **`2.4–8.3×`** vs Table A Best (**`2.7–9.9×`** vs Safe `p ≥ 211` baseline):
 
 | `k` (`n`) | Floor + `PrimePowerGate` List (`#`, range) | Speedup vs Safe `p ≥ 211` (`none`) | **1 Node (`1× 5060 Ti`)** *(no PP)* | **1σ Range (`1-node`)** | **Current 2-Node Cluster** | **10 Nodes** | **100 Nodes** |
 |---:|---|---:|---:|---:|---:|---:|---:|
