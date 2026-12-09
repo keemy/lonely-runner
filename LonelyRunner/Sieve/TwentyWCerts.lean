@@ -10,15 +10,15 @@ public import LonelyRunner.Sieve.TwentyWCerts.TrackG
 
 Unified entry point re-exporting the parallel-compiled Track `P` (`TwentyWCerts.TrackP`)
 and Track `G` (`TwentyWCerts.TrackG`) unconditional `FlagDispatch.WIntervalChainRat`
-certificates (`M = 128`, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
+certificates (`M = 2048` dyadic, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
 ZERO `hcell₁`/`hcell₂`/`hcoloop`).
 
 - **Prime-free unconditional bound:** `Real.log (speedProd v : ℝ) < 874`
 - **Track `P` (pure-kernel, zero `GenumCaps`):** `128` primes `[23..797]`,
-  `ln(D · ∏ Q) = 742.4881 > B_tgt = 742.4600` (`1` `W`-interval, `max_B = 739.1050`).
+  `ln(D · ∏ Q) = 742.4881 > B_tgt = 714.0000` (`11` `W`-intervals, `max_B = 713.8250`).
 - **Track `G` (`GenumCaps.HasRelationCellCaps 19 GenumCaps.genumCaps19`):**
-  `124` primes `[23..769]`, `ln(D · ∏ Q) = 716.0083 > B_tgt = 715.9800`
-  (`3` `W`-intervals, `max_B = 715.5900`).
+  `124` primes `[23..769]`, `ln(D · ∏ Q) = 716.0083 > B_tgt = 706.0000`
+  (`8` `W`-intervals, `max_B = 705.6600`).
 
 All proofs use strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`,
 zero `sorry`, zero `admit`, and zero `native_decide`.
@@ -49,7 +49,7 @@ abbrev modulus_nineteen_W_P : ℕ := TrackP.modulus_nineteen_W_P
 
 theorem primes_nineteen_W_P_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_nineteen_W_P primes_nineteen_W_P
-      743 8 67 1000 modulus_nineteen_W_P = true :=
+      714 0 0 1 modulus_nineteen_W_P = true :=
   TrackP.primes_nineteen_W_P_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `P` Endpoint for `n = 19` (`k = 20`):**
@@ -70,7 +70,7 @@ abbrev modulus_nineteen_W_G : ℕ := TrackG.modulus_nineteen_W_G
 
 theorem primes_nineteen_W_G_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_nineteen_W_G primes_nineteen_W_G
-      716 0 0 1 modulus_nineteen_W_G = true :=
+      706 0 0 1 modulus_nineteen_W_G = true :=
   TrackG.primes_nineteen_W_G_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` Endpoint for `n = 19` (`k = 20`):**

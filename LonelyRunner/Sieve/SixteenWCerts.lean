@@ -15,12 +15,12 @@ public import LonelyRunner.Sieve.ProductBoundExt
 # Unconditional Multi-Rank `W`-Sliced `k = 16` (`n = 15`) Certificates
 
 Generated deterministically by `scripts/emit_multirank_w_certs.py`.
-Targets `FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat` (M = 128,
+Targets `FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat` (M = 2048,
 exact rational radii `RppAllOKWRat 2` across all `0 ≤ s < j`, ZERO `hcell₁`/`hcell₂`/`hcoloop`).
 
 - **Prime-free unconditional bound:** `Real.log (speedProd v : ℝ) < 470.0000`
-- **Track `P` (pure-kernel, zero `GenumCaps`):** `65` primes `[191..593]`, `ln(D · ∏ Q) = 396.2686 > B_tgt = 396.2400` across `3` `W`-intervals.
-- **Track `G` (parameterized on `GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15`):** `65` primes `[181..587]`, `ln(D · ∏ Q) = 395.0819 > B_tgt = 395.0600` across `2` `W`-intervals.
+- **Track `P` (pure-kernel, zero `GenumCaps`):** `65` primes `[191..593]`, `ln(D · ∏ Q) = 396.2686 > B_tgt = 390.5000` across `10` `W`-intervals.
+- **Track `G` (parameterized on `GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15`):** `65` primes `[181..587]`, `ln(D · ∏ Q) = 395.0819 > B_tgt = 387.5000` across `8` `W`-intervals.
 
 All proofs use strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`,
 zero `sorry`, zero `admit`, and zero `native_decide`.
@@ -200,9 +200,9 @@ theorem h0_shape_fifteen_1133 (v : Fin 15 → ℕ) (hv : IsCounterexample v)
 def B_pf_fifteen_W : ℚ := 470
 
 def caps_15_w15_2_pairs : List (ℕ × ℕ) :=
-  [(9, 800), (9, 400), (67, 2000), (179, 4000), (227, 4000), (279, 4000), (21, 250), (399, 4000), (59, 500), (279, 2000), (331, 2000), (199, 1000), (981, 4000), (0, 1)]
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (57, 1000), (279, 4000), (21, 250), (1, 10), (473, 4000), (279, 2000), (663, 4000), (199, 1000), (491, 2000), (0, 1)]
 def caps_15_w15_2 : List ℚ := ratCapsToList caps_15_w15_2_pairs
-theorem caps_15_w15_2_ok : checkRatCapsNat 15 128 15 2 caps_15_w15_2_pairs = true := by
+theorem caps_15_w15_2_ok : checkRatCapsNatDyadic 15 2048 15 2 caps_15_w15_2_pairs = true := by
   decide +kernel
 
 def chain_15_pf_i0_r4 : WIntervalChainRat := {
@@ -417,7 +417,7 @@ theorem log_speedProd_lt_fifteen_multirank_W
     (hprev : ∀ m < 15, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_pf_fifteen_W : ℝ) := by
-  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 1) (N_Q := 1) (Q := ∅) (facs := [])
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -434,7 +434,7 @@ theorem log_speedProd_lt_fifteen_multirank_W
     interval_cases ivk ; interval_cases ck <;> exact ⟨rfl, rfl⟩
   · intro iv _
     have hδ : (14 : ℝ) / 3 ≤ rieszDelta 15 := by
-      have h := rieszDelta_fifteen_ge; push_cast at h; linarith
+      have h := LonelyRunner.rieszDelta_fifteen_ge; push_cast at h; linarith
     have hpart := FlagDispatch.exists_dual_basis_of_profile_partition_ge4
       (n := 15) (r_hi := 9) (by omega) hδ
       scCap15 38443359375 (by decide) hprev hv
@@ -534,7 +534,7 @@ theorem log_speedProd_lt_fifteen_multirank_W
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_pf, caps_15_w15_2] using hRle) (by simpa [capsOf_15_pf, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_pf] using h
   · intro iv _ c
@@ -548,9 +548,9 @@ theorem log_speedProd_lt_fifteen_multirank_W
       · exact chain_15_pf_i0_r8_ok
       · exact chain_15_pf_i0_r9_ok
 
-/-! ## §3  Track `P` (Pure-Kernel, Zero `GenumCaps`, `65` primes, `B_tgt = 396.2400`) -/
+/-! ## §3  Track `P` (Pure-Kernel, Zero `GenumCaps`, `65` primes, `B_tgt = 390.5000`) -/
 
-def B_tgt_fifteen_W_P : ℚ := 9906 / 25
+def B_tgt_fifteen_W_P : ℚ := 781 / 2
 def primes_fifteen_W_P : List ℕ := [
   191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271,
   277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373,
@@ -563,7 +563,7 @@ def modulus_fifteen_W_P : ℕ := 12509636730463221323602963228252805727534694934
 
 theorem primes_fifteen_W_P_primeCert_ok :
     StagedCells.checkPrimeCert 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-      397 16 47 1000 modulus_fifteen_W_P = true := by
+      391 0 0 1 modulus_fifteen_W_P = true := by
   decide +kernel
 
 private theorem mod_fifteen_W_P_eq : 720720 * NQ_fifteen_W_P = modulus_fifteen_W_P := by
@@ -832,7 +832,7 @@ def chain_15_P_m0_r0 : WIntervalChainRat := {
     {
       lamPrev := 265850000000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 53 / 2000, 81 / 2000, 227 / 4000, 137 / 2000, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [1 / 100, 1 / 50, 53 / 2000, 81 / 2000, 113 / 2000, 137 / 2000, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3999 / 10000000, 10323 / 10000000, 3441 / 2500000, 20841 / 10000000, 27789 / 10000000, 9263 / 2500000, 49403 / 10000000, 65871 / 10000000, 87829 / 10000000, 58553 / 5000000, 32219 / 1000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 4517 / 10,
         cert := { m := 903, r := 2 / 5, t := 4 }
@@ -847,9 +847,9 @@ def chain_15_P_m0_r0 : WIntervalChainRat := {
         ((4, 9), .pdd (3720) { m := 910, r := 0, t := 1 } 456 0 0 1),
         ((4, 10), .dmax { m := 894, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 894, r := 0, t := 1 }),
-        ((5, 7), .pdd (34300) { m := 910, r := 0, t := 1 } 456 1 5 10),
-        ((5, 8), .pdd (13600) { m := 910, r := 0, t := 1 } 456 0 0 1),
-        ((5, 9), .pdd (6810) { m := 910, r := 0, t := 1 } 456 0 0 1),
+        ((5, 7), .pdd (34600) { m := 910, r := 0, t := 1 } 456 1 5 10),
+        ((5, 8), .pdd (13700) { m := 910, r := 0, t := 1 } 456 0 0 1),
+        ((5, 9), .pdd (6860) { m := 910, r := 0, t := 1 } 456 0 0 1),
         ((5, 10), .dmax { m := 894, r := 0, t := 1 }),
         ((6, 6), .pdd (259200) { m := 910, r := 4 / 5, t := 4 } 456 32 184 10000),
         ((6, 7), .pdd (70400) { m := 910, r := 0, t := 1 } 456 0 0 1),
@@ -863,7 +863,7 @@ def chain_15_P_m0_r0 : WIntervalChainRat := {
     {
       lamPrev := 162230000000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 151 / 2000, 97 / 1000, 97 / 1000, 231 / 2000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 151 / 2000, 97 / 1000, 97 / 1000, 231 / 2000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3999 / 10000000, 10323 / 10000000, 3441 / 2500000, 25131 / 10000000, 33509 / 10000000, 44679 / 10000000, 59573 / 10000000, 79431 / 10000000, 26477 / 2500000, 78617 / 5000000, 222617 / 10000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 11096 / 25,
         cert := { m := 887, r := 17 / 25, t := 4 }
@@ -900,13 +900,13 @@ private theorem log_speedProd_lt_fifteen_W_P_m0
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid0_fifteen_W_P : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-    397 16 47 1000 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
+    391 0 0 1 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_P.toFinset, q) = NQ_fifteen_W_P :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_P_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_P ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 128)
+  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_P) (Q := primes_fifteen_W_P.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -917,7 +917,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m0
     rfl (by norm_num [chain_15_P_m0_r0]) rfl (by norm_num [chain_15_P_m0_r0])
     (fun k₀ hmax => h0_shape_fifteen_1133 v hv k₀ hmax)
     (fun j hj1 hjle R hR0 hRle hcap_ne s hs => by
-      simpa [chain_15_P_m0_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+      simpa [chain_15_P_m0_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [caps_15_w15_2] using hRle) (by simpa [caps_15_w15_2] using hcap_ne) s hs)
     chain_15_P_m0_r0_ok
 
@@ -1148,7 +1148,7 @@ def chain_15_P_m1_r0 : WIntervalChainRat := {
     {
       lamPrev := 368450000000000000000000000000,
       nextRow := {
-        Rs := [3 / 400, 9 / 500, 53 / 2000, 39 / 1000, 227 / 4000, 67 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [3 / 400, 9 / 500, 53 / 2000, 39 / 1000, 113 / 2000, 67 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [2249 / 10000000, 2677 / 2500000, 1891 / 1250000, 20841 / 10000000, 27789 / 10000000, 9263 / 2500000, 49403 / 10000000, 65871 / 10000000, 87829 / 10000000, 58553 / 5000000, 32219 / 1000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 45503 / 100,
         cert := { m := 910, r := 3 / 50, t := 4 }
@@ -1163,9 +1163,9 @@ def chain_15_P_m1_r0 : WIntervalChainRat := {
         ((4, 9), .pdd (1300) { m := 894, r := 0, t := 1 } 447 0 0 1),
         ((4, 10), .dmax { m := 890, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 890, r := 0, t := 1 }),
-        ((5, 7), .pdd (8030) { m := 894, r := 0, t := 1 } 447 0 0 1),
-        ((5, 8), .pdd (3880) { m := 894, r := 0, t := 1 } 447 0 0 1),
-        ((5, 9), .pdd (2260) { m := 894, r := 0, t := 1 } 447 0 0 1),
+        ((5, 7), .pdd (8090) { m := 894, r := 0, t := 1 } 447 0 0 1),
+        ((5, 8), .pdd (3910) { m := 894, r := 0, t := 1 } 447 0 0 1),
+        ((5, 9), .pdd (2270) { m := 894, r := 0, t := 1 } 447 0 0 1),
         ((5, 10), .dmax { m := 890, r := 0, t := 1 }),
         ((6, 6), .pdd (48300) { m := 894, r := 0, t := 1 } 447 0 0 1),
         ((6, 7), .pdd (17200) { m := 894, r := 0, t := 1 } 447 0 0 1),
@@ -1179,7 +1179,7 @@ def chain_15_P_m1_r0 : WIntervalChainRat := {
     {
       lamPrev := 253020000000000000000000000000,
       nextRow := {
-        Rs := [9 / 1000, 1 / 50, 53 / 2000, 17 / 400, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 221 / 2000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [9 / 1000, 1 / 50, 53 / 2000, 17 / 400, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 221 / 2000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3239 / 10000000, 1331 / 1250000, 7099 / 5000000, 11817 / 5000000, 3939 / 1250000, 1313 / 312500, 28011 / 5000000, 9337 / 1250000, 19919 / 2000000, 66397 / 5000000, 267813 / 10000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 2238 / 5,
         cert := { m := 895, r := 1 / 5, t := 4 }
@@ -1205,7 +1205,7 @@ def chain_15_P_m1_r0 : WIntervalChainRat := {
     {
       lamPrev := 93924000000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 7 / 250, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 199 / 2000, 53 / 400, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [1 / 100, 1 / 50, 7 / 250, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 199 / 2000, 53 / 400, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3999 / 10000000, 2931 / 2500000, 977 / 625000, 26313 / 10000000, 7017 / 2000000, 2339 / 500000, 31187 / 5000000, 41583 / 5000000, 110889 / 10000000, 38593 / 2500000, 20583 / 1000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 44059 / 100,
         cert := { m := 881, r := 9 / 50, t := 4 }
@@ -1247,13 +1247,13 @@ private theorem log_speedProd_lt_fifteen_W_P_m1
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid1_fifteen_W_P : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-    397 16 47 1000 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
+    391 0 0 1 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_P.toFinset, q) = NQ_fifteen_W_P :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_P_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_P ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 128)
+  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_P) (Q := primes_fifteen_W_P.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -1264,7 +1264,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m1
     rfl (by norm_num [chain_15_P_m1_r0]) rfl (by norm_num [chain_15_P_m1_r0])
     (fun k₀ hmax => h0_shape_fifteen_1133 v hv k₀ hmax)
     (fun j hj1 hjle R hR0 hRle hcap_ne s hs => by
-      simpa [chain_15_P_m1_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+      simpa [chain_15_P_m1_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [caps_15_w15_2] using hRle) (by simpa [caps_15_w15_2] using hcap_ne) s hs)
     chain_15_P_m1_r0_ok
 
@@ -1620,7 +1620,7 @@ def chain_15_P_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 40690000000000000000000000000,
       nextRow := {
-        Rs := [11 / 2000, 29 / 2000, 53 / 2000, 1 / 25, 227 / 4000, 137 / 2000, 147 / 2000, 97 / 1000, 97 / 1000, 53 / 500],
+        Rs := [11 / 2000, 29 / 2000, 53 / 2000, 1 / 25, 113 / 2000, 137 / 2000, 147 / 2000, 97 / 1000, 97 / 1000, 53 / 500],
         ds := [1209 / 10000000, 7199 / 10000000, 16353 / 10000000, 5451 / 2500000, 1817 / 625000, 38763 / 10000000, 12921 / 2500000, 4307 / 625000, 91883 / 10000000, 122511 / 10000000],
         B' := 4473 / 10,
         cert := { m := 894, r := 3 / 5, t := 4 }
@@ -1631,9 +1631,9 @@ def chain_15_P_m2_i0_r4 : WIntervalChainRat := {
         ((4, 9), .pdd (1010) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 10), .pdd (698) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (6010) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 8), .pdd (3020) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 9), .pdd (1810) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 7), .pdd (6050) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 8), .pdd (3040) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 9), .pdd (1830) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((6, 6), .pdd (32700) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((6, 7), .pdd (12300) { m := 890, r := 0, t := 1 } 445 0 0 1),
@@ -1646,7 +1646,7 @@ def chain_15_P_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 26032000000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 149 / 2000, 97 / 1000, 97 / 1000, 231 / 2000],
+        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 149 / 2000, 97 / 1000, 97 / 1000, 231 / 2000],
         ds := [1439 / 10000000, 6969 / 10000000, 18891 / 10000000, 6297 / 2500000, 6717 / 2000000, 2239 / 500000, 59707 / 10000000, 7961 / 1000000, 106147 / 10000000, 78617 / 5000000],
         B' := 43679 / 100,
         cert := { m := 873, r := 29 / 50, t := 6 }
@@ -1672,7 +1672,7 @@ def chain_15_P_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 6411200000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 3 / 200, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 59 / 500, 53 / 400],
+        Rs := [3 / 500, 3 / 200, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 97 / 1000, 473 / 4000, 53 / 400],
         ds := [1439 / 10000000, 7559 / 10000000, 3213 / 1250000, 1071 / 312500, 45697 / 10000000, 6093 / 1000000, 81241 / 10000000, 54161 / 5000000, 14443 / 1000000, 96287 / 5000000],
         B' := 837 / 2,
         cert := { m := 837, r := 0, t := 1 }
@@ -1681,22 +1681,27 @@ def chain_15_P_m2_i0_r4 : WIntervalChainRat := {
         ((2, 11), .pdd (159 / 2) { m := 873, r := 1 / 2, t := 2 } 437 1 2 10),
         ((2, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 838, r := 0, t := 1 }),
-        ((3, 9), .pdd (244) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((3, 10), .pdd (178) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((3, 9), .pdd (242) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((3, 10), .pdd (177) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((3, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 838, r := 0, t := 1 }),
-        ((4, 7), .pdd (1550) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((4, 8), .pdd (856) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((4, 9), .pdd (550) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((4, 7), .pdd (1540) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((4, 8), .pdd (849) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((4, 9), .pdd (545) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
+        ((5, 6), .pdd (7560) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((5, 7), .pdd (3250) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((5, 8), .pdd (1790) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((5, 9), .pdd (1150) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((7, 5), .pdd (100000) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((7, 6), .pdd (27800) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((7, 7), .pdd (12000) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((7, 8), .pdd (6590) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((9, 4), .pdd (2420000) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((9, 5), .pdd (276000) { m := 873, r := 0, t := 1 } 437 0 0 1),
-        ((9, 6), .pdd (76600) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((9, 4), .pdd (2400000) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((9, 5), .pdd (274000) { m := 873, r := 0, t := 1 } 437 0 0 1),
+        ((9, 6), .pdd (76100) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((10, 4), .pdd (4180000) { m := 873, r := 0, t := 1 } 437 0 0 1),
         ((10, 5), .pdd (477000) { m := 873, r := 0, t := 1 } 437 0 0 1)
       ]
@@ -1786,7 +1791,7 @@ def chain_15_P_m2_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 8671600000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 59 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 1 / 10],
+        Rs := [3 / 500, 29 / 2000, 59 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 1 / 10],
         ds := [1439 / 10000000, 6969 / 10000000, 2513 / 1250000, 13403 / 5000000, 17871 / 5000000, 47657 / 10000000, 63543 / 10000000, 21181 / 2500000, 56483 / 5000000],
         B' := 42467 / 100,
         cert := { m := 849, r := 17 / 50, t := 4 }
@@ -1803,9 +1808,9 @@ def chain_15_P_m2_i0_r5 : WIntervalChainRat := {
         ((4, 9), .pdd (811) { m := 882, r := 0, t := 1 } 442 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (4790) { m := 882, r := 0, t := 1 } 442 0 0 1),
-        ((5, 8), .pdd (2530) { m := 882, r := 0, t := 1 } 442 0 0 1),
-        ((5, 9), .pdd (1670) { m := 882, r := 0, t := 1 } 442 0 0 1),
+        ((5, 7), .pdd (4820) { m := 882, r := 0, t := 1 } 442 0 0 1),
+        ((5, 8), .pdd (2550) { m := 882, r := 0, t := 1 } 442 0 0 1),
+        ((5, 9), .pdd (1680) { m := 882, r := 0, t := 1 } 442 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((6, 6), .pdd (23800) { m := 882, r := 0, t := 1 } 442 0 0 1),
         ((6, 7), .pdd (9450) { m := 882, r := 0, t := 1 } 442 0 0 1),
@@ -1826,10 +1831,10 @@ def chain_15_P_m2_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 977940000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 43 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [3999 / 10000000, 1811 / 1250000, 26397 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000],
-        B' := 1977 / 5,
-        cert := { m := 790, r := 4 / 5, t := 6 }
+        Rs := [1 / 100, 43 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [3999 / 10000000, 1811 / 1250000, 26787 / 10000000, 8929 / 2500000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 9878 / 25,
+        cert := { m := 790, r := 6 / 25, t := 4 }
       },
       closures := [
         ((1, 13), .dmax { m := 838, r := 0, t := 1 }),
@@ -1838,22 +1843,27 @@ def chain_15_P_m2_i0_r5 : WIntervalChainRat := {
         ((2, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 838, r := 0, t := 1 }),
-        ((3, 9), .pdd (929 / 10) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((3, 10), .pdd (393 / 5) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((3, 9), .pdd (461 / 5) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((3, 10), .pdd (78) { m := 849, r := 0, t := 1 } 425 0 0 1),
         ((3, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 838, r := 0, t := 1 }),
-        ((4, 7), .pdd (386) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((4, 8), .pdd (262) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((4, 9), .pdd (209) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((4, 7), .pdd (383) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((4, 8), .pdd (260) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((4, 9), .pdd (208) { m := 849, r := 0, t := 1 } 425 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((8, 4), .pdd (95600) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((8, 5), .pdd (21700) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((8, 6), .pdd (9070) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((8, 7), .pdd (5140) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((9, 4), .pdd (152000) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((9, 5), .pdd (34400) { m := 849, r := 0, t := 1 } 425 0 0 1),
-        ((9, 6), .pdd (14400) { m := 849, r := 0, t := 1 } 425 0 0 1)
+        ((5, 6), .pdd (1420) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((5, 7), .pdd (806) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((5, 8), .pdd (549) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((5, 9), .pdd (438) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
+        ((8, 4), .pdd (94900) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((8, 5), .pdd (21500) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((8, 6), .pdd (9010) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((8, 7), .pdd (5100) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((9, 4), .pdd (151000) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((9, 5), .pdd (34200) { m := 849, r := 0, t := 1 } 425 0 0 1),
+        ((9, 6), .pdd (14300) { m := 849, r := 0, t := 1 } 425 0 0 1)
       ]
     }
   ]
@@ -1910,7 +1920,7 @@ def chain_15_P_m2_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 2683400000000000000000000000,
       nextRow := {
-        Rs := [17 / 2000, 39 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000],
+        Rs := [17 / 2000, 39 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 97 / 1000],
         ds := [2889 / 10000000, 6159 / 5000000, 26061 / 10000000, 34749 / 10000000, 11583 / 2500000, 3861 / 625000, 1287 / 156250, 858 / 78125],
         B' := 39137 / 100,
         cert := { m := 782, r := 37 / 50, t := 4 }
@@ -1921,18 +1931,19 @@ def chain_15_P_m2_i0_r6 : WIntervalChainRat := {
         ((2, 11), .pdd (312 / 5) { m := 868, r := 0, t := 1 } 435 2 36 100),
         ((2, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 838, r := 0, t := 1 }),
-        ((3, 9), .pdd (216) { m := 868, r := 0, t := 1 } 435 0 0 1),
-        ((3, 10), .pdd (167) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((3, 9), .pdd (215) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((3, 10), .pdd (165) { m := 868, r := 0, t := 1 } 435 0 0 1),
         ((3, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 7), .pdd (1100) { m := 868, r := 0, t := 1 } 435 0 0 1),
-        ((4, 8), .pdd (689) { m := 868, r := 0, t := 1 } 435 0 0 1),
-        ((4, 9), .pdd (488) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((4, 8), .pdd (683) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((4, 9), .pdd (484) { m := 868, r := 0, t := 1 } 435 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (2330) { m := 868, r := 0, t := 1 } 435 0 0 1),
-        ((5, 8), .pdd (1450) { m := 868, r := 0, t := 1 } 435 0 0 1),
-        ((5, 9), .pdd (1030) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((5, 6), .pdd (4560) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((5, 7), .pdd (2310) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((5, 8), .pdd (1440) { m := 868, r := 0, t := 1 } 435 0 0 1),
+        ((5, 9), .pdd (1020) { m := 868, r := 0, t := 1 } 435 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((6, 6), .pdd (9080) { m := 868, r := 0, t := 1 } 435 0 0 1),
         ((6, 7), .pdd (4600) { m := 868, r := 0, t := 1 } 435 0 0 1),
@@ -1971,7 +1982,7 @@ def chain_15_P_m2_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 147 / 2000],
+        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 147 / 2000],
         ds := [1439 / 10000000, 6969 / 10000000, 9839 / 5000000, 14501 / 5000000, 3867 / 1000000, 1289 / 250000, 68747 / 10000000],
         B' := 39747 / 100,
         cert := { m := 794, r := 47 / 50, t := 4 }
@@ -1987,9 +1998,9 @@ def chain_15_P_m2_i0_r7 : WIntervalChainRat := {
         ((4, 9), .pdd (1190) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (7440) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 8), .pdd (3930) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 9), .pdd (2460) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 7), .pdd (7490) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 8), .pdd (3960) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 9), .pdd (2470) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((6, 6), .pdd (36600) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((6, 7), .pdd (14700) { m := 890, r := 0, t := 1 } 445 0 0 1),
@@ -2024,10 +2035,10 @@ def chain_15_P_m2_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [3999 / 10000000, 5999 / 5000000, 343 / 125000, 36587 / 10000000, 48783 / 10000000, 65773 / 10000000],
-        B' := 18311 / 50,
-        cert := { m := 732, r := 11 / 25, t := 4 }
+        Rs := [1 / 100, 1 / 50, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [3999 / 10000000, 5999 / 5000000, 861 / 312500, 287 / 78125, 24491 / 5000000, 6531 / 1000000],
+        B' := 36619 / 100,
+        cert := { m := 732, r := 19 / 50, t := 4 }
       },
       closures := [
         ((1, 13), .dmax { m := 838, r := 0, t := 1 }),
@@ -2035,18 +2046,19 @@ def chain_15_P_m2_i0_r8 : WIntervalChainRat := {
         ((2, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 838, r := 0, t := 1 }),
-        ((3, 9), .pdd (185) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((3, 10), .pdd (145) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((3, 9), .pdd (183) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((3, 10), .pdd (144) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((3, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 838, r := 0, t := 1 }),
-        ((4, 7), .pdd (890) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((4, 8), .pdd (574) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((4, 9), .pdd (417) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 7), .pdd (883) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 8), .pdd (570) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 9), .pdd (413) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (1880) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((5, 8), .pdd (1210) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((5, 9), .pdd (878) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 6), .pdd (3500) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 7), .pdd (1860) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 8), .pdd (1200) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 9), .pdd (871) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((6, 6), .pdd (6970) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((6, 7), .pdd (3710) { m := 861, r := 0, t := 1 } 431 0 0 1),
@@ -2078,10 +2090,10 @@ def chain_15_P_m2_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [7 / 1000, 17 / 1000, 67 / 2000, 11 / 250, 227 / 4000],
-        ds := [1959 / 10000000, 9599 / 10000000, 2823 / 1000000, 37641 / 10000000, 51377 / 10000000],
-        B' := 9784 / 25,
-        cert := { m := 782, r := 18 / 25, t := 4 }
+        Rs := [7 / 1000, 17 / 1000, 27 / 800, 11 / 250, 113 / 2000],
+        ds := [1959 / 10000000, 9599 / 10000000, 2823 / 1000000, 37641 / 10000000, 12561 / 2500000],
+        B' := 39153 / 100,
+        cert := { m := 783, r := 3 / 50, t := 2 }
       },
       closures := [
         ((1, 13), .dmax { m := 838, r := 0, t := 1 }),
@@ -2089,17 +2101,17 @@ def chain_15_P_m2_i0_r9 : WIntervalChainRat := {
         ((2, 11), .pdd (134) { m := 884, r := 0, t := 1 } 443 8 1237 10000),
         ((2, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 838, r := 0, t := 1 }),
-        ((3, 9), .pdd (499) { m := 884, r := 0, t := 1 } 443 1 9 10),
-        ((3, 10), .pdd (351) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((3, 9), .pdd (495) { m := 884, r := 0, t := 1 } 443 1 9 10),
+        ((3, 10), .pdd (348) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((3, 11), .dmax { m := 838, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 8), .pdd (1830) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((4, 9), .pdd (1150) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((4, 10), .dmax { m := 838, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 838, r := 0, t := 1 }),
-        ((5, 7), .pdd (7040) { m := 884, r := 0, t := 1 } 443 0 0 1),
-        ((5, 8), .pdd (3760) { m := 884, r := 0, t := 1 } 443 0 0 1),
-        ((5, 9), .pdd (2370) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 7), .pdd (7090) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 8), .pdd (3790) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 9), .pdd (2390) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((5, 10), .dmax { m := 838, r := 0, t := 1 })
       ]
     }
@@ -2141,13 +2153,13 @@ private theorem log_speedProd_lt_fifteen_W_P_m2
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid2_fifteen_W_P : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-    397 16 47 1000 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
+    391 0 0 1 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_P.toFinset, q) = NQ_fifteen_W_P :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_P_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_P ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_P) (Q := primes_fifteen_W_P.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -2163,7 +2175,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m2
     interval_cases ivk ; interval_cases ck <;> exact ⟨rfl, rfl⟩
   · intro iv _
     have hδ : (14 : ℝ) / 3 ≤ rieszDelta 15 := by
-      have h := rieszDelta_fifteen_ge; push_cast at h; linarith
+      have h := LonelyRunner.rieszDelta_fifteen_ge; push_cast at h; linarith
     have hpart := FlagDispatch.exists_dual_basis_of_profile_partition_ge4
       (n := 15) (r_hi := 9) (by omega) hδ
       scCap15 38443359375 (by decide) hprev hv
@@ -2263,7 +2275,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m2
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_P_m2, caps_15_w15_2] using hRle) (by simpa [capsOf_15_P_m2, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_P_m2] using h
   · intro iv _ c
@@ -2277,7 +2289,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m2
       · exact chain_15_P_m2_i0_r8_ok
       · exact chain_15_P_m2_i0_r9_ok
 
-def B_mid3_fifteen_W_P : ℚ := 401
+def B_mid3_fifteen_W_P : ℚ := 400
 
 def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
   r := 4,
@@ -2302,7 +2314,7 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
       },
       closures := [
         ((3, 11), .pdd (67 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .pdd (149 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (247 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 11), .pdd (28) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (407 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2327,10 +2339,10 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
       },
       closures := [
         ((3, 11), .pdd (143 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 9), .pdd (259 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (273 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .pdd (299 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (52) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (266 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 10), .pdd (563 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2353,10 +2365,10 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
         cert := { m := 920, r := 23 / 25, t := 4 }
       },
       closures := [
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 9), .pdd (173 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (176 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
         ((5, 7), .pdd (377 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (719 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (703 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2380,7 +2392,7 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
       closures := [
         ((3, 10), .pdd (18) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (189 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((5, 7), .pdd (381 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (358 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (346 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2405,11 +2417,11 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
       closures := [
         ((3, 10), .pdd (18) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (189 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 8), .pdd (41) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 9), .pdd (393 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (197 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
         ((5, 7), .pdd (7507 / 100) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (699 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (671 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2428,7 +2440,7 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 78399000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 13 / 500, 77 / 2000, 227 / 4000, 69 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 233 / 2000],
+        Rs := [1 / 240, 1 / 100, 13 / 500, 77 / 2000, 113 / 2000, 69 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 233 / 2000],
         ds := [347 / 5000000, 661 / 2000000, 19117 / 10000000, 2549 / 1000000, 33987 / 10000000, 45317 / 10000000, 60423 / 10000000, 20141 / 2500000, 107419 / 10000000, 166513 / 10000000],
         B' := 2234 / 5,
         cert := { m := 893, r := 3 / 5, t := 4 }
@@ -2436,15 +2448,15 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
       closures := [
         ((3, 10), .pdd (179 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (37 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 8), .pdd (409 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 9), .pdd (193 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (191 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (383 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 8), .pdd (349 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (659 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .pdd (651 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 7), .pdd (386 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (352 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (332 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .pdd (657 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 6), .pdd (180) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (155) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (141) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2459,21 +2471,21 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 24352000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 219 / 2000, 53 / 400],
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 219 / 2000, 53 / 400],
         ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 16291 / 5000000, 43443 / 10000000, 2317 / 400000, 38617 / 5000000, 102979 / 10000000, 68653 / 5000000, 222617 / 10000000],
         B' := 427,
         cert := { m := 854, r := 0, t := 1 }
       },
       closures := [
         ((2, 12), .pdd (107 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((3, 10), .pdd (119 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (24) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 8), .pdd (249 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 9), .pdd (45) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (43) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
         ((6, 6), .pdd (294) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (234) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (202) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2492,32 +2504,37 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 1738300000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 273 / 2000],
+        Rs := [3 / 500, 1 / 50, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 273 / 2000],
         ds := [1439 / 10000000, 7279 / 5000000, 169 / 62500, 18027 / 5000000, 48073 / 10000000, 32049 / 5000000, 10683 / 1250000, 113953 / 10000000, 75969 / 5000000, 40517 / 2000000],
         B' := 20527 / 50,
         cert := { m := 821, r := 2 / 25, t := 2 }
       },
       closures := [
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
         ((2, 11), .pdd (159 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 9), .pdd (421 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 10), .pdd (373 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 7), .pdd (152) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 8), .pdd (116) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 9), .pdd (949 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 10), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((8, 4), .pdd (16000) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 5), .pdd (5510) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 6), .pdd (2990) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 7), .pdd (2020) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((9, 4), .pdd (25400) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((9, 5), .pdd (8760) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((9, 6), .pdd (4750) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((2, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 9), .pdd (209 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 10), .pdd (37) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 7), .pdd (150) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 8), .pdd (115) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 9), .pdd (471 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 10), .pdd (833 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 6), .pdd (469) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 7), .pdd (317) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (242) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (198) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 }),
+        ((8, 4), .pdd (15900) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 5), .pdd (5470) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 6), .pdd (2970) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 7), .pdd (2010) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((9, 4), .pdd (25300) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((9, 5), .pdd (8700) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((9, 6), .pdd (4720) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((10, 3), .pdd (303000) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((10, 4), .pdd (39600) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((10, 5), .pdd (13600) { m := 838, r := 0, t := 1 } 419 0 0 1)
@@ -2526,35 +2543,35 @@ def chain_15_P_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 193490000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [3999 / 10000000, 2031 / 1250000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 8027 / 20,
-        cert := { m := 802, r := 7 / 10, t := 4 }
+        Rs := [19 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [3609 / 10000000, 1709 / 1000000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 10041 / 25,
+        cert := { m := 803, r := 7 / 25, t := 4 }
       },
       closures := [
-        ((1, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 10), .pdd (111 / 10) { m := 821, r := 0, t := 1 } 411 0 0 1),
-        ((2, 11), .pdd (109 / 10) { m := 821, r := 0, t := 1 } 411 0 0 1),
-        ((2, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 10), .pdd (11) { m := 821, r := 0, t := 1 } 411 0 0 1),
+        ((2, 11), .pdd (54 / 5) { m := 821, r := 0, t := 1 } 411 0 0 1),
+        ((2, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((10, 3), .pdd (45600) { m := 821, r := 0, t := 1 } 411 0 0 1),
         ((10, 4), .pdd (11800) { m := 821, r := 0, t := 1 } 411 0 0 1),
         ((10, 5), .pdd (5600) { m := 821, r := 0, t := 1 } 411 0 0 1)
       ]
     },
     {
-      lamPrev := 56789000000000000000000000,
+      lamPrev := 59053000000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000, 3273 / 500000, 8729 / 1000000, 11639 / 1000000, 7947 / 500000, 11071 / 500000],
-        B' := 4001 / 10,
-        cert := { m := 800, r := 1 / 5, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 4867 / 1000000, 649 / 100000, 4381 / 500000, 5887 / 500000, 1593 / 100000, 10953 / 500000],
+        B' := 19989 / 50,
+        cert := { m := 799, r := 14 / 25, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (239 / 100) { m := 802, r := 0, t := 1 } 402 0 0 1),
-        ((1, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 })
+        ((1, 12), .pdd (243 / 100) { m := 803, r := 0, t := 1 } 402 0 0 1),
+        ((1, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 })
       ]
     }
   ]
@@ -2588,10 +2605,10 @@ def chain_15_P_m3_i0_r5 : WIntervalChainRat := {
       },
       closures := [
         ((3, 11), .pdd (139 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 9), .pdd (257 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (57 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
         ((5, 8), .pdd (221 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (99 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 10), .pdd (274 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2610,25 +2627,25 @@ def chain_15_P_m3_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 34664000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 13 / 1000, 53 / 2000, 21 / 500, 227 / 4000, 279 / 4000, 19 / 250, 97 / 1000, 97 / 1000],
+        Rs := [1 / 240, 13 / 1000, 53 / 2000, 21 / 500, 113 / 2000, 279 / 4000, 19 / 250, 97 / 1000, 97 / 1000],
         ds := [347 / 5000000, 379 / 625000, 759 / 400000, 25301 / 10000000, 6747 / 2000000, 44981 / 10000000, 2399 / 400000, 79967 / 10000000, 106623 / 10000000],
         B' := 21711 / 50,
         cert := { m := 868, r := 11 / 25, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (53 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((3, 10), .pdd (43 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (109 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 8), .pdd (41) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 9), .pdd (409 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (413 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (869 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 8), .pdd (79) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (789 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .pdd (797 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 7), .pdd (438 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (797 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (159 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .pdd (402 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 6), .pdd (204) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (172) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (156) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2647,54 +2664,59 @@ def chain_15_P_m3_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 3492300000000000000000000000,
       nextRow := {
-        Rs := [11 / 2000, 39 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [1209 / 10000000, 6999 / 5000000, 27623 / 10000000, 36831 / 10000000, 12277 / 2500000, 32739 / 5000000, 10913 / 1250000, 58203 / 5000000, 158941 / 10000000],
-        B' := 40389 / 100,
-        cert := { m := 807, r := 39 / 50, t := 6 }
+        Rs := [1 / 200, 39 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [999 / 10000000, 111 / 78125, 13837 / 5000000, 36899 / 10000000, 49199 / 10000000, 65599 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 20251 / 50,
+        cert := { m := 810, r := 1 / 25, t := 2 }
       },
       closures := [
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
         ((2, 11), .pdd (27 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((2, 12), .pdd (66 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 9), .pdd (162 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 10), .pdd (153 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 7), .pdd (195 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 8), .pdd (398 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 9), .pdd (731 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 10), .pdd (691 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 9), .pdd (161 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 10), .pdd (152 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 11), .pdd (293 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 7), .pdd (967 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 8), .pdd (79) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 9), .pdd (363 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 10), .pdd (343 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 6), .pdd (280) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 7), .pdd (204) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (167) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (153) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 }),
         ((7, 5), .pdd (1720) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((7, 6), .pdd (1030) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((7, 7), .pdd (750) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((7, 8), .pdd (613) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 4), .pdd (7390) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 5), .pdd (2970) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 6), .pdd (1790) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 7), .pdd (1300) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 4), .pdd (7340) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 5), .pdd (2950) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 6), .pdd (1770) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 7), .pdd (1290) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((9, 4), .pdd (11700) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((9, 5), .pdd (4720) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((9, 6), .pdd (2840) { m := 838, r := 0, t := 1 } 419 0 0 1)
+        ((9, 5), .pdd (4690) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((9, 6), .pdd (2820) { m := 838, r := 0, t := 1 } 419 0 0 1)
       ]
     },
     {
-      lamPrev := 61223000000000000000000000,
+      lamPrev := 71207000000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000, 3273 / 500000, 8729 / 1000000, 11639 / 1000000, 7947 / 500000],
-        B' := 39381 / 100,
-        cert := { m := 787, r := 31 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 4867 / 1000000, 649 / 100000, 4381 / 500000, 5887 / 500000, 1593 / 100000],
+        B' := 19671 / 50,
+        cert := { m := 786, r := 21 / 25, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (291 / 100) { m := 807, r := 0, t := 1 } 404 0 0 1),
-        ((1, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 10), .pdd (363 / 50) { m := 807, r := 0, t := 1 } 404 0 0 1),
-        ((2, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 })
+        ((1, 12), .pdd (311 / 100) { m := 810, r := 0, t := 1 } 406 1 9 10),
+        ((1, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 10), .pdd (391 / 50) { m := 810, r := 0, t := 1 } 406 0 0 1),
+        ((2, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 })
       ]
     }
   ]
@@ -2727,17 +2749,17 @@ def chain_15_P_m3_i0_r6 : WIntervalChainRat := {
         cert := { m := 852, r := 37 / 50, t := 6 }
       },
       closures := [
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((3, 10), .pdd (89 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (187 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 9), .pdd (389 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (407 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
         ((5, 7), .pdd (763 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (789 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 9), .pdd (411 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .dmax { m := 802, r := 0, t := 1 }),
+        ((5, 10), .pdd (86) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (159) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (165) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 9), .pdd (172) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2752,30 +2774,31 @@ def chain_15_P_m3_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 936100000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 11 / 500, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000],
-        ds := [1439 / 10000000, 8959 / 5000000, 25527 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000],
-        B' := 9804 / 25,
-        cert := { m := 784, r := 8 / 25, t := 4 }
+        Rs := [3 / 500, 11 / 500, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10],
+        ds := [1439 / 10000000, 8959 / 5000000, 26199 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000],
+        B' := 39187 / 100,
+        cert := { m := 783, r := 37 / 50, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
         ((2, 10), .pdd (18) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((2, 11), .pdd (84 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 9), .pdd (47) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 10), .pdd (214 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 7), .pdd (146) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 8), .pdd (121) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 9), .pdd (106) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 10), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (308) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 8), .pdd (255) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (223) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 9), .pdd (233 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 10), .pdd (212 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 7), .pdd (145) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 8), .pdd (120) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 9), .pdd (105) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 10), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 6), .pdd (408) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 7), .pdd (306) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (253) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (222) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 }),
         ((6, 6), .pdd (811) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (608) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (503) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2784,10 +2807,10 @@ def chain_15_P_m3_i0_r6 : WIntervalChainRat := {
         ((7, 6), .pdd (1500) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((7, 7), .pdd (1120) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((7, 8), .pdd (930) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 4), .pdd (12800) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 5), .pdd (4610) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 6), .pdd (2600) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((8, 7), .pdd (1950) { m := 838, r := 0, t := 1 } 419 0 0 1)
+        ((8, 4), .pdd (12700) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 5), .pdd (4580) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 6), .pdd (2580) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((8, 7), .pdd (1930) { m := 838, r := 0, t := 1 } 419 0 0 1)
       ]
     }
   ]
@@ -2814,26 +2837,26 @@ def chain_15_P_m3_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 3 / 100, 11 / 250, 227 / 4000, 279 / 4000, 167 / 2000],
+        Rs := [1 / 240, 29 / 2000, 3 / 100, 11 / 250, 113 / 2000, 279 / 4000, 167 / 2000],
         ds := [347 / 5000000, 3857 / 5000000, 27587 / 10000000, 3747 / 1000000, 1249 / 250000, 33307 / 5000000, 88819 / 10000000],
         B' := 7839 / 20,
         cert := { m := 783, r := 9 / 10, t := 8 }
       },
       closures := [
         ((2, 12), .pdd (25 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
         ((3, 9), .pdd (1277 / 50) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 10), .pdd (25) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((3, 11), .pdd (124 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
         ((4, 8), .pdd (547 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 9), .pdd (105 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((4, 10), .pdd (257 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (121) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 7), .pdd (122) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((5, 8), .pdd (113) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (108) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .dmax { m := 802, r := 0, t := 1 }),
+        ((5, 9), .pdd (109) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 }),
         ((6, 6), .pdd (273) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (239) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (222) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2868,30 +2891,31 @@ def chain_15_P_m3_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 43 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 2131 / 1250000, 26397 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000],
-        B' := 9296 / 25,
-        cert := { m := 743, r := 17 / 25, t := 6 }
+        Rs := [3 / 500, 43 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [1439 / 10000000, 2131 / 1250000, 26787 / 10000000, 8929 / 2500000, 48681 / 10000000, 64909 / 10000000],
+        B' := 37173 / 100,
+        cert := { m := 743, r := 23 / 50, t := 4 }
       },
       closures := [
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
         ((2, 10), .pdd (89 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((2, 11), .pdd (167 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 9), .pdd (228 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 10), .pdd (208 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 7), .pdd (141) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 8), .pdd (117) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 9), .pdd (103) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 10), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (296) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 8), .pdd (246) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (217) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .dmax { m := 802, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 9), .pdd (226 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 10), .pdd (413 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 7), .pdd (139) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 8), .pdd (116) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 9), .pdd (102) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 10), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 6), .pdd (390) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 7), .pdd (294) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (244) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (215) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 }),
         ((6, 6), .pdd (775) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 7), .pdd (585) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((6, 8), .pdd (486) { m := 838, r := 0, t := 1 } 419 0 0 1),
@@ -2922,29 +2946,30 @@ def chain_15_P_m3_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 200, 19 / 1000, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [999 / 10000000, 6719 / 5000000, 27819 / 10000000, 9273 / 2500000, 49457 / 10000000],
-        B' := 39439 / 100,
-        cert := { m := 788, r := 39 / 50, t := 6 }
+        Rs := [9 / 2000, 19 / 1000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [809 / 10000000, 3407 / 2500000, 5619 / 2000000, 37461 / 10000000, 49949 / 10000000],
+        B' := 7913 / 20,
+        cert := { m := 791, r := 3 / 10, t := 4 }
       },
       closures := [
-        ((1, 14), .dmax { m := 802, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 800, r := 0, t := 1 }),
         ((2, 11), .pdd (27 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
         ((2, 12), .pdd (66 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((2, 13), .dmax { m := 802, r := 0, t := 1 }),
-        ((3, 9), .pdd (63 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 10), .pdd (299 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 11), .pdd (144 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((3, 12), .dmax { m := 802, r := 0, t := 1 }),
-        ((4, 7), .pdd (437 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 8), .pdd (771 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 9), .pdd (71) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 10), .pdd (673 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((4, 11), .dmax { m := 802, r := 0, t := 1 }),
-        ((5, 7), .pdd (184) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 8), .pdd (162) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 9), .pdd (150) { m := 838, r := 0, t := 1 } 419 0 0 1),
-        ((5, 10), .dmax { m := 802, r := 0, t := 1 })
+        ((2, 13), .dmax { m := 800, r := 0, t := 1 }),
+        ((3, 9), .pdd (313 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 10), .pdd (148 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 11), .pdd (143 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((3, 12), .dmax { m := 800, r := 0, t := 1 }),
+        ((4, 7), .pdd (867 / 10) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 8), .pdd (153 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 9), .pdd (141 / 2) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 10), .pdd (334 / 5) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((4, 11), .dmax { m := 800, r := 0, t := 1 }),
+        ((5, 6), .pdd (224) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 7), .pdd (183) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 8), .pdd (161) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 9), .pdd (149) { m := 838, r := 0, t := 1 } 419 0 0 1),
+        ((5, 10), .dmax { m := 800, r := 0, t := 1 })
       ]
     }
   ]
@@ -2985,13 +3010,13 @@ private theorem log_speedProd_lt_fifteen_W_P_m3
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid3_fifteen_W_P : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-    397 16 47 1000 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
+    391 0 0 1 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_P.toFinset, q) = NQ_fifteen_W_P :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_P_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_P ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_P) (Q := primes_fifteen_W_P.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -3007,7 +3032,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m3
     interval_cases ivk ; interval_cases ck <;> exact ⟨rfl, rfl⟩
   · intro iv _
     have hδ : (14 : ℝ) / 3 ≤ rieszDelta 15 := by
-      have h := rieszDelta_fifteen_ge; push_cast at h; linarith
+      have h := LonelyRunner.rieszDelta_fifteen_ge; push_cast at h; linarith
     have hpart := FlagDispatch.exists_dual_basis_of_profile_partition_ge4
       (n := 15) (r_hi := 9) (by omega) hδ
       scCap15 38443359375 (by decide) hprev hv
@@ -3107,7 +3132,7 @@ private theorem log_speedProd_lt_fifteen_W_P_m3
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_P_m3, caps_15_w15_2] using hRle) (by simpa [capsOf_15_P_m3, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_P_m3] using h
   · intro iv _ c
@@ -3121,10 +3146,10 @@ private theorem log_speedProd_lt_fifteen_W_P_m3
       · exact chain_15_P_m3_i0_r8_ok
       · exact chain_15_P_m3_i0_r9_ok
 
-def caps_15_w9_4_pairs : List (ℕ × ℕ) :=
-  [(9, 800), (9, 400), (67, 2000), (9, 200), (233, 4000), (291, 4000), (89, 1000), (427, 4000), (127, 1000), (301, 2000), (357, 2000), (171, 800), (1047, 4000), (0, 1)]
-def caps_15_w9_4 : List ℚ := ratCapsToList caps_15_w9_4_pairs
-theorem caps_15_w9_4_ok : checkRatCapsNat 15 128 9 4 caps_15_w9_4_pairs = true := by
+def caps_15_w13_8_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (37, 800), (3, 50), (3, 40), (183, 2000), (11, 100), (523, 4000), (31, 200), (23, 125), (881, 4000), (269, 1000), (0, 1)]
+def caps_15_w13_8 : List ℚ := ratCapsToList caps_15_w13_8_pairs
+theorem caps_15_w13_8_ok : checkRatCapsNatDyadic 15 2048 13 8 caps_15_w13_8_pairs = true := by
   decide +kernel
 
 def chain_15_P_i0_r4 : WIntervalChainRat := {
@@ -3132,7 +3157,7 @@ def chain_15_P_i0_r4 : WIntervalChainRat := {
   X := 821250 / 817,
   Dcell := 365,
   W_lo := 1 / 2,
-  W_hi := 9 / 4,
+  W_hi := 13 / 8,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
@@ -3143,183 +3168,187 @@ def chain_15_P_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 3003200000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 171 / 2000, 5 / 48],
-        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 27409 / 10000000, 18273 / 5000000, 48729 / 10000000, 64973 / 10000000, 86631 / 10000000, 141603 / 10000000],
-        B' := 9367 / 20,
-        cert := { m := 936, r := 7 / 10, t := 4 }
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 9361 / 20,
+        cert := { m := 936, r := 1 / 10, t := 2 }
       },
       closures := [
-        ((3, 11), .pdd (113 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (59 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (359 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (78 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (113 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (157 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (299 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (867 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (903 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (72 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (909 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (84 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (367 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (169 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 430790000000000000000000000000,
+      lamPrev := 413900000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 9 / 1000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 17 / 200, 97 / 1000, 5 / 48],
-        ds := [347 / 5000000, 509 / 2000000, 6379 / 5000000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
-        B' := 92391 / 200,
-        cert := { m := 923, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 92231 / 200,
+        cert := { m := 922, r := 31 / 100, t := 4 }
       },
       closures := [
-        ((2, 13), .pdd (199 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (57 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 9), .pdd (321 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (421 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (549 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (533 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (36 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (236 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (719 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (21 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (181 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (59 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (173 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (133 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 183660000000000000000000000000,
+      lamPrev := 165130000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 9 / 400, 17 / 500, 13 / 250, 8 / 125, 147 / 2000, 97 / 1000, 97 / 1000, 231 / 2000],
-        ds := [347 / 5000000, 661 / 2000000, 2031 / 1250000, 25697 / 10000000, 34263 / 10000000, 9137 / 2000000, 30457 / 5000000, 81219 / 10000000, 27073 / 2500000, 78617 / 5000000],
-        B' := 89617 / 200,
-        cert := { m := 896, r := 17 / 100, t := 4 }
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 11164 / 25,
+        cert := { m := 893, r := 3 / 25, t := 4 }
       },
       closures := [
-        ((2, 13), .pdd (11 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (77 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (15 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (263 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (689 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (881 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (491 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (761 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (393 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (22) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (323 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 28905000000000000000000000000,
+      lamPrev := 23583000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 291 / 4000, 89 / 1000, 97 / 1000, 1 / 8, 53 / 400],
-        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 34613 / 10000000, 46151 / 10000000, 12307 / 2000000, 82047 / 10000000, 27349 / 2500000, 72931 / 5000000, 194483 / 10000000],
-        B' := 85059 / 200,
-        cert := { m := 850, r := 59 / 100, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 117 / 2000, 147 / 2000, 183 / 2000, 97 / 1000, 523 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 3393 / 8,
+        cert := { m := 848, r := 1 / 4, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (211 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (331 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (201 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (123 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (597 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (649 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (167 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (51 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (62 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (421 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (58 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (15) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (183 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (961 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (74 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (102 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (263 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (127 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (391 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (291 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (527 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (563 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (733 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (373 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (198 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (25 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (88 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (229 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (307 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 1384400000000000000000000000,
+      lamPrev := 1184600000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 11 / 500, 67 / 2000, 9 / 200, 233 / 4000, 291 / 4000, 89 / 1000, 427 / 4000, 127 / 1000, 301 / 2000],
-        ds := [1439 / 10000000, 8959 / 5000000, 25527 / 10000000, 18053 / 5000000, 54717 / 10000000, 18993 / 2500000, 26153 / 2500000, 139483 / 10000000, 94659 / 5000000, 260823 / 10000000],
-        B' := 16023 / 40,
-        cert := { m := 801, r := 3 / 20, t := 4 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000, 31 / 200],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000, 99901 / 5000000, 277149 / 10000000],
+        B' := 39803 / 100,
+        cert := { m := 796, r := 3 / 50, t := 2 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (11 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (307 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (517 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (287 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (237 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (53 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (58 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (64 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 6), .pdd (84 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 7), .pdd (96 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (43 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (47 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (322 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (391 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (921 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (105) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (981 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (119) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (140) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 3), .pdd (185 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (137) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (166) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (33 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (467 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (33 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (187 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (207 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (109 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (53 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (309 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (349 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (387 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (242 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (309 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (751 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (438 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (123 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (129) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 51280000000000000000000000,
+      lamPrev := 36508000000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 9 / 200, 233 / 4000, 291 / 4000, 89 / 1000, 427 / 4000, 127 / 1000, 301 / 2000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 361 / 100000, 5471 / 1000000, 7597 / 1000000, 10461 / 1000000, 3487 / 250000, 18931 / 1000000, 13041 / 500000],
-        B' := 19633 / 50,
-        cert := { m := 785, r := 8 / 25, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000, 31 / 200],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3999 / 1000000, 5843 / 1000000, 8099 / 1000000, 10987 / 1000000, 14909 / 1000000, 999 / 50000, 13857 / 500000],
+        B' := 38891 / 100,
+        cert := { m := 777, r := 41 / 50, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (57 / 25) { m := 801, r := 0, t := 1 } 401 0 0 1),
-        ((1, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (27 / 5) { m := 801, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .dmax { m := 792, r := 2 / 5, t := 2 }),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 })
+        ((1, 12), .pdd (49 / 25) { m := 796, r := 0, t := 1 } 399 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
@@ -3327,7 +3356,7 @@ def chain_15_P_i0_r4 : WIntervalChainRat := {
 
 theorem chain_15_P_i0_r4_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r4 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r4 = true := by
   decide +kernel
 
 def chain_15_P_i0_r5 : WIntervalChainRat := {
@@ -3335,7 +3364,7 @@ def chain_15_P_i0_r5 : WIntervalChainRat := {
   X := 49275000 / 2509,
   Dcell := 5475,
   W_lo := 1 / 2,
-  W_hi := 9 / 4,
+  W_hi := 13 / 8,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
@@ -3346,107 +3375,112 @@ def chain_15_P_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 791570000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 71 / 1000, 147 / 2000, 97 / 1000],
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
         ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
         B' := 44821 / 100,
         cert := { m := 896, r := 21 / 50, t := 4 }
       },
       closures := [
-        ((3, 11), .pdd (61 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (309 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (271 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (569 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (159 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (239 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (186 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (56 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (49 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (67 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (66 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (231 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (773 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (33 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
       lamPrev := 22563000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 291 / 4000, 89 / 1000, 97 / 1000, 119 / 1000],
-        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9503 / 500000],
-        B' := 20709 / 50,
-        cert := { m := 828, r := 9 / 25, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 147 / 2000, 183 / 2000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 41381 / 100,
+        cert := { m := 827, r := 31 / 50, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (221 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (68 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (171 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (83 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (629 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (119 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (196 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (52 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (131 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (761 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (93 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (851 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (133 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (187 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (247 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (144 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (202 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (263 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (206 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (617 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (891 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (63 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (149 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (201 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 241390000000000000000000000,
+      lamPrev := 229830000000000000000000000,
       nextRow := {
-        Rs := [9 / 1000, 9 / 400, 67 / 2000, 9 / 200, 233 / 4000, 291 / 4000, 89 / 1000, 427 / 4000, 127 / 1000],
-        ds := [3239 / 10000000, 1063 / 625000, 24637 / 10000000, 18053 / 5000000, 54717 / 10000000, 18993 / 2500000, 26153 / 2500000, 139483 / 10000000, 94659 / 5000000],
-        B' := 78019 / 200,
-        cert := { m := 780, r := 19 / 100, t := 4 }
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000, 99901 / 5000000],
+        B' := 19341 / 50,
+        cert := { m := 773, r := 16 / 25, t := 4 }
       },
       closures := [
-        ((1, 13), .pdd (97 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (93 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (81 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (813 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (897 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (76 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (81 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (91 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 6), .pdd (293 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 7), .pdd (309 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (33) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (369 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (148) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (152) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (160) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (169) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (225) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (232) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (244) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (64 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (79 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (47 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (51 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (277 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (63 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (401 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (44) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (477 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (259 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (589 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (104) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (114) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (125) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (135) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (157) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (172) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (189) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
@@ -3454,7 +3488,7 @@ def chain_15_P_i0_r5 : WIntervalChainRat := {
 
 theorem chain_15_P_i0_r5_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r5 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r5 = true := by
   decide +kernel
 
 def chain_15_P_i0_r6 : WIntervalChainRat := {
@@ -3462,6 +3496,2471 @@ def chain_15_P_i0_r6 : WIntervalChainRat := {
   X := 132172200 / 383,
   Dcell := 73429,
   W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000],
+        B' := 76443 / 200,
+        cert := { m := 764, r := 43 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (119 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (78 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (201 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (138 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (126 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (301 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (75 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (447 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (517 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (44) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (263 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (131 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (781 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (579 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (357 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (427 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (106) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i0_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i0_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 147 / 2000, 183 / 2000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 88391 / 10000000, 29697 / 2500000],
+        B' := 77359 / 200,
+        cert := { m := 773, r := 59 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (149 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (177 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (249 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i0_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i0_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000],
+        B' := 9219 / 25,
+        cert := { m := 737, r := 13 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (663 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (208 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (199 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (133 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (167 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (93 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (124 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (311 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (75 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i0_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i0_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 37 / 800, 3 / 50],
+        ds := [347 / 5000000, 1913 / 1250000, 29559 / 10000000, 9999 / 2500000, 58431 / 10000000],
+        B' := 3151 / 8,
+        cert := { m := 787, r := 3 / 4, t := 6 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (103 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (549 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (173 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (419 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (33 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 5239800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 37 / 800, 3 / 50],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3999 / 1000000, 5843 / 1000000],
+        B' := 9503 / 25,
+        cert := { m := 760, r := 6 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (197 / 100) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (223 / 50) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i0_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w13_8 chain_15_P_i0_r9 = true := by
+  decide +kernel
+
+def caps_15_w7_4_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (23, 500), (239, 4000), (149, 2000), (91, 1000), (437, 4000), (13, 100), (77, 500), (731, 4000), (7, 32), (1069, 4000), (0, 1)]
+def caps_15_w7_4 : List ℚ := ratCapsToList caps_15_w7_4_pairs
+theorem caps_15_w7_4_ok : checkRatCapsNatDyadic 15 2048 7 4 caps_15_w7_4_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i1_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 32850000 / 33283,
+  Dcell := 365,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 19311 / 40,
+    cert := { m := 965, r := 11 / 20, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 46791 / 100,
+        cert := { m := 935, r := 41 / 50, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 23051 / 50,
+        cert := { m := 922, r := 1 / 25, t := 2 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 17857 / 40,
+        cert := { m := 892, r := 17 / 20, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 117 / 2000, 147 / 2000, 91 / 1000, 97 / 1000, 13 / 100, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 42399 / 100,
+        cert := { m := 847, r := 49 / 50, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (563 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (733 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (373 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (803 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (89 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (116 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (99 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (313 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000, 149 / 2000, 91 / 1000, 437 / 4000, 13 / 100, 77 / 500],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 39073 / 10000000, 14539 / 2500000, 79199 / 10000000, 109219 / 10000000, 146167 / 10000000, 198557 / 10000000, 68153 / 2500000],
+        B' := 79727 / 200,
+        cert := { m := 797, r := 27 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (831 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (941 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (83 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (94 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (209 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (221 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (134 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (313 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (177 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (196 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (493 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (63) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (383 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (893 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (629 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (103) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (132) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 40310000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000, 149 / 2000, 91 / 1000, 437 / 4000, 13 / 100, 77 / 500],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3907 / 1000000, 1163 / 200000, 7919 / 1000000, 10921 / 1000000, 1827 / 125000, 3971 / 200000, 27261 / 1000000],
+        B' := 77903 / 200,
+        cert := { m := 779, r := 3 / 100, t := 2 }
+      },
+      closures := [
+        ((1, 12), .pdd (101 / 50) { m := 797, r := 0, t := 1 } 399 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i1_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 49275000 / 2509,
+  Dcell := 5475,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94979 / 200,
+    cert := { m := 949, r := 79 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 44821 / 100,
+        cert := { m := 896, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 147 / 2000, 91 / 1000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 41381 / 100,
+        cert := { m := 827, r := 31 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (617 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (891 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (639 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (151 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (102 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000, 149 / 2000, 91 / 1000, 437 / 4000, 13 / 100],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 39073 / 10000000, 14539 / 2500000, 79199 / 10000000, 109219 / 10000000, 146167 / 10000000, 198557 / 10000000],
+        B' := 77487 / 200,
+        cert := { m := 774, r := 87 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (64 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (14) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (159 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (237 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (257 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (279 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (159 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (203 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (223 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (242 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (263 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (299 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (106) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (116) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (127) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (138) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (160) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (175) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (192) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i1_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000, 149 / 2000, 91 / 1000, 437 / 4000],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 39073 / 10000000, 14539 / 2500000, 79199 / 10000000, 109219 / 10000000, 146167 / 10000000],
+        B' := 76557 / 200,
+        cert := { m := 765, r := 57 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (81 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (241 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (139 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (51 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (61 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (38) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (453 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (262 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (223 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (533 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (332 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (791 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (59) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (364 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (87) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (108) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i1_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 43613 / 5000000, 58151 / 5000000],
+        B' := 77411 / 200,
+        cert := { m := 774, r := 11 / 100, t := 2 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (149 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (129 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (18) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (126 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i1_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000, 149 / 2000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 39073 / 10000000, 14539 / 2500000, 79199 / 10000000],
+        B' := 73827 / 200,
+        cert := { m := 738, r := 27 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (167 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (419 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (67 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (84 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (129 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (189 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (251 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (158 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (38) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i1_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 13 / 8,
+  W_hi := 7 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 23 / 500, 239 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 29413 / 10000000, 19609 / 5000000, 14539 / 2500000],
+        B' := 78819 / 200,
+        cert := { m := 788, r := 19 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (83 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (553 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (697 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (211 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (23 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (831 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (14) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 5395600000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 23 / 500, 239 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3907 / 1000000, 1163 / 200000],
+        B' := 38033 / 100,
+        cert := { m := 760, r := 33 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (199 / 100) { m := 788, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (227 / 50) { m := 788, r := 0, t := 1 } 395 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i1_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w7_4 chain_15_P_i1_r9 = true := by
+  decide +kernel
+
+def caps_15_w31_16_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (91, 2000), (237, 4000), (37, 500), (361, 4000), (217, 2000), (129, 1000), (611, 4000), (29, 160), (217, 1000), (53, 200), (0, 1)]
+def caps_15_w31_16 : List ℚ := ratCapsToList caps_15_w31_16_pairs
+theorem caps_15_w31_16_ok : checkRatCapsNatDyadic 15 2048 31 16 caps_15_w31_16_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i2_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 3650000 / 4009,
+  Dcell := 365,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 48217 / 100,
+    cert := { m := 964, r := 17 / 50, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 93461 / 200,
+        cert := { m := 934, r := 61 / 100, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 92083 / 200,
+        cert := { m := 920, r := 83 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 89163 / 200,
+        cert := { m := 891, r := 63 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 117 / 2000, 147 / 2000, 361 / 4000, 97 / 1000, 129 / 1000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 84677 / 200,
+        cert := { m := 846, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (563 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (733 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (373 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (819 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (129 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (91 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (237 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (32) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000, 611 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000, 19473 / 1000000, 53527 / 2000000],
+        B' := 39903 / 100,
+        cert := { m := 798, r := 3 / 50, t := 2 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (211 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (239 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (29 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (191 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (106 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (136 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (159 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (359 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (199 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (503 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (643 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (781 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (91) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (647 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (106) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (136) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 46054000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000, 611 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 18 / 3125, 393 / 50000, 427 / 40000, 14507 / 1000000, 19473 / 1000000, 26763 / 1000000],
+        B' := 77981 / 200,
+        cert := { m := 779, r := 81 / 100, t := 8 }
+      },
+      closures := [
+        ((1, 12), .pdd (51 / 25) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 13), .pdd (43 / 20) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i2_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 49275000 / 2509,
+  Dcell := 5475,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94979 / 200,
+    cert := { m := 949, r := 79 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 44821 / 100,
+        cert := { m := 896, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 147 / 2000, 361 / 4000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 41381 / 100,
+        cert := { m := 827, r := 31 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (617 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (891 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (163 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (77 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (104 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000, 19473 / 1000000],
+        B' := 3883 / 10,
+        cert := { m := 776, r := 3 / 5, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (241 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (261 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (142 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (161 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (206 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (226 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (491 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (533 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (303 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (108) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (118) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (130) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (141) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (163) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (179) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (197) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i2_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000],
+        B' := 767 / 2,
+        cert := { m := 767, r := 0, t := 1 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (61 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (141 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (33 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (41 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (122 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (283 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (259 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (31) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (193 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (46) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (531 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (91 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (272 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (677 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (807 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (301 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (371 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (887 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (111) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i2_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 147 / 2000, 361 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 2653 / 312500, 22639 / 2000000],
+        B' := 19373 / 50,
+        cert := { m := 774, r := 23 / 25, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (149 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (183 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (257 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i2_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000],
+        B' := 2957 / 8,
+        cert := { m := 739, r := 1 / 4, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (339 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (851 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (68 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (17) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (41 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (131 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (191 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (51 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (32) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (77 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i2_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 7 / 4,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 91 / 2000, 237 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 28629 / 10000000, 38173 / 10000000, 28803 / 5000000],
+        B' := 39457 / 100,
+        cert := { m := 789, r := 7 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (211 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (281 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (177 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (146 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (843 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 5749500000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 18 / 3125],
+        B' := 76153 / 200,
+        cert := { m := 761, r := 53 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (41 / 20) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (469 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i2_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w31_16 chain_15_P_i2_r9 = true := by
+  decide +kernel
+
+def caps_15_w33_16_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (91, 2000), (59, 1000), (59, 800), (359, 4000), (431, 4000), (513, 4000), (19, 125), (721, 4000), (863, 4000), (211, 800), (0, 1)]
+def caps_15_w33_16 : List ℚ := ratCapsToList caps_15_w33_16_pairs
+theorem caps_15_w33_16_ok : checkRatCapsNatDyadic 15 2048 33 16 caps_15_w33_16_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i3_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 32850000 / 40373,
+  Dcell := 365,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 19253 / 40,
+    cert := { m := 962, r := 13 / 20, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 93293 / 200,
+        cert := { m := 932, r := 93 / 100, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 45957 / 100,
+        cert := { m := 919, r := 7 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 17799 / 40,
+        cert := { m := 889, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 117 / 2000, 147 / 2000, 359 / 4000, 97 / 1000, 513 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 21127 / 50,
+        cert := { m := 845, r := 2 / 25, t := 2 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (563 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (733 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (373 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (83 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (131 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (92 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (24) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (207 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (163 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000, 59 / 800, 359 / 4000, 431 / 4000, 513 / 4000, 19 / 125],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 37243 / 10000000, 7053 / 1250000, 39157 / 5000000, 104629 / 10000000, 28437 / 2000000, 387 / 20000, 26621 / 1000000],
+        B' := 9969 / 25,
+        cert := { m := 797, r := 13 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (211 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (239 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (17) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (193 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (213 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (113 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (137 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (32) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (181 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (401 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (513 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (131 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (398 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (464 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (659 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (108) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (138) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 49707000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000, 59 / 800, 359 / 4000, 431 / 4000, 513 / 4000, 19 / 125],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 2821 / 500000, 7831 / 1000000, 5231 / 500000, 7109 / 500000, 387 / 20000, 26621 / 1000000],
+        B' := 77927 / 200,
+        cert := { m := 779, r := 27 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (49 / 25) { m := 797, r := 0, t := 1 } 399 0 0 1),
+        ((1, 13), .pdd (52 / 25) { m := 797, r := 0, t := 1 } 399 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i3_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 49275000 / 2509,
+  Dcell := 5475,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94979 / 200,
+    cert := { m := 949, r := 79 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 44821 / 100,
+        cert := { m := 896, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 147 / 2000, 359 / 4000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 41381 / 100,
+        cert := { m := 827, r := 31 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (617 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (891 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (661 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (54 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (78 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (211 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000, 59 / 800, 359 / 4000, 431 / 4000, 513 / 4000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 37243 / 10000000, 7053 / 1250000, 39157 / 5000000, 104629 / 10000000, 28437 / 2000000, 387 / 20000],
+        B' := 38883 / 100,
+        cert := { m := 777, r := 33 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (161 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (121 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (263 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (143 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (65 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (83 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (228 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (247 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (537 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (611 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (110) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (120) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (132) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (166) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (183) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (201) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i3_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000, 59 / 800, 359 / 4000, 431 / 4000],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 37243 / 10000000, 7053 / 1250000, 39157 / 5000000, 104629 / 10000000, 28437 / 2000000],
+        B' := 76797 / 200,
+        cert := { m := 767, r := 97 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (61 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (141 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (83 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (207 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (123 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (57 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (261 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (156 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (194 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (463 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (107 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (461 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (551 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (687 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (409 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (307 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (757 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (181 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (113) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i3_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 147 / 2000, 359 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 83353 / 10000000, 55569 / 5000000],
+        B' := 77547 / 200,
+        cert := { m := 775, r := 47 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (149 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (667 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (93 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (261 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i3_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000, 59 / 800],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 37243 / 10000000, 7053 / 1250000, 39157 / 5000000],
+        B' := 73961 / 200,
+        cert := { m := 739, r := 61 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (339 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (851 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (51 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (86 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (103 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 5), .pdd (66 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (193 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (257 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (323 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (194 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i3_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 31 / 16,
+  W_hi := 33 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 91 / 2000, 59 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 28629 / 10000000, 38173 / 10000000, 7053 / 1250000],
+        B' := 39473 / 100,
+        cert := { m := 789, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (211 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (281 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (177 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (147 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (17 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 5869900000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 59 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 2821 / 500000],
+        B' := 9523 / 25,
+        cert := { m := 761, r := 21 / 25, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (207 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (19 / 4) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i3_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w33_16 chain_15_P_i3_r9 = true := by
+  decide +kernel
+
+def caps_15_w9_4_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (181, 4000), (117, 2000), (73, 1000), (357, 4000), (107, 1000), (509, 4000), (603, 4000), (179, 1000), (857, 4000), (131, 500), (0, 1)]
+def caps_15_w9_4 : List ℚ := ratCapsToList caps_15_w9_4_pairs
+theorem caps_15_w9_4_ok : checkRatCapsNatDyadic 15 2048 9 4 caps_15_w9_4_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i4_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 365000 / 481,
+  Dcell := 365,
+  W_lo := 33 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 96161 / 200,
+    cert := { m := 961, r := 61 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 23297 / 50,
+        cert := { m := 931, r := 22 / 25, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 9181 / 20,
+        cert := { m := 918, r := 1 / 10, t := 2 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 8889 / 20,
+        cert := { m := 888, r := 9 / 10, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 117 / 2000, 73 / 1000, 357 / 4000, 97 / 1000, 509 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 84403 / 200,
+        cert := { m := 844, r := 3 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (563 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (733 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (757 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (171 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (421 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (133 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (187 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (243 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (106 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (167 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000, 603 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000, 189723 / 10000000, 261293 / 10000000],
+        B' := 79841 / 200,
+        cert := { m := 798, r := 41 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (851 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (963 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (119 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (523 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (334 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (406 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (947 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (339 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (111) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (142) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 56565000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000, 603 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000, 3813 / 500000, 1049 / 100000, 13987 / 1000000, 4743 / 250000, 26129 / 1000000],
+        B' := 78017 / 200,
+        cert := { m := 780, r := 17 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (99 / 50) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 13), .pdd (21 / 10) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i4_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i4_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 492750000 / 26831,
+  Dcell := 5475,
+  W_lo := 33 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 47439 / 100,
+    cert := { m := 948, r := 39 / 50, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 89541 / 200,
+        cert := { m := 895, r := 41 / 100, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 73 / 1000, 357 / 4000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 82661 / 200,
+        cert := { m := 826, r := 61 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (313 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (61 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (82 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (159 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (107 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000, 189723 / 10000000],
+        B' := 77831 / 200,
+        cert := { m := 778, r := 31 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (131 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (81 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (123 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (267 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (29) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (33) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (112) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (123) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (135) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (146) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (171) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (187) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (206) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i4_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i4_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 33 / 16,
   W_hi := 9 / 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
@@ -3473,92 +5972,92 @@ def chain_15_P_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 108320000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 117 / 2000, 147 / 2000, 23 / 250],
-        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 38259 / 10000000, 12753 / 2500000, 9899 / 1250000, 122457 / 10000000],
-        B' := 41927 / 100,
-        cert := { m := 838, r := 27 / 50, t := 4 }
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
       },
       closures := [
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (243 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (153 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (313 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (439 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (579 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (143 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (401 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (53 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (99 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (131 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (439 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (76 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (119 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 363280000000000000000000000,
+      lamPrev := 345050000000000000000000000,
       nextRow := {
-        Rs := [7 / 1000, 9 / 400, 67 / 2000, 9 / 200, 233 / 4000, 291 / 4000, 89 / 1000, 427 / 4000],
-        ds := [1959 / 10000000, 1143 / 625000, 24637 / 10000000, 18053 / 5000000, 54717 / 10000000, 18993 / 2500000, 26153 / 2500000, 139483 / 10000000],
-        B' := 77013 / 200,
-        cert := { m := 770, r := 13 / 100, t := 4 }
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000],
+        B' := 38467 / 100,
+        cert := { m := 769, r := 17 / 50, t := 4 }
       },
       closures := [
-        ((1, 13), .pdd (967 / 500) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (33 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (91 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (178 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (199 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (12) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (159 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 6), .pdd (20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 7), .pdd (243 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (142 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (323 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (379 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (459 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (537 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (306 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (289 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (332 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (161 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (471 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 4), .pdd (413 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (477 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (110) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (133) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (84 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (21) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (289 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (319 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (397 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (473 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (547 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (467 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (559 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (348 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (83) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (313 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (386 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (923 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (115) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i0_r6_ok :
+theorem chain_15_P_i4_r6_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r6 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r6 = true := by
   decide +kernel
 
-def chain_15_P_i0_r7 : WIntervalChainRat := {
+def chain_15_P_i4_r7 : WIntervalChainRat := {
   r := 7,
   X := 885067500 / 121,
   Dcell := 1180090,
-  W_lo := 1 / 2,
+  W_lo := 33 / 16,
   W_hi := 9 / 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
@@ -3570,49 +6069,49 @@ def chain_15_P_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 291 / 4000, 89 / 1000],
-        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 16211 / 2000000, 54037 / 5000000],
-        B' := 77631 / 200,
-        cert := { m := 776, r := 31 / 100, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 73 / 1000, 357 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 81819 / 10000000, 109093 / 10000000],
+        B' := 77603 / 200,
+        cert := { m := 776, r := 3 / 100, t := 2 }
       },
       closures := [
-        ((2, 12), .pdd (51 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (27 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (167 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (399 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (117 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (373 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (707 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (971 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (25 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (843 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (127 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (87 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (45 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (859 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (74 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (111 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (61 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (693 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (151 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (99 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (169 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (94 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (132 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i0_r7_ok :
+theorem chain_15_P_i4_r7_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r7 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r7 = true := by
   decide +kernel
 
-def chain_15_P_i0_r8 : WIntervalChainRat := {
+def chain_15_P_i4_r8 : WIntervalChainRat := {
   r := 8,
   X := 244469385000 / 1093,
   Dcell := 27163265,
-  W_lo := 1 / 2,
+  W_lo := 33 / 16,
   W_hi := 9 / 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
@@ -3624,50 +6123,50 @@ def chain_15_P_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 9 / 200, 233 / 4000, 291 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 18053 / 5000000, 54717 / 10000000, 18993 / 2500000],
-        B' := 739 / 2,
-        cert := { m := 739, r := 0, t := 1 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000],
+        B' := 74077 / 200,
+        cert := { m := 740, r := 77 / 100, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (251 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (283 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (63 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (131 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (807 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (991 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (117 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (27 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 6), .pdd (63 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 7), .pdd (82 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (201 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (119 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (239 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (31) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (38) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (45) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (683 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (429 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (87 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (21) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (131 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (33) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (397 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i0_r8_ok :
+theorem chain_15_P_i4_r8_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r8 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r8 = true := by
   decide +kernel
 
-def chain_15_P_i0_r9 : WIntervalChainRat := {
+def chain_15_P_i4_r9 : WIntervalChainRat := {
   r := 9,
   X := 14416259765625 / 34,
   Dcell := 38443359375,
-  W_lo := 1 / 2,
+  W_lo := 33 / 16,
   W_hi := 9 / 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
@@ -3679,51 +6178,69 @@ def chain_15_P_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 50, 67 / 2000, 9 / 200, 233 / 4000],
-        ds := [347 / 5000000, 1913 / 1250000, 13927 / 5000000, 37139 / 10000000, 54717 / 10000000],
-        B' := 39537 / 100,
-        cert := { m := 790, r := 37 / 50, t := 6 }
+        Rs := [1 / 240, 1 / 50, 27 / 800, 181 / 4000, 117 / 2000],
+        ds := [347 / 5000000, 1913 / 1250000, 353 / 125000, 18827 / 5000000, 27491 / 5000000],
+        B' := 3161 / 8,
+        cert := { m := 790, r := 1 / 4, t := 4 }
       },
       closures := [
-        ((2, 11), .pdd (227 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (13 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (181 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (433 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (251 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (327 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (811 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (969 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 6), .pdd (363 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 7), .pdd (51 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (133 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (33 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 })
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (17 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (713 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (216 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (597 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (431 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (29 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6191000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000],
+        B' := 76259 / 200,
+        cert := { m := 762, r := 59 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (53 / 25) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (489 / 100) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i0_r9_ok :
+theorem chain_15_P_i4_r9_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i0_r9 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w9_4 chain_15_P_i4_r9 = true := by
   decide +kernel
 
-def caps_15_w4_1_pairs : List (ℕ × ℕ) :=
-  [(9, 800), (9, 400), (67, 2000), (179, 4000), (227, 4000), (279, 4000), (339, 4000), (407, 4000), (121, 1000), (287, 2000), (683, 4000), (41, 200), (63, 250), (0, 1)]
-def caps_15_w4_1 : List ℚ := ratCapsToList caps_15_w4_1_pairs
-theorem caps_15_w4_1_ok : checkRatCapsNat 15 128 4 1 caps_15_w4_1_pairs = true := by
+def caps_15_w39_16_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (233, 4000), (291, 4000), (177, 2000), (17, 160), (253, 2000), (599, 4000), (711, 4000), (213, 1000), (521, 2000), (0, 1)]
+def caps_15_w39_16 : List ℚ := ratCapsToList caps_15_w39_16_pairs
+theorem caps_15_w39_16_ok : checkRatCapsNatDyadic 15 2048 39 16 caps_15_w39_16_pairs = true := by
   decide +kernel
 
-def chain_15_P_i1_r4 : WIntervalChainRat := {
+def chain_15_P_i5_r4 : WIntervalChainRat := {
   r := 4,
   X := 456250 / 663,
   Dcell := 365,
   W_lo := 9 / 4,
-  W_hi := 4,
+  W_hi := 39 / 16,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
@@ -3734,191 +6251,193 @@ def chain_15_P_i1_r4 : WIntervalChainRat := {
     {
       lamPrev := 3003200000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 171 / 2000, 5 / 48],
-        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 27409 / 10000000, 18273 / 5000000, 48729 / 10000000, 64973 / 10000000, 86631 / 10000000, 141603 / 10000000],
-        B' := 93101 / 200,
-        cert := { m := 931, r := 1 / 100, t := 2 }
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 93041 / 200,
+        cert := { m := 930, r := 41 / 100, t := 4 }
       },
       closures := [
-        ((3, 11), .pdd (113 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (59 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (359 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (78 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (113 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (157 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (299 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (867 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (903 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (72 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (909 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (84 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (367 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (169 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 430790000000000000000000000000,
+      lamPrev := 413900000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 9 / 1000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 17 / 200, 97 / 1000, 5 / 48],
-        ds := [347 / 5000000, 509 / 2000000, 6379 / 5000000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
-        B' := 45911 / 100,
-        cert := { m := 918, r := 11 / 50, t := 4 }
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 91663 / 200,
+        cert := { m := 916, r := 63 / 100, t := 4 }
       },
       closures := [
-        ((2, 13), .pdd (199 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (57 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 9), .pdd (321 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (421 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (549 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (533 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (36 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (236 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (719 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (21 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (181 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (59 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (173 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (133 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 183660000000000000000000000000,
+      lamPrev := 165130000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 9 / 400, 17 / 500, 13 / 250, 8 / 125, 147 / 2000, 97 / 1000, 97 / 1000, 231 / 2000],
-        ds := [347 / 5000000, 661 / 2000000, 2031 / 1250000, 25697 / 10000000, 34263 / 10000000, 9137 / 2000000, 30457 / 5000000, 81219 / 10000000, 27073 / 2500000, 78617 / 5000000],
-        B' := 89049 / 200,
-        cert := { m := 890, r := 49 / 100, t := 4 }
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 11093 / 25,
+        cert := { m := 887, r := 11 / 25, t := 4 }
       },
       closures := [
-        ((2, 13), .pdd (11 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (77 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (15 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (263 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (689 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (881 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (491 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (761 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (393 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (22) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (323 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 28905000000000000000000000000,
+      lamPrev := 23583000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000, 97 / 1000, 121 / 1000, 53 / 400],
-        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 34613 / 10000000, 46151 / 10000000, 12307 / 2000000, 82047 / 10000000, 27349 / 2500000, 72931 / 5000000, 194483 / 10000000],
-        B' := 84491 / 200,
-        cert := { m := 844, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 233 / 4000, 291 / 4000, 177 / 2000, 97 / 1000, 253 / 2000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 84257 / 200,
+        cert := { m := 842, r := 57 / 100, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (211 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (331 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (201 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (123 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (597 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (161 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (207 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (101 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (123 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (46 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (127 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (82 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (54 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (167 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (23) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (148 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (78 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (141 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (433 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (291 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (527 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (369 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (911 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (763 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (14) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (86 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (859 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (68 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (191 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (124 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (108 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (341 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 1384400000000000000000000000,
+      lamPrev := 1184600000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 11 / 500, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000, 287 / 2000],
-        ds := [1439 / 10000000, 8959 / 5000000, 25527 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000, 343 / 20000, 119013 / 5000000],
-        B' := 16117 / 40,
-        cert := { m := 805, r := 17 / 20, t := 6 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000, 291 / 4000, 177 / 2000, 17 / 160, 253 / 2000, 599 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 54717 / 10000000, 18993 / 2500000, 101577 / 10000000, 69129 / 5000000, 47127 / 2500000, 128443 / 5000000],
+        B' := 39923 / 100,
+        cert := { m := 798, r := 23 / 50, t := 4 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (11 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (307 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (517 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (287 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (191 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (117 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (129 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (368 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (447 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (105) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (120) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 3), .pdd (109) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (162) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (196) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (97 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (533 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (681 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (414 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (193 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (347 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (114) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (146) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 102460000000000000000000000,
+      lamPrev := 62580000000000000000000000,
       nextRow := {
-        Rs := [21 / 2000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000, 287 / 2000],
-        ds := [4409 / 10000000, 7919 / 5000000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000, 343 / 20000, 119013 / 5000000],
-        B' := 9893 / 25,
-        cert := { m := 791, r := 11 / 25, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000, 291 / 4000, 177 / 2000, 17 / 160, 253 / 2000, 599 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5471 / 1000000, 7597 / 1000000, 10157 / 1000000, 553 / 40000, 377 / 20000, 3211 / 125000],
+        B' := 39011 / 100,
+        cert := { m := 780, r := 11 / 50, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (52 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 13), .pdd (221 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (471 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (503 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 })
+        ((1, 12), .pdd (97 / 50) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 13), .pdd (103 / 50) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r4_ok :
+theorem chain_15_P_i5_r4_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r4 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r4 = true := by
   decide +kernel
 
-def chain_15_P_i1_r5 : WIntervalChainRat := {
+def chain_15_P_i5_r5 : WIntervalChainRat := {
   r := 5,
   X := 492750000 / 29587,
   Dcell := 5475,
   W_lo := 9 / 4,
-  W_hi := 4,
+  W_hi := 39 / 16,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
@@ -3929,118 +6448,123 @@ def chain_15_P_i1_r5 : WIntervalChainRat := {
     {
       lamPrev := 791570000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 71 / 1000, 147 / 2000, 97 / 1000],
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
         ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
         B' := 17879 / 40,
         cert := { m := 893, r := 19 / 20, t := 6 }
       },
       closures := [
-        ((3, 11), .pdd (61 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (309 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (271 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (569 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (159 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (239 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (186 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (56 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (49 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (67 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (66 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (231 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (773 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (33 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
       lamPrev := 22563000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000, 97 / 1000, 119 / 1000],
-        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9503 / 500000],
-        B' := 20647 / 50,
-        cert := { m := 825, r := 22 / 25, t := 6 }
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 291 / 4000, 177 / 2000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 16503 / 40,
+        cert := { m := 825, r := 3 / 20, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (221 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (68 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (171 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (83 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (629 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (59 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (389 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (103 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (13) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (831 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (117 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (77 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (203 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (959 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (15) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (211 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (139 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (144 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (202 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (263 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (206 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (63 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (911 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (33 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (81 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (109 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 241390000000000000000000000,
+      lamPrev := 229830000000000000000000000,
       nextRow := {
-        Rs := [9 / 1000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000],
-        ds := [3239 / 10000000, 1063 / 625000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000, 343 / 20000],
-        B' := 9834 / 25,
-        cert := { m := 786, r := 18 / 25, t := 6 }
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000, 291 / 4000, 177 / 2000, 17 / 160, 253 / 2000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 35433 / 10000000, 54717 / 10000000, 18993 / 2500000, 101577 / 10000000, 69129 / 5000000, 47127 / 2500000],
+        B' := 77811 / 200,
+        cert := { m := 778, r := 11 / 100, t := 2 }
       },
       closures := [
-        ((1, 13), .pdd (97 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (93 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (81 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (813 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (897 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (77 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (82 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (183 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (169) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (174) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (183) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (194) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (263) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (270) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (285) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (66 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (72 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (82 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (124 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (269 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (146 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (114) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (125) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (138) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (149) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (174) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (191) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (209) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r5_ok :
+theorem chain_15_P_i5_r5_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r5 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r5 = true := by
   decide +kernel
 
-def chain_15_P_i1_r6 : WIntervalChainRat := {
+def chain_15_P_i5_r6 : WIntervalChainRat := {
   r := 6,
   X := 132172200 / 383,
   Dcell := 73429,
   W_lo := 9 / 4,
-  W_hi := 4,
+  W_hi := 39 / 16,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
@@ -4051,91 +6575,1901 @@ def chain_15_P_i1_r6 : WIntervalChainRat := {
     {
       lamPrev := 108320000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 117 / 2000, 147 / 2000, 23 / 250],
-        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 38259 / 10000000, 12753 / 2500000, 9899 / 1250000, 122457 / 10000000],
-        B' := 41927 / 100,
-        cert := { m := 838, r := 27 / 50, t := 4 }
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 83777 / 200,
+        cert := { m := 837, r := 77 / 100, t := 6 }
       },
       closures := [
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (243 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (153 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (313 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (439 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (579 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (143 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (401 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (53 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (99 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (131 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (439 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (76 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (119 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 363280000000000000000000000,
+      lamPrev := 345050000000000000000000000,
       nextRow := {
-        Rs := [7 / 1000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000],
-        ds := [1959 / 10000000, 1143 / 625000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000],
-        B' := 38883 / 100,
-        cert := { m := 777, r := 33 / 50, t := 4 }
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000, 291 / 4000, 177 / 2000, 17 / 160],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 35433 / 10000000, 54717 / 10000000, 18993 / 2500000, 101577 / 10000000, 69129 / 5000000],
+        B' := 1541 / 4,
+        cert := { m := 770, r := 1 / 2, t := 4 }
       },
       closures := [
-        ((1, 13), .pdd (967 / 500) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (33 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (91 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (178 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (199 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (121 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (161 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (127 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (297 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (169 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (207 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (251 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (587 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (334 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (326 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (749 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (454 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (106) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 4), .pdd (472 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (109) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (125) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (152) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (17) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (211 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (126 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (291 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (321 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (40) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (238 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (551 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (477 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (57) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (711 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (847 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (319 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (787 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (941 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (117) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r6_ok :
+theorem chain_15_P_i5_r6_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r6 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r6 = true := by
   decide +kernel
 
-def chain_15_P_i1_r7 : WIntervalChainRat := {
+def chain_15_P_i5_r7 : WIntervalChainRat := {
   r := 7,
   X := 885067500 / 121,
   Dcell := 1180090,
   W_lo := 9 / 4,
+  W_hi := 39 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 291 / 4000, 177 / 2000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 39767 / 5000000, 53023 / 5000000],
+        B' := 9711 / 25,
+        cert := { m := 776, r := 22 / 25, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (349 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (54 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (76 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (199 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (69 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (96 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (27) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i5_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i5_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 9 / 4,
+  W_hi := 39 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000, 291 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 54717 / 10000000, 18993 / 2500000],
+        B' := 9266 / 25,
+        cert := { m := 741, r := 7 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (173 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (21 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (14) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (35 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (211 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (99 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (132 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (399 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i5_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i5_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 9 / 4,
+  W_hi := 39 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 233 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 13927 / 5000000, 37139 / 10000000, 54717 / 10000000],
+        B' := 39537 / 100,
+        cert := { m := 790, r := 37 / 50, t := 6 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (107 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (57 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (871 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (301 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (869 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6394700000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 233 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5471 / 1000000],
+        B' := 9538 / 25,
+        cert := { m := 763, r := 1 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (43 / 20) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (497 / 100) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i5_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w39_16 chain_15_P_i5_r9 = true := by
+  decide +kernel
+
+def caps_15_w43_16_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (231, 4000), (9, 125), (351, 4000), (211, 2000), (251, 2000), (297, 2000), (141, 800), (169, 800), (207, 800), (0, 1)]
+def caps_15_w43_16 : List ℚ := ratCapsToList caps_15_w43_16_pairs
+theorem caps_15_w43_16_ok : checkRatCapsNatDyadic 15 2048 43 16 caps_15_w43_16_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i6_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 16425000 / 27029,
+  Dcell := 365,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 95827 / 200,
+    cert := { m := 958, r := 27 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 18571 / 40,
+        cert := { m := 928, r := 11 / 20, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 22869 / 50,
+        cert := { m := 914, r := 19 / 25, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 88557 / 200,
+        cert := { m := 885, r := 57 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 231 / 4000, 9 / 125, 351 / 4000, 97 / 1000, 251 / 2000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 8407 / 20,
+        cert := { m := 840, r := 7 / 10, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (409 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (23 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (749 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (37 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (113 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (779 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (11) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (88 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (877 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (39 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (253 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (221 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (349 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000, 297 / 2000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000, 184781 / 10000000, 126027 / 5000000],
+        B' := 79849 / 200,
+        cert := { m := 798, r := 49 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (97 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (272 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (139 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (422 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (143 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (117) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (150) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 71008000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000, 297 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000, 1479 / 200000, 10063 / 1000000, 13719 / 1000000, 9239 / 500000, 5041 / 200000],
+        B' := 9753 / 25,
+        cert := { m := 780, r := 6 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (189 / 100) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 13), .pdd (201 / 100) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i6_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 492750000 / 32389,
+  Dcell := 5475,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 23649 / 50,
+    cert := { m := 945, r := 24 / 25, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 89259 / 200,
+        cert := { m := 892, r := 59 / 100, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 9 / 125, 351 / 4000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 82379 / 200,
+        cert := { m := 823, r := 79 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (161 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (931 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (25 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (169 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (349 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (33 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (223 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000, 184781 / 10000000],
+        B' := 19459 / 50,
+        cert := { m := 778, r := 9 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (66 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (72 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (82 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (126 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (273 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (297 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (337 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (116) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (128) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (140) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (152) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (178) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (196) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (215) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i6_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 264344400 / 803,
+  Dcell := 73429,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 9233 / 20,
+    cert := { m := 923, r := 3 / 10, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 41853 / 100,
+        cert := { m := 837, r := 3 / 50, t := 2 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000],
+        B' := 7711 / 20,
+        cert := { m := 771, r := 1 / 10, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (86 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (107 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (128 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (148 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (164 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (204 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (487 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (563 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (487 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (583 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (145 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (173 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (651 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (803 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (96) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (120) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i6_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 9 / 125, 351 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 19317 / 2500000, 4121 / 400000],
+        B' := 3111 / 8,
+        cert := { m := 777, r := 3 / 4, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (31 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (102 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (141 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (138 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i6_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000],
+        B' := 74233 / 200,
+        cert := { m := 742, r := 33 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (173 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (89 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (107 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (27) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (339 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (204 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i6_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 39 / 16,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 231 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 13927 / 5000000, 37139 / 10000000, 52397 / 10000000],
+        B' := 79139 / 200,
+        cert := { m := 791, r := 39 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (107 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (57 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (871 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (611 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (441 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (74 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6677800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000],
+        B' := 76369 / 200,
+        cert := { m := 763, r := 69 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (219 / 100) { m := 791, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (509 / 100) { m := 791, r := 0, t := 1 } 396 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i6_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w43_16 chain_15_P_i6_r9 = true := by
+  decide +kernel
+
+def caps_15_w25_8_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (57, 1000), (71, 1000), (347, 4000), (13, 125), (99, 800), (587, 4000), (697, 4000), (167, 800), (32, 125), (0, 1)]
+def caps_15_w25_8 : List ℚ := ratCapsToList caps_15_w25_8_pairs
+theorem caps_15_w25_8_ok : checkRatCapsNatDyadic 15 2048 25 8 caps_15_w25_8_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i7_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 6570000 / 13301,
+  Dcell := 365,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 95517 / 200,
+    cert := { m := 955, r := 17 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 11568 / 25,
+        cert := { m := 925, r := 11 / 25, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 18233 / 40,
+        cert := { m := 911, r := 13 / 20, t := 8 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 44123 / 100,
+        cert := { m := 882, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 57 / 1000, 71 / 1000, 347 / 4000, 97 / 1000, 99 / 800, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 83759 / 200,
+        cert := { m := 837, r := 59 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (419 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (589 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (767 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (947 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (803 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (113 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (147 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (181 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (451 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (71 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (261 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (61 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (231 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (73 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800, 587 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000, 2811 / 156250, 49767 / 2000000],
+        B' := 79829 / 200,
+        cert := { m := 798, r := 29 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (97 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (283 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (362 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (879 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (103) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (149 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (122) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (156) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 86210000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800, 587 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 7167 / 1000000, 4949 / 500000, 6599 / 500000, 1799 / 100000, 24883 / 1000000],
+        B' := 15601 / 40,
+        cert := { m := 780, r := 1 / 20, t := 2 }
+      },
+      closures := [
+        ((1, 12), .pdd (179 / 100) { m := 798, r := 0, t := 1 } 400 1 8 10),
+        ((1, 13), .pdd (48 / 25) { m := 798, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i7_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 98550000 / 6653,
+  Dcell := 5475,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 23639 / 50,
+    cert := { m := 945, r := 14 / 25, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 89219 / 200,
+        cert := { m := 892, r := 19 / 100, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 71 / 1000, 347 / 4000, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 82339 / 200,
+        cert := { m := 823, r := 39 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (663 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (479 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (129 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (87 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (17) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (229 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000, 2811 / 156250],
+        B' := 19517 / 50,
+        cert := { m := 780, r := 17 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (66 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (72 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (82 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (257 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (279 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (303 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (121) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (133) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (146) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (158) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (186) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (205) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (224) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i7_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 264344400 / 803,
+  Dcell := 73429,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 9233 / 20,
+    cert := { m := 923, r := 3 / 10, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 41853 / 100,
+        cert := { m := 837, r := 3 / 50, t := 2 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000],
+        B' := 38671 / 100,
+        cert := { m := 773, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (88 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (131 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (151 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (169 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (421 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (501 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (58) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (501 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (599 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (373 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (89) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (339 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (418 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (999 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (124) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i7_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 71 / 1000, 347 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 36971 / 5000000, 24843 / 2500000],
+        B' := 15579 / 40,
+        cert := { m := 778, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (147 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (21) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (29 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (142 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r7 = true := by
+  decide +kernel
+
+def chain_15_P_i7_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000],
+        B' := 37191 / 100,
+        cert := { m := 743, r := 41 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (173 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (29 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (209 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (139 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (349 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (42) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r8 = true := by
+  decide +kernel
+
+def chain_15_P_i7_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 43 / 16,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (107 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (57 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (871 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (25 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (451 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (76 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 7171400000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (113 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (529 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i7_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w25_8 chain_15_P_i7_r9 = true := by
+  decide +kernel
+
+def caps_15_w4_1_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (57, 1000), (7, 100), (17, 200), (51, 500), (97, 800), (23, 160), (171, 1000), (821, 4000), (1009, 4000), (0, 1)]
+def caps_15_w4_1 : List ℚ := ratCapsToList caps_15_w4_1_pairs
+theorem caps_15_w4_1_ok : checkRatCapsNatDyadic 15 2048 4 1 caps_15_w4_1_pairs = true := by
+  decide +kernel
+
+def chain_15_P_i8_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 32850000 / 93677,
+  Dcell := 365,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 95003 / 200,
+    cert := { m := 950, r := 3 / 100, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3003200000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 9203 / 20,
+        cert := { m := 920, r := 3 / 10, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 413900000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 22663 / 50,
+        cert := { m := 906, r := 13 / 25, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 165130000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 21933 / 50,
+        cert := { m := 877, r := 8 / 25, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 23583000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 57 / 1000, 7 / 100, 17 / 200, 97 / 1000, 97 / 800, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 41623 / 100,
+        cert := { m := 832, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (419 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (589 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (767 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (947 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (827 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (151 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (187 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (949 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (15) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (21) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (137 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (389 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 1184600000000000000000000000,
+      nextRow := {
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800, 23 / 160],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000, 34377 / 2000000, 59619 / 2500000],
+        B' := 1993 / 5,
+        cert := { m := 797, r := 1 / 5, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (97 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (299 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (382 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (464 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (108) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (801 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (131) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (168) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 112930000000000000000000000,
+      nextRow := {
+        Rs := [21 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800, 23 / 160],
+        ds := [4409 / 10000000, 1629 / 1000000, 24857 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000, 34377 / 2000000, 59619 / 2500000],
+        B' := 78039 / 200,
+        cert := { m := 780, r := 39 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (413 / 250) { m := 797, r := 1 / 5, t := 2 } 399 8 5 100),
+        ((1, 13), .pdd (89 / 50) { m := 797, r := 0, t := 1 } 399 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i8_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r4 = true := by
+  decide +kernel
+
+def chain_15_P_i8_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 61593750 / 5857,
+  Dcell := 5475,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 47021 / 100,
+    cert := { m := 940, r := 21 / 50, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 17741 / 40,
+        cert := { m := 887, r := 1 / 20, t := 2 }
+      },
+      closures := [
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 7 / 100, 17 / 200, 97 / 1000, 3 / 25],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 9981 / 500000],
+        B' := 3273 / 8,
+        cert := { m := 818, r := 1 / 4, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (683 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (987 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (133 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (179 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (151 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (179 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (241 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (203 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (166 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 229830000000000000000000000,
+      nextRow := {
+        Rs := [9 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800],
+        ds := [3239 / 10000000, 873 / 500000, 24857 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000, 34377 / 2000000],
+        B' := 15579 / 40,
+        cert := { m := 778, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (84 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (369 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (363 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (81 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (66 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (72 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (82 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (257 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (279 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (303 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (128) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (140) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (154) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (167) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (199) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (218) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (239) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i8_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r5 = true := by
+  decide +kernel
+
+def chain_15_P_i8_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 6608610000 / 23437,
+  Dcell := 73429,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 92097 / 200,
+    cert := { m := 920, r := 97 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 41737 / 100,
+        cert := { m := 834, r := 37 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 345050000000000000000000000,
+      nextRow := {
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000],
+        B' := 38691 / 100,
+        cert := { m := 773, r := 41 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (88 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (131 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (151 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (174 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (433 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (517 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (597 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (527 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (63) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (392 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (187 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (358 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (441 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (105) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (131) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_P_i8_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r6 = true := by
+  decide +kernel
+
+def chain_15_P_i8_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
@@ -4147,49 +8481,81 @@ def chain_15_P_i1_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000],
-        ds := [347 / 5000000, 3857 / 5000000, 28723 / 10000000, 19149 / 5000000, 6383 / 1250000, 34043 / 5000000, 9269 / 1000000],
-        B' := 9771 / 25,
-        cert := { m := 781, r := 17 / 25, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 7 / 100, 17 / 200],
+        ds := [347 / 5000000, 3857 / 5000000, 14469 / 5000000, 7717 / 2000000, 51447 / 10000000, 68597 / 10000000, 9299 / 1000000],
+        B' := 39059 / 100,
+        cert := { m := 781, r := 9 / 50, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (51 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (27 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (167 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (399 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (117 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (373 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (701 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (963 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (62 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (921 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (69 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (19) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (123 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (242 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (167 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (251 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (172 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (757 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (33 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (108 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (381 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (106 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (149 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 6015800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 6603 / 1000000, 9299 / 1000000],
+        B' := 74567 / 200,
+        cert := { m := 745, r := 67 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (73 / 50) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (311 / 100) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (33 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((3, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (21 / 2) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 8), .pdd (64 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 9), .pdd (149 / 10) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (173 / 10) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 7), .pdd (111 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 8), .pdd (269 / 10) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 9), .pdd (157 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r7_ok :
+theorem chain_15_P_i8_r7_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r7 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r7 = true := by
   decide +kernel
 
-def chain_15_P_i1_r8 : WIntervalChainRat := {
+def chain_15_P_i8_r8 : WIntervalChainRat := {
   r := 8,
   X := 244469385000 / 1093,
   Dcell := 27163265,
-  W_lo := 9 / 4,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
@@ -4201,49 +8567,50 @@ def chain_15_P_i1_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000],
-        B' := 9291 / 25,
-        cert := { m := 743, r := 7 / 25, t := 4 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000],
+        B' := 14901 / 40,
+        cert := { m := 745, r := 1 / 20, t := 2 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (251 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (283 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (63 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (131 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (813 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (999 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (59 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (68 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (171 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (211 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (249 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (261 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (169 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (208 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (246 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (173 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (29 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (43 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (287 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (36) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (433 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r8_ok :
+theorem chain_15_P_i8_r8_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r8 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r8 = true := by
   decide +kernel
 
-def chain_15_P_i1_r9 : WIntervalChainRat := {
+def chain_15_P_i8_r9 : WIntervalChainRat := {
   r := 9,
   X := 14416259765625 / 34,
   Dcell := 38443359375,
-  W_lo := 9 / 4,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
@@ -4255,57 +8622,58 @@ def chain_15_P_i1_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [347 / 5000000, 1913 / 1250000, 343 / 125000, 36587 / 10000000, 48783 / 10000000],
-        B' := 79291 / 200,
-        cert := { m := 792, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
       },
       closures := [
-        ((2, 11), .pdd (227 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (13 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (181 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (433 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (253 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (659 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (817 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (977 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (139 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (86 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 })
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (107 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (57 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (871 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (25 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (451 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (76 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
       ]
     },
     {
-      lamPrev := 7390600000000000000000000,
+      lamPrev := 7171400000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000],
-        B' := 38273 / 100,
-        cert := { m := 765, r := 23 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (229 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (271 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 })
+        ((1, 12), .pdd (113 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (529 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i1_r9_ok :
+theorem chain_15_P_i8_r9_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i1_r9 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w4_1 chain_15_P_i8_r9 = true := by
   decide +kernel
 
-def chain_15_P_i2_r4 : WIntervalChainRat := {
+def chain_15_P_i9_r4 : WIntervalChainRat := {
   r := 4,
   X := 6570000 / 35189,
   Dcell := 365,
@@ -4321,168 +8689,187 @@ def chain_15_P_i2_r4 : WIntervalChainRat := {
     {
       lamPrev := 3003200000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 171 / 2000, 5 / 48],
-        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 27409 / 10000000, 18273 / 5000000, 48729 / 10000000, 64973 / 10000000, 86631 / 10000000, 141603 / 10000000],
-        B' := 11393 / 25,
-        cert := { m := 911, r := 11 / 25, t := 6 }
+        Rs := [1 / 240, 1 / 112, 2 / 125, 53 / 2000, 83 / 2000, 109 / 2000, 61 / 1000, 147 / 2000, 43 / 500, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 141 / 200000, 2231 / 1250000, 5553 / 2000000, 37021 / 10000000, 24681 / 5000000, 8227 / 1250000, 17551 / 2000000, 138173 / 10000000],
+        B' := 22771 / 50,
+        cert := { m := 910, r := 21 / 25, t := 8 }
       },
       closures := [
-        ((3, 11), .pdd (113 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (59 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (359 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (78 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (113 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (157 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (299 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (867 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (489 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (903 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (72 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (909 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (84 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (367 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (169 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (27 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (161 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (111 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (68 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (401 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (261 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (769 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (81 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (771 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (63 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (753 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (571 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (69 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 430790000000000000000000000000,
+      lamPrev := 413900000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 9 / 1000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 17 / 200, 97 / 1000, 5 / 48],
-        ds := [347 / 5000000, 509 / 2000000, 6379 / 5000000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
-        B' := 44933 / 100,
-        cert := { m := 898, r := 33 / 50, t := 4 }
+        Rs := [1 / 240, 19 / 2000, 1 / 50, 17 / 500, 11 / 250, 113 / 2000, 147 / 2000, 43 / 500, 97 / 1000, 5 / 48],
+        ds := [347 / 5000000, 583 / 2000000, 3097 / 2500000, 10731 / 5000000, 3577 / 1250000, 7631 / 2000000, 25437 / 5000000, 67833 / 10000000, 22611 / 2500000, 120593 / 10000000],
+        B' := 44853 / 100,
+        cert := { m := 897, r := 3 / 50, t := 2 }
       },
       closures := [
-        ((2, 13), .pdd (199 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (57 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 9), .pdd (321 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (421 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (549 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (533 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (36 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (236 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (719 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (21 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (181 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (59 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (173 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (133 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (89 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (261 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (329 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (72 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (383 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (503 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (471 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (323 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (623 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (927 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (61 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (103 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (569 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (23 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (97 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (112 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 183660000000000000000000000000,
+      lamPrev := 165130000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 9 / 400, 17 / 500, 13 / 250, 8 / 125, 147 / 2000, 97 / 1000, 97 / 1000, 231 / 2000],
-        ds := [347 / 5000000, 661 / 2000000, 2031 / 1250000, 25697 / 10000000, 34263 / 10000000, 9137 / 2000000, 30457 / 5000000, 81219 / 10000000, 27073 / 2500000, 78617 / 5000000],
-        B' := 21773 / 50,
-        cert := { m := 870, r := 23 / 25, t := 6 }
+        Rs := [1 / 240, 1 / 100, 23 / 1000, 7 / 200, 107 / 2000, 33 / 500, 147 / 2000, 97 / 1000, 97 / 1000, 237 / 2000],
+        ds := [347 / 5000000, 661 / 2000000, 8579 / 5000000, 801 / 312500, 267 / 78125, 356 / 78125, 30379 / 5000000, 81011 / 10000000, 21603 / 2000000, 185311 / 10000000],
+        B' := 86787 / 200,
+        cert := { m := 867, r := 87 / 100, t := 6 }
       },
       closures := [
-        ((2, 13), .pdd (11 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (77 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (15 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (263 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (689 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (881 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (491 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (761 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (393 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (71 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (22) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (14) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (323 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (207 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (281 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (87 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (117 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (601 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (317 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (113 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (599 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (31 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (317 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (226 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (329 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (123 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (98 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (101 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (247 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 28905000000000000000000000000,
+      lamPrev := 23583000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 59 / 500, 53 / 400],
-        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 34613 / 10000000, 46151 / 10000000, 12307 / 2000000, 82047 / 10000000, 27349 / 2500000, 72931 / 5000000, 194483 / 10000000],
-        B' := 41267 / 100,
-        cert := { m := 825, r := 17 / 50, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 57 / 2000, 11 / 250, 57 / 1000, 279 / 4000, 21 / 250, 97 / 1000, 473 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 24077 / 10000000, 17193 / 5000000, 45849 / 10000000, 61133 / 10000000, 81511 / 10000000, 54341 / 5000000, 14491 / 1000000, 96607 / 5000000],
+        B' := 823 / 2,
+        cert := { m := 823, r := 0, t := 1 }
       },
       closures := [
-        ((2, 12), .pdd (211 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (331 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (201 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (123 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (597 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (161 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (207 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (101 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (123 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (46 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (127 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (82 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (111 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (17) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (47 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (303 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (84 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (61 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (234 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (291 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (527 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (29 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (89 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (15 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (463 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (283 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (419 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (589 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (767 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (947 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (58 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (833 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (153 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (94 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (244 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (77 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (217 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (141 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (141 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (267 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (421 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (49 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (93 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 1384400000000000000000000000,
+      lamPrev := 1184600000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 11 / 500, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [1439 / 10000000, 8959 / 5000000, 25527 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 79077 / 200,
-        cert := { m := 790, r := 77 / 100, t := 4 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 39627 / 100,
+        cert := { m := 792, r := 27 / 50, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (121 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (11 / 4) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (307 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (517 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (287 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (191 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (117 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (129 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (389 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (189 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (111) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (127) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 3), .pdd (121) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 4), .pdd (179) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((10, 5), .pdd (217) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (43 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (253 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (71 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (477 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (533 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (609 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (857 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (97 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (107 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (316 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (404 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (981 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (114) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 3), .pdd (889 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 4), .pdd (146) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((10, 5), .pdd (187) { m := 800, r := 0, t := 1 } 400 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 155490000000000000000000000,
+      nextRow := {
+        Rs := [1 / 100, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [3999 / 10000000, 167 / 100000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 77683 / 200,
+        cert := { m := 776, r := 83 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (141 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r4_ok :
+theorem chain_15_P_i9_r4_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r4 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r4 = true := by
   decide +kernel
 
-def chain_15_P_i2_r5 : WIntervalChainRat := {
+def chain_15_P_i9_r5 : WIntervalChainRat := {
   r := 5,
   X := 492750000 / 88007,
   Dcell := 5475,
@@ -4498,110 +8885,115 @@ def chain_15_P_i2_r5 : WIntervalChainRat := {
     {
       lamPrev := 791570000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 71 / 1000, 147 / 2000, 97 / 1000],
+        Rs := [1 / 240, 1 / 112, 1 / 50, 13 / 400, 11 / 250, 113 / 2000, 143 / 2000, 147 / 2000, 97 / 1000],
         ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
         B' := 2194 / 5,
         cert := { m := 877, r := 3 / 5, t := 4 }
       },
       closures := [
-        ((3, 11), .pdd (61 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .pdd (309 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (271 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (569 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (159 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (239 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (186 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (56 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (49 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (67 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (66 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (231 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (773 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (33 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((3, 11), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (283 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (17 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (101 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (357 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (649 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (993 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (399 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (57 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (197 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (153 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (137 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
       lamPrev := 22563000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 59 / 500],
-        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 180581 / 10000000],
-        B' := 8103 / 20,
-        cert := { m := 810, r := 3 / 10, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 27 / 1000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 473 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 20747 / 10000000, 9001 / 2500000, 24003 / 5000000, 64009 / 10000000, 42673 / 5000000, 22759 / 2000000, 5717 / 312500],
+        B' := 8101 / 20,
+        cert := { m := 810, r := 1 / 10, t := 4 }
       },
       closures := [
-        ((2, 12), .pdd (221 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (68 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (171 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (83 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (189 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (629 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (59 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (389 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (103 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (13) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (831 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (117 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (77 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (203 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (49 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (77 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (108 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (142 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (144 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (202 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 4), .pdd (29 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 5), .pdd (27) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((9, 6), .pdd (423 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (101 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .pdd (59 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 9), .pdd (241 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (307 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (377 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (33 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (443 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (113 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (127 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (171 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (46 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (117 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (199 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (67 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (18) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (777 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (127 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (92 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (124 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (73 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (239 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (69 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 4), .pdd (53 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 5), .pdd (106 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((9, 6), .pdd (174 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 254060000000000000000000000,
+      lamPrev := 250780000000000000000000000,
       nextRow := {
-        Rs := [17 / 2000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [2889 / 10000000, 8679 / 5000000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000],
-        B' := 38759 / 100,
-        cert := { m := 775, r := 9 / 50, t := 4 }
+        Rs := [17 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [2889 / 10000000, 1781 / 1000000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 19361 / 50,
+        cert := { m := 774, r := 11 / 25, t := 4 }
       },
       closures := [
-        ((1, 13), .pdd (49 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (367 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (401 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (801 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (177 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (151 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (161 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (181 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((8, 4), .pdd (173) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (179) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (190) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (201) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (181 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (82 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (198 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (64 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (14) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (124 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (27) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (59 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (168 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((8, 4), .pdd (128) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (142) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (157) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (171) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r5_ok :
+theorem chain_15_P_i9_r5_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r5 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r5 = true := by
   decide +kernel
 
-def chain_15_P_i2_r6 : WIntervalChainRat := {
+def chain_15_P_i9_r6 : WIntervalChainRat := {
   r := 6,
   X := 330430500 / 2201,
   Dcell := 73429,
@@ -4617,87 +9009,88 @@ def chain_15_P_i2_r6 : WIntervalChainRat := {
     {
       lamPrev := 108320000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 117 / 2000, 147 / 2000, 23 / 250],
-        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 38259 / 10000000, 12753 / 2500000, 9899 / 1250000, 122457 / 10000000],
-        B' := 16521 / 40,
-        cert := { m := 826, r := 1 / 20, t := 4 }
+        Rs := [1 / 240, 1 / 100, 1 / 40, 69 / 2000, 1 / 20, 59 / 1000, 147 / 2000, 37 / 400],
+        ds := [347 / 5000000, 661 / 2000000, 18687 / 10000000, 24917 / 10000000, 7853 / 2000000, 26177 / 5000000, 38421 / 5000000, 126147 / 10000000],
+        B' := 10316 / 25,
+        cert := { m := 825, r := 7 / 25, t := 4 }
       },
       closures := [
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 10), .pdd (243 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (153 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (313 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (439 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (579 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (187 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (143 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (401 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .pdd (53 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 6), .pdd (99 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (857 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (131 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (92 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (439 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (76 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (116 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (727 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (137 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (119 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 13), .pdd (221 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (109 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (139 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .pdd (343 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (273 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (389 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (26 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (16 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (499 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (711 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (951 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (403 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (359 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (16) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (727 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (13) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (101 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (567 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (56 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (20) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     },
     {
-      lamPrev := 363280000000000000000000000,
+      lamPrev := 345050000000000000000000000,
       nextRow := {
-        Rs := [7 / 1000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000],
-        ds := [1959 / 10000000, 1143 / 625000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000],
-        B' := 76743 / 200,
-        cert := { m := 767, r := 43 / 100, t := 4 }
+        Rs := [7 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10],
+        ds := [1959 / 10000000, 4671 / 2500000, 24913 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000],
+        B' := 3067 / 8,
+        cert := { m := 766, r := 3 / 4, t := 6 }
       },
       closures := [
-        ((1, 13), .pdd (967 / 500) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (33 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (91 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (178 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (199 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (121 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (141 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (161 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (127 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (297 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (169 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (207 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (251 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (587 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (334 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (333 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (153 / 2) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (464 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (109) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 4), .pdd (499 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 5), .pdd (115) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 6), .pdd (133) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((8, 7), .pdd (161) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 13), .pdd (9 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (149 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (83 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (91 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (159 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (62 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (88 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (131 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (151 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (35) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (437 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (52) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (301 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (271 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (324 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (807 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (963 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 4), .pdd (378 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 5), .pdd (933 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 6), .pdd (112) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((8, 7), .pdd (139) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r6_ok :
+theorem chain_15_P_i9_r6_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r6 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r6 = true := by
   decide +kernel
 
-def chain_15_P_i2_r7 : WIntervalChainRat := {
+def chain_15_P_i9_r7 : WIntervalChainRat := {
   r := 7,
   X := 53104050000 / 11009,
   Dcell := 1180090,
@@ -4713,45 +9106,45 @@ def chain_15_P_i2_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250],
+        Rs := [1 / 240, 29 / 2000, 13 / 400, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250],
         ds := [347 / 5000000, 3857 / 5000000, 7099 / 2500000, 18931 / 5000000, 50483 / 10000000, 67311 / 10000000, 22437 / 2500000],
         B' := 3883 / 10,
         cert := { m := 776, r := 3 / 5, t := 6 }
       },
       closures := [
-        ((2, 12), .pdd (51 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (27 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (167 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (399 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 8), .pdd (117 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (373 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (701 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (963 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (62 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (921 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (69 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (19) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (123 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 5), .pdd (99 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 6), .pdd (17) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 7), .pdd (128 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((7, 8), .pdd (176 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((2, 12), .pdd (233 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (12 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (3) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (181 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 8), .pdd (102 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (134 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (67 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 7), .pdd (603 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (847 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .pdd (139 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 6), .pdd (763 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (59 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (83 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (109 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 5), .pdd (196 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 6), .pdd (141 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 7), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((7, 8), .pdd (307 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r7_ok :
+theorem chain_15_P_i9_r7_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r7 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r7 = true := by
   decide +kernel
 
-def chain_15_P_i2_r8 : WIntervalChainRat := {
+def chain_15_P_i9_r8 : WIntervalChainRat := {
   r := 8,
   X := 407448975000 / 1897,
   Dcell := 27163265,
@@ -4767,45 +9160,46 @@ def chain_15_P_i2_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000],
-        B' := 74267 / 200,
-        cert := { m := 742, r := 67 / 100, t := 6 }
+        Rs := [11 / 2000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [1209 / 10000000, 3801 / 2000000, 25341 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000],
+        B' := 37239 / 100,
+        cert := { m := 744, r := 39 / 50, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (251 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 11), .pdd (283 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (63 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (131 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (151 / 25) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (813 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (999 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (59 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (68 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (171 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (211 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (249 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 }),
-        ((6, 6), .pdd (261 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 7), .pdd (169 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 8), .pdd (208 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((6, 9), .pdd (246 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1)
+        ((1, 14), .pdd (173 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 10), .pdd (223 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 11), .pdd (51 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (143 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (461 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (539 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (123 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (689 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (173 / 20) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (109 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (29 / 2) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 }),
+        ((6, 6), .pdd (108 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 7), .pdd (289 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 8), .pdd (363 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((6, 9), .pdd (218 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r8_ok :
+theorem chain_15_P_i9_r8_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r8 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r8 = true := by
   decide +kernel
 
-def chain_15_P_i2_r9 : WIntervalChainRat := {
+def chain_15_P_i9_r9 : WIntervalChainRat := {
   r := 9,
   X := 14416259765625 / 34,
   Dcell := 38443359375,
@@ -4821,75 +9215,97 @@ def chain_15_P_i2_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [347 / 5000000, 1913 / 1250000, 343 / 125000, 36587 / 10000000, 48783 / 10000000],
-        B' := 79291 / 200,
-        cert := { m := 792, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
       },
       closures := [
-        ((2, 11), .pdd (227 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 12), .pdd (13 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((3, 9), .pdd (181 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 10), .pdd (433 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 11), .pdd (101 / 20) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((3, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((4, 7), .pdd (253 / 50) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 8), .pdd (659 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 9), .pdd (817 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 10), .pdd (977 / 100) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((4, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((5, 7), .pdd (107 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 8), .pdd (139 / 10) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 9), .pdd (86 / 5) { m := 802, r := 0, t := 1 } 401 0 0 1),
-        ((5, 10), .dmax { m := 792, r := 0, t := 1 })
+        ((2, 11), .pdd (103 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 12), .pdd (119 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((3, 9), .pdd (319 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 10), .pdd (193 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 11), .pdd (227 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((3, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((4, 7), .pdd (107 / 25) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 8), .pdd (57 / 10) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 9), .pdd (719 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 10), .pdd (871 / 100) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((4, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((5, 6), .pdd (25 / 4) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 7), .pdd (451 / 50) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 8), .pdd (12) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 9), .pdd (76 / 5) { m := 800, r := 0, t := 1 } 400 0 0 1),
+        ((5, 10), .dmax { m := 781, r := 0, t := 1 })
       ]
     },
     {
-      lamPrev := 7390600000000000000000000,
+      lamPrev := 7171400000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000],
-        B' := 38273 / 100,
-        cert := { m := 765, r := 23 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (229 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 792, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 10), .pdd (271 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 12), .dmax { m := 792, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 792, r := 0, t := 1 })
+        ((1, 12), .pdd (113 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 781, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 10), .pdd (529 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 781, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 781, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_P_i2_r9_ok :
+theorem chain_15_P_i9_r9_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_P facsBase15
-      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i2_r9 = true := by
+      B_tgt_fifteen_W_P (some B_mid3_fifteen_W_P) caps_15_w15_2 chain_15_P_i9_r9 = true := by
   decide +kernel
 
-private def Wlo_15_P (iv : Fin 3) : ℚ :=
+private def Wlo_15_P (iv : Fin 10) : ℚ :=
   match iv.1 with
   | 0 => 1 / 2
-  | 1 => 9 / 4
+  | 1 => 13 / 8
+  | 2 => 7 / 4
+  | 3 => 31 / 16
+  | 4 => 33 / 16
+  | 5 => 9 / 4
+  | 6 => 39 / 16
+  | 7 => 43 / 16
+  | 8 => 25 / 8
   | _ => 4
 
-private def Whi_15_P (iv : Fin 3) : ℚ :=
+private def Whi_15_P (iv : Fin 10) : ℚ :=
   match iv.1 with
-  | 0 => 9 / 4
-  | 1 => 4
+  | 0 => 13 / 8
+  | 1 => 7 / 4
+  | 2 => 31 / 16
+  | 3 => 33 / 16
+  | 4 => 9 / 4
+  | 5 => 39 / 16
+  | 6 => 43 / 16
+  | 7 => 25 / 8
+  | 8 => 4
   | _ => 15 / 2
 
-private def capsOf_15_P (iv : Fin 3) : List ℚ :=
+private def capsOf_15_P (iv : Fin 10) : List ℚ :=
   match iv.1 with
-  | 0 => caps_15_w9_4
-  | 1 => caps_15_w4_1
+  | 0 => caps_15_w13_8
+  | 1 => caps_15_w7_4
+  | 2 => caps_15_w31_16
+  | 3 => caps_15_w33_16
+  | 4 => caps_15_w9_4
+  | 5 => caps_15_w39_16
+  | 6 => caps_15_w43_16
+  | 7 => caps_15_w25_8
+  | 8 => caps_15_w4_1
   | _ => caps_15_w15_2
 
-private def chainOf_15_P (iv : Fin 3) (c : Fin 6) : WIntervalChainRat :=
+private def chainOf_15_P (iv : Fin 10) (c : Fin 6) : WIntervalChainRat :=
   match iv.1, c.1 with
   | 0, 0 => chain_15_P_i0_r4
   | 0, 1 => chain_15_P_i0_r5
@@ -4903,14 +9319,56 @@ private def chainOf_15_P (iv : Fin 3) (c : Fin 6) : WIntervalChainRat :=
   | 1, 3 => chain_15_P_i1_r7
   | 1, 4 => chain_15_P_i1_r8
   | 1, _ => chain_15_P_i1_r9
-  | _, 0 => chain_15_P_i2_r4
-  | _, 1 => chain_15_P_i2_r5
-  | _, 2 => chain_15_P_i2_r6
-  | _, 3 => chain_15_P_i2_r7
-  | _, 4 => chain_15_P_i2_r8
-  | _, _ => chain_15_P_i2_r9
+  | 2, 0 => chain_15_P_i2_r4
+  | 2, 1 => chain_15_P_i2_r5
+  | 2, 2 => chain_15_P_i2_r6
+  | 2, 3 => chain_15_P_i2_r7
+  | 2, 4 => chain_15_P_i2_r8
+  | 2, _ => chain_15_P_i2_r9
+  | 3, 0 => chain_15_P_i3_r4
+  | 3, 1 => chain_15_P_i3_r5
+  | 3, 2 => chain_15_P_i3_r6
+  | 3, 3 => chain_15_P_i3_r7
+  | 3, 4 => chain_15_P_i3_r8
+  | 3, _ => chain_15_P_i3_r9
+  | 4, 0 => chain_15_P_i4_r4
+  | 4, 1 => chain_15_P_i4_r5
+  | 4, 2 => chain_15_P_i4_r6
+  | 4, 3 => chain_15_P_i4_r7
+  | 4, 4 => chain_15_P_i4_r8
+  | 4, _ => chain_15_P_i4_r9
+  | 5, 0 => chain_15_P_i5_r4
+  | 5, 1 => chain_15_P_i5_r5
+  | 5, 2 => chain_15_P_i5_r6
+  | 5, 3 => chain_15_P_i5_r7
+  | 5, 4 => chain_15_P_i5_r8
+  | 5, _ => chain_15_P_i5_r9
+  | 6, 0 => chain_15_P_i6_r4
+  | 6, 1 => chain_15_P_i6_r5
+  | 6, 2 => chain_15_P_i6_r6
+  | 6, 3 => chain_15_P_i6_r7
+  | 6, 4 => chain_15_P_i6_r8
+  | 6, _ => chain_15_P_i6_r9
+  | 7, 0 => chain_15_P_i7_r4
+  | 7, 1 => chain_15_P_i7_r5
+  | 7, 2 => chain_15_P_i7_r6
+  | 7, 3 => chain_15_P_i7_r7
+  | 7, 4 => chain_15_P_i7_r8
+  | 7, _ => chain_15_P_i7_r9
+  | 8, 0 => chain_15_P_i8_r4
+  | 8, 1 => chain_15_P_i8_r5
+  | 8, 2 => chain_15_P_i8_r6
+  | 8, 3 => chain_15_P_i8_r7
+  | 8, 4 => chain_15_P_i8_r8
+  | 8, _ => chain_15_P_i8_r9
+  | _, 0 => chain_15_P_i9_r4
+  | _, 1 => chain_15_P_i9_r5
+  | _, 2 => chain_15_P_i9_r6
+  | _, 3 => chain_15_P_i9_r7
+  | _, 4 => chain_15_P_i9_r8
+  | _, _ => chain_15_P_i9_r9
 
-private def ivList_15_P : List (Fin 3) := List.finRange 3
+private def ivList_15_P : List (Fin 10) := List.finRange 10
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `P` Endpoint for `n = 15` (`k = 16`):**
 ZERO `GenumCaps`, ZERO `hcell₁`/`hcell₂`/`hcoloop`, strictly standard Lean axioms. -/
@@ -4920,7 +9378,7 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
       ∀ q ∈ primes_fifteen_W_P.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt 15 ((1 : ℝ) / (15 + 1)) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_P primes_fifteen_W_P
-    397 16 47 1000 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
+    391 0 0 1 modulus_fifteen_W_P primes_fifteen_W_P_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_P.toFinset, q) = NQ_fifteen_W_P :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_P_eq.symm)
   have hlog_ge : (B_tgt_fifteen_W_P : ℝ) ≤ Real.log ((720720 * NQ_fifteen_W_P : ℕ) : ℝ) := by
@@ -4929,7 +9387,7 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
       720720 * NQ_fifteen_W_P ∣ speedProd v := fun v hv hprim => by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev
     (D := 720720) (N_Q := NQ_fifteen_W_P) (Q := primes_fifteen_W_P.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -4940,19 +9398,40 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
     ivList_15_P Wlo_15_P Whi_15_P capsOf_15_P (fun _ => Fin 6) chainOf_15_P
     ?_ ?_ ?_ ?_ ?_ ?_
   · intro w hw0 hw1
-    by_cases h0 : w ≤ (9 / 4 : ℝ)
+    by_cases h0 : w ≤ (13 / 8 : ℝ)
     · exact ⟨⟨0, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
     · push Not at h0
-      by_cases h1 : w ≤ (4 : ℝ)
+      by_cases h1 : w ≤ (7 / 4 : ℝ)
       · exact ⟨⟨1, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
       · push Not at h1
-        exact ⟨⟨2, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+        by_cases h2 : w ≤ (31 / 16 : ℝ)
+        · exact ⟨⟨2, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+        · push Not at h2
+          by_cases h3 : w ≤ (33 / 16 : ℝ)
+          · exact ⟨⟨3, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+          · push Not at h3
+            by_cases h4 : w ≤ (9 / 4 : ℝ)
+            · exact ⟨⟨4, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+            · push Not at h4
+              by_cases h5 : w ≤ (39 / 16 : ℝ)
+              · exact ⟨⟨5, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+              · push Not at h5
+                by_cases h6 : w ≤ (43 / 16 : ℝ)
+                · exact ⟨⟨6, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+                · push Not at h6
+                  by_cases h7 : w ≤ (25 / 8 : ℝ)
+                  · exact ⟨⟨7, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+                  · push Not at h7
+                    by_cases h8 : w ≤ (4 : ℝ)
+                    · exact ⟨⟨8, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
+                    · push Not at h8
+                      exact ⟨⟨9, by omega⟩, by simp [ivList_15_P], by norm_num [Wlo_15_P]; linarith, by norm_num [Whi_15_P]; linarith⟩
   · intro iv _ c
     rcases iv with ⟨ivk, hiv⟩; rcases c with ⟨ck, hck⟩
     interval_cases ivk <;> interval_cases ck <;> exact ⟨rfl, rfl⟩
   · intro v hv _ iv _
     have hδ : (14 : ℝ) / 3 ≤ rieszDelta 15 := by
-      have h := rieszDelta_fifteen_ge; push_cast at h; linarith
+      have h := LonelyRunner.rieszDelta_fifteen_ge; push_cast at h; linarith
     have hpart := FlagDispatch.exists_dual_basis_of_profile_partition_ge4
       (n := 15) (r_hi := 9) (by omega) hδ
       scCap15 38443359375 (by decide) hprev hv
@@ -5051,16 +9530,16 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
     · interval_cases ck
       · rw [show chainOf_15_P ⟨1, hiv⟩ ⟨0, hck⟩ = chain_15_P_i1_r4 from rfl]; dsimp only [chain_15_P_i1_r4]
-        exact MultiRankShapeCert.schurW (by omega) (11934 / 25) (by norm_num) (by norm_num)
+        exact MultiRankShapeCert.schurW (by omega) (33283 / 100) (by norm_num) (by norm_num)
           (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w9_4 u' hu0 hu hW
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w13_8 u' hu0 hu hW
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_P ⟨1, hiv⟩ ⟨1, hck⟩ = chain_15_P_i1_r5 from rfl]; dsimp only [chain_15_P_i1_r5]
-        exact MultiRankShapeCert.schurW (by omega) (29587 / 100) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.schurWJensen_15_r5_w9_4 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (2509 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r5 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
@@ -5094,37 +9573,37 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
     · interval_cases ck
       · rw [show chainOf_15_P ⟨2, hiv⟩ ⟨0, hck⟩ = chain_15_P_i2_r4 from rfl]; dsimp only [chain_15_P_i2_r4]
-        exact MultiRankShapeCert.directW (by omega) (35189 / 20) (by norm_num) (by norm_num)
+        exact MultiRankShapeCert.schurW (by omega) (36081 / 100) (by norm_num) (by norm_num)
           (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r4_w4_1 u' hu0 hu hW
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w7_4 u' hu0 hu hW
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_P ⟨2, hiv⟩ ⟨1, hck⟩ = chain_15_P_i2_r5 from rfl]; dsimp only [chain_15_P_i2_r5]
-        exact MultiRankShapeCert.directW (by omega) (88007 / 100) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r5_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (2509 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r5 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_P ⟨2, hiv⟩ ⟨2, hck⟩ = chain_15_P_i2_r6 from rfl]; dsimp only [chain_15_P_i2_r6]
-        exact MultiRankShapeCert.directW (by omega) (2201 / 5) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r6_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_P ⟨2, hiv⟩ ⟨3, hck⟩ = chain_15_P_i2_r7 from rfl]; dsimp only [chain_15_P_i2_r7]
-        exact MultiRankShapeCert.directW (by omega) (11009 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r7_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_P ⟨2, hiv⟩ ⟨4, hck⟩ = chain_15_P_i2_r8 from rfl]; dsimp only [chain_15_P_i2_r8]
-        exact MultiRankShapeCert.directW (by omega) (5691 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r8_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
@@ -5135,16 +9614,338 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨0, hck⟩ = chain_15_P_i3_r4 from rfl]; dsimp only [chain_15_P_i3_r4]
+        exact MultiRankShapeCert.schurW (by omega) (40373 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w31_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨1, hck⟩ = chain_15_P_i3_r5 from rfl]; dsimp only [chain_15_P_i3_r5]
+        exact MultiRankShapeCert.schurW (by omega) (2509 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r5 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨2, hck⟩ = chain_15_P_i3_r6 from rfl]; dsimp only [chain_15_P_i3_r6]
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨3, hck⟩ = chain_15_P_i3_r7 from rfl]; dsimp only [chain_15_P_i3_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨4, hck⟩ = chain_15_P_i3_r8 from rfl]; dsimp only [chain_15_P_i3_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨3, hiv⟩ ⟨5, hck⟩ = chain_15_P_i3_r9 from rfl]; dsimp only [chain_15_P_i3_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨0, hck⟩ = chain_15_P_i4_r4 from rfl]; dsimp only [chain_15_P_i4_r4]
+        exact MultiRankShapeCert.schurW (by omega) (4329 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w33_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨1, hck⟩ = chain_15_P_i4_r5 from rfl]; dsimp only [chain_15_P_i4_r5]
+        exact MultiRankShapeCert.schurW (by omega) (26831 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r5_w33_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨2, hck⟩ = chain_15_P_i4_r6 from rfl]; dsimp only [chain_15_P_i4_r6]
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨3, hck⟩ = chain_15_P_i4_r7 from rfl]; dsimp only [chain_15_P_i4_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨4, hck⟩ = chain_15_P_i4_r8 from rfl]; dsimp only [chain_15_P_i4_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨4, hiv⟩ ⟨5, hck⟩ = chain_15_P_i4_r9 from rfl]; dsimp only [chain_15_P_i4_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨0, hck⟩ = chain_15_P_i5_r4 from rfl]; dsimp only [chain_15_P_i5_r4]
+        exact MultiRankShapeCert.schurW (by omega) (11934 / 25) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w9_4 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨1, hck⟩ = chain_15_P_i5_r5 from rfl]; dsimp only [chain_15_P_i5_r5]
+        exact MultiRankShapeCert.schurW (by omega) (29587 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r5_w9_4 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨2, hck⟩ = chain_15_P_i5_r6 from rfl]; dsimp only [chain_15_P_i5_r6]
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨3, hck⟩ = chain_15_P_i5_r7 from rfl]; dsimp only [chain_15_P_i5_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨4, hck⟩ = chain_15_P_i5_r8 from rfl]; dsimp only [chain_15_P_i5_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨5, hiv⟩ ⟨5, hck⟩ = chain_15_P_i5_r9 from rfl]; dsimp only [chain_15_P_i5_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨0, hck⟩ = chain_15_P_i6_r4 from rfl]; dsimp only [chain_15_P_i6_r4]
+        exact MultiRankShapeCert.directW (by omega) (27029 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w39_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨1, hck⟩ = chain_15_P_i6_r5 from rfl]; dsimp only [chain_15_P_i6_r5]
+        exact MultiRankShapeCert.schurW (by omega) (32389 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r5_w39_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨2, hck⟩ = chain_15_P_i6_r6 from rfl]; dsimp only [chain_15_P_i6_r6]
+        exact MultiRankShapeCert.schurW (by omega) (803 / 4) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r6_w39_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨3, hck⟩ = chain_15_P_i6_r7 from rfl]; dsimp only [chain_15_P_i6_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨4, hck⟩ = chain_15_P_i6_r8 from rfl]; dsimp only [chain_15_P_i6_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨6, hiv⟩ ⟨5, hck⟩ = chain_15_P_i6_r9 from rfl]; dsimp only [chain_15_P_i6_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨0, hck⟩ = chain_15_P_i7_r4 from rfl]; dsimp only [chain_15_P_i7_r4]
+        exact MultiRankShapeCert.directW (by omega) (13301 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w43_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨1, hck⟩ = chain_15_P_i7_r5 from rfl]; dsimp only [chain_15_P_i7_r5]
+        exact MultiRankShapeCert.directW (by omega) (6653 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w43_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨2, hck⟩ = chain_15_P_i7_r6 from rfl]; dsimp only [chain_15_P_i7_r6]
+        exact MultiRankShapeCert.schurW (by omega) (803 / 4) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r6_w39_16 u' hu0 hu (le_trans (by push_cast; norm_num : ((39 / 16 : ℚ) : ℝ) ≤ ((43 / 16 : ℚ) : ℝ)) hW)
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨3, hck⟩ = chain_15_P_i7_r7 from rfl]; dsimp only [chain_15_P_i7_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨4, hck⟩ = chain_15_P_i7_r8 from rfl]; dsimp only [chain_15_P_i7_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨7, hiv⟩ ⟨5, hck⟩ = chain_15_P_i7_r9 from rfl]; dsimp only [chain_15_P_i7_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨0, hck⟩ = chain_15_P_i8_r4 from rfl]; dsimp only [chain_15_P_i8_r4]
+        exact MultiRankShapeCert.directW (by omega) (93677 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨1, hck⟩ = chain_15_P_i8_r5 from rfl]; dsimp only [chain_15_P_i8_r5]
+        exact MultiRankShapeCert.directW (by omega) (11714 / 25) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨2, hck⟩ = chain_15_P_i8_r6 from rfl]; dsimp only [chain_15_P_i8_r6]
+        exact MultiRankShapeCert.directW (by omega) (23437 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r6_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨3, hck⟩ = chain_15_P_i8_r7 from rfl]; dsimp only [chain_15_P_i8_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨4, hck⟩ = chain_15_P_i8_r8 from rfl]; dsimp only [chain_15_P_i8_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨8, hiv⟩ ⟨5, hck⟩ = chain_15_P_i8_r9 from rfl]; dsimp only [chain_15_P_i8_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨0, hck⟩ = chain_15_P_i9_r4 from rfl]; dsimp only [chain_15_P_i9_r4]
+        exact MultiRankShapeCert.directW (by omega) (35189 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨1, hck⟩ = chain_15_P_i9_r5 from rfl]; dsimp only [chain_15_P_i9_r5]
+        exact MultiRankShapeCert.directW (by omega) (88007 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨2, hck⟩ = chain_15_P_i9_r6 from rfl]; dsimp only [chain_15_P_i9_r6]
+        exact MultiRankShapeCert.directW (by omega) (2201 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r6_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨3, hck⟩ = chain_15_P_i9_r7 from rfl]; dsimp only [chain_15_P_i9_r7]
+        exact MultiRankShapeCert.directW (by omega) (11009 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r7_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨4, hck⟩ = chain_15_P_i9_r8 from rfl]; dsimp only [chain_15_P_i9_r8]
+        exact MultiRankShapeCert.directW (by omega) (5691 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r8_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_P ⟨9, hiv⟩ ⟨5, hck⟩ = chain_15_P_i9_r9 from rfl]; dsimp only [chain_15_P_i9_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w9_4_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w13_8_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w13_8] using hRle) (by simpa [capsOf_15_P, caps_15_w13_8] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w7_4_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w7_4] using hRle) (by simpa [capsOf_15_P, caps_15_w7_4] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w31_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w31_16] using hRle) (by simpa [capsOf_15_P, caps_15_w31_16] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w33_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w33_16] using hRle) (by simpa [capsOf_15_P, caps_15_w33_16] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w9_4_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_P, caps_15_w9_4] using hRle) (by simpa [capsOf_15_P, caps_15_w9_4] using hcap_ne) s hs
       simpa [Whi_15_P] using h
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w4_1_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w39_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w39_16] using hRle) (by simpa [capsOf_15_P, caps_15_w39_16] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w43_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w43_16] using hRle) (by simpa [capsOf_15_P, caps_15_w43_16] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w25_8_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_P, caps_15_w25_8] using hRle) (by simpa [capsOf_15_P, caps_15_w25_8] using hcap_ne) s hs
+      simpa [Whi_15_P] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w4_1_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_P, caps_15_w4_1] using hRle) (by simpa [capsOf_15_P, caps_15_w4_1] using hcap_ne) s hs
       simpa [Whi_15_P] using h
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_P, caps_15_w15_2] using hRle) (by simpa [capsOf_15_P, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_P] using h
   · intro iv _ c
@@ -5171,8 +9972,57 @@ theorem posInt_fifteen_multirank_W_P_of_primeDivs
       · exact chain_15_P_i2_r7_ok
       · exact chain_15_P_i2_r8_ok
       · exact chain_15_P_i2_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i3_r4_ok
+      · exact chain_15_P_i3_r5_ok
+      · exact chain_15_P_i3_r6_ok
+      · exact chain_15_P_i3_r7_ok
+      · exact chain_15_P_i3_r8_ok
+      · exact chain_15_P_i3_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i4_r4_ok
+      · exact chain_15_P_i4_r5_ok
+      · exact chain_15_P_i4_r6_ok
+      · exact chain_15_P_i4_r7_ok
+      · exact chain_15_P_i4_r8_ok
+      · exact chain_15_P_i4_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i5_r4_ok
+      · exact chain_15_P_i5_r5_ok
+      · exact chain_15_P_i5_r6_ok
+      · exact chain_15_P_i5_r7_ok
+      · exact chain_15_P_i5_r8_ok
+      · exact chain_15_P_i5_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i6_r4_ok
+      · exact chain_15_P_i6_r5_ok
+      · exact chain_15_P_i6_r6_ok
+      · exact chain_15_P_i6_r7_ok
+      · exact chain_15_P_i6_r8_ok
+      · exact chain_15_P_i6_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i7_r4_ok
+      · exact chain_15_P_i7_r5_ok
+      · exact chain_15_P_i7_r6_ok
+      · exact chain_15_P_i7_r7_ok
+      · exact chain_15_P_i7_r8_ok
+      · exact chain_15_P_i7_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i8_r4_ok
+      · exact chain_15_P_i8_r5_ok
+      · exact chain_15_P_i8_r6_ok
+      · exact chain_15_P_i8_r7_ok
+      · exact chain_15_P_i8_r8_ok
+      · exact chain_15_P_i8_r9_ok
+    · interval_cases ck
+      · exact chain_15_P_i9_r4_ok
+      · exact chain_15_P_i9_r5_ok
+      · exact chain_15_P_i9_r6_ok
+      · exact chain_15_P_i9_r7_ok
+      · exact chain_15_P_i9_r8_ok
+      · exact chain_15_P_i9_r9_ok
 
-/-! ## §4  Track `G` (`GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15`, `65` primes, `B_tgt = 395.0600`) -/
+/-! ## §4  Track `G` (`GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15`, `65` primes, `B_tgt = 387.5000`) -/
 
 /-- Combined Track `G` relation-rank partition for `n = 15` (`k = 16`):
 merges `GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15` (for cells present in `GenumCapsLow.genumCaps15`,
@@ -5201,7 +10051,7 @@ private theorem exists_dual_basis_genum_15
   classical
   have hv_inj : Function.Injective v := injective_of_counterexample_of_prev hprev hv
   have hδ_lo : (14 : ℝ) / 3 ≤ rieszDelta 15 := by
-    have h := rieszDelta_fifteen_ge; push_cast at h; linarith
+    have h := LonelyRunner.rieszDelta_fifteen_ge; push_cast at h; linarith
   have hδ_pos : 0 < rieszDelta 15 := by linarith
   obtain ⟨R, h_raw, _, hh_O, hh_li, hh_mono, hh_span, hh_greedy⟩ := exists_greedy_odd_basis v
   have hriesz_orig := riesz_odd_sub_even_gt_delta (by omega : 2 ≤ 15) hv.1 hv.2
@@ -5516,7 +10366,7 @@ private theorem effCapG_15_rowCap_8 : ∀ a, 9 ≤ a → a ≤ 15 → effCapG_15
 private theorem effCapG_15_rowCap_9 : ∀ a, 10 ≤ a → a ≤ 15 → effCapG_15 9 a ≤ 38443359375 := by
   decide +kernel
 
-def B_tgt_fifteen_W_G : ℚ := 19753 / 50
+def B_tgt_fifteen_W_G : ℚ := 775 / 2
 def primes_fifteen_W_G : List ℕ := [
   181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269,
   271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367,
@@ -5529,7 +10379,7 @@ def modulus_fifteen_W_G : ℕ := 38182870964820287682498083377972307532610114386
 
 theorem primes_fifteen_W_G_primeCert_ok :
     StagedCells.checkPrimeCert 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-      396 32 293 10000 modulus_fifteen_W_G = true := by
+      388 0 0 1 modulus_fifteen_W_G = true := by
   decide +kernel
 
 private theorem mod_fifteen_W_G_eq : 720720 * NQ_fifteen_W_G = modulus_fifteen_W_G := by
@@ -5814,7 +10664,7 @@ def chain_15_G_m0_r0 : WIntervalChainRat := {
     {
       lamPrev := 162230000000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 111 / 1000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 111 / 1000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3999 / 10000000, 10323 / 10000000, 3441 / 2500000, 23861 / 10000000, 6363 / 2000000, 2121 / 500000, 56561 / 10000000, 15083 / 2000000, 50277 / 5000000, 16759 / 1250000, 263383 / 10000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 44611 / 100,
         cert := { m := 892, r := 11 / 50, t := 4 }
@@ -5824,9 +10674,9 @@ def chain_15_G_m0_r0 : WIntervalChainRat := {
         ((4, 9), .pdd (2690) { m := 903, r := 0, t := 1 } 452 0 0 1),
         ((4, 10), .dmax { m := 896, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 896, r := 0, t := 1 }),
-        ((5, 7), .pdd (26100) { m := 903, r := 0, t := 1 } 452 0 0 1),
+        ((5, 7), .pdd (26300) { m := 903, r := 0, t := 1 } 452 0 0 1),
         ((5, 8), .pdd (10800) { m := 903, r := 0, t := 1 } 452 0 0 1),
-        ((5, 9), .pdd (5550) { m := 903, r := 0, t := 1 } 452 0 0 1),
+        ((5, 9), .pdd (5590) { m := 903, r := 0, t := 1 } 452 0 0 1),
         ((5, 10), .dmax { m := 896, r := 0, t := 1 }),
         ((6, 6), .pdd (180000) { m := 903, r := 0, t := 1 } 452 0 0 1),
         ((6, 7), .pdd (51600) { m := 903, r := 0, t := 1 } 452 0 0 1),
@@ -5855,13 +10705,13 @@ private theorem log_speedProd_lt_fifteen_W_G_m0
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid0_fifteen_W_G : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-    396 32 293 10000 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
+    388 0 0 1 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_G.toFinset, q) = NQ_fifteen_W_G :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_G_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_G ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 128)
+  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_G) (Q := primes_fifteen_W_G.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -5872,7 +10722,7 @@ private theorem log_speedProd_lt_fifteen_W_G_m0
     rfl (by norm_num [chain_15_G_m0_r0]) rfl (by norm_num [chain_15_G_m0_r0])
     (fun k₀ hmax => h0_shape_fifteen_1133 v hv k₀ hmax)
     (fun j hj1 hjle R hR0 hRle hcap_ne s hs => by
-      simpa [chain_15_G_m0_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+      simpa [chain_15_G_m0_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [caps_15_w15_2] using hRle) (by simpa [caps_15_w15_2] using hcap_ne) s hs)
     chain_15_G_m0_r0_ok
 
@@ -6134,7 +10984,7 @@ def chain_15_G_m1_r0 : WIntervalChainRat := {
     {
       lamPrev := 253020000000000000000000000000,
       nextRow := {
-        Rs := [9 / 1000, 1 / 50, 53 / 2000, 81 / 2000, 227 / 4000, 69 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 21 / 200, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [9 / 1000, 1 / 50, 53 / 2000, 81 / 2000, 113 / 2000, 69 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 21 / 200, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3239 / 10000000, 1331 / 1250000, 7099 / 5000000, 21199 / 10000000, 14133 / 5000000, 4711 / 1250000, 50251 / 10000000, 33501 / 5000000, 89337 / 10000000, 119117 / 10000000, 157609 / 5000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 45209 / 100,
         cert := { m := 904, r := 9 / 50, t := 2 }
@@ -6149,9 +10999,9 @@ def chain_15_G_m1_r0 : WIntervalChainRat := {
         ((4, 9), .pdd (1710) { m := 896, r := 0, t := 1 } 448 0 0 1),
         ((4, 10), .dmax { m := 890, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 890, r := 0, t := 1 }),
-        ((5, 7), .pdd (12300) { m := 896, r := 0, t := 1 } 448 0 0 1),
-        ((5, 8), .pdd (5610) { m := 896, r := 0, t := 1 } 448 0 0 1),
-        ((5, 9), .pdd (3130) { m := 896, r := 0, t := 1 } 448 0 0 1),
+        ((5, 7), .pdd (12400) { m := 896, r := 0, t := 1 } 448 0 0 1),
+        ((5, 8), .pdd (5650) { m := 896, r := 0, t := 1 } 448 0 0 1),
+        ((5, 9), .pdd (3150) { m := 896, r := 0, t := 1 } 448 0 0 1),
         ((5, 10), .dmax { m := 890, r := 0, t := 1 }),
         ((6, 6), .pdd (75500) { m := 896, r := 0, t := 1 } 448 0 0 1),
         ((6, 7), .pdd (24900) { m := 896, r := 0, t := 1 } 448 0 0 1),
@@ -6167,7 +11017,7 @@ def chain_15_G_m1_r0 : WIntervalChainRat := {
     {
       lamPrev := 170800000000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 113 / 1000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
+        Rs := [1 / 100, 1 / 50, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 113 / 1000, 11 / 80, 3 / 16, 13 / 48, 7 / 16],
         ds := [3999 / 10000000, 10323 / 10000000, 3441 / 2500000, 1239 / 500000, 33041 / 10000000, 8811 / 2000000, 58741 / 10000000, 39161 / 5000000, 10443 / 1000000, 139241 / 10000000, 49093 / 2000000, 129987 / 2000000, 12221 / 80000, 18887 / 40000],
         B' := 8893 / 20,
         cert := { m := 889, r := 3 / 10, t := 4 }
@@ -6203,13 +11053,13 @@ private theorem log_speedProd_lt_fifteen_W_G_m1
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid1_fifteen_W_G : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-    396 32 293 10000 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
+    388 0 0 1 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_G.toFinset, q) = NQ_fifteen_W_G :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_G_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_G ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 128)
+  exact FlagDispatch.log_lt_of_global_r0_chain_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_G) (Q := primes_fifteen_W_G.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -6220,7 +11070,7 @@ private theorem log_speedProd_lt_fifteen_W_G_m1
     rfl (by norm_num [chain_15_G_m1_r0]) rfl (by norm_num [chain_15_G_m1_r0])
     (fun k₀ hmax => h0_shape_fifteen_1133 v hv k₀ hmax)
     (fun j hj1 hjle R hR0 hRle hcap_ne s hs => by
-      simpa [chain_15_G_m1_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+      simpa [chain_15_G_m1_r0, caps_15_w15_2] using rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [caps_15_w15_2] using hRle) (by simpa [caps_15_w15_2] using hcap_ne) s hs)
     chain_15_G_m1_r0_ok
 
@@ -6446,7 +11296,7 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 37053000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 39 / 1000, 227 / 4000, 27 / 400, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48],
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 39 / 1000, 113 / 2000, 27 / 400, 147 / 2000, 97 / 1000, 97 / 1000, 5 / 48],
         ds := [347 / 5000000, 3857 / 5000000, 15781 / 10000000, 10521 / 5000000, 3507 / 1250000, 1169 / 312500, 24939 / 5000000, 8313 / 1250000, 2771 / 312500, 11823 / 1000000],
         B' := 8989 / 20,
         cert := { m := 898, r := 9 / 10, t := 6 }
@@ -6458,9 +11308,9 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
         ((4, 9), .pdd (1180) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 10), .pdd (807) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (7080) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 8), .pdd (3480) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 9), .pdd (2050) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 7), .pdd (7130) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 8), .pdd (3500) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 9), .pdd (2070) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((6, 6), .pdd (41000) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((6, 7), .pdd (15000) { m := 890, r := 0, t := 1 } 445 0 0 1),
@@ -6471,7 +11321,7 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 34679000000000000000000000000,
       nextRow := {
-        Rs := [9 / 2000, 29 / 2000, 53 / 2000, 1 / 25, 227 / 4000, 17 / 250, 147 / 2000, 97 / 1000, 97 / 1000, 21 / 200],
+        Rs := [9 / 2000, 29 / 2000, 53 / 2000, 1 / 25, 113 / 2000, 17 / 250, 147 / 2000, 97 / 1000, 97 / 1000, 21 / 200],
         ds := [809 / 10000000, 7599 / 10000000, 16039 / 10000000, 10693 / 5000000, 5703 / 2000000, 1901 / 500000, 25347 / 5000000, 67593 / 10000000, 22531 / 2500000, 60083 / 5000000],
         B' := 11186 / 25,
         cert := { m := 894, r := 22 / 25, t := 6 }
@@ -6493,7 +11343,7 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 26522000000000000000000000000,
       nextRow := {
-        Rs := [1 / 200, 29 / 2000, 53 / 2000, 17 / 400, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 221 / 2000],
+        Rs := [1 / 200, 29 / 2000, 53 / 2000, 17 / 400, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000, 221 / 2000],
         ds := [999 / 10000000, 7409 / 10000000, 17797 / 10000000, 2373 / 1000000, 791 / 250000, 42187 / 10000000, 9 / 1600, 75001 / 10000000, 50001 / 5000000, 16667 / 1250000],
         B' := 43981 / 100,
         cert := { m := 879, r := 31 / 50, t := 4 }
@@ -6515,7 +11365,7 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 9586400000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 29 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 21 / 200, 53 / 400],
+        Rs := [3 / 500, 29 / 2000, 29 / 1000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 21 / 200, 53 / 400],
         ds := [1439 / 10000000, 6969 / 10000000, 22209 / 10000000, 29613 / 10000000, 7897 / 2000000, 52647 / 10000000, 17549 / 2500000, 18719 / 2000000, 62397 / 5000000, 261223 / 10000000],
         B' := 21043 / 50,
         cert := { m := 841, r := 18 / 25, t := 4 }
@@ -6544,34 +11394,39 @@ def chain_15_G_m2_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 766240000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [3999 / 10000000, 2031 / 1250000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 9943 / 25,
-        cert := { m := 795, r := 11 / 25, t := 4 }
+        Rs := [1 / 100, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [3999 / 10000000, 167 / 100000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 39741 / 100,
+        cert := { m := 794, r := 41 / 50, t := 6 }
       },
       closures := [
         ((1, 13), .dmax { m := 830, r := 0, t := 1 }),
         ((1, 14), .dmax { m := 830, r := 0, t := 1 }),
-        ((2, 10), .pdd (51 / 2) { m := 841, r := 7 / 10, t := 2 } 421 0 0 1),
-        ((2, 11), .pdd (23) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((2, 10), .pdd (253 / 10) { m := 841, r := 7 / 10, t := 2 } 421 1 1 10),
+        ((2, 11), .pdd (114 / 5) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((2, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 830, r := 0, t := 1 }),
-        ((3, 9), .pdd (368 / 5) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((3, 10), .pdd (307 / 5) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((3, 9), .pdd (73) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((3, 10), .pdd (609 / 10) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((3, 11), .dmax { m := 830, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 830, r := 0, t := 1 }),
-        ((4, 7), .pdd (315) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((4, 8), .pdd (218) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((4, 9), .pdd (166) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((4, 7), .pdd (312) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((4, 8), .pdd (216) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((4, 9), .pdd (165) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((8, 4), .pdd (62400) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((8, 5), .pdd (15800) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((8, 6), .pdd (7090) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((8, 7), .pdd (4190) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((9, 4), .pdd (99100) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((9, 5), .pdd (25200) { m := 841, r := 0, t := 1 } 421 0 0 1),
-        ((9, 6), .pdd (11300) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((5, 6), .pdd (1110) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((5, 7), .pdd (658) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((5, 8), .pdd (455) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((5, 9), .pdd (347) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
+        ((8, 4), .pdd (61900) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((8, 5), .pdd (15700) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((8, 6), .pdd (7040) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((8, 7), .pdd (4160) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((9, 4), .pdd (98400) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((9, 5), .pdd (25000) { m := 841, r := 0, t := 1 } 421 0 0 1),
+        ((9, 6), .pdd (11200) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((10, 3), .pdd (1920000) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((10, 4), .pdd (143000) { m := 841, r := 0, t := 1 } 421 0 0 1),
         ((10, 5), .pdd (36300) { m := 841, r := 0, t := 1 } 421 0 0 1)
@@ -6655,7 +11510,7 @@ def chain_15_G_m2_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 18177000000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 53 / 2000, 21 / 500, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000],
+        Rs := [3 / 500, 29 / 2000, 53 / 2000, 21 / 500, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000],
         ds := [1439 / 10000000, 6969 / 10000000, 18891 / 10000000, 6297 / 2500000, 6717 / 2000000, 2239 / 500000, 59707 / 10000000, 7961 / 1000000, 106147 / 10000000],
         B' := 21397 / 50,
         cert := { m := 855, r := 22 / 25, t := 6 }
@@ -6671,9 +11526,9 @@ def chain_15_G_m2_i0_r5 : WIntervalChainRat := {
         ((4, 9), .pdd (1240) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 10), .pdd (866) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (7720) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 8), .pdd (3800) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 9), .pdd (2380) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 7), .pdd (7780) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 8), .pdd (3830) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 9), .pdd (2400) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((6, 6), .pdd (42300) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((6, 7), .pdd (15200) { m := 890, r := 0, t := 1 } 445 0 0 1),
@@ -6687,10 +11542,10 @@ def chain_15_G_m2_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 1512100000000000000000000000,
       nextRow := {
-        Rs := [17 / 2000, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [2889 / 10000000, 3277 / 2500000, 343 / 125000, 36587 / 10000000, 48783 / 10000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000],
-        B' := 398,
-        cert := { m := 796, r := 0, t := 1 }
+        Rs := [17 / 2000, 1 / 50, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [2889 / 10000000, 3277 / 2500000, 861 / 312500, 287 / 78125, 24491 / 5000000, 6531 / 1000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 1989 / 5,
+        cert := { m := 795, r := 3 / 5, t := 4 }
       },
       closures := [
         ((1, 13), .dmax { m := 830, r := 0, t := 1 }),
@@ -6698,26 +11553,31 @@ def chain_15_G_m2_i0_r5 : WIntervalChainRat := {
         ((2, 11), .pdd (208 / 5) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((2, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 830, r := 0, t := 1 }),
-        ((3, 9), .pdd (133) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((3, 9), .pdd (132) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((3, 10), .pdd (108) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((3, 11), .dmax { m := 830, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 830, r := 0, t := 1 }),
-        ((4, 7), .pdd (625) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((4, 8), .pdd (397) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((4, 9), .pdd (301) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((4, 7), .pdd (620) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((4, 8), .pdd (394) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((4, 9), .pdd (298) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
+        ((5, 6), .pdd (2540) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((5, 7), .pdd (1310) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((5, 8), .pdd (830) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((5, 9), .pdd (629) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((7, 5), .pdd (25800) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((7, 6), .pdd (9350) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((7, 7), .pdd (4810) { m := 855, r := 0, t := 1 } 428 0 0 1),
         ((7, 8), .pdd (3050) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((8, 4), .pdd (251000) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((8, 5), .pdd (44700) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((8, 6), .pdd (16200) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((8, 7), .pdd (8330) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((9, 4), .pdd (399000) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((9, 5), .pdd (71000) { m := 855, r := 0, t := 1 } 428 0 0 1),
-        ((9, 6), .pdd (25700) { m := 855, r := 0, t := 1 } 428 0 0 1)
+        ((8, 4), .pdd (249000) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((8, 5), .pdd (44400) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((8, 6), .pdd (16100) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((8, 7), .pdd (8270) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((9, 4), .pdd (396000) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((9, 5), .pdd (70500) { m := 855, r := 0, t := 1 } 428 0 0 1),
+        ((9, 6), .pdd (25600) { m := 855, r := 0, t := 1 } 428 0 0 1)
       ]
     }
   ]
@@ -6772,7 +11632,7 @@ def chain_15_G_m2_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 3906800000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 2 / 125, 67 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000],
+        Rs := [3 / 500, 2 / 125, 27 / 800, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000],
         ds := [1439 / 10000000, 8799 / 10000000, 26419 / 10000000, 17613 / 5000000, 46969 / 10000000, 31313 / 5000000, 41751 / 5000000, 13917 / 1250000],
         B' := 39851 / 100,
         cert := { m := 797, r := 1 / 50, t := 2 }
@@ -6782,17 +11642,17 @@ def chain_15_G_m2_i0_r6 : WIntervalChainRat := {
         ((2, 11), .pdd (93) { m := 874, r := 0, t := 1 } 438 4 22 100),
         ((2, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 830, r := 0, t := 1 }),
-        ((3, 9), .pdd (300) { m := 874, r := 0, t := 1 } 438 1 9 10),
-        ((3, 10), .pdd (223) { m := 874, r := 0, t := 1 } 438 0 0 1),
+        ((3, 9), .pdd (297) { m := 874, r := 0, t := 1 } 438 1 9 10),
+        ((3, 10), .pdd (221) { m := 874, r := 0, t := 1 } 438 0 0 1),
         ((3, 11), .dmax { m := 830, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 8), .pdd (1020) { m := 874, r := 0, t := 1 } 438 0 0 1),
         ((4, 9), .pdd (692) { m := 874, r := 0, t := 1 } 438 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (3590) { m := 874, r := 0, t := 1 } 438 0 0 1),
-        ((5, 8), .pdd (2110) { m := 874, r := 0, t := 1 } 438 0 0 1),
-        ((5, 9), .pdd (1420) { m := 874, r := 0, t := 1 } 438 0 0 1),
+        ((5, 7), .pdd (3620) { m := 874, r := 0, t := 1 } 438 0 0 1),
+        ((5, 8), .pdd (2120) { m := 874, r := 0, t := 1 } 438 0 0 1),
+        ((5, 9), .pdd (1430) { m := 874, r := 0, t := 1 } 438 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((6, 6), .pdd (15300) { m := 874, r := 0, t := 1 } 438 0 0 1),
         ((6, 7), .pdd (7100) { m := 874, r := 0, t := 1 } 438 0 0 1),
@@ -6831,7 +11691,7 @@ def chain_15_G_m2_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 147 / 2000],
+        Rs := [3 / 500, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 147 / 2000],
         ds := [1439 / 10000000, 6969 / 10000000, 9839 / 5000000, 14501 / 5000000, 3867 / 1000000, 1289 / 250000, 68747 / 10000000],
         B' := 39747 / 100,
         cert := { m := 794, r := 47 / 50, t := 4 }
@@ -6847,9 +11707,9 @@ def chain_15_G_m2_i0_r7 : WIntervalChainRat := {
         ((4, 9), .pdd (1310) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (8460) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 8), .pdd (4380) { m := 890, r := 0, t := 1 } 445 0 0 1),
-        ((5, 9), .pdd (2700) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 7), .pdd (8520) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 8), .pdd (4420) { m := 890, r := 0, t := 1 } 445 0 0 1),
+        ((5, 9), .pdd (2730) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((6, 6), .pdd (42700) { m := 890, r := 0, t := 1 } 445 0 0 1),
         ((6, 7), .pdd (16700) { m := 890, r := 0, t := 1 } 445 0 0 1),
@@ -6884,10 +11744,10 @@ def chain_15_G_m2_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [3999 / 10000000, 5999 / 5000000, 343 / 125000, 36587 / 10000000, 48783 / 10000000, 65773 / 10000000],
-        B' := 18311 / 50,
-        cert := { m := 732, r := 11 / 25, t := 4 }
+        Rs := [1 / 100, 1 / 50, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [3999 / 10000000, 5999 / 5000000, 861 / 312500, 287 / 78125, 24491 / 5000000, 6531 / 1000000],
+        B' := 36619 / 100,
+        cert := { m := 732, r := 19 / 50, t := 4 }
       },
       closures := [
         ((1, 13), .dmax { m := 830, r := 0, t := 1 }),
@@ -6895,18 +11755,19 @@ def chain_15_G_m2_i0_r8 : WIntervalChainRat := {
         ((2, 11), .pdd (117 / 2) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((2, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 830, r := 0, t := 1 }),
-        ((3, 9), .pdd (204) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((3, 10), .pdd (158) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((3, 9), .pdd (202) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((3, 10), .pdd (157) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((3, 11), .dmax { m := 830, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 830, r := 0, t := 1 }),
-        ((4, 7), .pdd (1010) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((4, 8), .pdd (641) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((4, 9), .pdd (459) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 7), .pdd (1000) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 8), .pdd (636) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((4, 9), .pdd (455) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (2130) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((5, 8), .pdd (1350) { m := 861, r := 0, t := 1 } 431 0 0 1),
-        ((5, 9), .pdd (967) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 6), .pdd (4090) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 7), .pdd (2120) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 8), .pdd (1340) { m := 861, r := 0, t := 1 } 431 0 0 1),
+        ((5, 9), .pdd (960) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((6, 6), .pdd (8130) { m := 861, r := 0, t := 1 } 431 0 0 1),
         ((6, 7), .pdd (4210) { m := 861, r := 0, t := 1 } 431 0 0 1),
@@ -6938,27 +11799,27 @@ def chain_15_G_m2_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 2 / 125, 67 / 2000, 11 / 250, 227 / 4000],
-        ds := [1439 / 10000000, 8799 / 10000000, 28797 / 10000000, 9599 / 2500000, 51377 / 10000000],
-        B' := 39403 / 100,
-        cert := { m := 788, r := 3 / 50, t := 2 }
+        Rs := [3 / 500, 2 / 125, 27 / 800, 11 / 250, 113 / 2000],
+        ds := [1439 / 10000000, 8799 / 10000000, 14283 / 5000000, 4761 / 1250000, 1587 / 312500],
+        B' := 9856 / 25,
+        cert := { m := 788, r := 12 / 25, t := 4 }
       },
       closures := [
         ((1, 14), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 11), .pdd (151) { m := 884, r := 0, t := 1 } 443 8 123 1000),
         ((2, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 830, r := 0, t := 1 }),
-        ((3, 9), .pdd (550) { m := 884, r := 0, t := 1 } 443 1 9 10),
-        ((3, 10), .pdd (382) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((3, 9), .pdd (545) { m := 884, r := 0, t := 1 } 443 2 49 100),
+        ((3, 10), .pdd (379) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((3, 11), .dmax { m := 830, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 8), .pdd (2040) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((4, 9), .pdd (1270) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((4, 10), .dmax { m := 830, r := 0, t := 1 }),
         ((4, 11), .dmax { m := 830, r := 0, t := 1 }),
-        ((5, 7), .pdd (8000) { m := 884, r := 0, t := 1 } 443 0 0 1),
-        ((5, 8), .pdd (4200) { m := 884, r := 0, t := 1 } 443 0 0 1),
-        ((5, 9), .pdd (2610) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 7), .pdd (8060) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 8), .pdd (4230) { m := 884, r := 0, t := 1 } 443 0 0 1),
+        ((5, 9), .pdd (2630) { m := 884, r := 0, t := 1 } 443 0 0 1),
         ((5, 10), .dmax { m := 830, r := 0, t := 1 })
       ]
     }
@@ -7001,13 +11862,13 @@ private theorem log_speedProd_lt_fifteen_W_G_m2
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid2_fifteen_W_G : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-    396 32 293 10000 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
+    388 0 0 1 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_G.toFinset, q) = NQ_fifteen_W_G :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_G_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_G ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_G) (Q := primes_fifteen_W_G.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -7185,7 +12046,7 @@ private theorem log_speedProd_lt_fifteen_W_G_m2
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_G_m2, caps_15_w15_2] using hRle) (by simpa [capsOf_15_G_m2, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_G_m2] using h
   · intro iv _ c
@@ -7308,7 +12169,7 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 41590000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 3 / 250, 53 / 2000, 87 / 2000, 227 / 4000, 279 / 4000, 2 / 25, 97 / 1000, 39 / 400, 261 / 2000],
+        Rs := [1 / 240, 3 / 250, 53 / 2000, 87 / 2000, 113 / 2000, 279 / 4000, 2 / 25, 97 / 1000, 39 / 400, 261 / 2000],
         ds := [347 / 5000000, 1013 / 2000000, 19227 / 10000000, 6409 / 2500000, 17091 / 5000000, 5697 / 1250000, 1899 / 312500, 633 / 78125, 108033 / 10000000, 300929 / 10000000],
         B' := 43523 / 100,
         cert := { m := 870, r := 23 / 50, t := 4 }
@@ -7323,10 +12184,10 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
         ((4, 9), .pdd (133 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 10), .pdd (269 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (293 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (278 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (54) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 10), .pdd (273 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (591 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (56) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (272 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 10), .pdd (55) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 6), .pdd (128) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 7), .pdd (116) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 8), .pdd (110) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7348,7 +12209,7 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 5207700000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 33 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 53 / 400],
+        Rs := [1 / 240, 33 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 53 / 400],
         ds := [347 / 5000000, 5097 / 5000000, 12817 / 5000000, 34179 / 10000000, 45573 / 10000000, 12153 / 2000000, 4051 / 500000, 108027 / 10000000, 36009 / 2500000, 192049 / 10000000],
         B' := 20913 / 50,
         cert := { m := 836, r := 13 / 25, t := 4 }
@@ -7357,26 +12218,31 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
         ((2, 11), .pdd (103 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .pdd (52 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((3, 9), .pdd (104 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 10), .pdd (99 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 11), .pdd (199 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 9), .pdd (207 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 10), .pdd (197 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 11), .pdd (197 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((3, 12), .dmax { m := 794, r := 0, t := 1 }),
-        ((4, 7), .pdd (303 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 8), .pdd (521 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 9), .pdd (469 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 10), .pdd (447 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 7), .pdd (301 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 8), .pdd (517 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 9), .pdd (233 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 10), .pdd (443 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
+        ((5, 6), .pdd (160) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (127) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (109) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (491 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 10), .dmax { m := 794, r := 0, t := 1 }),
         ((7, 5), .pdd (856) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 6), .pdd (587) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 7), .pdd (467) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 8), .pdd (401) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 4), .pdd (2980) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 5), .pdd (1480) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 6), .pdd (1020) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 7), .pdd (808) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 4), .pdd (4740) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 5), .pdd (2360) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 6), .pdd (1620) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 4), .pdd (2960) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 5), .pdd (1470) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 6), .pdd (1010) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 7), .pdd (803) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 4), .pdd (4710) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 5), .pdd (2340) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 6), .pdd (1600) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((10, 4), .pdd (8190) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((10, 5), .pdd (4070) { m := 830, r := 0, t := 1 } 415 0 0 1)
       ]
@@ -7384,15 +12250,15 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 541420000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 4043 / 10,
-        cert := { m := 808, r := 3 / 5, t := 6 }
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 10101 / 25,
+        cert := { m := 808, r := 2 / 25, t := 2 }
       },
       closures := [
         ((1, 14), .dmax { m := 794, r := 0, t := 1 }),
-        ((2, 10), .pdd (149 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((2, 11), .pdd (71 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((2, 10), .pdd (74 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((2, 11), .pdd (14) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
         ((10, 3), .pdd (196000) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7401,29 +12267,15 @@ def chain_15_G_m3_i0_r4 : WIntervalChainRat := {
       ]
     },
     {
-      lamPrev := 84249000000000000000000000,
+      lamPrev := 81368000000000000000000000,
       nextRow := {
-        Rs := [21 / 2000, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [4409 / 10000000, 7919 / 5000000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 19859 / 50,
-        cert := { m := 794, r := 9 / 25, t := 4 }
+        Rs := [11 / 1000, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [4839 / 10000000, 793 / 500000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 39637 / 100,
+        cert := { m := 792, r := 37 / 50, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (78 / 25) { m := 808, r := 3 / 5, t := 2 } 405 2 35 100),
-        ((1, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 794, r := 0, t := 1 })
-      ]
-    },
-    {
-      lamPrev := 32574000000000000000000000,
-      nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000, 3273 / 500000, 8729 / 1000000, 11639 / 1000000, 7947 / 500000, 11071 / 500000],
-        B' := 39647 / 100,
-        cert := { m := 792, r := 47 / 50, t := 6 }
-      },
-      closures := [
-        ((1, 12), .pdd (2) { m := 794, r := 0, t := 1 } 398 0 0 1),
+        ((1, 12), .pdd (151 / 50) { m := 808, r := 0, t := 1 } 405 32 3 100),
         ((1, 13), .dmax { m := 794, r := 0, t := 1 }),
         ((1, 14), .dmax { m := 794, r := 0, t := 1 })
       ]
@@ -7481,7 +12333,7 @@ def chain_15_G_m3_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 39312000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 3 / 250, 53 / 2000, 1 / 25, 227 / 4000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000],
+        Rs := [1 / 240, 3 / 250, 53 / 2000, 1 / 25, 113 / 2000, 279 / 4000, 147 / 2000, 97 / 1000, 97 / 1000],
         ds := [347 / 5000000, 1013 / 2000000, 9513 / 5000000, 25369 / 10000000, 16913 / 5000000, 22551 / 5000000, 60137 / 10000000, 80183 / 10000000, 106911 / 10000000],
         B' := 43543 / 100,
         cert := { m := 870, r := 43 / 50, t := 4 }
@@ -7496,10 +12348,10 @@ def chain_15_G_m3_i0_r5 : WIntervalChainRat := {
         ((4, 9), .pdd (144 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 10), .pdd (152 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (50) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (49) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (259 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 10), .pdd (547 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (252 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (247 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (261 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 10), .pdd (276 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 6), .pdd (106) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 7), .pdd (494 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 8), .pdd (484 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7517,50 +12369,55 @@ def chain_15_G_m3_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 4103000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 9 / 500, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [347 / 5000000, 1533 / 1250000, 5557 / 2000000, 37047 / 10000000, 12349 / 2500000, 32931 / 5000000, 87817 / 10000000, 11709 / 1000000, 158941 / 10000000],
-        B' := 20439 / 50,
-        cert := { m := 817, r := 14 / 25, t := 4 }
+        Rs := [1 / 240, 9 / 500, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [347 / 5000000, 1533 / 1250000, 6981 / 2500000, 37233 / 10000000, 12411 / 2500000, 4137 / 625000, 88257 / 10000000, 29437 / 2500000, 79653 / 5000000],
+        B' := 20427 / 50,
+        cert := { m := 817, r := 2 / 25, t := 2 }
       },
       closures := [
         ((2, 11), .pdd (101 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .pdd (51 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((3, 9), .pdd (211 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 10), .pdd (104 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 11), .pdd (104 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 9), .pdd (209 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 10), .pdd (207 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 11), .pdd (207 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((3, 12), .dmax { m := 794, r := 0, t := 1 }),
-        ((4, 7), .pdd (277 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 8), .pdd (244 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 9), .pdd (95 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 10), .pdd (47) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 7), .pdd (55) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 8), .pdd (97 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 9), .pdd (471 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 10), .pdd (233 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
+        ((5, 6), .pdd (144) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (116) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (102) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (497 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 10), .dmax { m := 794, r := 0, t := 1 }),
         ((7, 5), .pdd (754) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 6), .pdd (528) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 7), .pdd (426) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 8), .pdd (376) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 4), .pdd (2550) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 5), .pdd (1310) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 6), .pdd (915) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 7), .pdd (738) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 4), .pdd (4050) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 5), .pdd (2080) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((9, 6), .pdd (1450) { m := 830, r := 0, t := 1 } 415 0 0 1)
+        ((8, 4), .pdd (2530) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 5), .pdd (1300) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 6), .pdd (909) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 7), .pdd (733) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 4), .pdd (4020) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 5), .pdd (2060) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((9, 6), .pdd (1440) { m := 830, r := 0, t := 1 } 415 0 0 1)
       ]
     },
     {
-      lamPrev := 117540000000000000000000000,
+      lamPrev := 113740000000000000000000000,
       nextRow := {
-        Rs := [1 / 100, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [3999 / 10000000, 2031 / 1250000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000],
-        B' := 19753 / 50,
-        cert := { m := 790, r := 3 / 25, t := 2 }
+        Rs := [1 / 100, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [3999 / 10000000, 167 / 100000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 9867 / 25,
+        cert := { m := 789, r := 9 / 25, t := 4 }
       },
       closures := [
-        ((1, 13), .pdd (108 / 25) { m := 817, r := 0, t := 1 } 409 0 0 1),
+        ((1, 13), .pdd (427 / 100) { m := 817, r := 0, t := 1 } 409 0 0 1),
         ((1, 14), .dmax { m := 794, r := 0, t := 1 }),
-        ((2, 10), .pdd (113 / 10) { m := 817, r := 0, t := 1 } 409 0 0 1),
-        ((2, 11), .pdd (11) { m := 817, r := 0, t := 1 } 409 0 0 1),
+        ((2, 10), .pdd (11) { m := 817, r := 0, t := 1 } 409 0 0 1),
+        ((2, 11), .pdd (54 / 5) { m := 817, r := 0, t := 1 } 409 0 0 1),
         ((2, 12), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 })
       ]
@@ -7620,28 +12477,29 @@ def chain_15_G_m3_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 1110500000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000],
-        ds := [1439 / 10000000, 7279 / 5000000, 343 / 125000, 36587 / 10000000, 48783 / 10000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000],
-        B' := 9822 / 25,
-        cert := { m := 785, r := 19 / 25, t := 4 }
+        Rs := [3 / 500, 1 / 50, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10],
+        ds := [1439 / 10000000, 7279 / 5000000, 861 / 312500, 287 / 78125, 24491 / 5000000, 6531 / 1000000, 21907 / 2500000, 29437 / 2500000],
+        B' := 39269 / 100,
+        cert := { m := 785, r := 19 / 50, t := 4 }
       },
       closures := [
         ((1, 14), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 11), .pdd (127 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((3, 9), .pdd (152 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 10), .pdd (29) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 9), .pdd (151 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 10), .pdd (144 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((3, 11), .dmax { m := 794, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 794, r := 0, t := 1 }),
-        ((4, 7), .pdd (827 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 8), .pdd (739 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 9), .pdd (343 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 10), .pdd (327 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 7), .pdd (821 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 8), .pdd (733 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 9), .pdd (681 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 10), .pdd (649 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (174) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (156) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (145) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 6), .pdd (208) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (173) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (154) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (144) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((5, 10), .dmax { m := 794, r := 0, t := 1 }),
         ((6, 6), .pdd (413) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 7), .pdd (344) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7651,8 +12509,8 @@ def chain_15_G_m3_i0_r6 : WIntervalChainRat := {
         ((7, 6), .pdd (765) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 7), .pdd (637) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((7, 8), .pdd (568) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 4), .pdd (4380) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((8, 5), .pdd (2020) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 4), .pdd (4350) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((8, 5), .pdd (2000) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((8, 6), .pdd (1320) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((8, 7), .pdd (1100) { m := 830, r := 0, t := 1 } 415 0 0 1)
       ]
@@ -7681,7 +12539,7 @@ def chain_15_G_m3_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 33 / 400],
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 113 / 2000, 279 / 4000, 33 / 400],
         ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 3681 / 1000000, 1227 / 250000, 409 / 62500, 43627 / 5000000],
         B' := 9829 / 25,
         cert := { m := 786, r := 8 / 25, t := 4 }
@@ -7697,9 +12555,9 @@ def chain_15_G_m3_i0_r7 : WIntervalChainRat := {
         ((4, 9), .pdd (179 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 10), .pdd (73 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (366 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (364 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (368 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (737 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (367 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (371 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((5, 10), .dmax { m := 794, r := 0, t := 1 }),
         ((6, 6), .pdd (150) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 7), .pdd (144) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7735,10 +12593,10 @@ def chain_15_G_m3_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 41 / 2000, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 1921 / 1250000, 13561 / 5000000, 36163 / 10000000, 9743 / 2000000, 65773 / 10000000],
-        B' := 18611 / 50,
-        cert := { m := 744, r := 11 / 25, t := 4 }
+        Rs := [3 / 500, 41 / 2000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [1439 / 10000000, 1921 / 1250000, 27427 / 10000000, 3657 / 1000000, 1219 / 250000, 32507 / 5000000],
+        B' := 37213 / 100,
+        cert := { m := 744, r := 13 / 50, t := 4 }
       },
       closures := [
         ((1, 14), .dmax { m := 794, r := 0, t := 1 }),
@@ -7746,18 +12604,19 @@ def chain_15_G_m3_i0_r8 : WIntervalChainRat := {
         ((2, 11), .pdd (127 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((3, 9), .pdd (31) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 10), .pdd (59 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 9), .pdd (154 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 10), .pdd (293 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((3, 11), .dmax { m := 794, r := 0, t := 1 }),
         ((3, 12), .dmax { m := 794, r := 0, t := 1 }),
-        ((4, 7), .pdd (849 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 8), .pdd (151 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 9), .pdd (70) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 10), .pdd (333 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 7), .pdd (421 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 8), .pdd (749 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 9), .pdd (139 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 10), .pdd (661 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (179) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (159) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (148) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 6), .pdd (214) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (177) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (158) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (146) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((5, 10), .dmax { m := 794, r := 0, t := 1 }),
         ((6, 6), .pdd (426) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((6, 7), .pdd (353) { m := 830, r := 0, t := 1 } 415 0 0 1),
@@ -7789,43 +12648,44 @@ def chain_15_G_m3_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 9 / 500, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [347 / 5000000, 1533 / 1250000, 28179 / 10000000, 9393 / 2500000, 50097 / 10000000],
-        B' := 9938 / 25,
-        cert := { m := 795, r := 1 / 25, t := 2 }
+        Rs := [1 / 240, 9 / 500, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1533 / 1250000, 5691 / 2000000, 37941 / 10000000, 50589 / 10000000],
+        B' := 3973 / 10,
+        cert := { m := 794, r := 3 / 5, t := 4 }
       },
       closures := [
         ((2, 11), .pdd (51 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 12), .pdd (103 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 }),
-        ((3, 9), .pdd (43 / 2) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 10), .pdd (106 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((3, 11), .pdd (211 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 9), .pdd (213 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 10), .pdd (21) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((3, 11), .pdd (21) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((3, 12), .dmax { m := 794, r := 0, t := 1 }),
-        ((4, 7), .pdd (264 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 8), .pdd (249 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 9), .pdd (242 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((4, 10), .pdd (239 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 7), .pdd (523 / 10) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 8), .pdd (247 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 9), .pdd (48) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((4, 10), .pdd (237 / 5) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((4, 11), .dmax { m := 794, r := 0, t := 1 }),
-        ((5, 7), .pdd (111) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 8), .pdd (105) { m := 830, r := 0, t := 1 } 415 0 0 1),
-        ((5, 9), .pdd (102) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 6), .pdd (123) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 7), .pdd (110) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 8), .pdd (104) { m := 830, r := 0, t := 1 } 415 0 0 1),
+        ((5, 9), .pdd (101) { m := 830, r := 0, t := 1 } 415 0 0 1),
         ((5, 10), .dmax { m := 794, r := 0, t := 1 })
       ]
     },
     {
-      lamPrev := 8515900000000000000000000,
+      lamPrev := 8270100000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000],
-        B' := 38273 / 100,
-        cert := { m := 765, r := 23 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 9559 / 25,
+        cert := { m := 764, r := 18 / 25, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (261 / 100) { m := 795, r := 0, t := 1 } 398 0 0 1),
+        ((1, 12), .pdd (129 / 50) { m := 794, r := 0, t := 1 } 398 0 0 1),
         ((1, 13), .dmax { m := 794, r := 0, t := 1 }),
         ((1, 14), .dmax { m := 794, r := 0, t := 1 }),
-        ((2, 10), .pdd (319 / 50) { m := 795, r := 0, t := 1 } 398 0 0 1),
+        ((2, 10), .pdd (623 / 100) { m := 794, r := 0, t := 1 } 398 0 0 1),
         ((2, 11), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 12), .dmax { m := 794, r := 0, t := 1 }),
         ((2, 13), .dmax { m := 794, r := 0, t := 1 })
@@ -7870,13 +12730,13 @@ private theorem log_speedProd_lt_fifteen_W_G_m3
     (v : Fin 15 → ℕ) (hv : IsCounterexample v) (hprim : IsPrimitive v) :
     Real.log (speedProd v : ℝ) < (B_mid3_fifteen_W_G : ℝ) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-    396 32 293 10000 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
+    388 0 0 1 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_G.toFinset, q) = NQ_fifteen_W_G :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_G_eq.symm)
   have hdvd : 720720 * NQ_fifteen_W_G ∣ speedProd v := by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.log_lt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev v hv hprim
     (D := 720720) (N_Q := NQ_fifteen_W_G) (Q := primes_fifteen_W_G.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -8054,7 +12914,7 @@ private theorem log_speedProd_lt_fifteen_W_G_m3
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_G_m3, caps_15_w15_2] using hRle) (by simpa [capsOf_15_G_m3, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_G_m3] using h
   · intro iv _ c
@@ -8073,7 +12933,7 @@ def chain_15_G_i0_r4 : WIntervalChainRat := {
   X := 506250 / 817,
   Dcell := 225,
   W_lo := 1 / 2,
-  W_hi := 4,
+  W_hi := 13 / 8,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
@@ -8122,10 +12982,10 @@ def chain_15_G_i0_r4 : WIntervalChainRat := {
         ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8149,41 +13009,42 @@ def chain_15_G_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 19133000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000, 197 / 2000, 121 / 1000, 53 / 400],
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 3 / 50, 147 / 2000, 183 / 2000, 197 / 2000, 523 / 4000, 53 / 400],
         ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
         B' := 10506 / 25,
         cert := { m := 840, r := 12 / 25, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (227 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (613 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (779 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .pdd (971 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 6), .pdd (121 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 7), .pdd (224 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 8), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 9), .pdd (77 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 5), .pdd (161 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 6), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 7), .pdd (81 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 8), .pdd (219 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (103 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (139 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (881 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (271 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (803 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (54 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (69 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (267 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (227 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (91 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 4), .pdd (781 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 5), .pdd (167 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 6), .pdd (57 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (153 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (131 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (223 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
@@ -8191,47 +13052,52 @@ def chain_15_G_i0_r4 : WIntervalChainRat := {
     {
       lamPrev := 705330000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000, 287 / 2000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000, 343 / 20000, 119013 / 5000000],
-        B' := 20103 / 50,
-        cert := { m := 804, r := 3 / 25, t := 4 }
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000, 31 / 200],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000, 99901 / 5000000, 277149 / 10000000],
+        B' := 39317 / 100,
+        cert := { m := 786, r := 17 / 50, t := 4 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (101 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .pdd (66 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (429 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (243 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (371 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (859 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (967 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((8, 4), .pdd (439 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 5), .pdd (61) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 6), .pdd (777 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (468 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((10, 3), .pdd (248 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((10, 4), .pdd (482 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((10, 5), .pdd (134) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (709 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (821 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (231 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (21 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (173 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (22) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (53 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (307 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (173 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (353 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (49) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (125 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (753 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (379 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (368 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (102) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     },
     {
-      lamPrev := 62495000000000000000000000,
+      lamPrev := 19105000000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000, 287 / 2000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000, 6577 / 1000000, 9269 / 1000000, 317 / 25000, 343 / 20000, 11901 / 500000],
-        B' := 15769 / 40,
-        cert := { m := 788, r := 9 / 20, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000, 31 / 200],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3999 / 1000000, 5843 / 1000000, 8099 / 1000000, 10987 / 1000000, 14909 / 1000000, 999 / 50000, 13857 / 500000],
+        B' := 9632 / 25,
+        cert := { m := 770, r := 14 / 25, t := 4 }
       },
       closures := [
-        ((1, 12), .pdd (171 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 })
+        ((1, 12), .pdd (79 / 50) { m := 786, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
@@ -8239,7 +13105,7 @@ def chain_15_G_i0_r4 : WIntervalChainRat := {
 
 theorem chain_15_G_i0_r4_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r4 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r4 = true := by
   decide +kernel
 
 def chain_15_G_i0_r5 : WIntervalChainRat := {
@@ -8247,7 +13113,7 @@ def chain_15_G_i0_r5 : WIntervalChainRat := {
   X := 49275000 / 2509,
   Dcell := 5475,
   W_lo := 1 / 2,
-  W_hi := 4,
+  W_hi := 13 / 8,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
@@ -8287,33 +13153,33 @@ def chain_15_G_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 22563000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000, 97 / 1000, 59 / 500],
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 147 / 2000, 183 / 2000, 97 / 1000, 59 / 500],
         ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
         B' := 82969 / 200,
         cert := { m := 829, r := 69 / 100, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (89 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (503 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (701 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 6), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 7), .pdd (176 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 8), .pdd (993 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 9), .pdd (69 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 5), .pdd (459 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 6), .pdd (413 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 7), .pdd (127 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 8), .pdd (18) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (409 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (63 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (62 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (19 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (137 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (53 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8325,48 +13191,58 @@ def chain_15_G_i0_r5 : WIntervalChainRat := {
     {
       lamPrev := 263770000000000000000000000,
       nextRow := {
-        Rs := [1 / 125, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000],
-        ds := [2559 / 10000000, 2211 / 1250000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000, 343 / 20000],
-        B' := 39607 / 100,
-        cert := { m := 792, r := 7 / 50, t := 4 }
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000, 99901 / 5000000],
+        B' := 3883 / 10,
+        cert := { m := 776, r := 3 / 5, t := 4 }
       },
       closures := [
         ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (129 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (291 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (311 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (897 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((8, 4), .pdd (611 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 5), .pdd (397 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 6), .pdd (969 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (113) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 4), .pdd (949 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 5), .pdd (123) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 6), .pdd (150) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (214 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (981 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (58 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (147 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (171 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (98 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (233 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (45 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (55 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (32) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (367 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (87 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (491 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (639 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (779 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (909 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (743 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (483 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (118) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     },
     {
-      lamPrev := 21591000000000000000000000,
+      lamPrev := 7658700000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000, 121 / 1000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000, 6577 / 1000000, 9269 / 1000000, 317 / 25000, 343 / 20000],
-        B' := 39211 / 100,
-        cert := { m := 784, r := 11 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100, 523 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3999 / 1000000, 5843 / 1000000, 8099 / 1000000, 10987 / 1000000, 14909 / 1000000, 999 / 50000],
+        B' := 76861 / 200,
+        cert := { m := 768, r := 61 / 100, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (49 / 25) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 })
+        ((1, 12), .pdd (31 / 25) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
@@ -8374,7 +13250,7 @@ def chain_15_G_i0_r5 : WIntervalChainRat := {
 
 theorem chain_15_G_i0_r5_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r5 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r5 = true := by
   decide +kernel
 
 def chain_15_G_i0_r6 : WIntervalChainRat := {
@@ -8382,7 +13258,7 @@ def chain_15_G_i0_r6 : WIntervalChainRat := {
   X := 132172200 / 383,
   Dcell := 73429,
   W_lo := 1 / 2,
-  W_hi := 4,
+  W_hi := 13 / 8,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
     ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
@@ -8399,13 +13275,13 @@ def chain_15_G_i0_r6 : WIntervalChainRat := {
         cert := { m := 840, r := 69 / 100, t := 4 }
       },
       closures := [
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8425,42 +13301,44 @@ def chain_15_G_i0_r6 : WIntervalChainRat := {
     {
       lamPrev := 419210000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 339 / 4000, 407 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000, 9269 / 1000000, 126807 / 10000000],
-        B' := 7819 / 20,
-        cert := { m := 781, r := 9 / 10, t := 6 }
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40, 183 / 2000, 11 / 100],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000, 109879 / 10000000, 29819 / 2000000],
+        B' := 7687 / 20,
+        cert := { m := 768, r := 7 / 10, t := 4 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (113 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (129 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (93 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (136 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (69 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (87 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (21 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (29 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (183 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (221 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((6, 6), .pdd (213 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 7), .pdd (287 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 8), .pdd (181 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 9), .pdd (437 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 5), .pdd (289 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 6), .pdd (193 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 7), .pdd (519 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 8), .pdd (131 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 4), .pdd (329 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 5), .pdd (242 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 6), .pdd (647 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (87) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (659 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (83 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (117 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (981 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (66 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (83 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (137 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (183 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (123 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (311 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (75 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (24) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (32) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (43) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (543 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (53 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (389 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (52) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (699 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     }
   ]
@@ -8468,7 +13346,7 @@ def chain_15_G_i0_r6 : WIntervalChainRat := {
 
 theorem chain_15_G_i0_r6_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r6 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r6 = true := by
   decide +kernel
 
 def chain_15_G_i0_r7 : WIntervalChainRat := {
@@ -8476,6 +13354,3725 @@ def chain_15_G_i0_r7 : WIntervalChainRat := {
   X := 885067500 / 121,
   Dcell := 1180090,
   W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 147 / 2000, 183 / 2000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 88391 / 10000000, 29697 / 2500000],
+        B' := 77359 / 200,
+        cert := { m := 773, r := 59 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (453 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (749 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (96 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (759 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (25 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (92 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i0_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i0_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 37 / 800, 3 / 50, 3 / 40],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 9999 / 2500000, 58431 / 10000000, 80991 / 10000000],
+        B' := 9253 / 25,
+        cert := { m := 740, r := 6 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (469 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (769 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (923 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (33 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (469 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (123 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (77 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (192 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (123 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (35 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (231 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (144 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i0_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i0_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 1 / 2,
+  W_hi := 13 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 37 / 800, 3 / 50],
+        ds := [347 / 5000000, 1913 / 1250000, 29559 / 10000000, 9999 / 2500000, 58431 / 10000000],
+        B' := 3151 / 8,
+        cert := { m := 787, r := 3 / 4, t := 6 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (291 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (407 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (531 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (331 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (583 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (163 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (53 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (133 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 5239800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 37 / 800, 3 / 50],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3999 / 1000000, 5843 / 1000000],
+        B' := 9503 / 25,
+        cert := { m := 760, r := 6 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (211 / 100) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (243 / 50) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i0_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w13_8 chain_15_G_i0_r9 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 20250000 / 33283,
+  Dcell := 225,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 95829 / 200,
+    cert := { m := 958, r := 29 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 46169 / 100,
+        cert := { m := 923, r := 19 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 88971 / 200,
+        cert := { m := 889, r := 71 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 237 / 4000, 147 / 2000, 361 / 4000, 197 / 2000, 129 / 1000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 4201 / 10,
+        cert := { m := 840, r := 1 / 5, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (71 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (421 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (569 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (361 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (901 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (271 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (803 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (54 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (69 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (939 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (139 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (94 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (639 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (137 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (233 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000, 611 / 4000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000, 19473 / 1000000, 53527 / 2000000],
+        B' := 15791 / 40,
+        cert := { m := 789, r := 11 / 20, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (29 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (42 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (107 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (89 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (227 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (273 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (158 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (178 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (367 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (509 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (649 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (391 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (199 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (155 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (108) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 24100000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000, 611 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 18 / 3125, 393 / 50000, 427 / 40000, 14507 / 1000000, 19473 / 1000000, 26763 / 1000000],
+        B' := 77377 / 200,
+        cert := { m := 773, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (173 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 49275000 / 2509,
+  Dcell := 5475,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94979 / 200,
+    cert := { m := 949, r := 79 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 44821 / 100,
+        cert := { m := 896, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 147 / 2000, 361 / 4000, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 82969 / 200,
+        cert := { m := 829, r := 69 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (409 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (63 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (62 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (393 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (177 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (77 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000, 19473 / 1000000],
+        B' := 19489 / 50,
+        cert := { m := 779, r := 14 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (219 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (119 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (35 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (119 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (33) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (189 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (447 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (511 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (332 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (81) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (189 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (155 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (101) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (123) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 9329500000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000, 129 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 18 / 3125, 393 / 50000, 427 / 40000, 14507 / 1000000, 19473 / 1000000],
+        B' := 77157 / 200,
+        cert := { m := 771, r := 57 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (27 / 20) { m := 779, r := 0, t := 1 } 390 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 84069 / 200,
+        cert := { m := 840, r := 69 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500, 361 / 4000, 217 / 2000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000, 106751 / 10000000, 9067 / 625000],
+        B' := 77127 / 200,
+        cert := { m := 771, r := 27 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (337 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (17 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (12) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (17) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (41 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (141 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (189 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (253 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (32) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (193 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (124 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (331 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (89 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (561 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (55 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (81 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (54) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (727 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 147 / 2000, 361 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 2653 / 312500, 22639 / 2000000],
+        B' := 19373 / 50,
+        cert := { m := 774, r := 23 / 25, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (453 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (749 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (397 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (191 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000, 37 / 500],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 37243 / 10000000, 28803 / 5000000, 78609 / 10000000],
+        B' := 74197 / 200,
+        cert := { m := 741, r := 97 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (24 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (787 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (189 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (337 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (63 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (157 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 5), .pdd (79 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (127 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (18) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (237 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (148 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i1_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 13 / 8,
+  W_hi := 31 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 91 / 2000, 237 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 28629 / 10000000, 38173 / 10000000, 28803 / 5000000],
+        B' := 39457 / 100,
+        cert := { m := 789, r := 7 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (104 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (136 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (677 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (387 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (149 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (833 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 5749500000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 91 / 2000, 237 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 931 / 250000, 18 / 3125],
+        B' := 76153 / 200,
+        cert := { m := 761, r := 53 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (11 / 5) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (511 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i1_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w31_16 chain_15_G_i1_r9 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 20250000 / 40373,
+  Dcell := 225,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 4777 / 10,
+    cert := { m := 955, r := 2 / 5, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 92049 / 200,
+        cert := { m := 920, r := 49 / 100, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 88681 / 200,
+        cert := { m := 886, r := 81 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 117 / 2000, 73 / 1000, 357 / 4000, 197 / 2000, 509 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 8373 / 20,
+        cert := { m := 837, r := 3 / 10, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (291 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (43 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (581 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (369 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (921 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (407 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (567 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (193 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (143 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (193 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (667 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (143 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (243 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000, 603 / 4000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000, 189723 / 10000000, 261293 / 10000000],
+        B' := 39487 / 100,
+        cert := { m := 789, r := 37 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (731 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (238 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (54 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (381 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (53) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (135 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (813 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (417 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (406 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (113) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 29601000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000, 603 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000, 3813 / 500000, 1049 / 100000, 13987 / 1000000, 4743 / 250000, 26129 / 1000000],
+        B' := 19349 / 50,
+        cert := { m := 773, r := 24 / 25, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (167 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 13), .pdd (179 / 100) { m := 789, r := 0, t := 1 } 395 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 49275000 / 2509,
+  Dcell := 5475,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94979 / 200,
+    cert := { m := 949, r := 79 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 44821 / 100,
+        cert := { m := 896, r := 21 / 50, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 73 / 1000, 357 / 4000, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 82969 / 200,
+        cert := { m := 829, r := 69 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (83 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (639 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (903 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (63 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (101 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (182 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (56 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000, 189723 / 10000000],
+        B' := 19557 / 50,
+        cert := { m := 782, r := 7 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (883 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (101 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (12) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (77 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (179 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (41 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (243 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (531 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (69) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (421 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (491 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (81) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (105) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (128) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 11188000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000, 509 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000, 3813 / 500000, 1049 / 100000, 13987 / 1000000, 4743 / 250000],
+        B' := 7743 / 20,
+        cert := { m := 774, r := 3 / 10, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (147 / 100) { m := 782, r := 0, t := 1 } 392 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 84069 / 200,
+        cert := { m := 840, r := 69 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000, 107 / 1000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000, 104903 / 10000000, 139871 / 10000000],
+        B' := 77361 / 200,
+        cert := { m := 773, r := 61 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (679 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (214 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (69 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (87 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (21) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (97 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (261 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (329 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (397 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (51 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (34) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (229 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (577 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (143 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (421 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (281 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (151 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 73 / 1000, 357 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 81819 / 10000000, 109093 / 10000000],
+        B' := 77603 / 200,
+        cert := { m := 776, r := 3 / 100, t := 2 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (23 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (759 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (56 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (76 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (102 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (807 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (133 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (98 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 4267200000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000, 357 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000, 3813 / 500000, 2109 / 200000],
+        B' := 1479 / 4,
+        cert := { m := 739, r := 1 / 2, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (27 / 20) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (281 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (589 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (899 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 8), .pdd (111 / 10) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 9), .pdd (66 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (69 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 7), .pdd (91 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 8), .pdd (113 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 9), .pdd (134 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000, 73 / 1000],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 2271 / 625000, 27491 / 5000000, 38131 / 5000000],
+        B' := 74349 / 200,
+        cert := { m := 743, r := 49 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (483 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (159 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (793 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (238 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (689 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (981 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (161 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (93 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (61 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i2_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 31 / 16,
+  W_hi := 9 / 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 181 / 4000, 117 / 2000],
+        ds := [347 / 5000000, 1913 / 1250000, 353 / 125000, 18827 / 5000000, 27491 / 5000000],
+        B' := 3161 / 8,
+        cert := { m := 790, r := 1 / 4, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (3) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (137 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (341 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (99 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (61 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (851 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (111 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6191000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 181 / 4000, 117 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3633 / 1000000, 2749 / 500000],
+        B' := 76259 / 200,
+        cert := { m := 762, r := 59 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (227 / 100) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (133 / 25) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i2_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w9_4 chain_15_G_i2_r9 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 93750 / 221,
+  Dcell := 225,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 11911 / 25,
+    cert := { m := 952, r := 22 / 25, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 91797 / 200,
+        cert := { m := 917, r := 97 / 100, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 8843 / 20,
+        cert := { m := 884, r := 3 / 10, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 231 / 4000, 9 / 125, 351 / 4000, 197 / 2000, 251 / 2000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 83479 / 200,
+        cert := { m := 834, r := 79 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (22 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (119 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (151 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (471 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (419 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (113 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (591 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (101 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (174 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (127 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000, 297 / 2000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000, 184781 / 10000000, 126027 / 5000000],
+        B' := 9883 / 25,
+        cert := { m := 790, r := 16 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (737 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (397 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (551 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (703 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (423 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (44) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (428 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (119) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 37159000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000, 297 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000, 1479 / 200000, 10063 / 1000000, 13719 / 1000000, 9239 / 500000, 5041 / 200000],
+        B' := 15497 / 40,
+        cert := { m := 774, r := 17 / 20, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (33 / 20) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .pdd (89 / 50) { m := 790, r := 0, t := 1 } 396 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 492750000 / 29587,
+  Dcell := 5475,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94731 / 200,
+    cert := { m := 947, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 17879 / 40,
+        cert := { m := 893, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 9 / 125, 351 / 4000, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 82721 / 200,
+        cert := { m := 827, r := 21 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (329 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (929 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (421 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (759 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (117 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (33 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000, 184781 / 10000000],
+        B' := 19567 / 50,
+        cert := { m := 782, r := 17 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (157 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (183 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (21) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (249 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (276 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (359 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (438 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (102) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (423 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (110) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (134) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 13548000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000, 251 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000, 1479 / 200000, 10063 / 1000000, 13719 / 1000000, 9239 / 500000],
+        B' := 7747 / 20,
+        cert := { m := 774, r := 7 / 10, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (143 / 100) { m := 782, r := 0, t := 1 } 392 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 132172200 / 383,
+  Dcell := 73429,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 462,
+    cert := { m := 924, r := 0, t := 1 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 84069 / 200,
+        cert := { m := 840, r := 69 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000, 12579 / 1250000, 137193 / 10000000],
+        B' := 9701 / 25,
+        cert := { m := 776, r := 2 / 25, t := 2 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (171 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (21 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (141 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (89 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (169 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (204 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (133 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (71 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (477 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (601 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (149 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (219 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (117 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (393 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 5648000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000, 211 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000, 1479 / 200000, 10063 / 1000000, 13719 / 1000000],
+        B' := 7603 / 20,
+        cert := { m := 760, r := 3 / 10, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (32 / 25) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 9 / 125, 351 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 19317 / 2500000, 4121 / 400000],
+        B' := 3111 / 8,
+        cert := { m := 777, r := 3 / 4, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (473 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (391 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (23 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (78 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (841 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (139 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (102 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 4784700000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125, 351 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000, 1479 / 200000, 10063 / 1000000],
+        B' := 74177 / 200,
+        cert := { m := 741, r := 77 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (71 / 50) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (299 / 100) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (158 / 25) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (497 / 50) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((4, 8), .pdd (121 / 10) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((4, 9), .pdd (143 / 10) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (157 / 10) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((5, 7), .pdd (41 / 2) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((5, 8), .pdd (25) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((5, 9), .pdd (147 / 5) { m := 777, r := 0, t := 1 } 389 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000, 9 / 125],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 35433 / 10000000, 52397 / 10000000, 1479 / 200000],
+        B' := 14901 / 40,
+        cert := { m := 745, r := 1 / 20, t := 2 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (487 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (641 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (799 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (141 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (66 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (33 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (191 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (251 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i3_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 9 / 4,
+  W_hi := 43 / 16,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 231 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 13927 / 5000000, 37139 / 10000000, 52397 / 10000000],
+        B' := 79139 / 200,
+        cert := { m := 791, r := 39 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (303 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (172 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (81 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (156 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (871 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (57 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6677800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 231 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5239 / 1000000],
+        B' := 76369 / 200,
+        cert := { m := 763, r := 69 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (47 / 20) { m := 791, r := 0, t := 1 } 396 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (111 / 20) { m := 791, r := 0, t := 1 } 396 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i3_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w43_16 chain_15_G_i3_r9 = true := by
+  decide +kernel
+
+def caps_15_w23_8_pairs : List (ℕ × ℕ) :=
+  [(9, 800), (91, 4000), (27, 800), (9, 200), (229, 4000), (287, 4000), (349, 4000), (419, 4000), (499, 4000), (591, 4000), (701, 4000), (841, 4000), (103, 400), (0, 1)]
+def caps_15_w23_8 : List ℚ := ratCapsToList caps_15_w23_8_pairs
+theorem caps_15_w23_8_ok : checkRatCapsNatDyadic 15 2048 23 8 caps_15_w23_8_pairs = true := by
+  decide +kernel
+
+def chain_15_G_i4_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 4050000 / 13301,
+  Dcell := 225,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 94791 / 200,
+    cert := { m := 947, r := 91 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 913 / 2,
+        cert := { m := 913, r := 0, t := 1 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 87933 / 200,
+        cert := { m := 879, r := 33 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 229 / 4000, 287 / 4000, 349 / 4000, 197 / 2000, 499 / 4000, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 41491 / 100,
+        cert := { m := 829, r := 41 / 50, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (151 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (767 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (957 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (57 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (211 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (57 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (29 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (599 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (151 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (102 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (71 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (76 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (259 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000, 499 / 4000, 591 / 4000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 50097 / 10000000, 37153 / 5000000, 3963 / 400000, 67193 / 5000000, 183581 / 10000000, 125337 / 5000000],
+        B' := 78699 / 200,
+        cert := { m := 786, r := 99 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (737 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (81 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (281 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (717 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (863 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (224 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (871 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (121) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 40591000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000, 499 / 4000, 591 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5009 / 1000000, 743 / 100000, 9907 / 1000000, 6719 / 500000, 9179 / 500000, 25067 / 1000000],
+        B' := 77121 / 200,
+        cert := { m := 771, r := 21 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (69 / 50) { m := 786, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .pdd (151 / 100) { m := 786, r := 0, t := 1 } 394 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i4_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 98550000 / 6653,
+  Dcell := 5475,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 23639 / 50,
+    cert := { m := 945, r := 14 / 25, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 89219 / 200,
+        cert := { m := 892, r := 19 / 100, t := 4 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 287 / 4000, 349 / 4000, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 41273 / 100,
+        cert := { m := 825, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (43 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (663 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (234 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (77 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (119 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (167 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000, 499 / 4000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 35433 / 10000000, 50097 / 10000000, 37153 / 5000000, 3963 / 400000, 67193 / 5000000, 183581 / 10000000],
+        B' := 9777 / 25,
+        cert := { m := 782, r := 4 / 25, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (16) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (93 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (213 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (253 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (282 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (366 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (447 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (104) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (431 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (112) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (137) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 14718000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000, 499 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5009 / 1000000, 743 / 100000, 9907 / 1000000, 6719 / 500000, 9179 / 500000],
+        B' := 38709 / 100,
+        cert := { m := 774, r := 9 / 50, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (69 / 50) { m := 782, r := 0, t := 1 } 392 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i4_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 264344400 / 803,
+  Dcell := 73429,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 9233 / 20,
+    cert := { m := 923, r := 3 / 10, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 41999 / 100,
+        cert := { m := 839, r := 49 / 50, t := 6 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 50097 / 10000000, 37153 / 5000000, 3963 / 400000, 67193 / 5000000],
+        B' := 19413 / 50,
+        cert := { m := 776, r := 13 / 25, t := 4 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (171 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (53 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (143 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (18) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (109 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (27) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (341 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (411 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (269 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (36) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (242 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (61) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (152 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (223 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (298 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (401 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 6096100000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000, 419 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5009 / 1000000, 743 / 100000, 9907 / 1000000, 6719 / 500000],
+        B' := 76073 / 200,
+        cert := { m := 760, r := 73 / 100, t := 8 }
+      },
+      closures := [
+        ((1, 12), .pdd (129 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i4_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 287 / 4000, 349 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 9471 / 1250000, 4041 / 400000],
+        B' := 77833 / 200,
+        cert := { m := 778, r := 33 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (477 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (787 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (58 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (431 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (141 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (207 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 4976000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000, 349 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5009 / 1000000, 743 / 100000, 9907 / 1000000],
+        B' := 3713 / 10,
+        cert := { m := 742, r := 3 / 5, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (36 / 25) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (61 / 20) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (647 / 100) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (103 / 10) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 8), .pdd (25 / 2) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 9), .pdd (73 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (83 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 7), .pdd (43 / 2) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 8), .pdd (261 / 10) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 9), .pdd (61 / 2) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i4_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000, 287 / 4000],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 35433 / 10000000, 50097 / 10000000, 18703 / 2500000],
+        B' := 14911 / 40,
+        cert := { m := 745, r := 11 / 20, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (487 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (641 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (799 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (179 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (167 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (96 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (253 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (158 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i4_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 43 / 16,
+  W_hi := 23 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 229 / 4000],
+        ds := [347 / 5000000, 1913 / 1250000, 13927 / 5000000, 37139 / 10000000, 50097 / 10000000],
+        B' := 39603 / 100,
+        cert := { m := 792, r := 3 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (303 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (172 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (633 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (221 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (23 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 6984400000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 229 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 5009 / 1000000],
+        B' := 76437 / 200,
+        cert := { m := 764, r := 37 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (239 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (142 / 25) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i4_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w23_8 chain_15_G_i4_r9 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 20250000 / 77239,
+  Dcell := 225,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 47283 / 100,
+    cert := { m := 945, r := 33 / 50, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 3643 / 8,
+        cert := { m := 910, r := 3 / 4, t := 8 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 21927 / 50,
+        cert := { m := 877, r := 2 / 25, t := 2 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 57 / 1000, 71 / 1000, 347 / 4000, 197 / 2000, 99 / 800, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 82757 / 200,
+        cert := { m := 827, r := 57 / 100, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (76 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (9 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (152 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (773 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (241 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (583 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (117 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (152 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (153 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (207 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (182 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (78 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (53 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800, 587 / 4000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000, 2811 / 156250, 49767 / 2000000],
+        B' := 78633 / 200,
+        cert := { m := 786, r := 33 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (737 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (413 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (573 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (731 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (88) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (229 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (446 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (124) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 45114000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800, 587 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 7167 / 1000000, 4949 / 500000, 6599 / 500000, 1799 / 100000, 24883 / 1000000],
+        B' := 15411 / 40,
+        cert := { m := 770, r := 11 / 20, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (131 / 100) { m := 786, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .pdd (36 / 25) { m := 786, r := 0, t := 1 } 394 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 82125000 / 6439,
+  Dcell := 5475,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 94331 / 200,
+    cert := { m := 943, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 17799 / 40,
+        cert := { m := 889, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 71 / 1000, 347 / 4000, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 82321 / 200,
+        cert := { m := 823, r := 21 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (22 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (339 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (957 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (133 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (433 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (781 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (12) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (17) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000, 2811 / 156250],
+        B' := 78139 / 200,
+        cert := { m := 781, r := 39 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (161 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (94 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (43 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (51 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (115 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (747 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (456 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (106) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (442 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (115) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (140) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 16238000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125, 99 / 800],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 7167 / 1000000, 4949 / 500000, 6599 / 500000, 1799 / 100000],
+        B' := 77341 / 200,
+        cert := { m := 773, r := 41 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (13 / 10) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 413038125 / 1331,
+  Dcell := 73429,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 92241 / 200,
+    cert := { m := 922, r := 41 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 83909 / 200,
+        cert := { m := 839, r := 9 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000, 98989 / 10000000, 65993 / 5000000],
+        B' := 1942 / 5,
+        cert := { m := 776, r := 4 / 5, t := 6 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (171 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (107 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (103 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (138 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (349 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (421 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (273 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (73 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (491 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (309 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (31) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (91 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (304 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (409 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 6590900000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000, 13 / 125],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 7167 / 1000000, 4949 / 500000, 6599 / 500000],
+        B' := 38051 / 100,
+        cert := { m := 761, r := 1 / 50, t := 2 }
+      },
+      closures := [
+        ((1, 12), .pdd (32 / 25) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000],
+    B' := 1787 / 4,
+    cert := { m := 893, r := 1 / 2, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 10745000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 71 / 1000, 347 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 2901 / 1000000, 38681 / 10000000, 2063 / 400000, 36971 / 5000000, 24843 / 2500000],
+        B' := 15579 / 40,
+        cert := { m := 778, r := 19 / 20, t := 6 }
+      },
+      closures := [
+        ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (161 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (161 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (219 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (173 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (143 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (21) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 5183700000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000, 347 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 7167 / 1000000, 9937 / 1000000],
+        B' := 14869 / 40,
+        cert := { m := 743, r := 9 / 20, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (147 / 100) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (78 / 25) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (166 / 25) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (53 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 8), .pdd (64 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 9), .pdd (15) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (87 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 7), .pdd (112 / 5) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 8), .pdd (271 / 10) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 9), .pdd (63 / 2) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r7_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r7 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r8 : WIntervalChainRat := {
+  r := 8,
+  X := 244469385000 / 1093,
+  Dcell := 27163265,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000],
+    B' := 86131 / 200,
+    cert := { m := 861, r := 31 / 100, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 946410000000000000000000000,
+      nextRow := {
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 71 / 1000],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 35433 / 10000000, 9791 / 2000000, 8959 / 1250000],
+        B' := 37327 / 100,
+        cert := { m := 746, r := 27 / 50, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (487 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (641 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (799 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (361 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (84 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (69 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (197 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (259 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (323 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r8_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r8 = true := by
+  decide +kernel
+
+def chain_15_G_i5_r9 : WIntervalChainRat := {
+  r := 9,
+  X := 14416259765625 / 34,
+  Dcell := 38443359375,
+  W_lo := 23 / 8,
+  W_hi := 25 / 8,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000],
+    B' := 44201 / 100,
+    cert := { m := 884, r := 1 / 50, t := 2 }
+  },
+  steps := [
+    {
+      lamPrev := 3209800000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (303 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (172 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (207 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (319 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (891 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (58 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    },
+    {
+      lamPrev := 7171400000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (121 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (577 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i5_r9_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w25_8 chain_15_G_i5_r9 = true := by
+  decide +kernel
+
+def chain_15_G_i6_r4 : WIntervalChainRat := {
+  r := 4,
+  X := 20250000 / 93677,
+  Dcell := 225,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112, 5 / 48],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000, 175719 / 10000000],
+    B' := 94277 / 200,
+    cert := { m := 942, r := 77 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 1851300000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 7 / 400, 11 / 400, 11 / 250, 113 / 2000, 131 / 2000, 147 / 2000, 23 / 250, 5 / 48],
+        ds := [347 / 5000000, 1247 / 5000000, 453 / 500000, 8999 / 5000000, 7167 / 2500000, 1529 / 400000, 50967 / 10000000, 67957 / 10000000, 5837 / 625000, 124523 / 10000000],
+        B' := 45393 / 100,
+        cert := { m := 907, r := 43 / 50, t := 6 }
+      },
+      closures := [
+        ((3, 11), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (9 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (137 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (191 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (107 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (16 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (251 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (21 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (631 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (279 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (549 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (913 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 180620000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 11 / 500, 17 / 500, 51 / 1000, 63 / 1000, 147 / 2000, 97 / 1000, 97 / 1000, 23 / 200],
+        ds := [347 / 5000000, 661 / 2000000, 7679 / 5000000, 25761 / 10000000, 8587 / 2500000, 22899 / 5000000, 12213 / 2000000, 81421 / 10000000, 54281 / 5000000, 9539 / 625000],
+        B' := 87419 / 200,
+        cert := { m := 874, r := 19 / 100, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (13 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (281 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (239 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (989 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (291 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (99 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (149 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (379 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (157 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (67 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (107 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 19133000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 57 / 1000, 7 / 100, 17 / 200, 197 / 2000, 97 / 800, 53 / 400],
+        ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
+        B' := 20617 / 50,
+        cert := { m := 824, r := 17 / 25, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (76 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (9 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (152 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (773 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (241 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (601 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (889 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (12) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (153 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (639 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (161 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (109 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (551 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (194 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (83 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (283 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 705330000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800, 23 / 160],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000, 34377 / 2000000, 59619 / 2500000],
+        B' := 78749 / 200,
+        cert := { m := 787, r := 49 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (737 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (218 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (303 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (386 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (93) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 3), .pdd (493 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 4), .pdd (959 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((10, 5), .pdd (133) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 59093000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800, 23 / 160],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 6603 / 1000000, 9299 / 1000000, 6357 / 500000, 4297 / 250000, 23847 / 1000000],
+        B' := 7717 / 20,
+        cert := { m := 771, r := 7 / 10, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (13 / 10) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((1, 13), .pdd (143 / 100) { m := 787, r := 0, t := 1 } 394 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i6_r4_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r4 = true := by
+  decide +kernel
+
+def chain_15_G_i6_r5 : WIntervalChainRat := {
+  r := 5,
+  X := 61593750 / 5857,
+  Dcell := 5475,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16, 9 / 112],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000, 10203 / 1000000],
+    B' := 47021 / 100,
+    cert := { m := 940, r := 21 / 50, t := 4 }
+  },
+  steps := [
+    {
+      lamPrev := 791570000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 112, 1 / 50, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 147 / 2000, 97 / 1000],
+        ds := [347 / 5000000, 1247 / 5000000, 12809 / 10000000, 20749 / 10000000, 13833 / 5000000, 4611 / 1250000, 1537 / 312500, 65579 / 10000000, 160253 / 10000000],
+        B' := 17741 / 40,
+        cert := { m := 887, r := 1 / 20, t := 2 }
+      },
+      closures := [
+        ((3, 11), .pdd (179 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (193 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (14 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (97 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (141 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (481 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (763 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (139 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (363 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (14) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 22563000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 7 / 100, 17 / 200, 97 / 1000, 59 / 500],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
+        B' := 10254 / 25,
+        cert := { m := 820, r := 8 / 25, t := 4 }
+      },
+      closures := [
+        ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (453 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (349 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (493 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (137 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (114 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (821 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (63 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (89 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 263770000000000000000000000,
+      nextRow := {
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000, 34377 / 2000000],
+        B' := 78191 / 200,
+        cert := { m := 781, r := 91 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (289 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (321 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (617 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (89 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (161 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (94 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (43 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (51 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (607 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (789 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (963 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (112) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (943 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (122) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (149) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 20384000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500, 97 / 800],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 6603 / 1000000, 9299 / 1000000, 6357 / 500000, 4297 / 250000],
+        B' := 77393 / 200,
+        cert := { m := 773, r := 93 / 100, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (127 / 100) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i6_r5_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r5 = true := by
+  decide +kernel
+
+def chain_15_G_i6_r6 : WIntervalChainRat := {
+  r := 6,
+  X := 6608610000 / 23437,
+  Dcell := 73429,
+  W_lo := 25 / 8,
+  W_hi := 4,
+  initRow := {
+    Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144, 1 / 16],
+    ds := [347 / 5000000, 1247 / 5000000, 5131 / 10000000, 9039 / 10000000, 373 / 250000, 5991 / 2500000, 38267 / 10000000, 30861 / 5000000],
+    B' := 92097 / 200,
+    cert := { m := 920, r := 97 / 100, t := 6 }
+  },
+  steps := [
+    {
+      lamPrev := 108320000000000000000000000000,
+      nextRow := {
+        Rs := [1 / 240, 1 / 100, 3 / 125, 17 / 500, 49 / 1000, 23 / 400, 147 / 2000, 91 / 1000],
+        ds := [347 / 5000000, 661 / 2000000, 181 / 100000, 12067 / 5000000, 36857 / 10000000, 49143 / 10000000, 83831 / 10000000, 57569 / 5000000],
+        B' := 41883 / 100,
+        cert := { m := 837, r := 33 / 50, t := 4 }
+      },
+      closures := [
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (134 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (877 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (13) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (917 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (179 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (389 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (74 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 419210000000000000000000000,
+      nextRow := {
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000, 9299 / 1000000, 127147 / 10000000],
+        B' := 77809 / 200,
+        cert := { m := 778, r := 9 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (171 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (107 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (106 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (57 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (359 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (433 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (287 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (192 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (258 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (65) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 4), .pdd (327 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (481 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (321 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (432 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 7905100000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200, 51 / 500],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 6603 / 1000000, 9299 / 1000000, 6357 / 500000],
+        B' := 76231 / 200,
+        cert := { m := 762, r := 31 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (13 / 10) { m := 778, r := 0, t := 1 } 390 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
+      ]
+    }
+  ]
+}
+
+theorem chain_15_G_i6_r6_ok :
+    checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r6 = true := by
+  decide +kernel
+
+def chain_15_G_i6_r7 : WIntervalChainRat := {
+  r := 7,
+  X := 885067500 / 121,
+  Dcell := 1180090,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80, 7 / 144],
@@ -8487,49 +17084,81 @@ def chain_15_G_i0_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 339 / 4000],
-        ds := [347 / 5000000, 3857 / 5000000, 28723 / 10000000, 19149 / 5000000, 6383 / 1250000, 34043 / 5000000, 9269 / 1000000],
-        B' := 9771 / 25,
-        cert := { m := 781, r := 17 / 25, t := 4 }
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 7 / 100, 17 / 200],
+        ds := [347 / 5000000, 3857 / 5000000, 14469 / 5000000, 7717 / 2000000, 51447 / 10000000, 68597 / 10000000, 9299 / 1000000],
+        B' := 39059 / 100,
+        cert := { m := 781, r := 9 / 50, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
         ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (623 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (847 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((6, 6), .pdd (253 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 7), .pdd (209 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 8), .pdd (123 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 9), .pdd (167 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 5), .pdd (463 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 6), .pdd (229 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 7), .pdd (151 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((7, 8), .pdd (111 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 6), .pdd (251 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (829 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (83 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 5), .pdd (23 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 6), .pdd (909 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 7), .pdd (15) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((7, 8), .pdd (221 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 6015800000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100, 17 / 200],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000, 6603 / 1000000, 9299 / 1000000],
+        B' := 74567 / 200,
+        cert := { m := 745, r := 67 / 100, t := 4 }
+      },
+      closures := [
+        ((1, 12), .pdd (157 / 100) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (169 / 50) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (727 / 100) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (12) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 8), .pdd (71 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 9), .pdd (82 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (201 / 10) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 7), .pdd (126 / 5) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 8), .pdd (30) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 9), .pdd (69 / 2) { m := 781, r := 0, t := 1 } 391 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_G_i0_r7_ok :
+theorem chain_15_G_i6_r7_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r7 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r7 = true := by
   decide +kernel
 
-def chain_15_G_i0_r8 : WIntervalChainRat := {
+def chain_15_G_i6_r8 : WIntervalChainRat := {
   r := 8,
   X := 244469385000 / 1093,
   Dcell := 27163265,
-  W_lo := 1 / 2,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176, 3 / 80],
@@ -8541,49 +17170,50 @@ def chain_15_G_i0_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000],
-        B' := 9291 / 25,
-        cert := { m := 743, r := 7 / 25, t := 4 }
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 7 / 100],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 35433 / 10000000, 9791 / 2000000, 66033 / 10000000],
+        B' := 74777 / 200,
+        cert := { m := 747, r := 77 / 100, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (89 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (52 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (357 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (429 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (491 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (323 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (161 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .pdd (967 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (487 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (641 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (799 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (361 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (68 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (17) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((6, 6), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 7), .pdd (102 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 8), .pdd (269 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((6, 9), .pdd (67 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((5, 8), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (84 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((6, 6), .pdd (71 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 7), .pdd (203 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 8), .pdd (267 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((6, 9), .pdd (333 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_G_i0_r8_ok :
+theorem chain_15_G_i6_r8_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r8 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r8 = true := by
   decide +kernel
 
-def chain_15_G_i0_r9 : WIntervalChainRat := {
+def chain_15_G_i6_r9 : WIntervalChainRat := {
   r := 9,
   X := 14416259765625 / 34,
   Dcell := 38443359375,
-  W_lo := 1 / 2,
+  W_lo := 25 / 8,
   W_hi := 4,
   initRow := {
     Rs := [1 / 240, 1 / 112, 3 / 208, 1 / 48, 5 / 176],
@@ -8595,57 +17225,58 @@ def chain_15_G_i0_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [347 / 5000000, 1913 / 1250000, 343 / 125000, 36587 / 10000000, 48783 / 10000000],
-        B' := 79291 / 200,
-        cert := { m := 792, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
       },
       closures := [
         ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (307 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (139 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .pdd (693 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (643 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (449 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (117 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 })
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (303 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (172 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (207 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (319 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (891 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (58 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
       ]
     },
     {
-      lamPrev := 7390600000000000000000000,
+      lamPrev := 7171400000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000],
-        B' := 38273 / 100,
-        cert := { m := 765, r := 23 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (123 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (591 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 })
+        ((1, 12), .pdd (121 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (577 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_G_i0_r9_ok :
+theorem chain_15_G_i6_r9_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i0_r9 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w4_1 chain_15_G_i6_r9 = true := by
   decide +kernel
 
-def chain_15_G_i1_r4 : WIntervalChainRat := {
+def chain_15_G_i7_r4 : WIntervalChainRat := {
   r := 4,
   X := 4050000 / 35189,
   Dcell := 225,
@@ -8699,10 +17330,10 @@ def chain_15_G_i1_r4 : WIntervalChainRat := {
         ((2, 13), .pdd (17 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (58 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (141 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (94 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((4, 11), .pdd (99 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 8), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 9), .pdd (122 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8726,26 +17357,27 @@ def chain_15_G_i1_r4 : WIntervalChainRat := {
     {
       lamPrev := 19133000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 197 / 2000, 59 / 500, 53 / 400],
+        Rs := [1 / 240, 29 / 2000, 29 / 1000, 11 / 250, 57 / 1000, 279 / 4000, 21 / 250, 197 / 2000, 473 / 4000, 53 / 400],
         ds := [347 / 5000000, 3857 / 5000000, 25227 / 10000000, 4291 / 1250000, 45771 / 10000000, 15257 / 2500000, 81371 / 10000000, 21699 / 2000000, 144661 / 10000000, 96441 / 5000000],
         B' := 40761 / 100,
         cert := { m := 815, r := 11 / 50, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (87 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 9), .pdd (191 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (297 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (149 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (189 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (118 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (227 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (613 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (779 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .pdd (971 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (76 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (9 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (152 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (773 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (241 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 6), .pdd (121 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 7), .pdd (224 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 8), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8758,9 +17390,9 @@ def chain_15_G_i1_r4 : WIntervalChainRat := {
         ((8, 5), .pdd (59 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 6), .pdd (201 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 7), .pdd (297 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 4), .pdd (423 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 5), .pdd (181 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 6), .pdd (154 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 4), .pdd (42 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (18) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (153 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 4), .pdd (73 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 5), .pdd (313 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
@@ -8768,44 +17400,58 @@ def chain_15_G_i1_r4 : WIntervalChainRat := {
     {
       lamPrev := 705330000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500, 279 / 2000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000, 221427 / 10000000],
-        B' := 15667 / 40,
-        cert := { m := 783, r := 7 / 20, t := 4 }
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000, 43813 / 2000000],
+        B' := 78283 / 200,
+        cert := { m := 782, r := 83 / 100, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (101 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (233 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .pdd (66 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (429 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (243 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (371 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (859 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (967 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((8, 4), .pdd (232 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 5), .pdd (129 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 6), .pdd (411 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (99) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .pdd (39 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (231 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (131 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (241 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (557 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (737 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (48 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (109 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (461 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (64) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (408 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (983 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 3), .pdd (547 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 4), .pdd (106) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((10, 5), .pdd (148) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 81368000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000, 279 / 2000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 4867 / 1000000, 649 / 100000, 4381 / 500000, 5887 / 500000, 1593 / 100000, 10953 / 500000],
+        B' := 15341 / 40,
+        cert := { m := 767, r := 1 / 20, t := 2 }
+      },
+      closures := [
+        ((1, 12), .pdd (493 / 500) { m := 782, r := 0, t := 1 } 392 1 5 10),
+        ((1, 13), .pdd (111 / 100) { m := 782, r := 0, t := 1 } 392 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_G_i1_r4_ok :
+theorem chain_15_G_i7_r4_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r4 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r4 = true := by
   decide +kernel
 
-def chain_15_G_i1_r5 : WIntervalChainRat := {
+def chain_15_G_i7_r5 : WIntervalChainRat := {
   r := 5,
   X := 492750000 / 88007,
   Dcell := 5475,
@@ -8850,25 +17496,25 @@ def chain_15_G_i1_r5 : WIntervalChainRat := {
     {
       lamPrev := 22563000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250, 97 / 1000, 59 / 500],
-        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 180581 / 10000000],
-        B' := 40543 / 100,
-        cert := { m := 810, r := 43 / 50, t := 6 }
+        Rs := [1 / 240, 29 / 2000, 53 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250, 97 / 1000, 473 / 4000],
+        ds := [347 / 5000000, 3857 / 5000000, 9839 / 5000000, 7223 / 2000000, 24077 / 5000000, 32103 / 5000000, 85609 / 10000000, 57073 / 5000000, 5717 / 312500],
+        B' := 81067 / 200,
+        cert := { m := 810, r := 67 / 100, t := 4 }
       },
       closures := [
         ((2, 12), .pdd (83 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (99 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (311 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (61 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (17 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (447 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (89 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (503 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (701 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .pdd (919 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .pdd (561 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (359 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (507 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (353 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (463 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 6), .pdd (457 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 7), .pdd (176 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 8), .pdd (993 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8880,50 +17526,69 @@ def chain_15_G_i1_r5 : WIntervalChainRat := {
         ((8, 5), .pdd (879 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 6), .pdd (79 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 7), .pdd (122 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 4), .pdd (277 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 5), .pdd (129 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((9, 6), .pdd (116 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((9, 4), .pdd (11 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 5), .pdd (64 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((9, 6), .pdd (231 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     },
     {
-      lamPrev := 263770000000000000000000000,
+      lamPrev := 260360000000000000000000000,
       nextRow := {
-        Rs := [1 / 125, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000, 59 / 500],
-        ds := [2559 / 10000000, 2211 / 1250000, 24637 / 10000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000, 158941 / 10000000],
-        B' := 9709 / 25,
-        cert := { m := 776, r := 18 / 25, t := 4 }
+        Rs := [1 / 125, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [2559 / 10000000, 907 / 500000, 24857 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000, 79653 / 5000000],
+        B' := 38799 / 100,
+        cert := { m := 775, r := 49 / 50, t := 6 }
       },
       closures := [
-        ((1, 13), .pdd (153 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (129 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (291 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (311 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (897 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((8, 4), .pdd (323 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .pdd (77 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (257 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (29 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (161 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (269 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (619 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (447 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (51 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (121 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (81 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (94 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (108 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (128 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((8, 4), .pdd (647 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 5), .pdd (84) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((8, 6), .pdd (102) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (120) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((8, 7), .pdd (119) { m := 794, r := 0, t := 1 } 397 0 0 1)
+      ]
+    },
+    {
+      lamPrev := 25783000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10, 473 / 4000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 4867 / 1000000, 649 / 100000, 4381 / 500000, 5887 / 500000, 1593 / 100000],
+        B' := 384,
+        cert := { m := 768, r := 0, t := 1 }
+      },
+      closures := [
+        ((1, 12), .pdd (927 / 1000) { m := 775, r := 0, t := 1 } 388 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_G_i1_r5_ok :
+theorem chain_15_G_i7_r5_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r5 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r5 = true := by
   decide +kernel
 
-def chain_15_G_i1_r6 : WIntervalChainRat := {
+def chain_15_G_i7_r6 : WIntervalChainRat := {
   r := 6,
   X := 330430500 / 2201,
   Dcell := 73429,
@@ -8945,13 +17610,13 @@ def chain_15_G_i1_r6 : WIntervalChainRat := {
         cert := { m := 828, r := 1 / 5, t := 4 }
       },
       closures := [
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .pdd (37 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (9 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .pdd (147 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (419 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((4, 11), .pdd (547 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (117 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 8), .pdd (383 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 9), .pdd (283 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -8971,30 +17636,31 @@ def chain_15_G_i1_r6 : WIntervalChainRat := {
     {
       lamPrev := 419210000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000, 21 / 250, 399 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65469 / 10000000, 21823 / 2500000, 11639 / 1000000],
-        B' := 77167 / 200,
-        cert := { m := 771, r := 67 / 100, t := 6 }
+        Rs := [3 / 500, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250, 1 / 10],
+        ds := [1439 / 10000000, 18907 / 10000000, 2521 / 1000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000, 21907 / 2500000, 29437 / 2500000],
+        B' := 38551 / 100,
+        cert := { m := 771, r := 1 / 50, t := 2 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (113 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (129 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (93 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (136 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (69 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (87 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (21 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (29 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (183 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (221 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (56 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (64 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (72 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (231 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (27 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (171 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (863 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (52 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (61 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (107 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (91 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (219 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
         ((6, 6), .pdd (213 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 7), .pdd (287 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 8), .pdd (181 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -9003,21 +17669,21 @@ def chain_15_G_i1_r6 : WIntervalChainRat := {
         ((7, 6), .pdd (79 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((7, 7), .pdd (531 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((7, 8), .pdd (669 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 4), .pdd (174 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 5), .pdd (256 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 6), .pdd (342 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((8, 7), .pdd (919 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
+        ((8, 4), .pdd (173 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 5), .pdd (254 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 6), .pdd (679 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((8, 7), .pdd (913 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
     }
   ]
 }
 
-theorem chain_15_G_i1_r6_ok :
+theorem chain_15_G_i7_r6_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r6 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r6 = true := by
   decide +kernel
 
-def chain_15_G_i1_r7 : WIntervalChainRat := {
+def chain_15_G_i7_r7 : WIntervalChainRat := {
   r := 7,
   X := 53104050000 / 11009,
   Dcell := 1180090,
@@ -9033,26 +17699,26 @@ def chain_15_G_i1_r7 : WIntervalChainRat := {
     {
       lamPrev := 10745000000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 227 / 4000, 279 / 4000, 21 / 250],
+        Rs := [1 / 240, 29 / 2000, 63 / 2000, 11 / 250, 113 / 2000, 279 / 4000, 21 / 250],
         ds := [347 / 5000000, 3857 / 5000000, 7099 / 2500000, 18931 / 5000000, 50483 / 10000000, 67311 / 10000000, 22437 / 2500000],
         B' := 3883 / 10,
         cert := { m := 776, r := 3 / 5, t := 6 }
       },
       closures := [
         ((2, 12), .pdd (48 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
         ((3, 9), .pdd (19 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 10), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((3, 11), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
         ((4, 8), .pdd (151 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 9), .pdd (411 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((4, 10), .pdd (53 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (623 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (847 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 7), .pdd (427 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (627 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (853 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .pdd (11) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 6), .pdd (253 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 7), .pdd (209 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 8), .pdd (123 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -9062,16 +17728,48 @@ def chain_15_G_i1_r7 : WIntervalChainRat := {
         ((7, 7), .pdd (31 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((7, 8), .pdd (227 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1)
       ]
+    },
+    {
+      lamPrev := 6723000000000000000000000,
+      nextRow := {
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000, 21 / 250],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 4867 / 1000000, 649 / 100000, 4381 / 500000],
+        B' := 37033 / 100,
+        cert := { m := 740, r := 33 / 50, t := 6 }
+      },
+      closures := [
+        ((1, 12), .pdd (5 / 4) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (257 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (267 / 50) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((3, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (799 / 100) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 8), .pdd (10) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 9), .pdd (12) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((4, 10), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (25 / 2) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 7), .pdd (84 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 8), .pdd (106 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 9), .pdd (127 / 5) { m := 776, r := 0, t := 1 } 389 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
+      ]
     }
   ]
 }
 
-theorem chain_15_G_i1_r7_ok :
+theorem chain_15_G_i7_r7_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r7 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r7 = true := by
   decide +kernel
 
-def chain_15_G_i1_r8 : WIntervalChainRat := {
+def chain_15_G_i7_r8 : WIntervalChainRat := {
   r := 8,
   X := 407448975000 / 1897,
   Dcell := 27163265,
@@ -9087,30 +17785,31 @@ def chain_15_G_i1_r8 : WIntervalChainRat := {
     {
       lamPrev := 946410000000000000000000000,
       nextRow := {
-        Rs := [3 / 500, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000, 279 / 4000],
-        ds := [1439 / 10000000, 18619 / 10000000, 12413 / 5000000, 4401 / 1250000, 9743 / 2000000, 65773 / 10000000],
-        B' := 74267 / 200,
-        cert := { m := 742, r := 67 / 100, t := 6 }
+        Rs := [1 / 200, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000, 279 / 4000],
+        ds := [999 / 10000000, 3819 / 2000000, 25461 / 10000000, 35433 / 10000000, 48681 / 10000000, 64909 / 10000000],
+        B' := 1495 / 4,
+        cert := { m := 747, r := 1 / 2, t := 6 }
       },
       closures := [
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (89 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .pdd (52 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 12), .pdd (119 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (357 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (429 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (491 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (323 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (161 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .pdd (967 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
+        ((1, 14), .pdd (38 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 10), .pdd (441 / 250) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .pdd (103 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 12), .pdd (59 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (177 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (17 / 4) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (497 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (487 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (641 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (799 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (959 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (361 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((5, 7), .pdd (103 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (68 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (17) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 }),
+        ((5, 8), .pdd (27 / 2) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (84 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 }),
         ((6, 6), .pdd (72 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 7), .pdd (102 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((6, 8), .pdd (269 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
@@ -9120,12 +17819,12 @@ def chain_15_G_i1_r8 : WIntervalChainRat := {
   ]
 }
 
-theorem chain_15_G_i1_r8_ok :
+theorem chain_15_G_i7_r8_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r8 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r8 = true := by
   decide +kernel
 
-def chain_15_G_i1_r9 : WIntervalChainRat := {
+def chain_15_G_i7_r9 : WIntervalChainRat := {
   r := 9,
   X := 14416259765625 / 34,
   Dcell := 38443359375,
@@ -9141,72 +17840,91 @@ def chain_15_G_i1_r9 : WIntervalChainRat := {
     {
       lamPrev := 3209800000000000000000000000,
       nextRow := {
-        Rs := [1 / 240, 1 / 50, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [347 / 5000000, 1913 / 1250000, 343 / 125000, 36587 / 10000000, 48783 / 10000000],
-        B' := 79291 / 200,
-        cert := { m := 792, r := 91 / 100, t := 6 }
+        Rs := [1 / 240, 1 / 50, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [347 / 5000000, 1913 / 1250000, 27717 / 10000000, 9239 / 2500000, 1971 / 400000],
+        B' := 39623 / 100,
+        cert := { m := 792, r := 23 / 50, t := 4 }
       },
       closures := [
         ((2, 11), .pdd (833 / 500) { m := 794, r := 0, t := 1 } 397 0 0 1),
         ((2, 12), .pdd (49 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((3, 9), .pdd (247 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 10), .pdd (307 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 11), .pdd (37 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((3, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((4, 7), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 8), .pdd (213 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 9), .pdd (139 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 10), .pdd (693 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((4, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((5, 7), .pdd (643 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 8), .pdd (449 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 9), .pdd (117 / 10) { m := 794, r := 0, t := 1 } 397 0 0 1),
-        ((5, 10), .dmax { m := 790, r := 0, t := 1 })
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((3, 9), .pdd (49 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 10), .pdd (61 / 20) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 11), .pdd (367 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((3, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((4, 7), .pdd (303 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 8), .pdd (423 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 9), .pdd (138 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 10), .pdd (172 / 25) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((4, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((5, 6), .pdd (207 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 7), .pdd (319 / 50) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 8), .pdd (891 / 100) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 9), .pdd (58 / 5) { m := 794, r := 0, t := 1 } 397 0 0 1),
+        ((5, 10), .dmax { m := 775, r := 0, t := 1 })
       ]
     },
     {
-      lamPrev := 7390600000000000000000000,
+      lamPrev := 7171400000000000000000000,
       nextRow := {
-        Rs := [9 / 800, 9 / 400, 67 / 2000, 179 / 4000, 227 / 4000],
-        ds := [253 / 500000, 759 / 500000, 2463 / 1000000, 11 / 3125, 4871 / 1000000],
-        B' := 38273 / 100,
-        cert := { m := 765, r := 23 / 50, t := 4 }
+        Rs := [9 / 800, 91 / 4000, 27 / 800, 9 / 200, 57 / 1000],
+        ds := [253 / 500000, 1563 / 1000000, 497 / 200000, 3543 / 1000000, 979 / 200000],
+        B' := 76471 / 200,
+        cert := { m := 764, r := 71 / 100, t := 6 }
       },
       closures := [
-        ((1, 12), .pdd (123 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((1, 13), .dmax { m := 790, r := 0, t := 1 }),
-        ((1, 14), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 10), .pdd (591 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
-        ((2, 11), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 12), .dmax { m := 790, r := 0, t := 1 }),
-        ((2, 13), .dmax { m := 790, r := 0, t := 1 })
+        ((1, 12), .pdd (121 / 50) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((1, 13), .dmax { m := 775, r := 0, t := 1 }),
+        ((1, 14), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 10), .pdd (577 / 100) { m := 792, r := 0, t := 1 } 397 0 0 1),
+        ((2, 11), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 12), .dmax { m := 775, r := 0, t := 1 }),
+        ((2, 13), .dmax { m := 775, r := 0, t := 1 })
       ]
     }
   ]
 }
 
-theorem chain_15_G_i1_r9_ok :
+theorem chain_15_G_i7_r9_ok :
     checkWIntervalChainRat 15 (GcdShiftGen.dmaxTable 15) StagedCells.sharpM_15 NQ_fifteen_W_G facsBase15
-      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i1_r9 = true := by
+      B_tgt_fifteen_W_G (some B_mid3_fifteen_W_G) caps_15_w15_2 chain_15_G_i7_r9 = true := by
   decide +kernel
 
-private def Wlo_15_G (iv : Fin 2) : ℚ :=
+private def Wlo_15_G (iv : Fin 8) : ℚ :=
   match iv.1 with
   | 0 => 1 / 2
+  | 1 => 13 / 8
+  | 2 => 31 / 16
+  | 3 => 9 / 4
+  | 4 => 43 / 16
+  | 5 => 23 / 8
+  | 6 => 25 / 8
   | _ => 4
 
-private def Whi_15_G (iv : Fin 2) : ℚ :=
+private def Whi_15_G (iv : Fin 8) : ℚ :=
   match iv.1 with
-  | 0 => 4
+  | 0 => 13 / 8
+  | 1 => 31 / 16
+  | 2 => 9 / 4
+  | 3 => 43 / 16
+  | 4 => 23 / 8
+  | 5 => 25 / 8
+  | 6 => 4
   | _ => 15 / 2
 
-private def capsOf_15_G (iv : Fin 2) : List ℚ :=
+private def capsOf_15_G (iv : Fin 8) : List ℚ :=
   match iv.1 with
-  | 0 => caps_15_w4_1
+  | 0 => caps_15_w13_8
+  | 1 => caps_15_w31_16
+  | 2 => caps_15_w9_4
+  | 3 => caps_15_w43_16
+  | 4 => caps_15_w23_8
+  | 5 => caps_15_w25_8
+  | 6 => caps_15_w4_1
   | _ => caps_15_w15_2
 
-private def chainOf_15_G (iv : Fin 2) (c : Fin 6) : WIntervalChainRat :=
+private def chainOf_15_G (iv : Fin 8) (c : Fin 6) : WIntervalChainRat :=
   match iv.1, c.1 with
   | 0, 0 => chain_15_G_i0_r4
   | 0, 1 => chain_15_G_i0_r5
@@ -9214,14 +17932,50 @@ private def chainOf_15_G (iv : Fin 2) (c : Fin 6) : WIntervalChainRat :=
   | 0, 3 => chain_15_G_i0_r7
   | 0, 4 => chain_15_G_i0_r8
   | 0, _ => chain_15_G_i0_r9
-  | _, 0 => chain_15_G_i1_r4
-  | _, 1 => chain_15_G_i1_r5
-  | _, 2 => chain_15_G_i1_r6
-  | _, 3 => chain_15_G_i1_r7
-  | _, 4 => chain_15_G_i1_r8
-  | _, _ => chain_15_G_i1_r9
+  | 1, 0 => chain_15_G_i1_r4
+  | 1, 1 => chain_15_G_i1_r5
+  | 1, 2 => chain_15_G_i1_r6
+  | 1, 3 => chain_15_G_i1_r7
+  | 1, 4 => chain_15_G_i1_r8
+  | 1, _ => chain_15_G_i1_r9
+  | 2, 0 => chain_15_G_i2_r4
+  | 2, 1 => chain_15_G_i2_r5
+  | 2, 2 => chain_15_G_i2_r6
+  | 2, 3 => chain_15_G_i2_r7
+  | 2, 4 => chain_15_G_i2_r8
+  | 2, _ => chain_15_G_i2_r9
+  | 3, 0 => chain_15_G_i3_r4
+  | 3, 1 => chain_15_G_i3_r5
+  | 3, 2 => chain_15_G_i3_r6
+  | 3, 3 => chain_15_G_i3_r7
+  | 3, 4 => chain_15_G_i3_r8
+  | 3, _ => chain_15_G_i3_r9
+  | 4, 0 => chain_15_G_i4_r4
+  | 4, 1 => chain_15_G_i4_r5
+  | 4, 2 => chain_15_G_i4_r6
+  | 4, 3 => chain_15_G_i4_r7
+  | 4, 4 => chain_15_G_i4_r8
+  | 4, _ => chain_15_G_i4_r9
+  | 5, 0 => chain_15_G_i5_r4
+  | 5, 1 => chain_15_G_i5_r5
+  | 5, 2 => chain_15_G_i5_r6
+  | 5, 3 => chain_15_G_i5_r7
+  | 5, 4 => chain_15_G_i5_r8
+  | 5, _ => chain_15_G_i5_r9
+  | 6, 0 => chain_15_G_i6_r4
+  | 6, 1 => chain_15_G_i6_r5
+  | 6, 2 => chain_15_G_i6_r6
+  | 6, 3 => chain_15_G_i6_r7
+  | 6, 4 => chain_15_G_i6_r8
+  | 6, _ => chain_15_G_i6_r9
+  | _, 0 => chain_15_G_i7_r4
+  | _, 1 => chain_15_G_i7_r5
+  | _, 2 => chain_15_G_i7_r6
+  | _, 3 => chain_15_G_i7_r7
+  | _, 4 => chain_15_G_i7_r8
+  | _, _ => chain_15_G_i7_r9
 
-private def ivList_15_G : List (Fin 2) := List.finRange 2
+private def ivList_15_G : List (Fin 8) := List.finRange 8
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` Endpoint for `n = 15` (`k = 16`):**
 Parameterized cleanly on `GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15` (Stage 1 `FastGenum` plugs in as a one-liner),
@@ -9233,7 +17987,7 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
       ∀ q ∈ primes_fifteen_W_G.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt 15 ((1 : ℝ) / (15 + 1)) := by
   have hpc := StagedCells.checkPrimeCert_sound 720720 B_tgt_fifteen_W_G primes_fifteen_W_G
-    396 32 293 10000 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
+    388 0 0 1 modulus_fifteen_W_G primes_fifteen_W_G_primeCert_ok
   have hNQ : (∏ q ∈ primes_fifteen_W_G.toFinset, q) = NQ_fifteen_W_G :=
     Nat.eq_of_mul_eq_mul_left (by omega : 0 < 720720) (hpc.2.2.1.trans mod_fifteen_W_G_eq.symm)
   have hlog_ge : (B_tgt_fifteen_W_G : ℝ) ≤ Real.log ((720720 * NQ_fifteen_W_G : ℕ) : ℝ) := by
@@ -9242,7 +17996,7 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
       720720 * NQ_fifteen_W_G ∣ speedProd v := fun v hv hprim => by
     rw [← hNQ]
     exact TorusRpp.mul_prod_dvd_of_dvd_coprime hpc.2.1 (baseLcm_15_dvd_ce v hv) (hprime_divs v hv hprim)
-  refine FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat (n := 15) (M := 128)
+  refine FlagDispatch.lonelyRunnerPosInt_of_w_sliced_multirank_chains_rat (n := 15) (M := 2048)
     (by omega) hprev
     (D := 720720) (N_Q := NQ_fifteen_W_G) (Q := primes_fifteen_W_G.toFinset) (facs := facsBase15)
     (tab := GcdShiftGen.dmaxTable 15) (Mn := StagedCells.sharpM_15)
@@ -9253,10 +18007,28 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
     ivList_15_G Wlo_15_G Whi_15_G capsOf_15_G (fun _ => Fin 6) chainOf_15_G
     ?_ ?_ ?_ ?_ ?_ ?_
   · intro w hw0 hw1
-    by_cases h0 : w ≤ (4 : ℝ)
+    by_cases h0 : w ≤ (13 / 8 : ℝ)
     · exact ⟨⟨0, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
     · push Not at h0
-      exact ⟨⟨1, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+      by_cases h1 : w ≤ (31 / 16 : ℝ)
+      · exact ⟨⟨1, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+      · push Not at h1
+        by_cases h2 : w ≤ (9 / 4 : ℝ)
+        · exact ⟨⟨2, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+        · push Not at h2
+          by_cases h3 : w ≤ (43 / 16 : ℝ)
+          · exact ⟨⟨3, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+          · push Not at h3
+            by_cases h4 : w ≤ (23 / 8 : ℝ)
+            · exact ⟨⟨4, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+            · push Not at h4
+              by_cases h5 : w ≤ (25 / 8 : ℝ)
+              · exact ⟨⟨5, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+              · push Not at h5
+                by_cases h6 : w ≤ (4 : ℝ)
+                · exact ⟨⟨6, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
+                · push Not at h6
+                  exact ⟨⟨7, by omega⟩, by simp [ivList_15_G], by norm_num [Wlo_15_G]; linarith, by norm_num [Whi_15_G]; linarith⟩
   · intro iv _ c
     rcases iv with ⟨ivk, hiv⟩; rcases c with ⟨ck, hck⟩
     interval_cases ivk <;> interval_cases ck <;> exact ⟨rfl, rfl⟩
@@ -9423,37 +18195,37 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
     · interval_cases ck
       · rw [show chainOf_15_G ⟨1, hiv⟩ ⟨0, hck⟩ = chain_15_G_i1_r4 from rfl]; dsimp only [chain_15_G_i1_r4]
-        exact MultiRankShapeCert.directW (by omega) (35189 / 20) (by norm_num) (by norm_num)
+        exact MultiRankShapeCert.schurW (by omega) (33283 / 100) (by norm_num) (by norm_num)
           (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r4_w4_1 u' hu0 hu hW
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w13_8 u' hu0 hu hW
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_G ⟨1, hiv⟩ ⟨1, hck⟩ = chain_15_G_i1_r5 from rfl]; dsimp only [chain_15_G_i1_r5]
-        exact MultiRankShapeCert.directW (by omega) (88007 / 100) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r5_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (2509 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r5 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_G ⟨1, hiv⟩ ⟨2, hck⟩ = chain_15_G_i1_r6 from rfl]; dsimp only [chain_15_G_i1_r6]
-        exact MultiRankShapeCert.directW (by omega) (2201 / 5) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r6_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_G ⟨1, hiv⟩ ⟨3, hck⟩ = chain_15_G_i1_r7 from rfl]; dsimp only [chain_15_G_i1_r7]
-        exact MultiRankShapeCert.directW (by omega) (11009 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r7_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
       · rw [show chainOf_15_G ⟨1, hiv⟩ ⟨4, hck⟩ = chain_15_G_i1_r8 from rfl]; dsimp only [chain_15_G_i1_r8]
-        exact MultiRankShapeCert.directW (by omega) (5691 / 50) (by norm_num) (by norm_num)
-          (fun u' hu0 hu hW => by
-            have h := SchurShapeWCertsLow.directW_15_r8_w4_1 u' hu0 hu hW
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
@@ -9464,13 +18236,289 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
             simp only [Staged.speedWeight, shapeQ] at h ⊢
             exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
               (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨0, hck⟩ = chain_15_G_i2_r4 from rfl]; dsimp only [chain_15_G_i2_r4]
+        exact MultiRankShapeCert.schurW (by omega) (40373 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w31_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨1, hck⟩ = chain_15_G_i2_r5 from rfl]; dsimp only [chain_15_G_i2_r5]
+        exact MultiRankShapeCert.schurW (by omega) (2509 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r5 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨2, hck⟩ = chain_15_G_i2_r6 from rfl]; dsimp only [chain_15_G_i2_r6]
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨3, hck⟩ = chain_15_G_i2_r7 from rfl]; dsimp only [chain_15_G_i2_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨4, hck⟩ = chain_15_G_i2_r8 from rfl]; dsimp only [chain_15_G_i2_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨2, hiv⟩ ⟨5, hck⟩ = chain_15_G_i2_r9 from rfl]; dsimp only [chain_15_G_i2_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨0, hck⟩ = chain_15_G_i3_r4 from rfl]; dsimp only [chain_15_G_i3_r4]
+        exact MultiRankShapeCert.schurW (by omega) (11934 / 25) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r4_w9_4 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨1, hck⟩ = chain_15_G_i3_r5 from rfl]; dsimp only [chain_15_G_i3_r5]
+        exact MultiRankShapeCert.schurW (by omega) (29587 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r5_w9_4 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨2, hck⟩ = chain_15_G_i3_r6 from rfl]; dsimp only [chain_15_G_i3_r6]
+        exact MultiRankShapeCert.schurW (by omega) (383 / 2) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r6 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨3, hck⟩ = chain_15_G_i3_r7 from rfl]; dsimp only [chain_15_G_i3_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨4, hck⟩ = chain_15_G_i3_r8 from rfl]; dsimp only [chain_15_G_i3_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨3, hiv⟩ ⟨5, hck⟩ = chain_15_G_i3_r9 from rfl]; dsimp only [chain_15_G_i3_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨0, hck⟩ = chain_15_G_i4_r4 from rfl]; dsimp only [chain_15_G_i4_r4]
+        exact MultiRankShapeCert.directW (by omega) (13301 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w43_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨1, hck⟩ = chain_15_G_i4_r5 from rfl]; dsimp only [chain_15_G_i4_r5]
+        exact MultiRankShapeCert.directW (by omega) (6653 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w43_16 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨2, hck⟩ = chain_15_G_i4_r6 from rfl]; dsimp only [chain_15_G_i4_r6]
+        exact MultiRankShapeCert.schurW (by omega) (803 / 4) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.schurWJensen_15_r6_w39_16 u' hu0 hu (le_trans (by push_cast; norm_num : ((39 / 16 : ℚ) : ℝ) ≤ ((43 / 16 : ℚ) : ℝ)) hW)
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨3, hck⟩ = chain_15_G_i4_r7 from rfl]; dsimp only [chain_15_G_i4_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨4, hck⟩ = chain_15_G_i4_r8 from rfl]; dsimp only [chain_15_G_i4_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨4, hiv⟩ ⟨5, hck⟩ = chain_15_G_i4_r9 from rfl]; dsimp only [chain_15_G_i4_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨0, hck⟩ = chain_15_G_i5_r4 from rfl]; dsimp only [chain_15_G_i5_r4]
+        exact MultiRankShapeCert.directW (by omega) (77239 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w23_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨1, hck⟩ = chain_15_G_i5_r5 from rfl]; dsimp only [chain_15_G_i5_r5]
+        exact MultiRankShapeCert.directW (by omega) (19317 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w23_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨2, hck⟩ = chain_15_G_i5_r6 from rfl]; dsimp only [chain_15_G_i5_r6]
+        exact MultiRankShapeCert.directW (by omega) (5324 / 25) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r6_w23_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨3, hck⟩ = chain_15_G_i5_r7 from rfl]; dsimp only [chain_15_G_i5_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨4, hck⟩ = chain_15_G_i5_r8 from rfl]; dsimp only [chain_15_G_i5_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨5, hiv⟩ ⟨5, hck⟩ = chain_15_G_i5_r9 from rfl]; dsimp only [chain_15_G_i5_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨0, hck⟩ = chain_15_G_i6_r4 from rfl]; dsimp only [chain_15_G_i6_r4]
+        exact MultiRankShapeCert.directW (by omega) (93677 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨1, hck⟩ = chain_15_G_i6_r5 from rfl]; dsimp only [chain_15_G_i6_r5]
+        exact MultiRankShapeCert.directW (by omega) (11714 / 25) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨2, hck⟩ = chain_15_G_i6_r6 from rfl]; dsimp only [chain_15_G_i6_r6]
+        exact MultiRankShapeCert.directW (by omega) (23437 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r6_w25_8 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨3, hck⟩ = chain_15_G_i6_r7 from rfl]; dsimp only [chain_15_G_i6_r7]
+        exact MultiRankShapeCert.schurW (by omega) (726 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r7 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨4, hck⟩ = chain_15_G_i6_r8 from rfl]; dsimp only [chain_15_G_i6_r8]
+        exact MultiRankShapeCert.schurW (by omega) (1093 / 10) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r8 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨6, hiv⟩ ⟨5, hck⟩ = chain_15_G_i6_r9 from rfl]; dsimp only [chain_15_G_i6_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+    · interval_cases ck
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨0, hck⟩ = chain_15_G_i7_r4 from rfl]; dsimp only [chain_15_G_i7_r4]
+        exact MultiRankShapeCert.directW (by omega) (35189 / 20) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r4_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨1, hck⟩ = chain_15_G_i7_r5 from rfl]; dsimp only [chain_15_G_i7_r5]
+        exact MultiRankShapeCert.directW (by omega) (88007 / 100) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r5_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨2, hck⟩ = chain_15_G_i7_r6 from rfl]; dsimp only [chain_15_G_i7_r6]
+        exact MultiRankShapeCert.directW (by omega) (2201 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r6_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨3, hck⟩ = chain_15_G_i7_r7 from rfl]; dsimp only [chain_15_G_i7_r7]
+        exact MultiRankShapeCert.directW (by omega) (11009 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r7_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨4, hck⟩ = chain_15_G_i7_r8 from rfl]; dsimp only [chain_15_G_i7_r8]
+        exact MultiRankShapeCert.directW (by omega) (5691 / 50) (by norm_num) (by norm_num)
+          (fun u' hu0 hu hW => by
+            have h := SchurShapeWCertsLow.directW_15_r8_w4_1 u' hu0 hu hW
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
+      · rw [show chainOf_15_G ⟨7, hiv⟩ ⟨5, hck⟩ = chain_15_G_i7_r9 from rfl]; dsimp only [chain_15_G_i7_r9]
+        exact MultiRankShapeCert.schurW (by omega) (408 / 5) (by norm_num) (by norm_num)
+          (fun u' hu0 hu _ => by
+            have h := LonelyRunner.schur_H_fifteen_r9 u' hu0 hu
+            simp only [Staged.speedWeight, shapeQ] at h ⊢
+            exact le_trans (mul_le_mul_of_nonneg_right (by push_cast; norm_num)
+              (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)
   · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs
     rcases iv with ⟨ivk, hiv⟩
     interval_cases ivk
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w4_1_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w13_8_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w13_8] using hRle) (by simpa [capsOf_15_G, caps_15_w13_8] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w31_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w31_16] using hRle) (by simpa [capsOf_15_G, caps_15_w31_16] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w9_4_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w9_4] using hRle) (by simpa [capsOf_15_G, caps_15_w9_4] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w43_16_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w43_16] using hRle) (by simpa [capsOf_15_G, caps_15_w43_16] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w23_8_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w23_8] using hRle) (by simpa [capsOf_15_G, caps_15_w23_8] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w25_8_ok j hj1 hjle R hR0
+        (by simpa [capsOf_15_G, caps_15_w25_8] using hRle) (by simpa [capsOf_15_G, caps_15_w25_8] using hcap_ne) s hs
+      simpa [Whi_15_G] using h
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w4_1_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_G, caps_15_w4_1] using hRle) (by simpa [capsOf_15_G, caps_15_w4_1] using hcap_ne) s hs
       simpa [Whi_15_G] using h
-    · have h := rppAllOKWRat_of_checkRatCapsNat caps_15_w15_2_ok j hj1 hjle R hR0
+    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic caps_15_w15_2_ok j hj1 hjle R hR0
         (by simpa [capsOf_15_G, caps_15_w15_2] using hRle) (by simpa [capsOf_15_G, caps_15_w15_2] using hcap_ne) s hs
       simpa [Whi_15_G] using h
   · intro iv _ c
@@ -9490,5 +18538,47 @@ theorem posInt_fifteen_multirank_W_G_of_primeDivs
       · exact chain_15_G_i1_r7_ok
       · exact chain_15_G_i1_r8_ok
       · exact chain_15_G_i1_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i2_r4_ok
+      · exact chain_15_G_i2_r5_ok
+      · exact chain_15_G_i2_r6_ok
+      · exact chain_15_G_i2_r7_ok
+      · exact chain_15_G_i2_r8_ok
+      · exact chain_15_G_i2_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i3_r4_ok
+      · exact chain_15_G_i3_r5_ok
+      · exact chain_15_G_i3_r6_ok
+      · exact chain_15_G_i3_r7_ok
+      · exact chain_15_G_i3_r8_ok
+      · exact chain_15_G_i3_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i4_r4_ok
+      · exact chain_15_G_i4_r5_ok
+      · exact chain_15_G_i4_r6_ok
+      · exact chain_15_G_i4_r7_ok
+      · exact chain_15_G_i4_r8_ok
+      · exact chain_15_G_i4_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i5_r4_ok
+      · exact chain_15_G_i5_r5_ok
+      · exact chain_15_G_i5_r6_ok
+      · exact chain_15_G_i5_r7_ok
+      · exact chain_15_G_i5_r8_ok
+      · exact chain_15_G_i5_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i6_r4_ok
+      · exact chain_15_G_i6_r5_ok
+      · exact chain_15_G_i6_r6_ok
+      · exact chain_15_G_i6_r7_ok
+      · exact chain_15_G_i6_r8_ok
+      · exact chain_15_G_i6_r9_ok
+    · interval_cases ck
+      · exact chain_15_G_i7_r4_ok
+      · exact chain_15_G_i7_r5_ok
+      · exact chain_15_G_i7_r6_ok
+      · exact chain_15_G_i7_r7_ok
+      · exact chain_15_G_i7_r8_ok
+      · exact chain_15_G_i7_r9_ok
 
 end LonelyRunner.SixteenWCerts

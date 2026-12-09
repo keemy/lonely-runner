@@ -3492,6 +3492,165 @@ theorem rppAllOKWRat_of_checkRatCapsNat {n M wp wq : ℕ} {caps : List (ℕ × �
     rw [hjeq] at hsat
     exact rppAllOKWRat_mono_R hR0 hRle hsat
 
+/-- Dyadic coarse-to-fine pure-`ℕ` checker for `withinRppWQ n j (Budget.gq n) (rp / rq) k ρ M (wp / wq)`.
+Checks the `O(1)` coarse bound `2 * k * min ρ j` first, then runs `RppWSlice.checkPhiBlockDyadic`
+(fuel `16`, supporting `M ≤ 65536`, e.g. `M = 2048` in milliseconds under `decide +kernel`). -/
+def withinRppWRatNatDyadic (n j rp rq k ρ M wp wq : ℕ) : Bool :=
+  let m1 := n + 1
+  if ρ * m1 < 2 * k then false
+  else
+    let lhsCoeff := 4 * rp ^ 2 * m1 ^ 2
+    let rhsBase := (ρ * m1 - 2 * k) ^ 2 * rq ^ 2
+    if lhsCoeff * (2 * k * min ρ j) ≤ rhsBase then true
+    else if n ≤ k then false
+    else RppWSlice.checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase 16 0 M
+
+theorem withinRppWQ_of_withinRppWRatNatDyadic {n j rp rq k ρ M wp wq : ℕ}
+    (hM : 0 < M) (hrq : 0 < rq) (hwp : 0 < wp) (hwq : 0 < wq)
+    (hchk : withinRppWRatNatDyadic n j rp rq k ρ M wp wq = true) :
+    withinRppWQ n j (Budget.gq n) ((rp : ℚ) / (rq : ℚ)) k ρ M ((wp : ℚ) / (wq : ℚ)) = true := by
+  unfold withinRppWRatNatDyadic at hchk
+  dsimp only at hchk
+  by_cases hlt : ρ * (n + 1) < 2 * k
+  · simp only [hlt, ↓reduceIte] at hchk; cases hchk
+  simp only [hlt, ↓reduceIte] at hchk
+  have hgk : 2 * k ≤ ρ * (n + 1) := Nat.le_of_not_lt hlt
+  have hm1_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) := Nat.cast_pos.mpr (Nat.succ_pos n)
+  have hrq_pos : (0 : ℚ) < (rq : ℚ) := Nat.cast_pos.mpr hrq
+  have hden_pos : (0 : ℚ) < (rq : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2 := by positivity
+  unfold withinRppWQ Budget.gq
+  rw [decide_eq_true_eq]
+  refine ⟨?_, ?_⟩
+  · have hgkQ : ((2 * k : ℕ) : ℚ) ≤ ((ρ * (n + 1) : ℕ) : ℚ) := by exact_mod_cast hgk
+    rw [show 2 * (1 / ((n : ℚ) + 1)) * (k : ℚ) = ((2 * k : ℕ) : ℚ) / ((n + 1 : ℕ) : ℚ) by
+      push_cast; ring]
+    rw [div_le_iff₀ hm1_pos]
+    simpa [Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hgkQ
+  · have hdiff_cast : (((ρ * (n + 1) - 2 * k : ℕ) : ℚ)) =
+        (ρ : ℚ) * ((n + 1 : ℕ) : ℚ) - 2 * (k : ℚ) := by
+      rw [Nat.cast_sub hgk]; push_cast; ring
+    have hrhs_eq : ((ρ : ℚ) - 2 * (1 / ((n : ℚ) + 1)) * (k : ℚ)) ^ 2 =
+        (((ρ * (n + 1) - 2 * k : ℕ) : ℚ) ^ 2 * (rq : ℚ) ^ 2) /
+          ((rq : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) := by
+      rw [hdiff_cast]; push_cast; field_simp [hm1_pos.ne', hrq_pos.ne']
+    have hlhs_eq : 4 * ((rp : ℚ) / (rq : ℚ)) ^ 2 *
+          rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) =
+        ((4 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) *
+          rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ))) /
+          ((rq : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) := by
+      field_simp [hm1_pos.ne', hrq_pos.ne']
+    rw [hlhs_eq, hrhs_eq, div_le_div_iff_of_pos_right hden_pos]
+    by_cases hfast : 4 * rp ^ 2 * (n + 1) ^ 2 * (2 * k * min ρ j) ≤
+        (ρ * (n + 1) - 2 * k) ^ 2 * rq ^ 2
+    · have hrad_le : rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤
+          2 * (k : ℚ) * (min ρ j : ℚ) := min_le_left _ _
+      have hmul : (4 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) *
+            rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤
+          (4 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) * (2 * (k : ℚ) * (min ρ j : ℚ)) :=
+        mul_le_mul_of_nonneg_left hrad_le (by positivity)
+      have hfastQ : ((4 * rp ^ 2 * (n + 1) ^ 2 * (2 * k * min ρ j) : ℕ) : ℚ) ≤
+          (((ρ * (n + 1) - 2 * k) ^ 2 * rq ^ 2 : ℕ) : ℚ) := by exact_mod_cast hfast
+      push_cast at hfastQ hmul ⊢
+      linarith
+    · simp only [hfast, ↓reduceIte] at hchk
+      by_cases hnk : n ≤ k
+      · simp only [hnk, ↓reduceIte] at hchk; cases hchk
+      · simp only [hnk, ↓reduceIte] at hchk
+        have hkn : k < n := Nat.lt_of_not_le hnk
+        have hdy := RppWSlice.lhsCoeff_mul_phiUpWQ_le_of_checkPhiBlockDyadic hkn hM hwp hwq hchk
+        have hrad_le : rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤
+            phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) := min_le_right _ _
+        have hmul : (4 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) *
+              rppRadWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤
+            (4 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) *
+              phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) :=
+          mul_le_mul_of_nonneg_left hrad_le (by positivity)
+        push_cast at hdy hmul ⊢
+        linarith
+
+/-- Dyadic coarse-to-fine pure-`ℕ` checker for `RppAllOKWRat 2 n j s (rp / rq) M (wp / wq)`
+across ALL `0 ≤ s < j`. Checks the interior `(ρ, k)` pairs ONCE (`ρ ∈ [2, j + 1]`) instead of
+re-checking them for every `s < j`, plus each edge `(n - s, j - s + 1)` for `s < j`. -/
+def checkRatCapAtJNatDyadic (n j rp rq M wp wq : ℕ) : Bool :=
+  decide (0 < rq ∧ 0 < M ∧ 0 < wp ∧ 0 < wq ∧ 2 ≤ n ∧
+    8 * rp ^ 2 * (n + 1) ^ 2 ≤ (n - 1) ^ 2 * rq ^ 2) &&
+  RppWSlice.natAllLt j (fun s =>
+    withinRppWRatNatDyadic n j rp rq (n - s) (j - s + 1) M wp wq) &&
+  RppWSlice.natAllLt j (fun dr =>
+    let ρ := dr + 2
+    RppWSlice.natAllLt (n - j - 2 + ρ) fun dk =>
+      withinRppWRatNatDyadic n j rp rq (dk + 1) ρ M wp wq)
+
+theorem rppAllOKWRat_of_checkRatCapAtJNatDyadic {n j rp rq M wp wq : ℕ}
+    (hchk : checkRatCapAtJNatDyadic n j rp rq M wp wq = true) :
+    ∀ s < j, RppAllOKWRat 2 n j s ((rp : ℚ) / (rq : ℚ)) M ((wp : ℚ) / (wq : ℚ)) := by
+  unfold checkRatCapAtJNatDyadic at hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq, RppWSlice.natAllLt_eq_true] at hchk
+  rcases hchk with ⟨⟨⟨hrq, hM, hwp, hwq, hn2, hcolN⟩, hedges⟩, hinter⟩
+  intro s hs
+  refine ⟨hM, by positivity, ?_, ?_, ?_⟩
+  · intro ρ hρ k hk
+    rw [Finset.mem_Icc] at hρ hk
+    have hρ1 := hinter (ρ - 2) (by omega) (k - 1) (by omega)
+    have hρeq : ρ - 2 + 2 = ρ := by omega
+    have hkeq : k - 1 + 1 = k := by omega
+    rw [hρeq, hkeq] at hρ1
+    exact withinRppWQ_of_withinRppWRatNatDyadic hM hrq hwp hwq hρ1
+  · exact withinRppWQ_of_withinRppWRatNatDyadic hM hrq hwp hwq (hedges s hs)
+  · intro _
+    have hm1_pos : (0 : ℚ) < ((n + 1 : ℕ) : ℚ) := Nat.cast_pos.mpr (Nat.succ_pos n)
+    have hrq_pos : (0 : ℚ) < (rq : ℚ) := Nat.cast_pos.mpr hrq
+    have hsub : 1 / 2 - Budget.gq n = ((n - 1 : ℕ) : ℚ) / (2 * ((n + 1 : ℕ) : ℚ)) := by
+      unfold Budget.gq
+      rw [Nat.cast_sub (by omega : 1 ≤ n)]
+      push_cast; field_simp [hm1_pos.ne']; ring
+    rw [hsub]
+    have hL : 2 * ((rp : ℚ) / (rq : ℚ)) ^ 2 = (8 * (rp : ℚ) ^ 2 * ((n + 1 : ℕ) : ℚ) ^ 2) /
+        (4 * ((n + 1 : ℕ) : ℚ) ^ 2 * (rq : ℚ) ^ 2) := by
+      field_simp [hm1_pos.ne', hrq_pos.ne']; ring
+    have hR : (((n - 1 : ℕ) : ℚ) / (2 * ((n + 1 : ℕ) : ℚ))) ^ 2 =
+        (((n - 1 : ℕ) : ℚ) ^ 2 * (rq : ℚ) ^ 2) /
+        (4 * ((n + 1 : ℕ) : ℚ) ^ 2 * (rq : ℚ) ^ 2) := by
+      field_simp [hm1_pos.ne', hrq_pos.ne']; ring
+    rw [hL, hR, div_le_div_iff_of_pos_right (by positivity)]
+    have hcolQ : ((8 * rp ^ 2 * (n + 1) ^ 2 : ℕ) : ℚ) ≤
+        (((n - 1) ^ 2 * rq ^ 2 : ℕ) : ℚ) := by exact_mod_cast hcolN
+    push_cast at hcolQ ⊢
+    linarith
+
+/-- Dyadic coarse-to-fine batch pure-`ℕ` checker for a full list of rational caps
+`caps : List (ℕ × ℕ)` (length `n - 1`, where entry `j0` is `(rp, rq)` for `j = j0 + 1`,
+checked on `1 ≤ j ≤ n - 2`). Supports `M ≤ 65536` (e.g., `M = 2048`) in milliseconds under
+`decide +kernel`. -/
+def checkRatCapsNatDyadic (n M wp wq : ℕ) (caps : List (ℕ × ℕ)) : Bool :=
+  decide (caps.length = n - 1) &&
+  (List.range (n - 2)).all fun j0 =>
+    let p := caps.getD j0 (0, 1)
+    decide (p.1 = 0) || checkRatCapAtJNatDyadic n (j0 + 1) p.1 p.2 M wp wq
+
+theorem rppAllOKWRat_of_checkRatCapsNatDyadic {n M wp wq : ℕ} {caps : List (ℕ × ℕ)}
+    (hchk : checkRatCapsNatDyadic n M wp wq caps = true) :
+    ∀ j, 1 ≤ j → j ≤ n - 2 → ∀ R : ℚ, 0 ≤ R → R ≤ (ratCapsToList caps).getD (j - 1) 0 →
+      (ratCapsToList caps).getD (j - 1) 0 ≠ 0 →
+      ∀ s < j, RppAllOKWRat 2 n j s R M ((wp : ℚ) / (wq : ℚ)) := by
+  unfold checkRatCapsNatDyadic at hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range,
+    Bool.or_eq_true] at hchk
+  intro j hj1 hjn R hR0 hRle hcap_ne s hs
+  have hj0 : j - 1 < n - 2 := by omega
+  have hlen : j - 1 < caps.length := by omega
+  have h1 := hchk.2 (j - 1) hj0
+  have hget_rat : (ratCapsToList caps).getD (j - 1) 0 =
+      ((caps.getD (j - 1) (0, 1)).1 : ℚ) / ((caps.getD (j - 1) (0, 1)).2 : ℚ) := by
+    simp [ratCapsToList, List.getD, hlen]
+  rw [hget_rat] at hRle hcap_ne
+  rcases h1 with hp0 | hok
+  · exfalso; apply hcap_ne; rw [hp0]; simp
+  · have hjeq : j - 1 + 1 = j := by omega
+    have hsat := rppAllOKWRat_of_checkRatCapAtJNatDyadic hok s (hjeq.symm ▸ hs)
+    rw [hjeq] at hsat
+    exact rppAllOKWRat_mono_R hR0 hRle hsat
+
 /-- Computable `T3w` predicate for arbitrary rational radius `R : ℚ`. -/
 def t3wOkRat (n k : ℕ) (R : ℚ) : Bool :=
   decide (k < n ∧ 0 ≤ R ∧ 2 * R ^ 2 ≤ (1 / ((k : ℚ) + 1) - 1 / ((n : ℚ) + 1)) ^ 2)

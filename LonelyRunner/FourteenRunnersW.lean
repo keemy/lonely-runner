@@ -15,15 +15,15 @@ public meta import LonelyRunner.Sieve.RustTrustLog
 1. **Unconditional Multi-Rank `W`-Sliced Track `P` (`primesThirteenW_P`: `49` primes `[131..421]`):**
    `posInt_thirteen_multirank_W_P_of_primeDivs` and `lonelyRunnerConjecture_fourteen_W_P_of_primeDivs`
    eliminate ALL external `hcell₁`/`hcell₂`/`hcoloop` AND `GenumCaps` hypotheses using sound
-   `∀ s < j` rational-radius `RppAllOKWRat 2` caps (`M = 128`) and `FourteenWCerts`.
-   - `ln(360360 · ∏ Q) = 283.7807 > B_tgt = 283.7600` across `2` `W`-intervals (`max_B = 282.4650`).
+   `∀ s < j` rational-radius `RppAllOKWRat 2` caps (`M = 2048` dyadic) and `FourteenWCerts`.
+   - `ln(360360 · ∏ Q) = 283.7807 > B_tgt = 276.5000` across `10` `W`-intervals (`max_B = 276.4450`).
    - Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]` for `of_prev_and_primeDivs`.
 2. **Unconditional Multi-Rank `W`-Sliced Track `G` (`primesThirteenW_G`: `48` primes `[131..419]`):**
    `posInt_thirteen_multirank_W_G_of_primeDivs` and `lonelyRunnerConjecture_fourteen_W_G_of_primeDivs`
    eliminate ALL external `hcell₁`/`hcell₂`/`hcoloop` hypotheses and are parameterized cleanly on
    `GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13` (dropping `421` vs Track `P`; Stage 1
    `FastGenum` plugs in as a one-liner).
-   - `ln(360360 · ∏ Q) = 277.7381 > B_tgt = 277.7100` across `4` `W`-intervals (`max_B = 277.2200`).
+   - `ln(360360 · ∏ Q) = 277.7381 > B_tgt = 275.5000` across `9` `W`-intervals (`max_B = 275.1550`).
    - Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]` for `of_prev_and_primeDivs`.
 3. **Legacy parameterized `s = 0`-only Track `B` (`primesThirteenW_B`: `45` primes `[109, 131..379]`):**
    Preserved intact for backwards compatibility against `StagedCellsWLow.tables_13_B_baseLcm`.
@@ -303,7 +303,7 @@ theorem lonelyRunnerConjecture_fourteen_W_P_of_rustLog
     LonelyRunnerConjecture 14 := by
   have hprimes : ∀ q ∈ primesThirteenW_P.toFinset, Nat.Prime q := fun q hq =>
     ((StagedCells.checkPrimeCert_sound 360360 FourteenWCerts.B_tgt_thirteen_W_P primesThirteenW_P
-      284 2 12 100 FourteenWCerts.modulus_thirteen_W_P FourteenWCerts.primes_thirteen_W_P_primeCert_ok).2.1 q hq).1
+      277 0 0 1 FourteenWCerts.modulus_thirteen_W_P FourteenWCerts.primes_thirteen_W_P_primeCert_ok).2.1 q hq).1
   refine lonelyRunnerConjecture_fourteen_W_P_of_primeDivs fun v hv _ q hq => ?_
   have hqp := hprimes q hq
   have hinj := injective_of_counterexample_of_prev posInt_lt_thirteen hv
@@ -320,7 +320,7 @@ theorem lonelyRunnerConjecture_fourteen_W_G_of_rustLog
     LonelyRunnerConjecture 14 := by
   have hprimes : ∀ q ∈ primesThirteenW_G.toFinset, Nat.Prime q := fun q hq =>
     ((StagedCells.checkPrimeCert_sound 360360 FourteenWCerts.B_tgt_thirteen_W_G primesThirteenW_G
-      278 2 14 100 FourteenWCerts.modulus_thirteen_W_G FourteenWCerts.primes_thirteen_W_G_primeCert_ok).2.1 q hq).1
+      276 0 0 1 FourteenWCerts.modulus_thirteen_W_G FourteenWCerts.primes_thirteen_W_G_primeCert_ok).2.1 q hq).1
   refine lonelyRunnerConjecture_fourteen_W_G_of_primeDivs hgenum fun v hv _ q hq => ?_
   have hqp := hprimes q hq
   have hinj := injective_of_counterexample_of_prev posInt_lt_thirteen hv

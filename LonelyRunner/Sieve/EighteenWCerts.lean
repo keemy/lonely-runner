@@ -10,15 +10,15 @@ public import LonelyRunner.Sieve.EighteenWCerts.TrackG
 
 Unified entry point re-exporting the parallel-compiled Track `P` (`EighteenWCerts.TrackP`)
 and Track `G` (`EighteenWCerts.TrackG`) unconditional `FlagDispatch.WIntervalChainRat`
-certificates (`M = 128`, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
+certificates (`M = 2048` dyadic, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
 ZERO `hcell₁`/`hcell₂`/`hcoloop`).
 
 - **Prime-free unconditional bound:** `Real.log (speedProd v : ℝ) < 655`
 - **Track `P` (pure-kernel, zero `GenumCaps`):** `100` primes `[19..617]`,
-  `ln(D · ∏ Q) = 555.1021 > B_tgt = 555.0800` (`1` `W`-interval, `max_B = 552.4350`).
+  `ln(D · ∏ Q) = 555.1021 > B_tgt = 536.5000` (`10` `W`-intervals, `max_B = 536.3850`).
 - **Track `G` (`GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17`):**
-  `97` primes `[19..593]`, `ln(D · ∏ Q) = 534.5338 > B_tgt = 534.5100`
-  (`3` `W`-intervals, `max_B = 532.8400`).
+  `96` primes `[19..587]` (drops `593`), `ln(D · ∏ Q) = 528.1486 > B_tgt = 527.5000`
+  (`8` `W`-intervals, `max_B = 527.4450`).
 
 All proofs use strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`,
 zero `sorry`, zero `admit`, and zero `native_decide`.
@@ -49,7 +49,7 @@ abbrev modulus_seventeen_W_P : ℕ := TrackP.modulus_seventeen_W_P
 
 theorem primes_seventeen_W_P_primeCert_ok :
     StagedCells.checkPrimeCert 12252240 B_tgt_seventeen_W_P primes_seventeen_W_P
-      556 32 287 10000 modulus_seventeen_W_P = true :=
+      537 0 0 1 modulus_seventeen_W_P = true :=
   TrackP.primes_seventeen_W_P_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `P` Endpoint for `n = 17` (`k = 18`):**
@@ -70,7 +70,7 @@ abbrev modulus_seventeen_W_G : ℕ := TrackG.modulus_seventeen_W_G
 
 theorem primes_seventeen_W_G_primeCert_ok :
     StagedCells.checkPrimeCert 12252240 B_tgt_seventeen_W_G primes_seventeen_W_G
-      535 8 61 1000 modulus_seventeen_W_G = true :=
+      528 0 0 1 modulus_seventeen_W_G = true :=
   TrackG.primes_seventeen_W_G_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` Endpoint for `n = 17` (`k = 18`):**
