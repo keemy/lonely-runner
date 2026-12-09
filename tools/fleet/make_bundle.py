@@ -51,7 +51,15 @@ REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from server import parse_shard_map, shards_for_prime  # noqa: E402
+from server import (  # noqa: E402
+    BASE_LCM_BY_K,
+    PP_GATE_SAFE_CHAINS,
+    PP_GATE_SUITES,
+    parse_prime_power,
+    parse_shard_map,
+    pp_gate_lean_theorem,
+    shards_for_prime,
+)
 from worker import detect_git_sha, file_sha256, parse_solver_output  # noqa: E402
 
 MOD_128 = 1 << 128
@@ -512,7 +520,14 @@ def build_pp_gates_input(
     base_lcm: int,
     prime_power_gates: List[int],
     pp_theorem: str,
+    gate_records: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
+    for m in prime_power_gates:
+        if parse_prime_power(m) is None:
+            raise ValueError(f"Invalid prime-power gate modulus {m}: expected q^e with q prime and e >= 2")
+        if m <= k:
+            raise ValueError(f"Prime-power gate modulus {m} must exceed k={k}")
+
     d_eff = base_lcm
     for q in prime_power_gates:
         d_eff = math.lcm(d_eff, q)
@@ -527,7 +542,7 @@ def build_pp_gates_input(
         if os.path.exists(pp_file_abs):
             pp_file_sha = sha256_file(pp_file_abs)
 
-    return {
+    doc: Dict[str, Any] = {
         "schema": "lr-prime-power-gates-v1",
         "k": k,
         "n": n,
@@ -542,6 +557,12 @@ def build_pp_gates_input(
         "pp_gate_lean_sha256": pp_file_sha,
         "pp_gate_lean_theorem": pp_theorem or None,
     }
+    if prime_power_gates:
+        doc["extra_factor"] = d_eff // base_lcm
+        doc["log_gain_nats"] = round(math.log(d_eff / base_lcm), 6)
+    if gate_records is not None:
+        doc["gates"] = gate_records
+    return doc
 
 
 def run_solver_shard(
@@ -573,6 +594,9 @@ def run_solver_shard(
         env["LR_NOGOOD"] = "0"
     else:
         env["LR_GPU"] = "1" if use_gpu else "0"
+    if not is_prime(p):
+        env["LR_ORDERLY"] = "0"
+        env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(split_depth)
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{shard_idx}/{shard_total}"
@@ -663,6 +687,7 @@ def write_bundle(
     divisor_key: str = "baseLcm",
     pp_theorem: str = "",
     tight_q0: Optional[int] = None,
+    bundle_kind: str = "prime_sieve",
 ) -> Dict[str, Any]:
     os.makedirs(out_dir, exist_ok=True)
     inputs_dir = os.path.join(out_dir, "inputs")
@@ -678,7 +703,31 @@ def write_bundle(
     for sh in shards:
         by_p[int(sh["p"])].append(sh)
 
-    primes = sorted(by_p.keys())
+    all_moduli = sorted(by_p.keys())
+    if bundle_kind == "prime_power_gate":
+        primes: List[int] = []
+        pp_sorted = sorted(set(prime_power_gates))
+        if all_moduli != pp_sorted:
+            raise ValueError(
+                f"prime_power_gate bundle moduli {all_moduli} != prime_power_gates {pp_sorted}"
+            )
+        for m in pp_sorted:
+            if parse_prime_power(m) is None:
+                raise ValueError(f"Non-prime-power modulus {m} in prime_power_gate bundle")
+            if m <= k:
+                raise ValueError(f"Prime-power modulus {m} must exceed k={k}")
+        prime_power_gates = pp_sorted
+    else:
+        primes = all_moduli
+        for p in primes:
+            if not is_prime(p):
+                raise ValueError(f"Non-prime modulus {p} in prime_sieve bundle")
+        for m in prime_power_gates:
+            if parse_prime_power(m) is None:
+                raise ValueError(f"Invalid prime-power gate {m} (expected q^e with q prime, e >= 2)")
+            if m <= k:
+                raise ValueError(f"Prime-power gate {m} must exceed k={k}")
+
     ell = parse_chain_ell(chain)
 
     d_eff = base_lcm
@@ -696,8 +745,10 @@ def write_bundle(
         margin_f = float(margin_dec)
 
         prime_rows: List[Dict[str, Any]] = []
-        for p in primes:
+        for p in all_moduli:
             rows = sorted(by_p[p], key=lambda r: int(r["shard_idx"]))
+            p_chain = str(rows[0].get("chain") or chain)
+            p_ell = parse_chain_ell(p_chain)
             verdicts = {r["verdict"] for r in rows}
             p_verdict = (
                 "EMPTY"
@@ -718,8 +769,8 @@ def write_bundle(
             prime_rows.append({
                 "p": p,
                 "log_p": log_p_str,
-                "chain": chain,
-                "ell": ell,
+                "chain": p_chain,
+                "ell": p_ell,
                 "shards": len(rows),
                 "verdict": p_verdict,
                 "l1_covers": sum(int(r.get("l1_covers") or 0) for r in rows),
@@ -735,7 +786,12 @@ def write_bundle(
     exact_modulus_int = d_eff * math.prod(primes)
     base_facs_str = format_factored(factorize_int(base_lcm))
     eff_facs_str = format_factored(factorize_int(d_eff))
-    d_factored = f"{eff_facs_str} * prod({len(primes)} primes in [{primes[0]}..{primes[-1]}])" if primes else eff_facs_str
+    if primes:
+        d_factored = f"{eff_facs_str} * prod({len(primes)} primes in [{primes[0]}..{primes[-1]}])"
+    elif prime_power_gates:
+        d_factored = f"{eff_facs_str} (base_lcm={base_lcm} + pp_gates={prime_power_gates})"
+    else:
+        d_factored = eff_facs_str
 
     all_verdicts_ok = all(r["verdict"] in ("EMPTY", "TIGHT") for r in prime_rows)
     all_replays_ok = all(bool(r.get("match")) for r in replays)
@@ -743,16 +799,62 @@ def write_bundle(
 
     # Build inputs/*
     pure_r0 = (
-        lean_module in ("LonelyRunner.TwelveRunnersStaged", "LonelyRunner.ThirteenRunnersW")
-        and track.upper() == "P"
+        bundle_kind == "prime_power_gate"
+        or (
+            lean_module in ("LonelyRunner.TwelveRunnersStaged", "LonelyRunner.ThirteenRunnersW")
+            and track.upper() == "P"
+        )
     )
     genum_caps_doc, genum_thmk_doc = build_genum_inputs(n, k, track, genum_key)
     relation_caps_doc = build_relation_caps_input(n, k, track, pure_r0)
-    wbounds_doc = build_wbounds_scenario_input(n, k, track, bound_log_b, d_eff, lean_module, divisor_key)
+    if bundle_kind == "prime_power_gate":
+        wbounds_doc = {
+            "schema": "lr-wbounds-scenario-v1",
+            "k": k,
+            "n": n,
+            "track": track,
+            "divisor_key": divisor_key,
+            "effective_base_d": d_eff,
+            "bound_log_b": bound_log_b,
+            "lean_module": lean_module,
+            "mode": "prime_power_gate_only",
+            "note": "Standalone PrimePowerGate divisibility certificate (no W-bounds geometry slice required).",
+        }
+    else:
+        wbounds_doc = build_wbounds_scenario_input(n, k, track, bound_log_b, d_eff, lean_module, divisor_key)
     lean_manifest_doc = build_lean_manifest_input(
         lean_module, lean_theorem, extra_mods, k, track, expect, axioms, tight_lift_info
     )
-    pp_gates_doc = build_pp_gates_input(k, n, base_lcm, prime_power_gates, pp_theorem)
+
+    gate_records: Optional[List[Dict[str, Any]]] = None
+    if bundle_kind == "prime_power_gate":
+        replays_by_p: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+        for rp in replays:
+            replays_by_p[int(rp["p"])].append(rp)
+        gate_records = []
+        for pr in prime_rows:
+            m = int(pr["p"])
+            pp = parse_prime_power(m)
+            assert pp is not None
+            q_base, q_exp = pp
+            gate_records.append({
+                "modulus": m,
+                "q": q_base,
+                "e": q_exp,
+                "chain": pr["chain"],
+                "ell": pr["ell"],
+                "gate_mode": "coordinatewise_isExtImproper",
+                "verdict": pr["verdict"],
+                "shards": pr["shards"],
+                "l1_covers": pr["l1_covers"],
+                "l1_hash": pr["l1_hash"],
+                "wall_s": pr["wall_s"],
+                "ref_cpu_replays": replays_by_p.get(m, []),
+                "lean_theorem": pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
+                "core_gate_theorem": "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
+            })
+
+    pp_gates_doc = build_pp_gates_input(k, n, base_lcm, prime_power_gates, pp_theorem, gate_records=gate_records)
 
     inputs_written: List[str] = []
     input_payloads: List[Tuple[str, Dict[str, Any]]] = [
@@ -824,6 +926,9 @@ def write_bundle(
         "ref_replays_total": len(replays),
         "ref_replays_passed": sum(1 for r in replays if r.get("match")),
     }
+    if bundle_kind != "prime_sieve":
+        manifest["bundle_kind"] = bundle_kind
+        manifest["pp_gates_count"] = len(prime_power_gates)
 
     # 1. manifest.json
     manifest_path = os.path.join(out_dir, "manifest.json")
@@ -885,6 +990,16 @@ def write_bundle(
         if relation_caps_doc["relation_caps_required"]
         else f"NOT REQUIRED ({relation_caps_doc.get('note', 'pure r=0')})"
     )
+    sieve_moduli_line = (
+        f"{len(primes)} primes [{primes[0]}..{primes[-1]}]"
+        if primes
+        else f"0 primes (prime-power gate bundle: {prime_power_gates})"
+    )
+    shards_scope_line = (
+        f"{len(shards)} across {len(primes)} primes"
+        if primes
+        else f"{len(shards)} across {len(prime_power_gates)} prime-power gates"
+    )
     anchor_text = f"""================================================================================
 LONELY RUNNER PROOF EVIDENCE ANCHOR — {bundle_id} (k = {k}, n = {n})
 ================================================================================
@@ -911,7 +1026,7 @@ DIVISOR CAPACITY & 90-DIGIT THRESHOLD
 Base LCM           : {base_lcm} ({base_facs_str})
 Prime-Power Gates  : {prime_power_gates}
 Effective Base D0  : {d_eff} ({eff_facs_str})
-Sieve Primes       : {len(primes)} primes [{primes[0]}..{primes[-1]}]
+Sieve Primes       : {sieve_moduli_line}
 Factored D         : {d_factored}
 Geometry Bound B   : {bound_log_b}
 ln(D) (90-digit)   : {ln_d_exact_90}
@@ -921,7 +1036,7 @@ SIEVE EXECUTION LEDGER
 ----------------------
 Lift Chain         : [{chain}] (ell = {ell})
 Expectation        : {expect}
-Shards Completed   : {len(shards)} across {len(primes)} primes
+Shards Completed   : {shards_scope_line}
 Total L1 Covers    : {total_l1_covers:,}
 Total L1 Hash128   : {total_l1_hash or 'N/A'}
 Total Lifts        : {total_lifts:,}
@@ -1009,11 +1124,30 @@ See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 
 
 def cmd_run(args: argparse.Namespace) -> None:
-    primes = [int(x.strip()) for x in args.primes.split(",") if x.strip()]
-    if not primes:
-        raise SystemExit("No primes provided.")
+    primes = [int(x.strip()) for x in args.primes.split(",") if x.strip()] if args.primes else []
     n = args.k - 1
     pp_gates = [int(x.strip()) for x in args.pp_gates.split(",") if x.strip()] if args.pp_gates else []
+    bundle_kind = "prime_power_gate" if (args.pp_gate_bundle or (pp_gates and not primes)) else "prime_sieve"
+    if bundle_kind == "prime_power_gate":
+        if not pp_gates:
+            raise SystemExit("Specify --pp-gates for a prime-power gate bundle.")
+        if primes:
+            raise SystemExit("Cannot combine --pp-gate-bundle with non-empty --primes.")
+        run_moduli = sorted(set(pp_gates))
+    else:
+        if not primes:
+            raise SystemExit("No primes provided.")
+        run_moduli = primes
+
+    pp_chains: Dict[int, str] = {}
+    if getattr(args, "pp_chains", ""):
+        for item in args.pp_chains.split(";"):
+            item = item.strip()
+            if not item:
+                continue
+            m_s, ch_s = item.split(":", 1)
+            pp_chains[int(m_s.strip())] = ch_s.strip()
+
     extra_mods = [x.strip() for x in args.extra_lean_modules.split(",") if x.strip()] if args.extra_lean_modules else []
     axioms = [x.strip() for x in args.axioms.split(",") if x.strip()] if args.axioms else None
     shard_rules = parse_shard_map(args.shard_map)
@@ -1022,8 +1156,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     worker_id = args.worker_id or socket.gethostname()
 
     base_env = {
-        "LR_ORDERLY": str(args.orderly),
-        "LR_ORDERLY_LEAF": "1" if args.orderly_leaf else "0",
+        "LR_ORDERLY": "0" if bundle_kind == "prime_power_gate" else str(args.orderly),
+        "LR_ORDERLY_LEAF": "0" if bundle_kind == "prime_power_gate" else ("1" if args.orderly_leaf else "0"),
         "LR_WGAIN": str(args.wgain),
         "LR_HW": str(args.hw),
         "LR_CLIQUE": str(args.clique),
@@ -1036,7 +1170,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     use_gpu = bool(args.gpu)
 
     with tempfile.TemporaryDirectory(prefix="lr_bundle_surv_") as tmpdir:
-        for p in primes:
+        for p in run_moduli:
+            p_chain = pp_chains.get(p, args.chain)
             n_shards = shards_for_prime(p, None, shard_rules)
             for s_idx in range(n_shards):
                 surv_file = os.path.join(tmpdir, f"surv_{p}_{s_idx}.txt") if args.expect == "TIGHT" else None
@@ -1044,7 +1179,7 @@ def cmd_run(args: argparse.Namespace) -> None:
                     solver_bin=args.solver,
                     n=n,
                     p=p,
-                    chain=args.chain,
+                    chain=p_chain,
                     expect=args.expect,
                     split_depth=args.split_depth,
                     shard_idx=s_idx,
@@ -1074,10 +1209,10 @@ def cmd_run(args: argparse.Namespace) -> None:
                                 })
                 sh_env = dict(base_env)
                 sh_env["LR_GPU"] = "1" if use_gpu else "0"
-                shards.append({
+                sh_rec: Dict[str, Any] = {
                     "p": p,
                     "n": n,
-                    "chain": args.chain,
+                    "chain": p_chain,
                     "expect": args.expect,
                     "split_depth": args.split_depth,
                     "shard_idx": s_idx,
@@ -1098,7 +1233,14 @@ def cmd_run(args: argparse.Namespace) -> None:
                     "git_sha": git_sha,
                     "env": sh_env,
                     "stdout_line": res["stdout_line"],
-                })
+                }
+                if bundle_kind == "prime_power_gate":
+                    pp = parse_prime_power(p)
+                    sh_rec["modulus_kind"] = "prime_power"
+                    if pp is not None:
+                        sh_rec["q"] = pp[0]
+                        sh_rec["e"] = pp[1]
+                shards.append(sh_rec)
                 print(
                     f"[bundle] p={p:4d} shard={s_idx}/{n_shards} -> {res['verdict']:8s} "
                     f"l1={res['l1_covers']} hash={res['l1_hash']} wall={res['wall_s']:.3f}s",
@@ -1117,7 +1259,7 @@ def cmd_run(args: argparse.Namespace) -> None:
                 solver_bin=args.solver,
                 n=n,
                 p=sh["p"],
-                chain=args.chain,
+                chain=sh["chain"],
                 expect=args.expect,
                 split_depth=sh["split_depth"],
                 shard_idx=sh["shard_idx"],
@@ -1154,6 +1296,14 @@ def cmd_run(args: argparse.Namespace) -> None:
             if not ok:
                 raise RuntimeError(f"Minimal CPU reference replay mismatch: {diffs}")
 
+    lean_module = args.lean_module or (
+        "LonelyRunner.Sieve.PrimePowerGate" if bundle_kind == "prime_power_gate" else ""
+    )
+    lean_theorem = args.lean_theorem or (
+        args.pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+        if bundle_kind == "prime_power_gate"
+        else ""
+    )
     manifest = write_bundle(
         out_dir=args.out,
         bundle_id=args.bundle_id,
@@ -1165,8 +1315,8 @@ def cmd_run(args: argparse.Namespace) -> None:
         prime_power_gates=pp_gates,
         chain=args.chain,
         expect=args.expect,
-        lean_theorem=args.lean_theorem,
-        lean_module=args.lean_module,
+        lean_theorem=lean_theorem,
+        lean_module=lean_module,
         git_sha=git_sha,
         binary_sha256=bin_sha,
         shards=shards,
@@ -1176,11 +1326,13 @@ def cmd_run(args: argparse.Namespace) -> None:
         axiom_footprint=axioms,
         genum_key=args.genum_key,
         divisor_key=args.divisor_key,
-        pp_theorem=args.pp_theorem,
+        pp_theorem=args.pp_theorem or lean_theorem,
         tight_q0=args.tight_q0,
+        bundle_kind=bundle_kind,
     )
     print(
-        f"\nWrote proof bundle (v2) to {args.out}: k={manifest['k']} ({manifest['primes_count']}p, "
+        f"\nWrote proof bundle (v2) to {args.out}: k={manifest['k']} "
+        f"({manifest['primes_count']}p, {len(manifest['prime_power_gates'])} pp_gates, "
         f"{manifest['total_shards']} shards, l1={manifest['total_l1_covers']:,}, "
         f"total_l1_hash={manifest['total_l1_hash']}, replays={manifest['ref_replays_passed']}/{manifest['ref_replays_total']}, "
         f"lean_files={manifest['lean_files_count']}, audit={manifest['audit_verdict']})",
@@ -1253,8 +1405,34 @@ def cmd_export(args: argparse.Namespace) -> None:
             })
 
     pp_gates = [int(x.strip()) for x in args.pp_gates.split(",") if x.strip()] if args.pp_gates else []
+    run_cols = set(rr.keys())
+    if not pp_gates and "pp_gates" in run_cols and rr["pp_gates"]:
+        pp_gates = [int(x.strip()) for x in str(rr["pp_gates"]).split(",") if x.strip()]
+    mod_kinds = {
+        (r["modulus_kind"] if "modulus_kind" in cols and r["modulus_kind"] else "prime")
+        for r in rows
+    }
+    bundle_kind = "prime_power_gate" if mod_kinds == {"prime_power"} else "prime_sieve"
+    if bundle_kind == "prime_power_gate":
+        for sh in shards:
+            sh["modulus_kind"] = "prime_power"
+            pp = parse_prime_power(int(sh["p"]))
+            if pp is not None:
+                sh["q"] = pp[0]
+                sh["e"] = pp[1]
+        if not pp_gates:
+            pp_gates = sorted({int(sh["p"]) for sh in shards})
+
     extra_mods = [x.strip() for x in args.extra_lean_modules.split(",") if x.strip()] if args.extra_lean_modules else []
     axioms = [x.strip() for x in args.axioms.split(",") if x.strip()] if args.axioms else None
+    lean_module = args.lean_module or (
+        "LonelyRunner.Sieve.PrimePowerGate" if bundle_kind == "prime_power_gate" else ""
+    )
+    lean_theorem = args.lean_theorem or (
+        args.pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+        if bundle_kind == "prime_power_gate"
+        else ""
+    )
 
     manifest = write_bundle(
         out_dir=args.out,
@@ -1267,8 +1445,8 @@ def cmd_export(args: argparse.Namespace) -> None:
         prime_power_gates=pp_gates,
         chain=rr["chain"],
         expect=rr["expect"],
-        lean_theorem=args.lean_theorem,
-        lean_module=args.lean_module,
+        lean_theorem=lean_theorem,
+        lean_module=lean_module,
         git_sha=git_sha,
         binary_sha256=bin_sha,
         shards=shards,
@@ -1278,8 +1456,9 @@ def cmd_export(args: argparse.Namespace) -> None:
         axiom_footprint=axioms,
         genum_key=args.genum_key,
         divisor_key=args.divisor_key,
-        pp_theorem=args.pp_theorem,
+        pp_theorem=args.pp_theorem or lean_theorem,
         tight_q0=args.tight_q0,
+        bundle_kind=bundle_kind,
     )
     print(
         f"Exported {args.run_id} (v2) to {args.out}: {manifest['primes_count']}p, "
@@ -1309,7 +1488,13 @@ def main() -> None:
     p_run = sub.add_parser("run", help="Run lr-solver directly and emit a complete v2 proof bundle")
     p_run.add_argument("--bundle-id", required=True)
     p_run.add_argument("--k", type=int, required=True)
-    p_run.add_argument("--primes", required=True, help="Comma-separated list of primes")
+    p_run.add_argument("--primes", default="", help="Comma-separated list of primes (omit for --pp-gate-bundle)")
+    p_run.add_argument(
+        "--pp-gate-bundle",
+        action="store_true",
+        help="Emit a dedicated PrimePowerGate certificate bundle (lr-proof-bundle-v2, bundle_kind=prime_power_gate)",
+    )
+    p_run.add_argument("--pp-chains", default="", help='Optional per-gate chain overrides, e.g. "121:2,2,3;169:2,2"')
     p_run.add_argument("--base-lcm", type=int, required=True)
     p_run.add_argument("--bound", type=float, required=True)
     p_run.add_argument("--chain", required=True)

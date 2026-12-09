@@ -1,0 +1,58 @@
+[
+  {
+    "p": 169,
+    "shard": "0/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.2195,
+    "ref_wall_s": 0.5464,
+    "verdict": "EMPTY",
+    "l1_covers": 900753,
+    "prod_l1_hash": "99cf701fbba37e28a24f325e7d78528b",
+    "ref_l1_hash": "99cf701fbba37e28a24f325e7d78528b",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 169,
+    "shard": "1/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.1855,
+    "ref_wall_s": 0.511,
+    "verdict": "EMPTY",
+    "l1_covers": 748533,
+    "prod_l1_hash": "3204753735cd916c47aff1d9ff085d65",
+    "ref_l1_hash": "3204753735cd916c47aff1d9ff085d65",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 169,
+    "shard": "2/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.1397,
+    "ref_wall_s": 0.2954,
+    "verdict": "EMPTY",
+    "l1_covers": 389967,
+    "prod_l1_hash": "33ee7ace2c6dec8bb94b7ab0a139c380",
+    "ref_l1_hash": "33ee7ace2c6dec8bb94b7ab0a139c380",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 169,
+    "shard": "3/4",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.1416,
+    "ref_wall_s": 0.3608,
+    "verdict": "EMPTY",
+    "l1_covers": 566823,
+    "prod_l1_hash": "d2f1f91f123890be3c891b4b2d7060ec",
+    "ref_l1_hash": "d2f1f91f123890be3c891b4b2d7060ec",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  }
+]

@@ -68,6 +68,59 @@ RUN_PRESETS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+# Base LCM values baseLcm(k - 1) and unobstructed PrimePowerGate suites from
+# LonelyRunner/Sieve/PrimePowerGate.lean & ideas/RESULTS_pp_gates_k12_k21.md
+BASE_LCM_BY_K: Dict[int, int] = {
+    12: 27720,
+    13: 360360,
+    14: 360360,
+    15: 360360,
+    16: 720720,
+    17: 12252240,
+    18: 12252240,
+    19: 232792560,
+    20: 232792560,
+    21: 232792560,
+}
+
+PP_GATE_SUITES: Dict[int, Dict[str, List[int]]] = {
+    12: {"no7": [121], "q2_7c": [343, 121], "5c_7c": [125, 343, 121]},
+    13: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
+    14: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
+    15: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
+    16: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
+    17: {"no7": [121, 169, 289], "q2_7c": [343, 121, 169, 289], "5c_7c": [125, 343, 121, 169, 289]},
+    18: {"no7": [121, 169, 289], "q2_7c": [343, 121, 169, 289], "5c_7c": [125, 343, 121, 169, 289]},
+    19: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361], "5c_7c": [125, 343, 121, 169, 289, 361]},
+    20: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361]},
+    21: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361]},
+}
+
+# Recommended safe lift chains per (k, q^e) from ideas/RESULTS_pp_gates_k12_k21.md
+PP_GATE_SAFE_CHAINS: Dict[int, Dict[int, str]] = {
+    12: {125: "2,2,3", 343: "2,2,3", 121: "2,2,3"},
+    13: {125: "13", 343: "13", 121: "13", 169: "2,2"},
+    14: {125: "2,7", 343: "2,2,3", 121: "2,7", 169: "2,7"},
+    15: {125: "2,2,3", 343: "3,5", 121: "3,5", 169: "3,5"},
+    16: {125: "2,2,2,2", 343: "2,2,2,2", 121: "2,2,2,2", 169: "2,2,2,2"},
+    17: {125: "17", 343: "17", 121: "17", 169: "17", 289: "2,2"},
+    18: {125: "2,3,3", 343: "2,3,3", 121: "2,3,3", 169: "2,3,3", 289: "2,3,3"},
+    19: {125: "19", 343: "19", 121: "19", 169: "19", 289: "19", 361: "2,2"},
+    20: {343: "2,2,5", 121: "2,2,5,7", 169: "2,2,7", 289: "2,2,5", 361: "2,2,5"},
+    21: {343: "3,5", 121: "3,3,7", 169: "3,7", 289: "3,7", 361: "3,7"},
+}
+
+
+def pp_gate_lean_theorem(k: int, suite: str) -> str:
+    """Return the Lean theorem name in LonelyRunner/Sieve/PrimePowerGate.lean for (k, suite)."""
+    if suite in ("q2_7c", "5c_7c") and 12 <= k <= 19:
+        return f"LonelyRunner.log_speedProd_k{k}_of_ppGates_{suite}"
+    if suite in ("q2_7c", "no7", "q2") and k in (20, 21):
+        return f"LonelyRunner.log_speedProd_k{k}_of_ppGates_{suite}"
+    if suite == "no7" and 12 <= k <= 19:
+        return f"LonelyRunner.log_lcm_extraPrimePowersK{k}_no7_base"
+    return "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+
 SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -82,7 +135,9 @@ CREATE TABLE IF NOT EXISTS runs (
     chain TEXT NOT NULL,
     expect TEXT NOT NULL,
     created_at REAL NOT NULL,
-    notes TEXT DEFAULT ''
+    notes TEXT DEFAULT '',
+    pp_gates TEXT DEFAULT '',
+    run_kind TEXT DEFAULT 'prime_sieve'
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -90,6 +145,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     run_id TEXT NOT NULL,
     n INTEGER NOT NULL,
     p INTEGER NOT NULL,
+    modulus_kind TEXT NOT NULL DEFAULT 'prime',
     chain TEXT NOT NULL,
     expect TEXT NOT NULL,
     split_depth INTEGER NOT NULL,
@@ -151,8 +207,17 @@ def open_db(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_SQL)
+    existing_run_cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+    for col, typ in (("pp_gates", "TEXT DEFAULT ''"), ("run_kind", "TEXT DEFAULT 'prime_sieve'")):
+        if col not in existing_run_cols:
+            conn.execute(f"ALTER TABLE runs ADD COLUMN {col} {typ}")
     existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
-    for col, typ in (("l1_hash", "TEXT"), ("binary_sha256", "TEXT"), ("git_sha", "TEXT")):
+    for col, typ in (
+        ("l1_hash", "TEXT"),
+        ("binary_sha256", "TEXT"),
+        ("git_sha", "TEXT"),
+        ("modulus_kind", "TEXT NOT NULL DEFAULT 'prime'"),
+    ):
         if col not in existing_cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typ}")
     conn.commit()
@@ -170,6 +235,28 @@ def is_prime(x: int) -> bool:
             return False
         d += 2
     return True
+
+
+def parse_prime_power(m: int) -> Optional[Tuple[int, int]]:
+    """Return (q, e) if m == q^e with q prime and e >= 2, else None."""
+    if m < 4:
+        return None
+    d = 2
+    while d * d <= m:
+        if m % d == 0:
+            q = d
+            e = 0
+            x = m
+            while x % q == 0:
+                x //= q
+                e += 1
+            return (q, e) if (x == 1 and e >= 2 and is_prime(q)) else None
+        d = 3 if d == 2 else d + 2
+    return None
+
+
+def is_prime_power(m: int) -> bool:
+    return parse_prime_power(m) is not None
 
 
 def parse_shard_map(spec: str) -> List[Tuple[int, int]]:
@@ -250,25 +337,61 @@ class FleetStore:
         max_attempts: int,
         priority_mode: str = "lpt",
         notes: str = "",
+        pp_gates: Optional[List[int]] = None,
+        pp_chains: Optional[Dict[int, str]] = None,
+        run_kind: Optional[str] = None,
     ) -> Tuple[int, int]:
         now = time.time()
+        pp_list = list(pp_gates or [])
+        pp_chain_map = dict(pp_chains or {})
+        for p in primes:
+            if not is_prime(p):
+                raise ValueError(f"Normal prime list contains non-prime modulus p={p}")
+            if p <= k:
+                raise ValueError(f"Normal prime p={p} must exceed k={k}")
+        for m in pp_list:
+            pp = parse_prime_power(m)
+            if pp is None:
+                raise ValueError(f"Prime-power gate m={m} is not a strict prime power q^e (q prime, e >= 2)")
+            if m <= k:
+                raise ValueError(f"Prime-power gate m={m} must exceed k={k} (already divides baseLcm)")
+        if not primes and not pp_list:
+            raise ValueError("Nothing to enqueue: both primes and pp_gates are empty")
+
+        eff_run_kind = run_kind or (
+            "pp_gate" if (pp_list and not primes) else ("mixed" if pp_list else "prime_sieve")
+        )
+        pp_gates_str = ",".join(str(m) for m in pp_list)
+
         base_env = dict(DEFAULT_SOLVER_ENV)
         base_env.update(env_overrides)
         inserted = 0
         total = 0
+
+        moduli_entries: List[Tuple[int, str, str]] = [(p, "prime", chain) for p in primes]
+        for m in pp_list:
+            m_chain = pp_chain_map.get(m) or PP_GATE_SAFE_CHAINS.get(k, {}).get(m) or chain
+            moduli_entries.append((m, "prime_power", m_chain))
+
         with self.lock:
             self.conn.execute(
                 """
-                INSERT OR REPLACE INTO runs(run_id, k, n, bound, d_val, chain, expect, created_at, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO runs(
+                    run_id, k, n, bound, d_val, chain, expect, created_at, notes, pp_gates, run_kind
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (run_id, k, n, bound, d_val, chain, expect, now, notes),
+                (run_id, k, n, bound, d_val, chain, expect, now, notes, pp_gates_str, eff_run_kind),
             )
-            for p in primes:
+            for p, mod_kind, m_chain in moduli_entries:
                 n_shards = shards_for_prime(p, fixed_shards, shard_rules)
                 use_gpu = 1 if p >= gpu_thresh else 0
                 task_env = dict(base_env)
                 task_env["LR_GPU"] = "1" if use_gpu else "0"
+                if mod_kind == "prime_power":
+                    # lr-solver requires LR_ORDERLY=0 for composite prime-power moduli q^e
+                    task_env["LR_ORDERLY"] = "0"
+                    task_env["LR_ORDERLY_LEAF"] = "0"
                 env_json = json.dumps(task_env, sort_keys=True)
                 if priority_mode == "lpt":
                     prio = p
@@ -289,24 +412,24 @@ class FleetStore:
                     (run_id, p),
                 ).fetchall()
                 for ex in existing_cfg:
-                    if (ex["chain"], ex["split_depth"], ex["shard_total"]) != (chain, eff_split, n_shards):
+                    if (ex["chain"], ex["split_depth"], ex["shard_total"]) != (m_chain, eff_split, n_shards):
                         raise ValueError(
                             f"Refusing to mix shard layouts for run={run_id} p={p}: "
                             f"existing=({ex['chain']}, d={ex['split_depth']}, N={ex['shard_total']}) vs "
-                            f"new=({chain}, d={eff_split}, N={n_shards})"
+                            f"new=({m_chain}, d={eff_split}, N={n_shards})"
                         )
                 for si in range(n_shards):
                     total += 1
                     cur = self.conn.execute(
                         """
                         INSERT OR IGNORE INTO tasks(
-                            run_id, n, p, chain, expect, split_depth, shard_idx, shard_total,
+                            run_id, n, p, modulus_kind, chain, expect, split_depth, shard_idx, shard_total,
                             use_gpu, priority, env_json, status, lease_ttl_s, max_attempts
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                         """,
                         (
-                            run_id, n, p, chain, expect, eff_split, si, n_shards,
+                            run_id, n, p, mod_kind, m_chain, expect, eff_split, si, n_shards,
                             use_gpu, prio, env_json, lease_ttl_s, max_attempts,
                         ),
                     )
@@ -429,6 +552,7 @@ class FleetStore:
                 "run_id": row["run_id"],
                 "n": row["n"],
                 "p": row["p"],
+                "modulus_kind": row["modulus_kind"] if "modulus_kind" in row.keys() else "prime",
                 "chain": row["chain"],
                 "expect": row["expect"],
                 "split_depth": row["split_depth"],
@@ -782,6 +906,22 @@ def main() -> None:
     p_enq.add_argument("--chain")
     p_enq.add_argument("--expect", choices=["EMPTY", "TIGHT"])
     p_enq.add_argument("--primes", help="Comma-separated primes OR range lo..hi")
+    p_enq.add_argument(
+        "--pp-gates",
+        default="",
+        help="Comma-separated prime-power gate moduli q^e (q prime, e >= 2), e.g. 121,169,343",
+    )
+    p_enq.add_argument(
+        "--pp-suite",
+        choices=["no7", "q2_7c", "5c_7c"],
+        default=None,
+        help="Standard unobstructed PrimePowerGate suite for k=12..21 (LonelyRunner/Sieve/PrimePowerGate.lean)",
+    )
+    p_enq.add_argument(
+        "--pp-chains",
+        default="",
+        help='Optional per-gate chain overrides, e.g. "121:2,2,3;169:2,2"',
+    )
     p_enq.add_argument("--p-min", type=int, help="Use lr-wbounds pick-primes starting at p-min")
     p_enq.add_argument("--exclude", default="", help="Comma-separated primes to exclude")
     p_enq.add_argument("--wbounds", default="tools/wbounds/target/release/lr-wbounds")
@@ -825,17 +965,53 @@ def main() -> None:
         if k is None and n is not None:
             k = n + 1
         bound = args.bound if args.bound is not None else preset.get("bound", 0.0)
-        d_val = args.d_val if args.d_val is not None else preset.get("d_val", 1)
+        d_val = args.d_val if args.d_val is not None else preset.get("d_val", BASE_LCM_BY_K.get(k, 1))
         chain = args.chain if args.chain is not None else preset.get("chain")
         expect = args.expect if args.expect is not None else preset.get("expect", "EMPTY")
         split_depth = args.split_depth if args.split_depth is not None else preset.get("split_depth", 3)
         shard_map_s = args.shard_map if args.shard_map is not None else preset.get("shard_map", "0:1")
-        if k is None or n is None or chain is None:
-            ap.error("Specify --preset or (--k/--n and --chain)")
+
+        pp_gates: List[int] = []
+        if args.pp_suite:
+            suite_map = PP_GATE_SUITES.get(k or 0, {})
+            if args.pp_suite not in suite_map:
+                ap.error(f"Prime-power suite '{args.pp_suite}' is not defined for k={k}")
+            pp_gates.extend(suite_map[args.pp_suite])
+        if args.pp_gates:
+            for tok in args.pp_gates.split(","):
+                tok = tok.strip()
+                if tok:
+                    val = int(tok)
+                    if val not in pp_gates:
+                        pp_gates.append(val)
+
+        pp_chains: Dict[int, str] = {}
+        if args.pp_chains:
+            for item in args.pp_chains.split(";"):
+                item = item.strip()
+                if not item:
+                    continue
+                if ":" not in item:
+                    ap.error(f"--pp-chains entries must be M:chain (got {item!r})")
+                m_s, ch_s = item.split(":", 1)
+                pp_chains[int(m_s.strip())] = ch_s.strip()
+
+        if k is None or n is None:
+            ap.error("Specify --preset or --k/--n")
+        if chain is None:
+            if pp_gates and not args.primes and args.p_min is None and not args.preset:
+                # Default to first gate's safe chain when enqueueing a standalone pp-gate run
+                first_m = pp_gates[0]
+                chain = pp_chains.get(first_m) or PP_GATE_SAFE_CHAINS.get(k, {}).get(first_m)
+            if chain is None:
+                ap.error("Specify --preset or (--k/--n and --chain)")
 
         exclude = [int(x) for x in args.exclude.split(",") if x.strip()]
-        if args.primes:
-            if ".." in args.primes:
+        primes: List[int] = []
+        if args.primes is not None:
+            if args.primes.strip() == "":
+                primes = []
+            elif ".." in args.primes:
                 lo_s, hi_s = args.primes.split("..", 1)
                 primes = [
                     p for p in range(int(lo_s), int(hi_s) + 1)
@@ -843,11 +1019,11 @@ def main() -> None:
                 ]
             else:
                 primes = [int(x.strip()) for x in args.primes.split(",") if x.strip() and int(x.strip()) not in exclude]
-        else:
+        elif args.p_min is not None or preset.get("p_min") is not None:
             p_min = args.p_min if args.p_min is not None else preset.get("p_min")
-            if p_min is None:
-                ap.error("Specify --primes or --p-min / --preset")
             primes = pick_primes_via_wbounds(args.wbounds, k, bound, d_val, p_min, exclude)
+        elif not pp_gates:
+            ap.error("Specify --primes, --p-min, --preset, --pp-gates, or --pp-suite")
 
         env_overrides: Dict[str, str] = {}
         if args.cascade:
@@ -875,11 +1051,18 @@ def main() -> None:
             max_attempts=args.max_attempts,
             priority_mode=args.priority_mode,
             notes=args.notes,
+            pp_gates=pp_gates,
+            pp_chains=pp_chains,
         )
-        log_sum = math.log(d_val) + sum(math.log(p) for p in primes)
+        d_eff = d_val
+        for m in pp_gates:
+            d_eff = math.lcm(d_eff, m)
+        log_sum = math.log(d_eff) + sum(math.log(p) for p in primes)
+        p_desc = f"{len(primes)} primes [{primes[0]}..{primes[-1]}]" if primes else "0 primes"
+        pp_desc = f" + {len(pp_gates)} pp_gates {pp_gates}" if pp_gates else ""
         print(
-            f"Enqueued run={args.run_id}: {len(primes)} primes [{primes[0]}..{primes[-1]}], "
-            f"ln(D)+sum(ln p)={log_sum:.4f} vs B={bound:.4f} (margin={log_sum - bound:+.4f}), "
+            f"Enqueued run={args.run_id}: {p_desc}{pp_desc}, "
+            f"ln(D_eff)+sum(ln p)={log_sum:.4f} vs B={bound:.4f} (margin={log_sum - bound:+.4f}), "
             f"{ins} new shards ({tot} total)."
         )
     elif args.cmd == "serve":

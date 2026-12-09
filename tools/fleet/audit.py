@@ -45,6 +45,28 @@ def is_prime(x: int) -> bool:
     return True
 
 
+def parse_prime_power(m: int) -> Optional[Tuple[int, int]]:
+    """Return (q, e) if m == q^e with q prime and e >= 2, else None."""
+    if m < 4:
+        return None
+    d = 2
+    while d * d <= m:
+        if m % d == 0:
+            q = d
+            e = 0
+            x = m
+            while x % q == 0:
+                x //= q
+                e += 1
+            return (q, e) if (x == 1 and e >= 2 and is_prime(q)) else None
+        d = 3 if d == 2 else d + 2
+    return None
+
+
+def is_prime_power(m: int) -> bool:
+    return parse_prime_power(m) is not None
+
+
 def verdict_ok(expect: str, verdict: Optional[str], tight_only: Optional[int], non_tight: Optional[int]) -> bool:
     if verdict == "EMPTY":
         return True
@@ -75,6 +97,10 @@ def replay_shard(
         env["LR_NOGOOD"] = "0"
     else:
         env["LR_GPU"] = "1" if use_gpu else "0"
+    mod_kind = row["modulus_kind"] if "modulus_kind" in row.keys() else "prime"
+    if mod_kind == "prime_power" or not is_prime(int(row["p"])):
+        env["LR_ORDERLY"] = "0"
+        env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
@@ -128,13 +154,36 @@ def audit_run(
     errors: List[str] = []
     prime_summaries: List[Dict[str, Any]] = []
     done_rows: List[sqlite3.Row] = []
+    verified_primes: List[int] = []
+    verified_pp_gates: List[int] = []
 
+    k_val = run_row["n"] + 1
     for p in sorted(by_p.keys()):
-        if not is_prime(p):
-            errors.append(f"p={p}: not prime")
-        if p <= run_row["n"] + 1:
-            errors.append(f"p={p}: prime must exceed k={run_row['n'] + 1}")
         p_rows = by_p[p]
+        mod_kinds = {
+            (r["modulus_kind"] if "modulus_kind" in r.keys() and r["modulus_kind"] else "prime")
+            for r in p_rows
+        }
+        if len(mod_kinds) != 1:
+            errors.append(f"p={p}: inconsistent modulus_kind values {sorted(mod_kinds)}")
+            continue
+        mod_kind = next(iter(mod_kinds))
+        pp_info: Optional[Tuple[int, int]] = None
+        if mod_kind == "prime":
+            if not is_prime(p):
+                errors.append(f"p={p}: not prime")
+            if p <= k_val:
+                errors.append(f"p={p}: prime must exceed k={k_val}")
+            verified_primes.append(p)
+        elif mod_kind == "prime_power":
+            pp_info = parse_prime_power(p)
+            if pp_info is None:
+                errors.append(f"p={p}: not a strict prime power q^e (q prime, e >= 2)")
+            if p <= k_val:
+                errors.append(f"p={p}: prime power must exceed k={k_val}")
+            verified_pp_gates.append(p)
+        else:
+            errors.append(f"p={p}: unknown modulus_kind={mod_kind!r}")
         shard_totals = {r["shard_total"] for r in p_rows}
         split_depths = {r["split_depth"] for r in p_rows}
         if len(shard_totals) != 1:
@@ -183,8 +232,10 @@ def audit_run(
             if len(p_hashes) == len(p_rows) and len(p_rows) > 0
             else None
         )
-        prime_summaries.append({
+        summary_entry: Dict[str, Any] = {
             "p": p,
+            "modulus_kind": mod_kind,
+            "chain": p_rows[0]["chain"],
             "shards": n_shards,
             "done": len(p_rows) - len(not_done),
             "wall_s": round(sum((r["wall_s"] or 0.0) for r in p_rows), 2),
@@ -194,16 +245,26 @@ def audit_run(
             "cover_nodes": sum((r["cover_nodes"] or 0) for r in p_rows),
             "gpu_nodes": sum((r["gpu_nodes"] or 0) for r in p_rows),
             "work_items": sum((r["work_items"] or 0) for r in p_rows),
-        })
+        }
+        if pp_info is not None:
+            summary_entry["q"] = pp_info[0]
+            summary_entry["e"] = pp_info[1]
+        prime_summaries.append(summary_entry)
 
     # Log-threshold check
-    all_primes = sorted(by_p.keys())
-    if not all_primes:
-        errors.append("No tasks/primes found for run")
-    log_sum = math.log(run_row["d_val"]) + sum(math.log(p) for p in all_primes)
+    all_moduli = sorted(by_p.keys())
+    if not all_moduli:
+        errors.append("No tasks/moduli found for run")
+    d_eff = run_row["d_val"]
+    for m in verified_pp_gates:
+        d_eff = math.lcm(d_eff, m)
+    for p in verified_primes:
+        if math.gcd(p, d_eff) != 1:
+            errors.append(f"p={p}: prime not coprime to effective base D0={d_eff}")
+    log_sum = math.log(d_eff) + sum(math.log(p) for p in verified_primes)
     margin = log_sum - run_row["bound"]
     if margin < 0.0:
-        errors.append(f"Threshold NOT met: ln(D)+sum(ln p)={log_sum:.4f} < B={run_row['bound']:.4f}")
+        errors.append(f"Threshold NOT met: ln(D_eff)+sum(ln p)={log_sum:.4f} < B={run_row['bound']:.4f}")
 
     # 1% independent replay audit
     replays_out: List[Dict[str, Any]] = []
@@ -281,10 +342,13 @@ def audit_run(
         "n": run_row["n"],
         "bound": run_row["bound"],
         "d_val": run_row["d_val"],
+        "effective_base_d": d_eff,
         "chain": run_row["chain"],
         "expect": run_row["expect"],
-        "primes_count": len(all_primes),
-        "primes": all_primes,
+        "primes_count": len(verified_primes),
+        "primes": verified_primes,
+        "prime_power_gates_count": len(verified_pp_gates),
+        "prime_power_gates": verified_pp_gates,
         "log_sum": round(log_sum, 6),
         "margin": round(margin, 6),
         "total_shards": len(rows),

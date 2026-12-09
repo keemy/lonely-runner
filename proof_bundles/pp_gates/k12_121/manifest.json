@@ -1,0 +1,62 @@
+{
+  "schema_version": "lr-proof-bundle-v2",
+  "bundle_id": "pp_gate_k12_121",
+  "created_utc": "2026-12-09T05:43:14Z",
+  "k": 12,
+  "n": 11,
+  "track": "P",
+  "bound_log_b": 10.22991,
+  "bound_log_b_str": "10.22991",
+  "lean_theorem": "LonelyRunner.log_lcm_extraPrimePowersK12_no7_base",
+  "lean_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "lean_files_count": 9,
+  "lean_axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustEmptyLog_sound"
+  ],
+  "base_lcm": 27720,
+  "prime_power_gates": [
+    121
+  ],
+  "effective_base_d": 304920,
+  "effective_base_d_factored": "2^3 * 3^2 * 5 * 7 * 11^2",
+  "d_factored": "2^3 * 3^2 * 5 * 7 * 11^2 (base_lcm=27720 + pp_gates=[121])",
+  "exact_modulus_d": "304920",
+  "primes_count": 0,
+  "primes": [],
+  "ln_d": 12.627805,
+  "margin": 2.397895,
+  "ln_d_exact_90": "12.6278047261022100788721860708192070823275813104514779266406021554280755506325025391327",
+  "margin_exact_90": "2.3978947261022100788721860708192070823275813104514779266406021554280755506325025391327",
+  "chain": "2,2,3",
+  "ell": 12,
+  "expect": "EMPTY",
+  "tight_lift_info": {
+    "mode": "not_needed_empty"
+  },
+  "genum_required": false,
+  "relation_caps_required": false,
+  "inputs_included": [
+    "inputs/genum_caps.json",
+    "inputs/lean_manifest.json",
+    "inputs/prime_power_gates.json",
+    "inputs/relation_caps.json",
+    "inputs/wbounds_scenario.json"
+  ],
+  "audit_verdict": "NO GAP",
+  "git_sha": "37617d8bae95c32a76411a5d9d0eaf6cb0e31817",
+  "solver_binary_sha256": "45135655e1d0f1303b66703db8eb02bfe0f04ee925dc8b30046c3c411839931a",
+  "total_shards": 4,
+  "total_l1_covers": 5411860,
+  "total_l1_hash": "70bbd62acd827f4ec622d1e44869ee8e",
+  "total_lifts": 1807680,
+  "total_wall_s": 1.416,
+  "survivors_count": 0,
+  "ref_replays_total": 4,
+  "ref_replays_passed": 4,
+  "bundle_kind": "prime_power_gate",
+  "pp_gates_count": 1
+}

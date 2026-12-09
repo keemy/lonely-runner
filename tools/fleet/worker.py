@@ -316,6 +316,10 @@ def run_task(
     if resource_env:
         env.pop("LR_UTIL", None)
         env.update(resource_env)
+    # Prime-power moduli q^e require LR_ORDERLY=0 in lr-solver regardless of local env overrides
+    if task.get("modulus_kind") == "prime_power":
+        env["LR_ORDERLY"] = "0"
+        env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(task["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     if int(task["shard_total"]) > 1:
@@ -618,7 +622,8 @@ def main() -> None:
             time.sleep(args.poll_s)
             continue
 
-        tag = f"task={task['task_id']} run={task['run_id']} n={task['n']} p={task['p']} [{task['chain']}] shard={task['shard_idx']}/{task['shard_total']} (d={task['split_depth']})"
+        mod_tag = "pp" if task.get("modulus_kind") == "prime_power" else "p"
+        tag = f"task={task['task_id']} run={task['run_id']} n={task['n']} {mod_tag}={task['p']} [{task['chain']}] shard={task['shard_idx']}/{task['shard_total']} (d={task['split_depth']})"
         print(f"[worker:{args.worker_id}] CLAIM {tag}", flush=True)
 
         res = run_task(

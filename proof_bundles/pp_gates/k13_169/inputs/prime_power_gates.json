@@ -1,0 +1,144 @@
+{
+  "schema": "lr-prime-power-gates-v1",
+  "k": 13,
+  "n": 12,
+  "base_lcm": 360360,
+  "base_lcm_factored": [
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      7,
+      1
+    ],
+    [
+      11,
+      1
+    ],
+    [
+      13,
+      1
+    ]
+  ],
+  "base_lcm_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13",
+  "prime_power_gates": [
+    169
+  ],
+  "effective_base_d": 4684680,
+  "effective_base_d_factored": [
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      7,
+      1
+    ],
+    [
+      11,
+      1
+    ],
+    [
+      13,
+      2
+    ]
+  ],
+  "effective_base_d_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13^2",
+  "pp_gate_lean_file": "LonelyRunner/Sieve/PrimePowerGate.lean",
+  "pp_gate_lean_sha256": "e170251dd5d0204409d455881ee6cb124fe17831833d7ee445ae71ef63e08e7e",
+  "pp_gate_lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
+  "extra_factor": 13,
+  "log_gain_nats": 2.564949,
+  "gates": [
+    {
+      "modulus": 169,
+      "q": 13,
+      "e": 2,
+      "chain": "2,2",
+      "ell": 4,
+      "gate_mode": "coordinatewise_isExtImproper",
+      "verdict": "EMPTY",
+      "shards": 4,
+      "l1_covers": 2606076,
+      "l1_hash": "d2b4594430178cdedfd3ba344b2ad45c",
+      "wall_s": 0.6863,
+      "ref_cpu_replays": [
+        {
+          "p": 169,
+          "shard": "0/4",
+          "mode": "ref_cpu",
+          "prod_wall_s": 0.2195,
+          "ref_wall_s": 0.5464,
+          "verdict": "EMPTY",
+          "l1_covers": 900753,
+          "prod_l1_hash": "99cf701fbba37e28a24f325e7d78528b",
+          "ref_l1_hash": "99cf701fbba37e28a24f325e7d78528b",
+          "l1_hash_match": true,
+          "match": true,
+          "diffs": []
+        },
+        {
+          "p": 169,
+          "shard": "1/4",
+          "mode": "ref_cpu",
+          "prod_wall_s": 0.1855,
+          "ref_wall_s": 0.511,
+          "verdict": "EMPTY",
+          "l1_covers": 748533,
+          "prod_l1_hash": "3204753735cd916c47aff1d9ff085d65",
+          "ref_l1_hash": "3204753735cd916c47aff1d9ff085d65",
+          "l1_hash_match": true,
+          "match": true,
+          "diffs": []
+        },
+        {
+          "p": 169,
+          "shard": "2/4",
+          "mode": "ref_cpu",
+          "prod_wall_s": 0.1397,
+          "ref_wall_s": 0.2954,
+          "verdict": "EMPTY",
+          "l1_covers": 389967,
+          "prod_l1_hash": "33ee7ace2c6dec8bb94b7ab0a139c380",
+          "ref_l1_hash": "33ee7ace2c6dec8bb94b7ab0a139c380",
+          "l1_hash_match": true,
+          "match": true,
+          "diffs": []
+        },
+        {
+          "p": 169,
+          "shard": "3/4",
+          "mode": "ref_cpu",
+          "prod_wall_s": 0.1416,
+          "ref_wall_s": 0.3608,
+          "verdict": "EMPTY",
+          "l1_covers": 566823,
+          "prod_l1_hash": "d2f1f91f123890be3c891b4b2d7060ec",
+          "ref_l1_hash": "d2f1f91f123890be3c891b4b2d7060ec",
+          "l1_hash_match": true,
+          "match": true,
+          "diffs": []
+        }
+      ],
+      "lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
+      "core_gate_theorem": "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+    }
+  ]
+}
