@@ -14,8 +14,8 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 const MAX_N: usize = 24;
 const MAX_H_WORDS: usize = 4; // supports h = (p-1)/2 <= 256 (primes up to 509)
@@ -52,6 +52,11 @@ impl Mask256 {
     #[inline(always)]
     fn clear(&mut self, idx: usize) {
         self.0[idx >> 6] &= !(1u64 << (idx & 63));
+    }
+
+    #[inline(always)]
+    fn get(&self, idx: usize) -> bool {
+        (self.0[idx >> 6] >> (idx & 63)) & 1 != 0
     }
 
     #[inline(always)]
@@ -283,15 +288,25 @@ fn default_q0(n: u32) -> u32 {
     }
 }
 
-/// Precomputed modular inverse table for `M = 2^e * q` (for `r in 0..=M/2`, 0 if not a unit).
+/// Precomputed modular inverse & Barrett fast-mod tables for `M = 2^e * q`
+/// (for `r in 0..=M/2`, 0 if not a unit).
 struct InvTables {
     /// `inv[e][r]` = `r^{-1} mod (q << e)` for `r <= (q << e) / 2` when `e <= max_e`.
     inv: Vec<Vec<u32>>,
+    /// `m_val[e]` = `q << e`.
+    m_val: Vec<u32>,
+    /// `m_half[e]` = `(q << e) / 2`.
+    m_half: Vec<u32>,
+    /// `recip[e]` = `floor(2^64 / (q << e))` for exact zero-division Barrett reduction.
+    recip: Vec<u64>,
 }
 
 impl InvTables {
     fn new(q: u32, max_e: usize) -> Self {
         let mut inv = Vec::with_capacity(max_e + 1);
+        let mut m_val = Vec::with_capacity(max_e + 1);
+        let mut m_half = Vec::with_capacity(max_e + 1);
+        let mut recip = Vec::with_capacity(max_e + 1);
         for e in 0..=max_e {
             let m = q << e;
             let half = (m / 2) as usize;
@@ -302,49 +317,107 @@ impl InvTables {
                 }
             }
             inv.push(tbl);
+            m_val.push(m);
+            m_half.push(half as u32);
+            recip.push(((1u128 << 64) / (m as u128)) as u64);
         }
-        Self { inv }
+        Self {
+            inv,
+            m_val,
+            m_half,
+            recip,
+        }
     }
 
     #[inline(always)]
     fn get_inv(&self, e: usize, r: u32) -> u32 {
         self.inv[e][r as usize]
     }
+
+    /// Exact zero-division `prod % (q << e)` for any `prod < 2^64`.
+    #[inline(always)]
+    fn fast_mod(&self, e: usize, prod: u64) -> u32 {
+        let m = self.m_val[e] as u64;
+        let rec = self.recip[e];
+        let q_est = (((prod as u128) * (rec as u128)) >> 64) as u64;
+        let mut r = prod.wrapping_sub(q_est.wrapping_mul(m));
+        if r >= m {
+            r -= m;
+        }
+        r as u32
+    }
+
+    /// Exact zero-division `fold_mod(prod, q << e)` for any `prod < 2^64`.
+    #[inline(always)]
+    fn fast_fold_mod(&self, e: usize, prod: u64) -> u32 {
+        let r = self.fast_mod(e, prod);
+        let half = self.m_half[e];
+        if r <= half { r } else { self.m_val[e] - r }
+    }
 }
 
-/// Exact `O(m^2 log m)` canonical representative of `w` under `G_M = (Z/MZ)^x ⋉ ({±1}^m ⋊ S_m)`
-/// for `M = 2^e * q` (`q` odd prime, `q ∤ w_i` for all `i`), using precomputed inverse tables.
+/// Fast inline insertion sort for tiny slices (`len <= MAX_N = 24`).
+#[inline(always)]
+fn sort_small_u32(a: &mut [u32]) {
+    let n = a.len();
+    for i in 1..n {
+        let key = a[i];
+        let mut j = i;
+        while j > 0 && a[j - 1] > key {
+            a[j] = a[j - 1];
+            j -= 1;
+        }
+        a[j] = key;
+    }
+}
+
+/// Exact `O(m^2)` canonical representative of `w` under `G_M = (Z/MZ)^x ⋉ ({±1}^m ⋊ S_m)`
+/// for `M = 2^e * q` (`q` odd prime, `q ∤ w_i` for all `i`), using:
+/// 1. Zero-division Barrett fast-mod (`InvTables::fast_fold_mod`).
+/// 2. Exact max-multiplicity filter: since `q ∤ w_i`, every scaled entry is `>= 1 << a_min`
+///    and the multiplicity of `1 << a_min` equals the multiplicity of `f` in `w`, so ONLY
+///    candidates `f` achieving `max_mult` can be lexicographically minimal.
+/// 3. Two-smallest early-abort: tracks `(s1, s2)` among entries `> min_val` while scaling and
+///    skips sorting completely (~85-95% of candidates) whenever `(s1, s2) > (best_s1, best_s2)`.
 fn canon_vec_fast(w: &[u32], q: u32, e: usize, inv_tbl: &InvTables) -> SmallVec {
     let len = w.len();
     debug_assert!(len > 0 && len <= MAX_N);
-    let m = q << e;
+    let m = inv_tbl.m_val[e];
     let m64 = m as u64;
+    let m_half = inv_tbl.m_half[e];
+    let recip = inv_tbl.recip[e];
     let j = e as u32;
 
-    // Find minimum 2-adic valuation (capped at j) among w_i mod m.
+    // Pass 1: reduce mod m into stack buffer and find minimum 2-adic valuation a_min.
+    let mut xm_buf = [0u32; MAX_N];
     let mut a_min = j;
-    for &x in w {
-        let xm = if x >= m { x % m } else { x };
+    for i in 0..len {
+        let x = w[i];
+        let xm = if x >= m {
+            inv_tbl.fast_mod(e, x as u64)
+        } else {
+            x
+        };
+        xm_buf[i] = xm;
         let tz = if xm == 0 { j } else { xm.trailing_zeros().min(j) };
         if tz < a_min {
             a_min = tz;
-            if a_min == 0 {
-                break;
-            }
         }
     }
 
     let e_red = e - (a_min as usize);
-    let m_red = q << e_red;
-    let m_red_half = m_red / 2;
+    let m_red = inv_tbl.m_val[e_red];
+    let m_red_half = inv_tbl.m_half[e_red];
+    let min_val = 1u32 << a_min;
 
-    let mut best = [u32::MAX; MAX_N];
-    let mut cand = [0u32; MAX_N];
-    let mut tried = [0u32; MAX_N];
-    let mut n_tried = 0usize;
+    // Pass 2: collect distinct candidate unit factors f (with tz == a_min) and their multiplicities.
+    let mut cand_f = [0u32; MAX_N];
+    let mut cand_cnt = [0u8; MAX_N];
+    let mut n_cands = 0usize;
+    let mut max_mult = 0u8;
 
-    for &x in w {
-        let xm = if x >= m { x % m } else { x };
+    for i in 0..len {
+        let xm = xm_buf[i];
         let tz = if xm == 0 { j } else { xm.trailing_zeros().min(j) };
         if tz != a_min {
             continue;
@@ -355,23 +428,105 @@ fn canon_vec_fast(w: &[u32], q: u32, e: usize, inv_tbl: &InvTables) -> SmallVec 
         } else {
             m_red - shifted
         };
-        if tried[..n_tried].contains(&f) {
-            continue;
+        let mut found = false;
+        for k in 0..n_cands {
+            if cand_f[k] == f {
+                cand_cnt[k] += 1;
+                if cand_cnt[k] > max_mult {
+                    max_mult = cand_cnt[k];
+                }
+                found = true;
+                break;
+            }
         }
-        tried[n_tried] = f;
-        n_tried += 1;
-
-        let inv64 = inv_tbl.get_inv(e_red, f) as u64;
-        for (dst, &wi) in cand[..len].iter_mut().zip(w.iter()) {
-            let r = ((wi as u64) * inv64) % m64;
-            *dst = r.min(m64 - r) as u32;
-        }
-        cand[..len].sort_unstable();
-        if cand[..len] < best[..len] {
-            best[..len].copy_from_slice(&cand[..len]);
+        if !found {
+            cand_f[n_cands] = f;
+            cand_cnt[n_cands] = 1;
+            if 1 > max_mult {
+                max_mult = 1;
+            }
+            n_cands += 1;
         }
     }
 
+    let k_mult = max_mult as usize;
+    let inv_slice = &inv_tbl.inv[e_red];
+    let mut best = [u32::MAX; MAX_N];
+    let mut cand = [0u32; MAX_N];
+    let mut has_best = false;
+    let mut best_s1 = u32::MAX;
+    let mut best_s2 = u32::MAX;
+
+    for ci in 0..n_cands {
+        if cand_cnt[ci] != max_mult {
+            continue;
+        }
+        let inv64 = inv_slice[cand_f[ci] as usize] as u64;
+
+        if !has_best {
+            for i in 0..len {
+                let prod = (xm_buf[i] as u64) * inv64;
+                let q_est = (((prod as u128) * (recip as u128)) >> 64) as u64;
+                let mut r = prod.wrapping_sub(q_est.wrapping_mul(m64));
+                if r >= m64 {
+                    r -= m64;
+                }
+                let r32 = r as u32;
+                cand[i] = if r32 <= m_half { r32 } else { m - r32 };
+            }
+            sort_small_u32(&mut cand[..len]);
+            best[..len].copy_from_slice(&cand[..len]);
+            best_s1 = if k_mult < len { best[k_mult] } else { u32::MAX };
+            best_s2 = if k_mult + 1 < len {
+                best[k_mult + 1]
+            } else {
+                u32::MAX
+            };
+            has_best = true;
+            continue;
+        }
+
+        // Track the two smallest values strictly greater than min_val while scaling.
+        let mut s1 = u32::MAX;
+        let mut s2 = u32::MAX;
+        for i in 0..len {
+            let prod = (xm_buf[i] as u64) * inv64;
+            let q_est = (((prod as u128) * (recip as u128)) >> 64) as u64;
+            let mut r = prod.wrapping_sub(q_est.wrapping_mul(m64));
+            if r >= m64 {
+                r -= m64;
+            }
+            let r32 = r as u32;
+            let v = if r32 <= m_half { r32 } else { m - r32 };
+            cand[i] = v;
+            if v > min_val {
+                if v < s1 {
+                    s2 = s1;
+                    s1 = v;
+                } else if v < s2 {
+                    s2 = v;
+                }
+            }
+        }
+
+        // Exact early-abort: skip sorting if (s1, s2) > (best_s1, best_s2).
+        if s1 > best_s1 || (s1 == best_s1 && s2 > best_s2) {
+            continue;
+        }
+
+        sort_small_u32(&mut cand[..len]);
+        if cand[..len] < best[..len] {
+            best[..len].copy_from_slice(&cand[..len]);
+            best_s1 = if k_mult < len { best[k_mult] } else { u32::MAX };
+            best_s2 = if k_mult + 1 < len {
+                best[k_mult + 1]
+            } else {
+                u32::MAX
+            };
+        }
+    }
+
+    let _ = q;
     let mut data = [0u32; MAX_N];
     data[..len].copy_from_slice(&best[..len]);
     SmallVec {
@@ -514,7 +669,7 @@ struct Band1HornResult {
     orbits_2q: Vec<SmallVec>,
 }
 
-fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
+fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables, threads: usize) -> Band1HornResult {
     let h = ((q - 1) / 2) as usize;
     assert!(h <= n && h <= 30, "Band-1 requires h <= n <= 30");
     let d = n - h;
@@ -574,14 +729,15 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
 
             for assign in [0i8, 1i8] {
                 let saved = trail.len();
-                let mut queue = Vec::new();
+                let mut queue = [0usize; 32];
+                let mut q_tail = 1usize;
                 val[pick] = assign;
                 trail.push(pick);
-                queue.push(pick);
+                queue[0] = pick;
                 let mut ok = true;
 
-                let mut head = 0;
-                while head < queue.len() && ok {
+                let mut head = 0usize;
+                while head < q_tail && ok {
                     let v = queue[head];
                     head += 1;
                     for &c in &clauses_of[v] {
@@ -595,12 +751,14 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
                                 } else if val[tgt] == -1 {
                                     val[tgt] = 1;
                                     trail.push(tgt);
-                                    queue.push(tgt);
+                                    queue[q_tail] = tgt;
+                                    q_tail += 1;
                                 }
                             } else if val[tgt] == 0 && val[a] == -1 {
                                 val[a] = 0;
                                 trail.push(a);
-                                queue.push(a);
+                                queue[q_tail] = a;
+                                q_tail += 1;
                             }
                         } else {
                             let b = mul3[c];
@@ -614,17 +772,20 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
                                 } else if vt == -1 {
                                     val[tgt] = 1;
                                     trail.push(tgt);
-                                    queue.push(tgt);
+                                    queue[q_tail] = tgt;
+                                    q_tail += 1;
                                 }
                             } else if vt == 0 {
                                 if va == 1 && vb == -1 {
                                     val[b] = 0;
                                     trail.push(b);
-                                    queue.push(b);
+                                    queue[q_tail] = b;
+                                    q_tail += 1;
                                 } else if vb == 1 && va == -1 {
                                     val[a] = 0;
                                     trail.push(a);
-                                    queue.push(a);
+                                    queue[q_tail] = a;
+                                    q_tail += 1;
                                 }
                             }
                         }
@@ -711,40 +872,95 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
     }
     gen_f_multisets(h, q, inv_tbl, 1, 0, &mut f_buf, &mut l1_orbits);
 
-    let mut orbit_set: HashSet<SmallVec> = HashSet::new();
-    let mut horn_words_nonempty = 0u64;
+    #[allow(clippy::too_many_arguments)]
+    fn branch_rep(
+        rep_idx: usize,
+        rep_classes: &[usize],
+        mult: &[u8; 32],
+        even_cnt: &mut [u8; 32],
+        state: &mut [i8; 32],
+        h: usize,
+        n: usize,
+        q: u32,
+        inv_tbl: &InvTables,
+        has_r3: bool,
+        mul2: &[usize],
+        mul3: &[usize],
+        clauses_of: &[Vec<usize>],
+        horn_words_nonempty: &mut u64,
+        orbit_set: &mut HashSet<SmallVec>,
+    ) {
+        if rep_idx == rep_classes.len() {
+            let mut trail = [0usize; 32];
+            let mut t_len = 0usize;
+            let mut queue = [0usize; 32];
+            let mut q_tail = 0usize;
+            let mut ok = true;
 
-    for l1 in l1_orbits {
-        let mut mult = [0u8; 32];
-        for &x in l1.as_slice() {
-            mult[(x - 1) as usize] += 1;
-        }
-        let rep_classes: Vec<usize> = (0..h).filter(|&i| mult[i] >= 2).collect();
+            for c in 0..h {
+                let a = c;
+                let tgt = mul2[c];
+                if state[tgt] == 2 || state[a] == 2 {
+                    continue;
+                }
+                if !has_r3 {
+                    if state[a] == 1 {
+                        if state[tgt] == 0 {
+                            ok = false;
+                            break;
+                        } else if state[tgt] == -1 {
+                            state[tgt] = 1;
+                            trail[t_len] = tgt;
+                            t_len += 1;
+                            queue[q_tail] = tgt;
+                            q_tail += 1;
+                        }
+                    } else if state[tgt] == 0 && state[a] == -1 {
+                        state[a] = 0;
+                        trail[t_len] = a;
+                        t_len += 1;
+                        queue[q_tail] = a;
+                        q_tail += 1;
+                    }
+                } else {
+                    let b = mul3[c];
+                    if state[b] == 2 {
+                        continue;
+                    }
+                    if state[a] == 1 && state[b] == 1 {
+                        if state[tgt] == 0 {
+                            ok = false;
+                            break;
+                        } else if state[tgt] == -1 {
+                            state[tgt] = 1;
+                            trail[t_len] = tgt;
+                            t_len += 1;
+                            queue[q_tail] = tgt;
+                            q_tail += 1;
+                        }
+                    } else if state[tgt] == 0 {
+                        if state[a] == 1 && state[b] == -1 {
+                            state[b] = 0;
+                            trail[t_len] = b;
+                            t_len += 1;
+                            queue[q_tail] = b;
+                            q_tail += 1;
+                        } else if state[b] == 1 && state[a] == -1 {
+                            state[a] = 0;
+                            trail[t_len] = a;
+                            t_len += 1;
+                            queue[q_tail] = a;
+                            q_tail += 1;
+                        }
+                    }
+                }
+            }
 
-        #[allow(clippy::too_many_arguments)]
-        fn branch_rep(
-            rep_idx: usize,
-            rep_classes: &[usize],
-            mult: &[u8; 32],
-            even_cnt: &mut [u8; 32],
-            state: &mut [i8; 32],
-            h: usize,
-            n: usize,
-            q: u32,
-            inv_tbl: &InvTables,
-            has_r3: bool,
-            mul2: &[usize],
-            mul3: &[usize],
-            clauses_of: &[Vec<usize>],
-            horn_words_nonempty: &mut u64,
-            orbit_set: &mut HashSet<SmallVec>,
-        ) {
-            if rep_idx == rep_classes.len() {
-                let mut trail = Vec::with_capacity(h);
-                let mut queue = Vec::with_capacity(h);
-                let mut ok = true;
-
-                for c in 0..h {
+            let mut head = 0usize;
+            while head < q_tail && ok {
+                let v = queue[head];
+                head += 1;
+                for &c in &clauses_of[v] {
                     let a = c;
                     let tgt = mul2[c];
                     if state[tgt] == 2 || state[a] == 2 {
@@ -757,13 +973,17 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
                                 break;
                             } else if state[tgt] == -1 {
                                 state[tgt] = 1;
-                                trail.push(tgt);
-                                queue.push(tgt);
+                                trail[t_len] = tgt;
+                                t_len += 1;
+                                queue[q_tail] = tgt;
+                                q_tail += 1;
                             }
                         } else if state[tgt] == 0 && state[a] == -1 {
                             state[a] = 0;
-                            trail.push(a);
-                            queue.push(a);
+                            trail[t_len] = a;
+                            t_len += 1;
+                            queue[q_tail] = a;
+                            q_tail += 1;
                         }
                     } else {
                         let b = mul3[c];
@@ -776,271 +996,198 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
                                 break;
                             } else if state[tgt] == -1 {
                                 state[tgt] = 1;
-                                trail.push(tgt);
-                                queue.push(tgt);
+                                trail[t_len] = tgt;
+                                t_len += 1;
+                                queue[q_tail] = tgt;
+                                q_tail += 1;
                             }
                         } else if state[tgt] == 0 {
                             if state[a] == 1 && state[b] == -1 {
                                 state[b] = 0;
-                                trail.push(b);
-                                queue.push(b);
+                                trail[t_len] = b;
+                                t_len += 1;
+                                queue[q_tail] = b;
+                                q_tail += 1;
                             } else if state[b] == 1 && state[a] == -1 {
                                 state[a] = 0;
-                                trail.push(a);
-                                queue.push(a);
+                                trail[t_len] = a;
+                                t_len += 1;
+                                queue[q_tail] = a;
+                                q_tail += 1;
                             }
                         }
                     }
                 }
-
-                let mut head = 0;
-                while head < queue.len() && ok {
-                    let v = queue[head];
-                    head += 1;
-                    for &c in &clauses_of[v] {
-                        let a = c;
-                        let tgt = mul2[c];
-                        if state[tgt] == 2 || state[a] == 2 {
-                            continue;
-                        }
-                        if !has_r3 {
-                            if state[a] == 1 {
-                                if state[tgt] == 0 {
-                                    ok = false;
-                                    break;
-                                } else if state[tgt] == -1 {
-                                    state[tgt] = 1;
-                                    trail.push(tgt);
-                                    queue.push(tgt);
-                                }
-                            } else if state[tgt] == 0 && state[a] == -1 {
-                                state[a] = 0;
-                                trail.push(a);
-                                queue.push(a);
-                            }
-                        } else {
-                            let b = mul3[c];
-                            if state[b] == 2 {
-                                continue;
-                            }
-                            if state[a] == 1 && state[b] == 1 {
-                                if state[tgt] == 0 {
-                                    ok = false;
-                                    break;
-                                } else if state[tgt] == -1 {
-                                    state[tgt] = 1;
-                                    trail.push(tgt);
-                                    queue.push(tgt);
-                                }
-                            } else if state[tgt] == 0 {
-                                if state[a] == 1 && state[b] == -1 {
-                                    state[b] = 0;
-                                    trail.push(b);
-                                    queue.push(b);
-                                } else if state[b] == 1 && state[a] == -1 {
-                                    state[a] = 0;
-                                    trail.push(a);
-                                    queue.push(a);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if ok {
-                    #[allow(clippy::too_many_arguments)]
-                    fn dfs_pure(
-                        h: usize,
-                        n: usize,
-                        q: u32,
-                        inv_tbl: &InvTables,
-                        has_r3: bool,
-                        mul2: &[usize],
-                        mul3: &[usize],
-                        clauses_of: &[Vec<usize>],
-                        mult: &[u8; 32],
-                        even_cnt: &[u8; 32],
-                        state: &mut [i8; 32],
-                        trail: &mut Vec<usize>,
-                        horn_words_nonempty: &mut u64,
-                        orbit_set: &mut HashSet<SmallVec>,
-                    ) {
-                        let mut pick = usize::MAX;
-                        for i in 0..h {
-                            if state[i] == -1 {
-                                pick = i;
-                                break;
-                            }
-                        }
-                        if pick == usize::MAX {
-                            let mut has_even = false;
-                            let mut has_odd = false;
-                            for i in 0..h {
-                                if state[i] == 1 || state[i] == 2 {
-                                    has_even = true;
-                                }
-                                if state[i] == 0 || state[i] == 2 {
-                                    has_odd = true;
-                                }
-                            }
-                            if !has_even {
-                                return;
-                            }
-                            *horn_words_nonempty += 1;
-                            if !has_odd {
-                                return;
-                            }
-                            let mut w = [0u32; MAX_N];
-                            let mut idx = 0;
-                            for i in 0..h {
-                                let x = (i + 1) as u32;
-                                let ec = if mult[i] == 1 {
-                                    if state[i] == 1 { 1 } else { 0 }
-                                } else {
-                                    even_cnt[i]
-                                };
-                                let oc = mult[i] - ec;
-                                let el = even_lift(q, x);
-                                let ol = odd_lift(q, x);
-                                for _ in 0..ec {
-                                    w[idx] = el;
-                                    idx += 1;
-                                }
-                                for _ in 0..oc {
-                                    w[idx] = ol;
-                                    idx += 1;
-                                }
-                            }
-                            orbit_set.insert(canon_vec_fast(&w[..n], q, 1, inv_tbl));
-                            return;
-                        }
-
-                        for assign in [0i8, 1i8] {
-                            let saved = trail.len();
-                            let mut queue = Vec::new();
-                            state[pick] = assign;
-                            trail.push(pick);
-                            queue.push(pick);
-                            let mut ok = true;
-                            let mut head = 0;
-                            while head < queue.len() && ok {
-                                let v = queue[head];
-                                head += 1;
-                                for &c in &clauses_of[v] {
-                                    let a = c;
-                                    let tgt = mul2[c];
-                                    if state[tgt] == 2 || state[a] == 2 {
-                                        continue;
-                                    }
-                                    if !has_r3 {
-                                        if state[a] == 1 {
-                                            if state[tgt] == 0 {
-                                                ok = false;
-                                                break;
-                                            } else if state[tgt] == -1 {
-                                                state[tgt] = 1;
-                                                trail.push(tgt);
-                                                queue.push(tgt);
-                                            }
-                                        } else if state[tgt] == 0 && state[a] == -1 {
-                                            state[a] = 0;
-                                            trail.push(a);
-                                            queue.push(a);
-                                        }
-                                    } else {
-                                        let b = mul3[c];
-                                        if state[b] == 2 {
-                                            continue;
-                                        }
-                                        if state[a] == 1 && state[b] == 1 {
-                                            if state[tgt] == 0 {
-                                                ok = false;
-                                                break;
-                                            } else if state[tgt] == -1 {
-                                                state[tgt] = 1;
-                                                trail.push(tgt);
-                                                queue.push(tgt);
-                                            }
-                                        } else if state[tgt] == 0 {
-                                            if state[a] == 1 && state[b] == -1 {
-                                                state[b] = 0;
-                                                trail.push(b);
-                                                queue.push(b);
-                                            } else if state[b] == 1 && state[a] == -1 {
-                                                state[a] = 0;
-                                                trail.push(a);
-                                                queue.push(a);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if ok {
-                                dfs_pure(
-                                    h,
-                                    n,
-                                    q,
-                                    inv_tbl,
-                                    has_r3,
-                                    mul2,
-                                    mul3,
-                                    clauses_of,
-                                    mult,
-                                    even_cnt,
-                                    state,
-                                    trail,
-                                    horn_words_nonempty,
-                                    orbit_set,
-                                );
-                            }
-                            while trail.len() > saved {
-                                let u = trail.pop().unwrap();
-                                state[u] = -1;
-                            }
-                        }
-                    }
-
-                    dfs_pure(
-                        h,
-                        n,
-                        q,
-                        inv_tbl,
-                        has_r3,
-                        mul2,
-                        mul3,
-                        clauses_of,
-                        mult,
-                        even_cnt,
-                        state,
-                        &mut trail,
-                        horn_words_nonempty,
-                        orbit_set,
-                    );
-                }
-
-                while let Some(u) = trail.pop() {
-                    state[u] = -1;
-                }
-                return;
             }
 
-            let cls = rep_classes[rep_idx];
-            let m_c = mult[cls];
-            for ec in 0..=m_c {
-                even_cnt[cls] = ec;
-                state[cls] = if ec == 0 {
-                    0
-                } else if ec == m_c {
-                    1
-                } else {
-                    2
-                };
-                branch_rep(
-                    rep_idx + 1,
-                    rep_classes,
-                    mult,
-                    even_cnt,
-                    state,
+            if ok {
+                #[allow(clippy::too_many_arguments)]
+                fn dfs_pure(
+                    h: usize,
+                    n: usize,
+                    q: u32,
+                    inv_tbl: &InvTables,
+                    has_r3: bool,
+                    mul2: &[usize],
+                    mul3: &[usize],
+                    clauses_of: &[Vec<usize>],
+                    mult: &[u8; 32],
+                    even_cnt: &[u8; 32],
+                    state: &mut [i8; 32],
+                    trail: &mut [usize; 32],
+                    t_len: usize,
+                    horn_words_nonempty: &mut u64,
+                    orbit_set: &mut HashSet<SmallVec>,
+                ) {
+                    let mut pick = usize::MAX;
+                    for i in 0..h {
+                        if state[i] == -1 {
+                            pick = i;
+                            break;
+                        }
+                    }
+                    if pick == usize::MAX {
+                        let mut has_even = false;
+                        let mut has_odd = false;
+                        for i in 0..h {
+                            if state[i] == 1 || state[i] == 2 {
+                                has_even = true;
+                            }
+                            if state[i] == 0 || state[i] == 2 {
+                                has_odd = true;
+                            }
+                        }
+                        if !has_even {
+                            return;
+                        }
+                        *horn_words_nonempty += 1;
+                        if !has_odd {
+                            return;
+                        }
+                        let mut w = [0u32; MAX_N];
+                        let mut idx = 0;
+                        for i in 0..h {
+                            let x = (i + 1) as u32;
+                            let ec = if mult[i] == 1 {
+                                if state[i] == 1 { 1 } else { 0 }
+                            } else {
+                                even_cnt[i]
+                            };
+                            let oc = mult[i] - ec;
+                            let el = even_lift(q, x);
+                            let ol = odd_lift(q, x);
+                            for _ in 0..ec {
+                                w[idx] = el;
+                                idx += 1;
+                            }
+                            for _ in 0..oc {
+                                w[idx] = ol;
+                                idx += 1;
+                            }
+                        }
+                        orbit_set.insert(canon_vec_fast(&w[..n], q, 1, inv_tbl));
+                        return;
+                    }
+
+                    for assign in [0i8, 1i8] {
+                        let mut cur_t = t_len;
+                        let mut queue = [0usize; 32];
+                        let mut q_tail = 1usize;
+                        state[pick] = assign;
+                        trail[cur_t] = pick;
+                        cur_t += 1;
+                        queue[0] = pick;
+                        let mut ok = true;
+                        let mut head = 0usize;
+                        while head < q_tail && ok {
+                            let v = queue[head];
+                            head += 1;
+                            for &c in &clauses_of[v] {
+                                let a = c;
+                                let tgt = mul2[c];
+                                if state[tgt] == 2 || state[a] == 2 {
+                                    continue;
+                                }
+                                if !has_r3 {
+                                    if state[a] == 1 {
+                                        if state[tgt] == 0 {
+                                            ok = false;
+                                            break;
+                                        } else if state[tgt] == -1 {
+                                            state[tgt] = 1;
+                                            trail[cur_t] = tgt;
+                                            cur_t += 1;
+                                            queue[q_tail] = tgt;
+                                            q_tail += 1;
+                                        }
+                                    } else if state[tgt] == 0 && state[a] == -1 {
+                                        state[a] = 0;
+                                        trail[cur_t] = a;
+                                        cur_t += 1;
+                                        queue[q_tail] = a;
+                                        q_tail += 1;
+                                    }
+                                } else {
+                                    let b = mul3[c];
+                                    if state[b] == 2 {
+                                        continue;
+                                    }
+                                    if state[a] == 1 && state[b] == 1 {
+                                        if state[tgt] == 0 {
+                                            ok = false;
+                                            break;
+                                        } else if state[tgt] == -1 {
+                                            state[tgt] = 1;
+                                            trail[cur_t] = tgt;
+                                            cur_t += 1;
+                                            queue[q_tail] = tgt;
+                                            q_tail += 1;
+                                        }
+                                    } else if state[tgt] == 0 {
+                                        if state[a] == 1 && state[b] == -1 {
+                                            state[b] = 0;
+                                            trail[cur_t] = b;
+                                            cur_t += 1;
+                                            queue[q_tail] = b;
+                                            q_tail += 1;
+                                        } else if state[b] == 1 && state[a] == -1 {
+                                            state[a] = 0;
+                                            trail[cur_t] = a;
+                                            cur_t += 1;
+                                            queue[q_tail] = a;
+                                            q_tail += 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if ok {
+                            dfs_pure(
+                                h,
+                                n,
+                                q,
+                                inv_tbl,
+                                has_r3,
+                                mul2,
+                                mul3,
+                                clauses_of,
+                                mult,
+                                even_cnt,
+                                state,
+                                trail,
+                                cur_t,
+                                horn_words_nonempty,
+                                orbit_set,
+                            );
+                        }
+                        while cur_t > t_len {
+                            cur_t -= 1;
+                            state[trail[cur_t]] = -1;
+                        }
+                    }
+                }
+
+                dfs_pure(
                     h,
                     n,
                     q,
@@ -1049,33 +1196,150 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
                     mul2,
                     mul3,
                     clauses_of,
+                    mult,
+                    even_cnt,
+                    state,
+                    &mut trail,
+                    t_len,
                     horn_words_nonempty,
                     orbit_set,
                 );
             }
-            state[cls] = -1;
+
+            while t_len > 0 {
+                t_len -= 1;
+                state[trail[t_len]] = -1;
+            }
+            return;
         }
 
-        let mut even_cnt = [0u8; 32];
-        let mut state = [-1i8; 32];
-        branch_rep(
-            0,
-            &rep_classes,
-            &mult,
-            &mut even_cnt,
-            &mut state,
-            h,
-            n,
-            q,
-            inv_tbl,
-            has_r3,
-            &mul2,
-            &mul3,
-            &clauses_of,
-            &mut horn_words_nonempty,
-            &mut orbit_set,
-        );
+        let cls = rep_classes[rep_idx];
+        let m_c = mult[cls];
+        for ec in 0..=m_c {
+            even_cnt[cls] = ec;
+            state[cls] = if ec == 0 {
+                0
+            } else if ec == m_c {
+                1
+            } else {
+                2
+            };
+            branch_rep(
+                rep_idx + 1,
+                rep_classes,
+                mult,
+                even_cnt,
+                state,
+                h,
+                n,
+                q,
+                inv_tbl,
+                has_r3,
+                mul2,
+                mul3,
+                clauses_of,
+                horn_words_nonempty,
+                orbit_set,
+            );
+        }
+        state[cls] = -1;
     }
+
+    let l1_vec: Vec<SmallVec> = l1_orbits.into_iter().collect();
+    let use_threads = threads.max(1).min(l1_vec.len().max(1));
+
+    let (horn_words_nonempty, orbit_set) = if use_threads <= 1 || l1_vec.len() < 16 {
+        let mut orbit_set: HashSet<SmallVec> = HashSet::new();
+        let mut horn_words_nonempty = 0u64;
+        for &l1 in &l1_vec {
+            let mut mult = [0u8; 32];
+            for &x in l1.as_slice() {
+                mult[(x - 1) as usize] += 1;
+            }
+            let rep_classes: Vec<usize> = (0..h).filter(|&i| mult[i] >= 2).collect();
+            let mut even_cnt = [0u8; 32];
+            let mut state = [-1i8; 32];
+            branch_rep(
+                0,
+                &rep_classes,
+                &mult,
+                &mut even_cnt,
+                &mut state,
+                h,
+                n,
+                q,
+                inv_tbl,
+                has_r3,
+                &mul2,
+                &mul3,
+                &clauses_of,
+                &mut horn_words_nonempty,
+                &mut orbit_set,
+            );
+        }
+        (horn_words_nonempty, orbit_set)
+    } else {
+        let next_i = AtomicUsize::new(0);
+        let partial_results: Mutex<Vec<(u64, HashSet<SmallVec>)>> =
+            Mutex::new(Vec::with_capacity(use_threads));
+        std::thread::scope(|s| {
+            for _ in 0..use_threads {
+                let next_i = &next_i;
+                let l1_vec = &l1_vec;
+                let mul2 = &mul2;
+                let mul3 = &mul3;
+                let clauses_of = &clauses_of;
+                let partial_results = &partial_results;
+                s.spawn(move || {
+                    let mut local_orbits: HashSet<SmallVec> = HashSet::new();
+                    let mut local_words = 0u64;
+                    loop {
+                        let idx = next_i.fetch_add(1, Ordering::Relaxed);
+                        if idx >= l1_vec.len() {
+                            break;
+                        }
+                        let l1 = l1_vec[idx];
+                        let mut mult = [0u8; 32];
+                        for &x in l1.as_slice() {
+                            mult[(x - 1) as usize] += 1;
+                        }
+                        let rep_classes: Vec<usize> = (0..h).filter(|&i| mult[i] >= 2).collect();
+                        let mut even_cnt = [0u8; 32];
+                        let mut state = [-1i8; 32];
+                        branch_rep(
+                            0,
+                            &rep_classes,
+                            &mult,
+                            &mut even_cnt,
+                            &mut state,
+                            h,
+                            n,
+                            q,
+                            inv_tbl,
+                            has_r3,
+                            mul2,
+                            mul3,
+                            clauses_of,
+                            &mut local_words,
+                            &mut local_orbits,
+                        );
+                    }
+                    partial_results.lock().unwrap().push((local_words, local_orbits));
+                });
+            }
+        });
+        let mut total_words = 0u64;
+        let mut merged: HashSet<SmallVec> = HashSet::new();
+        for (w, set) in partial_results.into_inner().unwrap() {
+            total_words += w;
+            if merged.is_empty() {
+                merged = set;
+            } else {
+                merged.extend(set);
+            }
+        }
+        (total_words, merged)
+    };
 
     let mut orbits_2q: Vec<SmallVec> = orbit_set.into_iter().collect();
     orbits_2q.sort_unstable_by(|a, b| a.as_slice().cmp(b.as_slice()));
@@ -1087,6 +1351,7 @@ fn band1_dyadic_horn(n: usize, q: u32, inv_tbl: &InvTables) -> Band1HornResult {
 
 // ============================================================================
 // Band-2+ Minimal Level-1 Cover Enumeration (`q > 2N`, `s <= n`)
+// with O4/O5 Orderly Pruning, Internal Minimality, and Adaptive (B)/(E) wgain
 // ============================================================================
 
 fn enumerate_minimal_covers(
@@ -1112,6 +1377,11 @@ fn enumerate_minimal_covers(
     let all_times = Mask256::all_bits(h);
     let max_cov_size = bad_of[0].count_ones() as usize;
 
+    let mut inv_q = vec![0u32; h];
+    for x in 0..h {
+        inv_q[x] = inv_tbl.get_inv(0, (x + 1) as u32);
+    }
+
     let mut selected = [0usize; MAX_N];
     selected[0] = 0;
     let covered0 = bad_of[0];
@@ -1121,17 +1391,57 @@ fn enumerate_minimal_covers(
     let mut orbits: HashSet<SmallVec> = HashSet::new();
     let mut nodes: u64 = 0;
 
+    let uncov0 = all_times.and_not(&covered0);
+    if uncov0.is_zero() {
+        let v = [1u32];
+        orbits.insert(canon_vec_fast(&v, q, 0, inv_tbl));
+        let out: Vec<SmallVec> = orbits.into_iter().collect();
+        return Ok(out);
+    }
+    if n <= 1 {
+        return Ok(Vec::new());
+    }
+
+    // Root MRV time t0 and O4/O5 root_rank table
+    let mut root_cands_mask = Mask256::zero();
+    let mut best_root_cnt = u32::MAX;
+    for t in uncov0.iter_ones() {
+        let cands = bad_of[t].and(&avail0);
+        let cnt = cands.count_ones();
+        if cnt == 0 {
+            return Ok(Vec::new());
+        }
+        if cnt < best_root_cnt {
+            best_root_cnt = cnt;
+            root_cands_mask = cands;
+            if cnt == 1 {
+                break;
+            }
+        }
+    }
+
+    let mut root_list: Vec<usize> = Vec::with_capacity(best_root_cnt as usize);
+    let mut root_rank = vec![u16::MAX; h];
+    for x in root_cands_mask.iter_ones() {
+        root_rank[x] = root_list.len() as u16;
+        root_list.push(x);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn dfs_cov(
         n: usize,
         q: u32,
         inv_tbl: &InvTables,
+        inv_q: &[u32],
+        root_rank: &[u16],
+        rho: u16,
         max_cov_size: usize,
         bad_of: &[Mask256],
         all_times: Mask256,
         selected: &mut [usize; MAX_N],
         sel_len: usize,
         covered: Mask256,
+        twice: Mask256,
         mut avail: Mask256,
         orbits: &mut HashSet<SmallVec>,
         nodes: &mut u64,
@@ -1148,17 +1458,7 @@ fn enumerate_minimal_covers(
 
         let uncov = all_times.and_not(&covered);
         if uncov.is_zero() {
-            for i in 0..sel_len {
-                let mut rest = Mask256::zero();
-                for j in 0..sel_len {
-                    if i != j {
-                        rest = rest.union(&bad_of[selected[j]]);
-                    }
-                }
-                if rest == all_times {
-                    return Ok(());
-                }
-            }
+            // Internal minimality already guarantees no selected element is redundant!
             let mut v = [0u32; MAX_N];
             for i in 0..sel_len {
                 v[i] = (selected[i] + 1) as u32;
@@ -1176,8 +1476,14 @@ fn enumerate_minimal_covers(
             return Ok(());
         }
 
+        // MRV + degree collection for adaptive (B)/(E) wgain lower bound
         let mut best_cands = Mask256::zero();
         let mut best_cnt = u32::MAX;
+        let mut ut_idx = [0usize; 256];
+        let mut ut_wt = [0u32; 256];
+        let mut u_len = 0usize;
+        let mut w_tot = 0u32;
+
         for t in uncov.iter_ones() {
             let cands = bad_of[t].and(&avail);
             let cnt = cands.count_ones();
@@ -1191,22 +1497,117 @@ fn enumerate_minimal_covers(
                     break;
                 }
             }
+            let wt = 2520u32 / cnt.min(2520);
+            ut_idx[u_len] = t;
+            ut_wt[u_len] = wt;
+            w_tot += wt;
+            u_len += 1;
+        }
+
+        // Adaptive (B)/(E) inverse-degree wgain pruning when branching (best_cnt > 1 && rem >= 2)
+        if best_cnt > 1 && rem >= 2 && u_len == uncov_cnt {
+            let mut max_g = 0u32;
+            let mut x_buf = [0usize; 256];
+            let mut g_buf = [0u32; 256];
+            let mut x_len = 0usize;
+
+            for x in avail.iter_ones() {
+                let cov_x = bad_of[x].and(&uncov);
+                if cov_x.is_zero() {
+                    avail.clear(x);
+                    continue;
+                }
+                let mut g = 0u32;
+                for k in 0..u_len {
+                    if cov_x.get(ut_idx[k]) {
+                        g += ut_wt[k];
+                    }
+                }
+                if g > max_g {
+                    max_g = g;
+                }
+                x_buf[x_len] = x;
+                g_buf[x_len] = g;
+                x_len += 1;
+            }
+            // (B) Dual lower bound: rem * max_g < w_tot => infeasible!
+            if (rem as u32) * max_g < w_tot {
+                return Ok(());
+            }
+            // (E) Candidate elimination: g_x + (rem - 1) * max_g < w_tot => x cannot be in any cover!
+            let min_req = w_tot.saturating_sub(((rem - 1) as u32) * max_g);
+            if min_req > 0 {
+                for k in 0..x_len {
+                    if g_buf[k] < min_req {
+                        avail.clear(x_buf[k]);
+                    }
+                }
+                best_cands = best_cands.and(&avail);
+                if best_cands.is_zero() {
+                    return Ok(());
+                }
+            }
         }
 
         for x in best_cands.iter_ones() {
             avail.clear(x);
+
+            // O4 orderly check: reject if any pair (selected[k], x) has root_rank < rho
+            if rho > 0 {
+                let inv_x = inv_q[x] as u64;
+                let xv = (x + 1) as u64;
+                let mut o4_cut = false;
+                for k in 0..sel_len {
+                    let s = selected[k];
+                    let r1 = inv_tbl.fast_fold_mod(0, ((s + 1) as u64) * inv_x) as usize - 1;
+                    if root_rank[r1] < rho {
+                        o4_cut = true;
+                        break;
+                    }
+                    let r2 = inv_tbl.fast_fold_mod(0, xv * (inv_q[s] as u64)) as usize - 1;
+                    if root_rank[r2] < rho {
+                        o4_cut = true;
+                        break;
+                    }
+                }
+                if o4_cut {
+                    continue;
+                }
+            }
+
+            // Internal inclusion-minimality check: every selected element must retain >= 1 unique time
+            let bx = bad_of[x];
+            let new_twice = twice.union(&covered.and(&bx));
+            let new_cov = covered.union(&bx);
+            if bx.and_not(&new_twice).is_zero() {
+                continue;
+            }
+            let mut redundant = false;
+            for k in 0..sel_len {
+                if bad_of[selected[k]].and_not(&new_twice).is_zero() {
+                    redundant = true;
+                    break;
+                }
+            }
+            if redundant {
+                continue;
+            }
+
             selected[sel_len] = x;
-            let new_cov = covered.union(&bad_of[x]);
             dfs_cov(
                 n,
                 q,
                 inv_tbl,
+                inv_q,
+                root_rank,
+                rho,
                 max_cov_size,
                 bad_of,
                 all_times,
                 selected,
                 sel_len + 1,
                 new_cov,
+                new_twice,
                 avail,
                 orbits,
                 nodes,
@@ -1217,25 +1618,69 @@ fn enumerate_minimal_covers(
         Ok(())
     }
 
-    dfs_cov(
-        n,
-        q,
-        inv_tbl,
-        max_cov_size,
-        &bad_of,
-        all_times,
-        &mut selected,
-        1,
-        covered0,
-        avail0,
-        &mut orbits,
-        &mut nodes,
-        stop,
-        deadline,
-    )?;
+    for (rho_usize, &r_rho) in root_list.iter().enumerate() {
+        let rho = rho_usize as u16;
+        avail0.clear(r_rho);
+
+        let bx = bad_of[r_rho];
+        let twice1 = covered0.and(&bx);
+        let covered1 = covered0.union(&bx);
+        if covered0.and_not(&twice1).is_zero() || bx.and_not(&twice1).is_zero() {
+            continue;
+        }
+
+        // O5 eager avail filtering for subtree rho
+        let mut avail1 = avail0;
+        if rho > 0 {
+            let r_val = (r_rho + 1) as u64;
+            let inv_r = inv_q[r_rho] as u64;
+            for x in avail0.iter_ones() {
+                if root_rank[x] < rho {
+                    avail1.clear(x);
+                    continue;
+                }
+                let inv_x = inv_q[x] as u64;
+                let r0x = inv_tbl.fast_fold_mod(0, inv_x) as usize - 1;
+                if root_rank[r0x] < rho {
+                    avail1.clear(x);
+                    continue;
+                }
+                let r1x = inv_tbl.fast_fold_mod(0, r_val * inv_x) as usize - 1;
+                if root_rank[r1x] < rho {
+                    avail1.clear(x);
+                    continue;
+                }
+                let rx1 = inv_tbl.fast_fold_mod(0, ((x + 1) as u64) * inv_r) as usize - 1;
+                if root_rank[rx1] < rho {
+                    avail1.clear(x);
+                }
+            }
+        }
+
+        selected[1] = r_rho;
+        dfs_cov(
+            n,
+            q,
+            inv_tbl,
+            &inv_q,
+            &root_rank,
+            rho,
+            max_cov_size,
+            &bad_of,
+            all_times,
+            &mut selected,
+            2,
+            covered1,
+            twice1,
+            avail1,
+            &mut orbits,
+            &mut nodes,
+            stop,
+            deadline,
+        )?;
+    }
 
     let mut out: Vec<SmallVec> = orbits.into_iter().collect();
-    // Sort by size DESCENDING so fast `s = n` covers run alongside smaller `s` covers
     out.sort_unstable_by(|a, b| a.len.cmp(&b.len).then_with(|| a.as_slice().cmp(b.as_slice())));
     Ok(out)
 }
@@ -1250,13 +1695,19 @@ struct SatClause {
     neg: u32,
 }
 
-/// Reusable per-thread scratch buffers (zero heap allocation in hot lifting loops).
+/// Reusable per-thread scratch buffers and thread-local counters (zero heap allocation
+/// and zero atomic RMW contention in hot lifting loops).
 struct LiftScratch {
     pos: Vec<u32>,
     neg: Vec<u32>,
     clauses: Vec<SatClause>,
     raw: Vec<SmallVec>,
     level_children: Vec<Vec<SmallVec>>,
+    local_nodes: u64,
+    local_level_orbits: [u64; 16],
+    local_closed_div: u64,
+    local_closed_wshift: u64,
+    local_closed_tight: u64,
 }
 
 impl LiftScratch {
@@ -1267,6 +1718,141 @@ impl LiftScratch {
             clauses: Vec::with_capacity(max_m / 2 + 32),
             raw: Vec::with_capacity(256),
             level_children: (0..=max_e).map(|_| Vec::with_capacity(64)).collect(),
+            local_nodes: 0,
+            local_level_orbits: [0u64; 16],
+            local_closed_div: 0,
+            local_closed_wshift: 0,
+            local_closed_tight: 0,
+        }
+    }
+
+    fn flush_to(&mut self, ctx: &TreeContext) {
+        if self.local_nodes > 0 {
+            ctx.nodes_visited
+                .fetch_add(self.local_nodes, Ordering::Relaxed);
+            self.local_nodes = 0;
+        }
+        for (e, cnt) in self.local_level_orbits.iter_mut().enumerate() {
+            if *cnt > 0 && e < ctx.level_orbits.len() {
+                ctx.level_orbits[e].fetch_add(*cnt, Ordering::Relaxed);
+                *cnt = 0;
+            }
+        }
+        if self.local_closed_div > 0 {
+            ctx.closed_div
+                .fetch_add(self.local_closed_div, Ordering::Relaxed);
+            self.local_closed_div = 0;
+        }
+        if self.local_closed_wshift > 0 {
+            ctx.closed_wshift
+                .fetch_add(self.local_closed_wshift, Ordering::Relaxed);
+            self.local_closed_wshift = 0;
+        }
+        if self.local_closed_tight > 0 {
+            ctx.closed_tight
+                .fetch_add(self.local_closed_tight, Ordering::Relaxed);
+            self.local_closed_tight = 0;
+        }
+    }
+}
+
+/// Multi-level dynamic work-stealing pool across `q, 2q, 4q, 8q, ...` levels.
+/// Zero-lock overhead when all workers are busy (`idle_workers == 0`).
+#[derive(Clone, Copy)]
+struct WorkTask {
+    e: u8,
+    is_full: bool,
+    w: SmallVec,
+}
+
+struct WorkPoolState {
+    tasks: Vec<WorkTask>,
+    active_workers: usize,
+    done: bool,
+}
+
+struct WorkPool {
+    state: Mutex<WorkPoolState>,
+    cv: Condvar,
+    idle_workers: AtomicUsize,
+}
+
+impl WorkPool {
+    fn new(num_workers: usize) -> Self {
+        Self {
+            state: Mutex::new(WorkPoolState {
+                tasks: Vec::with_capacity(4096),
+                active_workers: num_workers,
+                done: false,
+            }),
+            cv: Condvar::new(),
+            idle_workers: AtomicUsize::new(0),
+        }
+    }
+
+    #[inline(always)]
+    fn has_idle(&self) -> bool {
+        self.idle_workers.load(Ordering::Relaxed) > 0
+    }
+
+    /// Push sibling tasks into the shared pool when at least one worker is idle.
+    fn push_slice(&self, e: usize, is_full: bool, items: &[SmallVec]) {
+        if items.is_empty() {
+            return;
+        }
+        let mut st = self.state.lock().unwrap();
+        let eu8 = e as u8;
+        for &w in items {
+            st.tasks.push(WorkTask {
+                e: eu8,
+                is_full,
+                w,
+            });
+        }
+        if items.len() == 1 {
+            self.cv.notify_one();
+        } else {
+            self.cv.notify_all();
+        }
+    }
+
+    /// Pop a stolen task or sleep until work arrives or all workers finish.
+    fn pop_or_wait(&self, stop: &AtomicBool, deadline: Instant) -> Option<WorkTask> {
+        let mut st = self.state.lock().unwrap();
+        if stop.load(Ordering::Relaxed) || st.done {
+            st.done = true;
+            self.cv.notify_all();
+            return None;
+        }
+        if let Some(t) = st.tasks.pop() {
+            return Some(t);
+        }
+        st.active_workers -= 1;
+        if st.active_workers == 0 {
+            st.done = true;
+            self.cv.notify_all();
+            return None;
+        }
+        self.idle_workers.fetch_add(1, Ordering::Release);
+        loop {
+            if stop.load(Ordering::Relaxed) || Instant::now() >= deadline {
+                stop.store(true, Ordering::Relaxed);
+                st.done = true;
+                self.idle_workers.fetch_sub(1, Ordering::AcqRel);
+                self.cv.notify_all();
+                return None;
+            }
+            if st.done {
+                self.idle_workers.fetch_sub(1, Ordering::AcqRel);
+                return None;
+            }
+            if let Some(t) = st.tasks.pop() {
+                st.active_workers += 1;
+                self.idle_workers.fetch_sub(1, Ordering::AcqRel);
+                return Some(t);
+            }
+            let (guard, _) = self.cv.wait_timeout(st, Duration::from_millis(5)).unwrap();
+            st = guard;
         }
     }
 }
@@ -1295,8 +1881,16 @@ fn build_odd_clauses(n: usize, m: u32, parent: &[u32], scratch: &mut LiftScratch
     let pos_slice = &mut scratch.pos[..num_t];
     let neg_slice = &mut scratch.neg[..num_t];
 
-    for (i, &v_raw) in parent.iter().enumerate() {
-        let bit = 1u32 << i;
+    let plen = parent.len();
+    let mut i = 0usize;
+    while i < plen {
+        let v_raw = parent[i];
+        let mut bit = 1u32 << i;
+        i += 1;
+        while i < plen && parent[i] == v_raw {
+            bit |= 1u32 << i;
+            i += 1;
+        }
         let v = if v_raw >= m2 { v_raw % m2 } else { v_raw };
         let step = {
             let s = v + v;
@@ -1319,11 +1913,75 @@ fn build_odd_clauses(n: usize, m: u32, parent: &[u32], scratch: &mut LiftScratch
     num_t
 }
 
+/// Precomputed bit-parallel odd-time coverage masks for lifting `M = q << e` to `2M`.
+/// Covers all levels where `num_t = (M + 1) / 2 <= 256` (i.e. `M <= 512`), fitting in L1/L2 cache.
+struct LiftLevelMasks {
+    all_t: Mask256,
+    /// `neg[v]` = odd times `t` covered by `v` with `δ = 0` (`d <= thresh`).
+    neg: Vec<Mask256>,
+    /// `pos[v]` = odd times `t` covered by `v` with `δ = 1` (`d >= m - thresh`).
+    pos: Vec<Mask256>,
+    /// `any[v]` = `neg[v] | pos[v]`.
+    any: Vec<Mask256>,
+}
+
+impl LiftLevelMasks {
+    fn new(n: usize, m: u32) -> Option<Self> {
+        let num_t = ((m + 1) / 2) as usize;
+        if num_t > MAX_H_WORDS * 64 {
+            return None;
+        }
+        let m2 = 2 * m;
+        let thresh = (m2 - 1) / ((n as u32) + 1);
+        let hi_thresh = m - thresh;
+        let max_v = (m / 2) as usize;
+        let mut neg = vec![Mask256::zero(); max_v + 1];
+        let mut pos = vec![Mask256::zero(); max_v + 1];
+        let mut any = vec![Mask256::zero(); max_v + 1];
+
+        for v in 0..=max_v {
+            let v32 = v as u32;
+            let step = {
+                let s = v32 + v32;
+                if s >= m2 { s - m2 } else { s }
+            };
+            let mut r = v32;
+            let mut nm = Mask256::zero();
+            let mut pm = Mask256::zero();
+            for idx in 0..num_t {
+                let d = if r <= m { r } else { m2 - r };
+                if d <= thresh {
+                    nm.set(idx);
+                } else if d >= hi_thresh {
+                    pm.set(idx);
+                }
+                r += step;
+                if r >= m2 {
+                    r -= m2;
+                }
+            }
+            neg[v] = nm;
+            pos[v] = pm;
+            any[v] = nm.union(&pm);
+        }
+
+        Some(Self {
+            all_t: Mask256::all_bits(num_t),
+            neg,
+            pos,
+            any,
+        })
+    }
+}
+
 /// Lift a full `n`-tuple `parent` (sorted, witness-free mod `M = q << e`) to all witness-free
 /// child orbits mod `2M = q << (e + 1)`.
 ///
-/// Key optimization: skips `canon_vec_fast` entirely when `<= 1` child survives (unless caller
-/// needs canonical form for `tight_keys`), avoiding 95%+ of canonicalization calls at deep levels!
+/// Key optimizations:
+/// - Bit-parallel `Mask256` UNSAT & unit-propagation pre-pass (`~20-60ns`) when `level_masks` is available,
+///   killing 99%+ of dead nodes without ever building the full clause list!
+/// - Skips `canon_vec_fast` when `<= 1` child survives (unless caller needs canonical form).
+#[allow(clippy::too_many_arguments)]
 fn lift_full_mod_2m(
     n: usize,
     q: u32,
@@ -1331,15 +1989,13 @@ fn lift_full_mod_2m(
     parent: &[u32],
     need_canon_single: bool,
     inv_tbl: &InvTables,
+    level_masks: Option<&LiftLevelMasks>,
     scratch: &mut LiftScratch,
     out_children: &mut Vec<SmallVec>,
 ) {
     out_children.clear();
     let m = q << e;
     let m2 = m << 1;
-
-    let num_t = build_odd_clauses(n, m, parent, scratch);
-    scratch.clauses.clear();
 
     // u = 1 + M symmetry for M even (e >= 1): fix first odd coordinate to δ = 0
     let mut a0 = 0u32;
@@ -1353,41 +2009,142 @@ fn lift_full_mod_2m(
         }
     }
 
-    // Upfront unit-clause folding + early contradiction exit before entering sat_dfs
-    for idx in 0..num_t {
-        let p = scratch.pos[idx];
-        let g = scratch.neg[idx];
-        if ((p & a1) | (g & a0)) != 0 {
-            continue;
+    let all_vars = (1u32 << n) - 1;
+    scratch.clauses.clear();
+
+    if let Some(lm) = level_masks {
+        let mut pv = [0usize; MAX_N];
+        for i in 0..n {
+            let v = parent[i];
+            debug_assert!(v <= m / 2);
+            pv[i] = v as usize;
         }
-        let rp = p & !a0;
-        let rg = g & !a1;
-        let rem = rp | rg;
-        if rem == 0 {
-            return; // UNSAT: odd time 2*idx+1 cannot be covered by any lift
+        let neg = &lm.neg;
+        let pos = &lm.pos;
+        let any = &lm.any;
+        let all_t = lm.all_t;
+
+        // Bit-parallel fixed-point unit propagation + instant UNSAT detection
+        let mut sat = Mask256::zero();
+        if a0 != 0 {
+            sat = neg[pv[a0.trailing_zeros() as usize]];
         }
-        if (rem & (rem - 1)) == 0 {
-            if rp != 0 {
-                a1 |= rp;
-            } else {
-                a0 |= rg;
+        let mut unsat = all_t.and_not(&sat);
+
+        while !unsat.is_zero() {
+            let unass = all_vars & !(a0 | a1);
+            let mut seen1 = Mask256::zero();
+            let mut seen2 = Mask256::zero();
+            let mut u = unass;
+            while u != 0 {
+                let i = u.trailing_zeros() as usize;
+                u &= u - 1;
+                let am = any[pv[i]];
+                seen2 = seen2.union(&seen1.and(&am));
+                seen1 = seen1.union(&am);
             }
-        } else {
-            scratch.clauses.push(SatClause { pos: p, neg: g });
+            if !unsat.and_not(&seen1).is_zero() {
+                return; // Instant UNSAT!
+            }
+            let units = unsat.and_not(&seen2);
+            if units.is_zero() {
+                break;
+            }
+            let mut new_a0 = 0u32;
+            let mut new_a1 = 0u32;
+            let mut u2 = unass;
+            while u2 != 0 {
+                let i = u2.trailing_zeros() as usize;
+                u2 &= u2 - 1;
+                let v = pv[i];
+                let hit_n = !neg[v].and(&units).is_zero();
+                let hit_p = !pos[v].and(&units).is_zero();
+                if hit_n && hit_p {
+                    return; // Contradiction: variable forced to both 0 and 1!
+                }
+                if hit_n {
+                    new_a0 |= 1u32 << i;
+                    sat = sat.union(&neg[v]);
+                } else if hit_p {
+                    new_a1 |= 1u32 << i;
+                    sat = sat.union(&pos[v]);
+                }
+            }
+            a0 |= new_a0;
+            a1 |= new_a1;
+            unsat = all_t.and_not(&sat);
+        }
+
+        // Only build clauses for the remaining unsatisfied odd times (typically 0..20)
+        if !unsat.is_zero() {
+            let unass = all_vars & !(a0 | a1);
+            let mut u_idx = [0usize; MAX_N];
+            let mut u_cnt = 0usize;
+            let mut u = unass;
+            while u != 0 {
+                u_idx[u_cnt] = u.trailing_zeros() as usize;
+                u_cnt += 1;
+                u &= u - 1;
+            }
+            for t in unsat.iter_ones() {
+                let mut p_mask = 0u32;
+                let mut g_mask = 0u32;
+                for k in 0..u_cnt {
+                    let i = u_idx[k];
+                    let v = pv[i];
+                    if neg[v].get(t) {
+                        g_mask |= 1u32 << i;
+                    } else if pos[v].get(t) {
+                        p_mask |= 1u32 << i;
+                    }
+                }
+                scratch.clauses.push(SatClause {
+                    pos: p_mask,
+                    neg: g_mask,
+                });
+            }
+        }
+    } else {
+        let num_t = build_odd_clauses(n, m, parent, scratch);
+        // Upfront unit-clause folding + early contradiction exit before entering sat_dfs
+        for idx in 0..num_t {
+            let p = scratch.pos[idx];
+            let g = scratch.neg[idx];
+            if ((p & a1) | (g & a0)) != 0 {
+                continue;
+            }
+            let rp = p & !a0;
+            let rg = g & !a1;
+            let rem = rp | rg;
+            if rem == 0 {
+                return; // UNSAT: odd time 2*idx+1 cannot be covered by any lift
+            }
+            if (rem & (rem - 1)) == 0 {
+                if rp != 0 {
+                    a1 |= rp;
+                } else {
+                    a0 |= rg;
+                }
+            } else {
+                scratch.clauses.push(SatClause { pos: p, neg: g });
+            }
         }
     }
 
     // Duplicate-value symmetry: if parent[i] == parent[i+1], enforce δ_i <= δ_{i+1}
     for i in 0..n.saturating_sub(1) {
         if parent[i] == parent[i + 1] {
-            scratch.clauses.push(SatClause {
-                pos: 1u32 << (i + 1),
-                neg: 1u32 << i,
-            });
+            let bi = 1u32 << i;
+            let bj = 1u32 << (i + 1);
+            // If δ_i = 1 and δ_{i+1} = 0 already forced, prune immediately!
+            if (a1 & bi) != 0 && (a0 & bj) != 0 {
+                return;
+            }
+            if (a0 & bi) == 0 && (a1 & bj) == 0 {
+                scratch.clauses.push(SatClause { pos: bj, neg: bi });
+            }
         }
     }
-
-    let all_vars = (1u32 << n) - 1;
     scratch.raw.clear();
     let mut buf = [0u32; MAX_N];
     let init_len = scratch.clauses.len();
@@ -1462,7 +2219,6 @@ fn lift_full_mod_2m(
                 buf[i] = f;
             }
             if has_odd {
-                buf[..n].sort_unstable();
                 raw.push(SmallVec::from_slice(&buf[..n]));
             }
             return;
@@ -1493,22 +2249,31 @@ fn lift_full_mod_2m(
     if scratch.raw.is_empty() {
         return;
     }
-    if scratch.raw.len() == 1 && !need_canon_single {
-        out_children.push(scratch.raw[0]);
-        return;
-    }
     if scratch.raw.len() == 1 {
-        out_children.push(canon_vec_fast(scratch.raw[0].as_slice(), q, e + 1, inv_tbl));
+        if !need_canon_single {
+            let mut single = scratch.raw[0];
+            sort_small_u32(&mut single.data[..n]);
+            out_children.push(single);
+        } else {
+            out_children.push(canon_vec_fast(scratch.raw[0].as_slice(), q, e + 1, inv_tbl));
+        }
         return;
     }
 
-    // Deduplicate >= 2 children by canonical orbit key mod 2M
-    let mut seen: HashSet<SmallVec> = HashSet::with_capacity(scratch.raw.len());
-    for &w in &scratch.raw {
-        let c = canon_vec_fast(w.as_slice(), q, e + 1, inv_tbl);
-        if seen.insert(c) {
-            out_children.push(c);
+    // Zero-allocation deduplication of >= 2 children by canonical orbit key mod 2M
+    if scratch.raw.len() <= 8 {
+        for &w in &scratch.raw {
+            let c = canon_vec_fast(w.as_slice(), q, e + 1, inv_tbl);
+            if !out_children.contains(&c) {
+                out_children.push(c);
+            }
         }
+    } else {
+        for &w in &scratch.raw {
+            out_children.push(canon_vec_fast(w.as_slice(), q, e + 1, inv_tbl));
+        }
+        out_children.sort_unstable_by(|a, b| a.as_slice().cmp(b.as_slice()));
+        out_children.dedup();
     }
 }
 
@@ -1589,7 +2354,6 @@ fn lift_partial_mod_2m(
     }
 
     let all_vars = (1u32 << len) - 1;
-    let mut seen: HashSet<SmallVec> = HashSet::new();
     let mut buf = [0u32; MAX_N];
 
     #[allow(clippy::too_many_arguments)]
@@ -1608,7 +2372,6 @@ fn lift_partial_mod_2m(
         budget: usize,
         inv_tbl: &InvTables,
         buf: &mut [u32; MAX_N],
-        seen: &mut HashSet<SmallVec>,
         out_children: &mut Vec<SmallVec>,
     ) {
         let mut falsified = base_uncov;
@@ -1644,9 +2407,7 @@ fn lift_partial_mod_2m(
                 buf[i] = if v <= m { v } else { m2 - v };
             }
             let c = canon_vec_fast(&buf[..len], q, e + 1, inv_tbl);
-            if seen.insert(c) {
-                out_children.push(c);
-            }
+            out_children.push(c);
             return;
         }
 
@@ -1667,13 +2428,13 @@ fn lift_partial_mod_2m(
         if can_0 {
             partial_dfs(
                 len, q, e, m, m2, parent, clauses, all_vars, a0 | bit, a1, base_uncov, budget,
-                inv_tbl, buf, seen, out_children,
+                inv_tbl, buf, out_children,
             );
         }
         if can_1 {
             partial_dfs(
                 len, q, e, m, m2, parent, clauses, all_vars, a0, a1 | bit, base_uncov, budget,
-                inv_tbl, buf, seen, out_children,
+                inv_tbl, buf, out_children,
             );
         }
     }
@@ -1693,9 +2454,234 @@ fn lift_partial_mod_2m(
         max_uncov_budget,
         inv_tbl,
         &mut buf,
-        &mut seen,
         out_children,
     );
+    if out_children.len() > 1 {
+        out_children.sort_unstable_by(|a, b| a.as_slice().cmp(b.as_slice()));
+        out_children.dedup();
+    }
+}
+
+/// Precomputed bitmask tables for zero-allocation Band-2+ `complete_at_level` (`num_t <= 256`, `m <= 1024`).
+struct CompleteLevelMasks {
+    half: usize,
+    all_t: Mask256,
+    /// `cov[r]` = odd times `t = 2*idx + 1 <= half` covered by residue `r` mod `m`.
+    cov: Vec<Mask256>,
+    /// `time_cands[ti]` = all valid residues `r in 1..=half` (`q ∤ r`) covering odd time `2*ti + 1`.
+    time_cands: Vec<Vec<u16>>,
+}
+
+impl CompleteLevelMasks {
+    fn new(n: usize, q: u32, m: u32) -> Option<Self> {
+        let half = (m / 2) as usize;
+        let num_t = (half + 1) / 2;
+        if num_t > MAX_H_WORDS * 64 || half >= 512 {
+            return None;
+        }
+        let thresh = (m - 1) / ((n as u32) + 1);
+        let mut cov = vec![Mask256::zero(); half + 1];
+        let mut time_cands: Vec<Vec<u16>> = (0..num_t).map(|_| Vec::new()).collect();
+        let half32 = half as u32;
+        for r in 1..=half {
+            let r32 = r as u32;
+            if r32 % q == 0 {
+                continue;
+            }
+            let step = {
+                let s = r32 + r32;
+                if s >= m { s - m } else { s }
+            };
+            let mut cur = r32;
+            let mut mask = Mask256::zero();
+            for ti in 0..num_t {
+                let d = if cur <= half32 { cur } else { m - cur };
+                if d <= thresh {
+                    mask.set(ti);
+                    time_cands[ti].push(r as u16);
+                }
+                cur += step;
+                if cur >= m {
+                    cur -= m;
+                }
+            }
+            cov[r] = mask;
+        }
+        Some(Self {
+            half,
+            all_t: Mask256::all_bits(num_t),
+            cov,
+            time_cands,
+        })
+    }
+}
+
+/// Compact 64-shard per-level canonical orbit deduplicator for Band-2+ (`!band1`).
+/// Eliminates duplicate subtrees across overlapping partial completions while capping memory.
+const DEDUP_SHARDS: usize = 64;
+const DEDUP_MAX_PER_SHARD: usize = 65_536; // <= 4.19M entries per level
+
+struct ShardedOrbitDedup {
+    shards: Vec<Mutex<HashSet<SmallVec>>>,
+}
+
+impl ShardedOrbitDedup {
+    fn new() -> Self {
+        Self {
+            shards: (0..DEDUP_SHARDS)
+                .map(|_| Mutex::new(HashSet::new()))
+                .collect(),
+        }
+    }
+
+    #[inline]
+    fn shard_idx(w: &SmallVec) -> usize {
+        let mut h = (w.len as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for &x in w.as_slice() {
+            h = splitmix64_mix(h ^ (x as u64));
+        }
+        (h as usize) & (DEDUP_SHARDS - 1)
+    }
+
+    /// Returns `true` if `w` is newly seen (or cache is full), `false` if already explored.
+    #[inline]
+    fn try_insert(&self, w: SmallVec) -> bool {
+        let mut guard = self.shards[Self::shard_idx(&w)].lock().unwrap();
+        if guard.contains(&w) {
+            return false;
+        }
+        if guard.len() < DEDUP_MAX_PER_SHARD {
+            guard.insert(w);
+        }
+        true
+    }
+}
+
+/// Verify Toner Prop C.2 finite lift certificate for the tight orbit `[1..n]` mod `q`:
+/// returns `true` iff every dyadic lift of `canon([1..n] mod q)` up to `2^e_tight * q >= Q0`
+/// closes cleanly via `divLeaf`, `wshift`, or `tightLeaf` with 0 non-tight survivors.
+fn verify_c2_tight_cert(
+    n: usize,
+    q: u32,
+    max_e: usize,
+    inv_tbl: &InvTables,
+    wshift: &WShiftTable,
+    lift_masks: &[Option<LiftLevelMasks>],
+    tight_keys: &[Vec<SmallVec>],
+    tight_hists: &[Vec<[u8; 9]>],
+) -> Option<SmallVec> {
+    if (n as u32) >= q {
+        return None;
+    }
+    let mut base = [0u32; MAX_N];
+    for i in 0..n {
+        base[i] = (i + 1) as u32;
+    }
+    let root = canon_vec_fast(&base[..n], q, 0, inv_tbl);
+
+    let max_m = (q as usize) << max_e;
+    let mut scratch = LiftScratch::new(max_m, max_e);
+    let mut budget = 50_000usize;
+    let mut hit_tight = false;
+
+    #[allow(clippy::too_many_arguments)]
+    fn c2_dfs(
+        n: usize,
+        q: u32,
+        e: usize,
+        max_e: usize,
+        w: SmallVec,
+        inv_tbl: &InvTables,
+        wshift: &WShiftTable,
+        lift_masks: &[Option<LiftLevelMasks>],
+        tight_keys: &[Vec<SmallVec>],
+        tight_hists: &[Vec<[u8; 9]>],
+        scratch: &mut LiftScratch,
+        budget: &mut usize,
+        hit_tight: &mut bool,
+    ) -> bool {
+        if *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+
+        if e >= 1 && is_all_even(w.as_slice()) {
+            return true;
+        }
+        if e >= 1 && wshift.closes(n, e, w.as_slice(), 0) {
+            return true;
+        }
+        if !tight_keys[e].is_empty() {
+            let h = two_adic_hist(w.as_slice(), e);
+            if tight_hists[e].contains(&h) {
+                let cw = canon_vec_fast(w.as_slice(), q, e, inv_tbl);
+                if tight_keys[e].contains(&cw) {
+                    *hit_tight = true;
+                    return true;
+                }
+            }
+        }
+        if e >= max_e {
+            return false;
+        }
+
+        let mut children = std::mem::take(&mut scratch.level_children[e]);
+        lift_full_mod_2m(
+            n,
+            q,
+            e,
+            w.as_slice(),
+            false,
+            inv_tbl,
+            lift_masks[e].as_ref(),
+            scratch,
+            &mut children,
+        );
+        let mut all_ok = true;
+        for &ch in &children {
+            if !c2_dfs(
+                n,
+                q,
+                e + 1,
+                max_e,
+                ch,
+                inv_tbl,
+                wshift,
+                lift_masks,
+                tight_keys,
+                tight_hists,
+                scratch,
+                budget,
+                hit_tight,
+            ) {
+                all_ok = false;
+                break;
+            }
+        }
+        scratch.level_children[e] = children;
+        all_ok
+    }
+
+    if c2_dfs(
+        n,
+        q,
+        0,
+        max_e,
+        root,
+        inv_tbl,
+        wshift,
+        lift_masks,
+        tight_keys,
+        tight_hists,
+        &mut scratch,
+        &mut budget,
+        &mut hit_tight,
+    ) && hit_tight
+    {
+        Some(root)
+    } else {
+        None
+    }
 }
 
 // ============================================================================
@@ -1706,8 +2692,12 @@ struct TreeContext {
     n: usize,
     q: u32,
     max_e: usize,
+    band1: bool,
     inv_tbl: InvTables,
     wshift: WShiftTable,
+    lift_masks: Vec<Option<LiftLevelMasks>>,
+    complete_masks: Vec<Option<CompleteLevelMasks>>,
+    level_dedup: Vec<Option<ShardedOrbitDedup>>,
     tight_keys: Vec<Vec<SmallVec>>,
     tight_hists: Vec<Vec<[u8; 9]>>,
     max_odd_cov: Vec<usize>,
@@ -1723,15 +2713,33 @@ struct TreeContext {
 }
 
 impl TreeContext {
-    fn new(n: usize, q: u32, q0: u32, max_e: usize, timeout_ms: u64) -> Self {
+    fn new(n: usize, q: u32, q0: u32, max_e: usize, timeout_ms: u64, band1: bool) -> Self {
         let require_coprime = is_prime((n + 1) as u32);
         let inv_tbl = InvTables::new(q, max_e);
         let wshift = WShiftTable::new(n as u32);
         let mut tight_keys = Vec::with_capacity(max_e + 1);
         let mut tight_hists = Vec::with_capacity(max_e + 1);
+        let mut lift_masks = Vec::with_capacity(max_e + 1);
+        let mut complete_masks = Vec::with_capacity(max_e + 1);
+        let mut level_dedup = Vec::with_capacity(max_e + 1);
         let mut max_odd_cov = vec![0usize; max_e + 1];
         for e in 0..=max_e {
             let m = q.checked_shl(e as u32).unwrap_or(u32::MAX);
+            if m != u32::MAX {
+                lift_masks.push(LiftLevelMasks::new(n, m));
+            } else {
+                lift_masks.push(None);
+            }
+            if !band1 && e >= 1 && m != u32::MAX {
+                complete_masks.push(CompleteLevelMasks::new(n, q, m));
+            } else {
+                complete_masks.push(None);
+            }
+            if !band1 && (1..=3).contains(&e) {
+                level_dedup.push(Some(ShardedOrbitDedup::new()));
+            } else {
+                level_dedup.push(None);
+            }
             if m != u32::MAX && m >= q0 && (!require_coprime || gcd(m, (n + 1) as u32) == 1) {
                 let keys = tight_canon_keys(n, q, e, &inv_tbl);
                 let hists: Vec<[u8; 9]> = keys.iter().map(|k| two_adic_hist(k.as_slice(), e)).collect();
@@ -1745,13 +2753,35 @@ impl TreeContext {
                 max_odd_cov[e] = max_odd_coverage(n as u32, q, m / 2);
             }
         }
+        // For Band-2+ (`!band1`), verify Toner Prop C.2 finite certificate for `[1..n] mod q`
+        // so the tight-orbit cover at e = 0 closes immediately without re-lifting.
+        if !band1 && tight_keys[0].is_empty() {
+            if let Some(c2_root) = verify_c2_tight_cert(
+                n,
+                q,
+                max_e,
+                &inv_tbl,
+                &wshift,
+                &lift_masks,
+                &tight_keys,
+                &tight_hists,
+            ) {
+                let h0 = two_adic_hist(c2_root.as_slice(), 0);
+                tight_keys[0].push(c2_root);
+                tight_hists[0].push(h0);
+            }
+        }
         let level_orbits = (0..=max_e).map(|_| AtomicU64::new(0)).collect();
         Self {
             n,
             q,
             max_e,
+            band1,
             inv_tbl,
             wshift,
+            lift_masks,
+            complete_masks,
+            level_dedup,
             tight_keys,
             tight_hists,
             max_odd_cov,
@@ -1768,33 +2798,42 @@ impl TreeContext {
     }
 
     #[inline(always)]
-    fn check_timeout(&self) -> bool {
-        let nv = self.nodes_visited.fetch_add(1, Ordering::Relaxed);
-        if (nv & 1023) == 0 {
+    fn check_timeout(&self, scratch: &mut LiftScratch) -> bool {
+        scratch.local_nodes += 1;
+        if (scratch.local_nodes & 4095) == 0 {
             if self.stop.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
                 self.stop.store(true, Ordering::Relaxed);
                 return true;
             }
         }
-        self.stop.load(Ordering::Relaxed)
+        false
     }
 
     /// Close a full `n`-tuple `w` at level `e` (`M = q << e`).
-    fn explore_full(&self, e: usize, w: SmallVec, scratch: &mut LiftScratch) {
-        if self.check_timeout() {
+    fn explore_full(&self, e: usize, w: SmallVec, scratch: &mut LiftScratch, pool: &WorkPool) {
+        if self.check_timeout(scratch) {
             return;
         }
-        self.level_orbits[e].fetch_add(1, Ordering::Relaxed);
+        // Compact sharded per-level dedup for Band-2+ (`!band1`) at e = 1..=3
+        if !self.band1 {
+            if let Some(ref dedup) = self.level_dedup[e] {
+                let cw = canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl);
+                if !dedup.try_insert(cw) {
+                    return;
+                }
+            }
+        }
+        scratch.local_level_orbits[e] += 1;
 
         // 1. divLeaf 2
         if e >= 1 && is_all_even(w.as_slice()) {
-            self.closed_div.fetch_add(1, Ordering::Relaxed);
+            scratch.local_closed_div += 1;
             return;
         }
 
         // 2. closedLeaf d (division-free precomputed weighted shift W)
         if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), 0) {
-            self.closed_wshift.fetch_add(1, Ordering::Relaxed);
+            scratch.local_closed_wshift += 1;
             return;
         }
 
@@ -1804,7 +2843,7 @@ impl TreeContext {
             if self.tight_hists[e].contains(&h) {
                 let cw = canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl);
                 if self.tight_keys[e].contains(&cw) {
-                    self.closed_tight.fetch_add(1, Ordering::Relaxed);
+                    scratch.local_closed_tight += 1;
                     let mut th = self.tight_hits.lock().unwrap();
                     if !th.contains(&(e, cw)) {
                         th.push((e, cw));
@@ -1825,8 +2864,6 @@ impl TreeContext {
         }
 
         // 5. Lift M -> 2M (reusing per-depth children buffer — zero heap allocation!)
-        // Skip canonicalization for single children: tightLeaf above canonicalizes on demand
-        // only when the 2-adic valuation histogram matches!
         let mut children = std::mem::take(&mut scratch.level_children[e]);
         lift_full_mod_2m(
             self.n,
@@ -1835,16 +2872,173 @@ impl TreeContext {
             w.as_slice(),
             false,
             &self.inv_tbl,
+            self.lift_masks[e].as_ref(),
             scratch,
             &mut children,
         );
+        if children.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
+            // Dynamically share sibling subtrees with idle workers (eliminates tail stragglers!)
+            pool.push_slice(e + 1, true, &children[1..]);
+            let first = children[0];
+            scratch.level_children[e] = children;
+            self.explore_full(e + 1, first, scratch, pool);
+            return;
+        }
         for &child in &children {
             if self.stop.load(Ordering::Relaxed) {
                 break;
             }
-            self.explore_full(e + 1, child, scratch);
+            self.explore_full(e + 1, child, scratch, pool);
         }
         scratch.level_children[e] = children;
+    }
+
+    /// Zero-allocation bitmask `complete_at_level` fast path for `m <= 1024` (`CompleteLevelMasks`).
+    #[allow(clippy::too_many_arguments)]
+    fn complete_at_level_fast(
+        &self,
+        e: usize,
+        w: SmallVec,
+        covered: Mask256,
+        forb_bits: &mut [u64; 8],
+        cm: &CompleteLevelMasks,
+        completed_at_e: &mut HashSet<SmallVec>,
+        scratch: &mut LiftScratch,
+    ) {
+        if self.check_timeout(scratch) {
+            return;
+        }
+        let len = w.len as usize;
+        let d_rem = self.n - len;
+
+        if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), d_rem) {
+            scratch.local_closed_wshift += 1;
+            return;
+        }
+
+        let uncov = cm.all_t.and_not(&covered);
+        if uncov.is_zero() {
+            if e >= 1 && is_all_even(w.as_slice()) {
+                if len == self.n {
+                    scratch.local_closed_div += 1;
+                    return;
+                }
+                let mut next_buf = [0u32; MAX_N];
+                next_buf[..len].copy_from_slice(w.as_slice());
+                let mut r = 1usize;
+                while r <= cm.half {
+                    if (r as u32) % self.q != 0 && ((forb_bits[r >> 6] >> (r & 63)) & 1) == 0 {
+                        next_buf[len] = r as u32;
+                        completed_at_e.insert(canon_vec_fast(
+                            &next_buf[..len + 1],
+                            self.q,
+                            e,
+                            &self.inv_tbl,
+                        ));
+                    }
+                    r += 2;
+                }
+                return;
+            }
+            completed_at_e.insert(canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl));
+            return;
+        }
+
+        if d_rem == 0 {
+            return;
+        }
+        let uncov_cnt = uncov.count_ones() as usize;
+        if uncov_cnt > d_rem * self.max_odd_cov[e] {
+            return;
+        }
+
+        // MRV over precomputed time_cands[ti] using stack forb_bits (zero heap allocation!)
+        let mut best_ti = usize::MAX;
+        let mut best_cnt = usize::MAX;
+        for ti in uncov.iter_ones() {
+            let mut cnt = 0usize;
+            for &r16 in &cm.time_cands[ti] {
+                let r = r16 as usize;
+                if ((forb_bits[r >> 6] >> (r & 63)) & 1) == 0 {
+                    cnt += 1;
+                }
+            }
+            if cnt == 0 {
+                return;
+            }
+            if cnt < best_cnt {
+                best_cnt = cnt;
+                best_ti = ti;
+                if cnt == 1 {
+                    break;
+                }
+            }
+        }
+
+        // Fast leaf check when d_rem == 1: single residue must cover all remaining uncov!
+        if d_rem == 1 {
+            let mut next_buf = [0u32; MAX_N];
+            next_buf[..len].copy_from_slice(w.as_slice());
+            for &r16 in &cm.time_cands[best_ti] {
+                let r = r16 as usize;
+                if ((forb_bits[r >> 6] >> (r & 63)) & 1) != 0 {
+                    continue;
+                }
+                if uncov.and_not(&cm.cov[r]).is_zero() {
+                    next_buf[len] = r as u32;
+                    if e >= 1 && is_all_even(&next_buf[..len + 1]) {
+                        scratch.local_closed_div += 1;
+                    } else if e >= 1 && self.wshift.closes(self.n, e, &next_buf[..len + 1], 0) {
+                        scratch.local_closed_wshift += 1;
+                    } else {
+                        completed_at_e.insert(canon_vec_fast(
+                            &next_buf[..len + 1],
+                            self.q,
+                            e,
+                            &self.inv_tbl,
+                        ));
+                    }
+                }
+            }
+            return;
+        }
+
+        let mut next_buf = [0u32; MAX_N];
+        next_buf[..len].copy_from_slice(w.as_slice());
+        let mut set_bits = [0u16; 64];
+        let mut n_set = 0usize;
+        let mut overflow_set: Vec<u16> = Vec::new();
+
+        for &r16 in &cm.time_cands[best_ti] {
+            let r = r16 as usize;
+            if ((forb_bits[r >> 6] >> (r & 63)) & 1) != 0 {
+                continue;
+            }
+            if self.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            next_buf[len] = r as u32;
+            let mut next_w = SmallVec::from_slice(&next_buf[..len + 1]);
+            sort_small_u32(&mut next_w.data[..len + 1]);
+            let new_cov = covered.union(&cm.cov[r]);
+            self.complete_at_level_fast(e, next_w, new_cov, forb_bits, cm, completed_at_e, scratch);
+
+            forb_bits[r >> 6] |= 1u64 << (r & 63);
+            if n_set < set_bits.len() {
+                set_bits[n_set] = r16;
+                n_set += 1;
+            } else {
+                overflow_set.push(r16);
+            }
+        }
+        for k in 0..n_set {
+            let r = set_bits[k] as usize;
+            forb_bits[r >> 6] &= !(1u64 << (r & 63));
+        }
+        for r16 in overflow_set {
+            let r = r16 as usize;
+            forb_bits[r >> 6] &= !(1u64 << (r & 63));
+        }
     }
 
     /// Collect all canonical minimal completions of a partial tuple `w` (`len < n`) at level `e`
@@ -1856,8 +3050,9 @@ impl TreeContext {
         w: SmallVec,
         forbidden: &mut Vec<u32>,
         completed_at_e: &mut HashSet<SmallVec>,
+        scratch: &mut LiftScratch,
     ) {
-        if self.check_timeout() {
+        if self.check_timeout(scratch) {
             return;
         }
         let len = w.len as usize;
@@ -1865,7 +3060,7 @@ impl TreeContext {
         let m = self.q << e;
 
         if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), d_rem) {
-            self.closed_wshift.fetch_add(1, Ordering::Relaxed);
+            scratch.local_closed_wshift += 1;
             return;
         }
 
@@ -1905,7 +3100,7 @@ impl TreeContext {
             // All odd times covered!
             if e >= 1 && is_all_even(w.as_slice()) {
                 if len == self.n {
-                    self.closed_div.fetch_add(1, Ordering::Relaxed);
+                    scratch.local_closed_div += 1;
                     return;
                 }
                 // Primitive completion MUST have at least one odd free coordinate!
@@ -1991,27 +3186,35 @@ impl TreeContext {
             next_buf[len] = r;
             let mut next_w = SmallVec::from_slice(&next_buf[..len + 1]);
             next_w.data[..len + 1].sort_unstable();
-            self.complete_at_level(e, next_w, forbidden, completed_at_e);
+            self.complete_at_level(e, next_w, forbidden, completed_at_e, scratch);
             forbidden.push(r);
         }
         forbidden.truncate(saved_forb);
     }
 
     /// Close a partial canonical tuple `w` (`len < n`) that ALREADY covers all times at level `e`.
-    fn explore_partial(&self, e: usize, w: SmallVec, scratch: &mut LiftScratch) {
-        if self.check_timeout() {
+    fn explore_partial(&self, e: usize, w: SmallVec, scratch: &mut LiftScratch, pool: &WorkPool) {
+        if self.check_timeout(scratch) {
             return;
         }
         let len = w.len as usize;
         if len == self.n {
-            self.explore_full(e, w, scratch);
+            self.explore_full(e, w, scratch, pool);
             return;
         }
-        self.level_orbits[e].fetch_add(1, Ordering::Relaxed);
+        // Compact sharded per-level dedup for Band-2+ partial orbits at e = 1..=3
+        if !self.band1 {
+            if let Some(ref dedup) = self.level_dedup[e] {
+                if !dedup.try_insert(w) {
+                    return;
+                }
+            }
+        }
+        scratch.local_level_orbits[e] += 1;
         let d_rem = self.n - len;
 
         if e >= 1 && self.wshift.closes(self.n, e, w.as_slice(), d_rem) {
-            self.closed_wshift.fetch_add(1, Ordering::Relaxed);
+            scratch.local_closed_wshift += 1;
             return;
         }
 
@@ -2038,20 +3241,49 @@ impl TreeContext {
         );
 
         let mut completed_next: HashSet<SmallVec> = HashSet::new();
-        let mut forb = Vec::new();
-        for child in lifted {
-            if self.stop.load(Ordering::Relaxed) {
-                return;
+        if let Some(ref cm) = self.complete_masks[e + 1] {
+            for child in lifted {
+                if self.stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                let mut init_cov = Mask256::zero();
+                for &v in child.as_slice() {
+                    init_cov = init_cov.union(&cm.cov[v as usize]);
+                }
+                let mut forb_bits = [0u64; 8];
+                self.complete_at_level_fast(
+                    e + 1,
+                    child,
+                    init_cov,
+                    &mut forb_bits,
+                    cm,
+                    &mut completed_next,
+                    scratch,
+                );
             }
-            forb.clear();
-            self.complete_at_level(e + 1, child, &mut forb, &mut completed_next);
+        } else {
+            let mut forb = Vec::new();
+            for child in lifted {
+                if self.stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                forb.clear();
+                self.complete_at_level(e + 1, child, &mut forb, &mut completed_next, scratch);
+            }
+        }
+
+        if completed_next.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
+            let next_vec: Vec<SmallVec> = completed_next.into_iter().collect();
+            pool.push_slice(e + 1, false, &next_vec[1..]);
+            self.explore_partial(e + 1, next_vec[0], scratch, pool);
+            return;
         }
 
         for next_w in completed_next {
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            self.explore_partial(e + 1, next_w, scratch);
+            self.explore_partial(e + 1, next_w, scratch, pool);
         }
     }
 }
@@ -2102,16 +3334,15 @@ fn solve_tree_pure_full(
         (e + 3).min(8)
     };
     let max_e = max_e_opt.unwrap_or(default_max_e);
-    let ctx = Arc::new(TreeContext::new(n, q, q0, max_e, timeout_ms));
+    let cap_n = (n + 1) as u32;
+    let band1 = q > cap_n && q < 2 * cap_n;
+    let ctx = Arc::new(TreeContext::new(n, q, q0, max_e, timeout_ms, band1));
     let threads = threads.max(1);
     let max_m = (q as usize) << max_e;
     let (shard_idx, shard_total) = shard;
 
-    let cap_n = (n + 1) as u32;
-    let band1 = q > cap_n && q < 2 * cap_n;
-
     let (horn_words, l1_roots, l1_hash, work_items, total_work_items) = if band1 {
-        let horn = band1_dyadic_horn(n, q, &ctx.inv_tbl);
+        let horn = band1_dyadic_horn(n, q, &ctx.inv_tbl, threads);
         let total_items = horn.orbits_2q.len();
         let shard_orbits: Vec<SmallVec> = if shard_total <= 1 {
             horn.orbits_2q
@@ -2132,12 +3363,15 @@ fn solve_tree_pure_full(
         }
         let orbits = Arc::new(shard_orbits);
         let next_idx = Arc::new(AtomicUsize::new(0));
+        let num_workers = threads.min(shard_len.max(1));
+        let pool = Arc::new(WorkPool::new(num_workers));
 
         std::thread::scope(|s| {
-            for _ in 0..threads.min(shard_len.max(1)) {
+            for _ in 0..num_workers {
                 let ctx = Arc::clone(&ctx);
                 let orbits = Arc::clone(&orbits);
                 let next_idx = Arc::clone(&next_idx);
+                let pool = Arc::clone(&pool);
                 s.spawn(move || {
                     let mut scratch = LiftScratch::new(max_m, max_e);
                     loop {
@@ -2145,11 +3379,17 @@ fn solve_tree_pure_full(
                             break;
                         }
                         let idx = next_idx.fetch_add(1, Ordering::Relaxed);
-                        if idx >= orbits.len() {
+                        if idx < orbits.len() {
+                            ctx.explore_full(1, orbits[idx], &mut scratch, &pool);
+                            continue;
+                        }
+                        if let Some(task) = pool.pop_or_wait(&ctx.stop, ctx.deadline) {
+                            ctx.explore_full(task.e as usize, task.w, &mut scratch, &pool);
+                        } else {
                             break;
                         }
-                        ctx.explore_full(1, orbits[idx], &mut scratch);
                     }
+                    scratch.flush_to(&ctx);
                 });
             }
         });
@@ -2177,11 +3417,14 @@ fn solve_tree_pure_full(
                 }
                 let covers = Arc::new(shard_covers);
                 let next_idx = Arc::new(AtomicUsize::new(0));
+                let num_workers = threads.min(shard_len.max(1));
+                let pool = Arc::new(WorkPool::new(num_workers));
                 std::thread::scope(|s| {
-                    for _ in 0..threads.min(shard_len.max(1)) {
+                    for _ in 0..num_workers {
                         let ctx = Arc::clone(&ctx);
                         let covers = Arc::clone(&covers);
                         let next_idx = Arc::clone(&next_idx);
+                        let pool = Arc::clone(&pool);
                         s.spawn(move || {
                             let mut scratch = LiftScratch::new(max_m, max_e);
                             loop {
@@ -2189,16 +3432,27 @@ fn solve_tree_pure_full(
                                     break;
                                 }
                                 let idx = next_idx.fetch_add(1, Ordering::Relaxed);
-                                if idx >= covers.len() {
+                                if idx < covers.len() {
+                                    // Process from largest s (s = n) down so fast full covers run first
+                                    let c = covers[covers.len() - 1 - idx];
+                                    if c.len as usize == n {
+                                        ctx.explore_full(0, c, &mut scratch, &pool);
+                                    } else {
+                                        ctx.explore_partial(0, c, &mut scratch, &pool);
+                                    }
+                                    continue;
+                                }
+                                if let Some(task) = pool.pop_or_wait(&ctx.stop, ctx.deadline) {
+                                    if task.is_full {
+                                        ctx.explore_full(task.e as usize, task.w, &mut scratch, &pool);
+                                    } else {
+                                        ctx.explore_partial(task.e as usize, task.w, &mut scratch, &pool);
+                                    }
+                                } else {
                                     break;
                                 }
-                                let c = covers[idx];
-                                if c.len as usize == n {
-                                    ctx.explore_full(0, c, &mut scratch);
-                                } else {
-                                    ctx.explore_partial(0, c, &mut scratch);
-                                }
                             }
+                            scratch.flush_to(&ctx);
                         });
                     }
                 });
@@ -2399,7 +3653,7 @@ mod tests {
     #[test]
     fn test_q37_horn_exact_trace() {
         let inv_tbl = InvTables::new(37, 2);
-        let horn = band1_dyadic_horn(18, 37, &inv_tbl);
+        let horn = band1_dyadic_horn(18, 37, &inv_tbl, 1);
         assert_eq!(horn.horn_words_nonempty, 16_156);
         assert_eq!(horn.orbits_2q.len(), 905);
 
@@ -2412,10 +3666,23 @@ mod tests {
         assert_eq!(rep.closed_tight, 1);
         assert_eq!(rep.tight_hits.len(), 1);
         assert_eq!(rep.tight_hits[0].0, 4); // 16 * 37 = 592
-        assert_eq!(
-            rep.tight_hits[0].1.as_slice(),
-            &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-        );
+        assert_eq!(rep.tight_hits[0].1.as_slice(), &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+        assert_eq!(rep.l1_hash, 0x3fea_4b36_6157_4d39_70d0_0a15_b1a2_a761u128);
+    }
+
+    #[test]
+    fn test_band2_o4_o5_wgain_exact_l1_hash() {
+        // Verify O4/O5 + (B)/(E) wgain cover enumeration matches exact baseline l1_covers & l1_hash
+        let inv_tbl = InvTables::new(53, 1);
+        let stop = AtomicBool::new(false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let covers = enumerate_minimal_covers(18, 53, &inv_tbl, &stop, deadline).unwrap();
+        assert_eq!(covers.len(), 60);
+        let mut h = 0u128;
+        for c in &covers {
+            h = h.wrapping_add(l1_tuple_hash128(53, c.as_slice()));
+        }
+        assert_eq!(h, 0x832a_627d_f1dd_90e6_ea0f_3aef_a1ab_dddau128);
     }
 
     #[test]
