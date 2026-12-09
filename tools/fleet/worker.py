@@ -241,8 +241,141 @@ def detect_git_sha() -> str:
     return _GIT_SHA_CACHE
 
 
+def resolve_engine_binary(
+    solver_bin: str,
+    engine: str,
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
+) -> str:
+    """Resolve the executable path for `engine` ('lr-solver', 'hybrid', or 'tree-pure')."""
+    if engine == "hybrid":
+        if solver_hybrid:
+            return solver_hybrid
+        base_dir = os.path.dirname(os.path.abspath(solver_bin))
+        exe = "lr_hybrid.exe" if os.name == "nt" else "lr_hybrid"
+        return os.path.join(base_dir, exe)
+    if engine == "tree-pure":
+        if solver_tree_pure:
+            return solver_tree_pure
+        base_dir = os.path.dirname(os.path.abspath(solver_bin))
+        exe = "lr_tree_pure.exe" if os.name == "nt" else "lr_tree_pure"
+        return os.path.join(base_dir, exe)
+    return solver_bin
+
+
+def build_engine_cmd(
+    bin_path: str,
+    engine: str,
+    n: int,
+    p: int,
+    chain: str,
+    threads: int,
+    max_surv: int,
+    shard_idx: int,
+    shard_total: int,
+    task_env: Optional[Dict[str, str]] = None,
+    ref_cpu: bool = False,
+) -> list[str]:
+    """Build the CLI argv for `lr-solver`, `lr_hybrid`, or `lr_tree_pure`."""
+    tenv = task_env or {}
+    if engine == "hybrid":
+        cmd = [
+            bin_path,
+            str(n),
+            str(p),
+            "--threads",
+            str(1 if ref_cpu else threads),
+            "--shard",
+            f"{shard_idx}/{shard_total}",
+        ]
+        if tenv.get("LR_HYBRID_S0"):
+            cmd += ["--s0", str(tenv["LR_HYBRID_S0"])]
+        if tenv.get("LR_MAX_E"):
+            cmd += ["--max-e", str(tenv["LR_MAX_E"])]
+        if tenv.get("LR_Q0"):
+            cmd += ["--q0", str(tenv["LR_Q0"])]
+        if ref_cpu:
+            cmd.append("--no-wgain")
+        return cmd
+    if engine == "tree-pure":
+        cmd = [
+            bin_path,
+            str(n),
+            str(p),
+            "--threads",
+            str(1 if ref_cpu else threads),
+            "--shard",
+            f"{shard_idx}/{shard_total}",
+            "--timeout-ms",
+            str(tenv.get("LR_TIMEOUT_MS", "3600000")),
+        ]
+        if tenv.get("LR_MAX_E"):
+            cmd += ["--max-e", str(tenv["LR_MAX_E"])]
+        if tenv.get("LR_Q0"):
+            cmd += ["--q0", str(tenv["LR_Q0"])]
+        if ref_cpu:
+            cmd.append("--no-wgain")
+        return cmd
+    return [
+        bin_path,
+        "solve",
+        str(n),
+        str(p),
+        str(chain),
+        "--threads",
+        str(threads),
+        "--max-survivors",
+        str(max_surv),
+    ]
+
+
 def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
     lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+
+    work_items: Optional[int] = None
+    total_work_items: Optional[int] = None
+    m_sh = re.search(r"SHARD\s+\d+/\d+:\s+(\d+)\s+of\s+(\d+)\s+work items", stderr)
+    if m_sh:
+        work_items = int(m_sh.group(1))
+        total_work_items = int(m_sh.group(2))
+
+    # Support JSON output lines from lr_hybrid and lr_tree_pure
+    for ln in reversed(lines):
+        if ln.startswith("{") and ln.endswith("}"):
+            try:
+                d = json.loads(ln)
+                if "verdict" in d:
+                    verdict = str(d["verdict"]).upper()
+                    surv = int(d.get("survivors", 0))
+                    tight_only: Optional[int] = 1 if verdict == "TIGHT" else (0 if verdict == "SURVIVOR" else None)
+                    non_tight: Optional[int] = 0 if verdict in ("EMPTY", "TIGHT") else surv
+                    lh_raw = d.get("l1_hash")
+                    l1_hash = str(lh_raw).lower() if lh_raw else None
+                    wi = int(d["work_items"]) if "work_items" in d and d["work_items"] is not None else work_items
+                    twi = (
+                        int(d["total_work_items"])
+                        if "total_work_items" in d and d["total_work_items"] is not None
+                        else total_work_items
+                    )
+                    return {
+                        "verdict": verdict,
+                        "tight_only": tight_only,
+                        "non_tight": non_tight,
+                        "l1_covers": int(d["l1_covers"]) if "l1_covers" in d else None,
+                        "l1_hash": l1_hash,
+                        "lifts": int(d.get("lifts", d.get("census_covers", 0))),
+                        "cover_nodes": int(d.get("cover_nodes", d.get("nodes", 0))),
+                        "gpu_nodes": 0,
+                        "cpu_steal_items": None,
+                        "cpu_steal_nodes": None,
+                        "gpu_util": None,
+                        "work_items": wi,
+                        "total_work_items": twi,
+                        "stdout_line": ln[:1500],
+                    }
+            except Exception:
+                pass
+
     l0 = lines[0] if lines else ""
     verdict = l0.split()[0] if l0 else "NONE"
 
@@ -260,20 +393,13 @@ def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
     cpu_steal_nodes = grab_int(r"GPUSTATS[^\n]*\bsteal_cnt=(\d+)", stdout)
     gpu_util = grab_int(r"GPUSTATS[^\n]*\bgpu_util=(\d+)", stdout)
 
-    tight_only: Optional[int] = None
-    non_tight: Optional[int] = None
+    tight_only = None
+    non_tight = None
     if "tight_only=true" in stdout:
         tight_only = 1
     elif "tight_only=false" in stdout:
         tight_only = 0
     non_tight = grab_int(r"non_tight=(\d+)", stdout)
-
-    work_items: Optional[int] = None
-    total_work_items: Optional[int] = None
-    m_sh = re.search(r"SHARD\s+\d+/\d+:\s+(\d+)\s+of\s+(\d+)\s+work items", stderr)
-    if m_sh:
-        work_items = int(m_sh.group(1))
-        total_work_items = int(m_sh.group(2))
 
     summary_parts = [l0]
     for ln in lines[1:]:
@@ -310,42 +436,53 @@ def run_task(
     hard_timeout_s: Optional[float],
     resource_env: Optional[Dict[str, str]] = None,
     priority: str = "below-normal",
+    engine_override: str = "auto",
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
 ) -> Dict[str, Any]:
+    engine = task.get("engine") or "lr-solver"
+    if engine_override != "auto":
+        engine = engine_override
+    bin_path = resolve_engine_binary(solver_bin, engine, solver_hybrid, solver_tree_pure)
+
     env = os.environ.copy()
-    for k, v in task.get("env", {}).items():
-        env[str(k)] = str(v)
+    task_env = {str(k): str(v) for k, v in (task.get("env") or {}).items()}
+    env.update(task_env)
     # Apply explicit local hardware-specific overrides (--env KEY=VAL)
     env.update(local_env_overrides)
     # Apply resolved worker resource policy (already reconciles CLI flags & --env LR_*_UTIL)
-    if resource_env:
+    if resource_env and engine == "lr-solver":
         env.pop("LR_UTIL", None)
         env.update(resource_env)
     # Default prime-power moduli q^e to LR_ORDERLY=0 only if not explicitly configured in task env
-    if task.get("modulus_kind") == "prime_power":
-        task_env = task.get("env") or {}
+    if engine == "lr-solver" and task.get("modulus_kind") == "prime_power":
         if "LR_ORDERLY" not in task_env:
             env["LR_ORDERLY"] = "0"
         if "LR_ORDERLY_LEAF" not in task_env:
             env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(task["split_depth"])
     env["LR_SHARD_INFO"] = "1"
-    if int(task["shard_total"]) > 1:
-        env["LR_SHARD"] = f"{task['shard_idx']}/{task['shard_total']}"
+    shard_idx = int(task["shard_idx"])
+    shard_total = int(task["shard_total"])
+    if shard_total > 1:
+        env["LR_SHARD"] = f"{shard_idx}/{shard_total}"
     else:
         env["LR_SHARD"] = "0/1"
 
     max_surv = 1 if task["expect"] == "EMPTY" else 1000
-    cmd = [
-        solver_bin,
-        "solve",
-        str(task["n"]),
-        str(task["p"]),
-        str(task["chain"]),
-        "--threads",
-        str(threads),
-        "--max-survivors",
-        str(max_surv),
-    ]
+    cmd = build_engine_cmd(
+        bin_path=bin_path,
+        engine=engine,
+        n=int(task["n"]),
+        p=int(task["p"]),
+        chain=str(task["chain"]),
+        threads=threads,
+        max_surv=max_surv,
+        shard_idx=shard_idx,
+        shard_total=shard_total,
+        task_env=task_env,
+        ref_cpu=False,
+    )
 
     hb_stop = threading.Event()
     eff_hb_s = min(heartbeat_s, max(2.0, float(task.get("lease_ttl_s", 180.0)) / 3.0))
@@ -426,8 +563,8 @@ def run_task(
         gpu_requested = int(env.get("LR_GPU", "0").strip()) != 0
     except ValueError:
         gpu_requested = env.get("LR_GPU", "0").strip() != "0"
-    use_gpu = gpu_requested and eff_gpu_util > 0
-    if gpu_requested and require_gpu and eff_gpu_util <= 0:
+    use_gpu = (engine == "lr-solver") and gpu_requested and eff_gpu_util > 0
+    if engine == "lr-solver" and gpu_requested and require_gpu and eff_gpu_util <= 0:
         return {
             "task_id": task["task_id"],
             "lease_token": task["lease_token"],
@@ -462,7 +599,7 @@ def run_task(
             "wall_s": wall_s,
             "error_msg": "GPU required but GPUSTATS missing from solver output",
         }
-    if parsed["verdict"] not in ("EMPTY", "SURVIVOR"):
+    if parsed["verdict"] not in ("EMPTY", "TIGHT", "SURVIVOR"):
         return {
             "task_id": task["task_id"],
             "lease_token": task["lease_token"],
@@ -478,7 +615,7 @@ def run_task(
         "worker_id": worker_id,
         "ok": True,
         "wall_s": wall_s,
-        "binary_sha256": file_sha256(solver_bin),
+        "binary_sha256": file_sha256(bin_path),
         "git_sha": detect_git_sha(),
     }
     result.update(parsed)
@@ -493,6 +630,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Portable lr-solver fleet worker")
     ap.add_argument("--server", required=True, help="Fleet server base URL, e.g. http://100.69.223.64:8765")
     ap.add_argument("--solver", required=True, help="Path to lr-solver / lr-solver.exe binary")
+    ap.add_argument(
+        "--engine",
+        choices=["auto", "lr-solver", "hybrid", "tree-pure"],
+        default="auto",
+        help="Solver engine override (default: auto = follow task.engine from server)",
+    )
+    ap.add_argument("--solver-hybrid", default=None, help="Optional explicit path to lr_hybrid binary")
+    ap.add_argument("--solver-tree-pure", default=None, help="Optional explicit path to lr_tree_pure binary")
     ap.add_argument("--worker-id", default=socket.gethostname())
     ap.add_argument("--run-id", default=None, help="Optional filter to claim only tasks from one run_id")
     ap.add_argument(
@@ -646,6 +791,9 @@ def main() -> None:
             hard_timeout_s=args.hard_timeout_s,
             resource_env=resource_env,
             priority=args.priority,
+            engine_override=args.engine,
+            solver_hybrid=args.solver_hybrid,
+            solver_tree_pure=args.solver_tree_pure,
         )
 
         # Retry reporting result up to 5 times in case of transient network blip

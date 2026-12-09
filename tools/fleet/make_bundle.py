@@ -60,7 +60,13 @@ from server import (  # noqa: E402
     pp_gate_lean_theorem,
     shards_for_prime,
 )
-from worker import detect_git_sha, file_sha256, parse_solver_output  # noqa: E402
+from worker import (  # noqa: E402
+    build_engine_cmd,
+    detect_git_sha,
+    file_sha256,
+    parse_solver_output,
+    resolve_engine_binary,
+)
 
 MOD_128 = 1 << 128
 
@@ -583,49 +589,56 @@ def run_solver_shard(
     use_gpu: bool,
     ref_cpu: bool = False,
     surv_dump_path: Optional[str] = None,
+    engine: str = "lr-solver",
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
 ) -> Dict[str, Any]:
+    bin_path = resolve_engine_binary(solver_bin, engine, solver_hybrid, solver_tree_pure)
     env = os.environ.copy()
-    for k, v in env_overrides.items():
-        env[str(k)] = str(v)
-    if ref_cpu:
-        env["LR_GPU"] = "0"
-        env["LR_WGAIN"] = "0"
-        env["LR_HW"] = "0"
-        env["LR_CLIQUE"] = "0"
-        env["LR_BRANCH"] = "0"
-        env["LR_DUALINH"] = "0"
-        env["LR_IRRED"] = "0"
-        env["LR_NOGOOD"] = "0"
-        env["LR_DOM3"] = "0"
-        env["LR_SAT_JOINT"] = "0"
-    else:
-        env["LR_GPU"] = "1" if use_gpu else "0"
+    task_env = {str(k): str(v) for k, v in env_overrides.items()}
+    env.update(task_env)
+    if engine == "lr-solver":
+        if ref_cpu:
+            env["LR_GPU"] = "0"
+            env["LR_WGAIN"] = "0"
+            env["LR_HW"] = "0"
+            env["LR_CLIQUE"] = "0"
+            env["LR_BRANCH"] = "0"
+            env["LR_DUALINH"] = "0"
+            env["LR_IRRED"] = "0"
+            env["LR_NOGOOD"] = "0"
+            env["LR_DOM3"] = "0"
+            env["LR_SAT_JOINT"] = "0"
+        else:
+            env["LR_GPU"] = "1" if use_gpu else "0"
     env["LR_SPLIT_DEPTH"] = str(split_depth)
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{shard_idx}/{shard_total}"
-    if surv_dump_path:
+    if engine == "lr-solver" and surv_dump_path:
         env["LR_DUMP_SURV"] = surv_dump_path
     else:
         env.pop("LR_DUMP_SURV", None)
 
     max_surv = 1 if expect == "EMPTY" else 10000
-    cmd = [
-        solver_bin,
-        "solve",
-        str(n),
-        str(p),
-        chain,
-        "--threads",
-        str(threads),
-        "--max-survivors",
-        str(max_surv),
-    ]
+    cmd = build_engine_cmd(
+        bin_path=bin_path,
+        engine=engine,
+        n=n,
+        p=p,
+        chain=chain,
+        threads=threads,
+        max_surv=max_surv,
+        shard_idx=shard_idx,
+        shard_total=shard_total,
+        task_env=task_env,
+        ref_cpu=ref_cpu,
+    )
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
     dt_s = time.perf_counter() - t0
     if proc.returncode != 0:
         raise RuntimeError(
-            f"lr-solver failed p={p} shard={shard_idx}/{shard_total} rc={proc.returncode}: {proc.stderr}"
+            f"{engine} failed p={p} shard={shard_idx}/{shard_total} rc={proc.returncode}: {proc.stderr}"
         )
     parsed = parse_solver_output(proc.stdout, proc.stderr)
     parsed["wall_s"] = round(dt_s, 4)
@@ -634,6 +647,8 @@ def run_solver_shard(
 
 def verdict_ok(expect: str, verdict: Optional[str], tight_only: Optional[int], non_tight: Optional[int]) -> bool:
     if verdict == "EMPTY":
+        return True
+    if expect == "TIGHT" and verdict == "TIGHT" and non_tight in (None, 0):
         return True
     if expect == "TIGHT" and verdict == "SURVIVOR" and tight_only == 1 and non_tight == 0:
         return True
@@ -691,6 +706,7 @@ def write_bundle(
     pp_theorem: str = "",
     tight_q0: Optional[int] = None,
     bundle_kind: str = "prime_sieve",
+    engine: str = "lr-solver",
 ) -> Dict[str, Any]:
     os.makedirs(out_dir, exist_ok=True)
     inputs_dir = os.path.join(out_dir, "inputs")
@@ -945,6 +961,8 @@ def write_bundle(
     if bundle_kind != "prime_sieve":
         manifest["bundle_kind"] = bundle_kind
         manifest["pp_gates_count"] = len(prime_power_gates)
+    if engine != "lr-solver":
+        manifest["engine"] = engine
 
     # 1. manifest.json
     manifest_path = os.path.join(out_dir, "manifest.json")
@@ -1164,24 +1182,38 @@ def cmd_run(args: argparse.Namespace) -> None:
             m_s, ch_s = item.split(":", 1)
             pp_chains[int(m_s.strip())] = ch_s.strip()
 
+    engine = getattr(args, "engine", "lr-solver")
+    solver_hybrid = getattr(args, "solver_hybrid", None)
+    solver_tree_pure = getattr(args, "solver_tree_pure", None)
+    eff_bin = resolve_engine_binary(args.solver, engine, solver_hybrid, solver_tree_pure)
     extra_mods = [x.strip() for x in args.extra_lean_modules.split(",") if x.strip()] if args.extra_lean_modules else []
     axioms = [x.strip() for x in args.axioms.split(",") if x.strip()] if args.axioms else None
     shard_rules = parse_shard_map(args.shard_map)
     git_sha = detect_git_sha()
-    bin_sha = file_sha256(args.solver)
+    bin_sha = file_sha256(eff_bin)
     worker_id = args.worker_id or socket.gethostname()
 
-    base_env = {
-        "LR_ORDERLY": str(args.orderly),
-        "LR_ORDERLY_LEAF": "1" if args.orderly_leaf else "0",
-        "LR_WGAIN": str(args.wgain),
-        "LR_HW": str(args.hw),
-        "LR_CLIQUE": str(args.clique),
-        "LR_BRANCH": str(args.branch),
-        "LR_WSHIFT": "1" if args.wshift else "0",
-    }
+    base_env = (
+        {
+            "LR_ORDERLY": str(args.orderly),
+            "LR_ORDERLY_LEAF": "1" if args.orderly_leaf else "0",
+            "LR_WGAIN": str(args.wgain),
+            "LR_HW": str(args.hw),
+            "LR_CLIQUE": str(args.clique),
+            "LR_BRANCH": str(args.branch),
+            "LR_WSHIFT": "1" if args.wshift else "0",
+        }
+        if engine == "lr-solver"
+        else {}
+    )
     if getattr(args, "inb_prod", False):
         base_env["LR_INB_PROD"] = "1"
+    if getattr(args, "s0", None) is not None:
+        base_env["LR_HYBRID_S0"] = str(args.s0)
+    if getattr(args, "max_e", None) is not None:
+        base_env["LR_MAX_E"] = str(args.max_e)
+    if getattr(args, "q0", None) is not None:
+        base_env["LR_Q0"] = str(args.q0)
 
     shards: List[Dict[str, Any]] = []
     survivors: List[Dict[str, Any]] = []
@@ -1207,6 +1239,9 @@ def cmd_run(args: argparse.Namespace) -> None:
                     use_gpu=use_gpu,
                     ref_cpu=False,
                     surv_dump_path=surv_file,
+                    engine=engine,
+                    solver_hybrid=solver_hybrid,
+                    solver_tree_pure=solver_tree_pure,
                 )
                 if not verdict_ok(args.expect, res["verdict"], res["tight_only"], res["non_tight"]):
                     raise RuntimeError(
@@ -1252,6 +1287,8 @@ def cmd_run(args: argparse.Namespace) -> None:
                     "env": sh_env,
                     "stdout_line": res["stdout_line"],
                 }
+                if engine != "lr-solver":
+                    sh_rec["engine"] = engine
                 if bundle_kind == "prime_power_gate":
                     pp = parse_prime_power(p)
                     sh_rec["modulus_kind"] = "prime_power"
@@ -1286,6 +1323,9 @@ def cmd_run(args: argparse.Namespace) -> None:
                 env_overrides=base_env,
                 use_gpu=False,
                 ref_cpu=True,
+                engine=engine,
+                solver_hybrid=solver_hybrid,
+                solver_tree_pure=solver_tree_pure,
             )
             diffs: List[str] = []
             for fld in ("verdict", "l1_covers", "l1_hash", "tight_only", "non_tight", "work_items", "total_work_items"):
@@ -1315,12 +1355,22 @@ def cmd_run(args: argparse.Namespace) -> None:
                 raise RuntimeError(f"Minimal CPU reference replay mismatch: {diffs}")
 
     lean_module = args.lean_module or (
-        "LonelyRunner.Sieve.PrimePowerGate" if bundle_kind == "prime_power_gate" else ""
+        "LonelyRunner.Sieve.PrimePowerGate"
+        if bundle_kind == "prime_power_gate"
+        else ("LonelyRunner.Sieve.HybridRoute" if engine in ("hybrid", "tree-pure") else "")
     )
     lean_theorem = args.lean_theorem or (
         args.pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
         if bundle_kind == "prime_power_gate"
-        else ""
+        else (
+            "LonelyRunner.HybridRoute.dvd_speedProd_of_hybrid_partition"
+            if engine == "hybrid"
+            else (
+                "LonelyRunner.HybridRoute.dvd_speedProd_of_band1_horn_tree"
+                if engine == "tree-pure"
+                else ""
+            )
+        )
     )
     manifest = write_bundle(
         out_dir=args.out,
@@ -1347,6 +1397,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         pp_theorem=args.pp_theorem or lean_theorem,
         tight_q0=args.tight_q0,
         bundle_kind=bundle_kind,
+        engine=engine,
     )
     print(
         f"\nWrote proof bundle (v2) to {args.out}: k={manifest['k']} "
@@ -1373,9 +1424,16 @@ def cmd_export(args: argparse.Namespace) -> None:
         raise SystemExit(f"run_id '{args.run_id}' has {len(not_done)} non-done shards.")
 
     cols = set(rows[0].keys()) if rows else set()
+    run_cols = set(rr.keys())
+    run_engine = rr["engine"] if "engine" in run_cols and rr["engine"] else "lr-solver"
+    if getattr(args, "engine", "auto") != "auto":
+        run_engine = args.engine
+    solver_hybrid = getattr(args, "solver_hybrid", None)
+    solver_tree_pure = getattr(args, "solver_tree_pure", None)
     shards: List[Dict[str, Any]] = []
     for r in rows:
-        shards.append({
+        sh_eng = r["engine"] if "engine" in cols and r["engine"] else run_engine
+        sh_dict: Dict[str, Any] = {
             "p": r["p"],
             "n": r["n"],
             "chain": r["chain"],
@@ -1399,10 +1457,14 @@ def cmd_export(args: argparse.Namespace) -> None:
             "git_sha": r["git_sha"] if "git_sha" in cols else None,
             "env": json.loads(r["env_json"]),
             "stdout_line": r["stdout_line"],
-        })
+        }
+        if sh_eng != "lr-solver":
+            sh_dict["engine"] = sh_eng
+        shards.append(sh_dict)
 
     git_sha = next((s["git_sha"] for s in shards if s.get("git_sha")), detect_git_sha())
-    bin_sha = next((s["binary_sha256"] for s in shards if s.get("binary_sha256")), file_sha256(args.solver))
+    eff_bin = resolve_engine_binary(args.solver, run_engine, solver_hybrid, solver_tree_pure)
+    bin_sha = next((s["binary_sha256"] for s in shards if s.get("binary_sha256")), file_sha256(eff_bin))
     replays: List[Dict[str, Any]] = []
     if args.audit_json and os.path.exists(args.audit_json):
         aj = json.load(open(args.audit_json, encoding="utf-8"))
@@ -1423,7 +1485,6 @@ def cmd_export(args: argparse.Namespace) -> None:
             })
 
     pp_gates = [int(x.strip()) for x in args.pp_gates.split(",") if x.strip()] if args.pp_gates else []
-    run_cols = set(rr.keys())
     if not pp_gates and "pp_gates" in run_cols and rr["pp_gates"]:
         pp_gates = [int(x.strip()) for x in str(rr["pp_gates"]).split(",") if x.strip()]
     mod_kinds = {
@@ -1444,12 +1505,22 @@ def cmd_export(args: argparse.Namespace) -> None:
     extra_mods = [x.strip() for x in args.extra_lean_modules.split(",") if x.strip()] if args.extra_lean_modules else []
     axioms = [x.strip() for x in args.axioms.split(",") if x.strip()] if args.axioms else None
     lean_module = args.lean_module or (
-        "LonelyRunner.Sieve.PrimePowerGate" if bundle_kind == "prime_power_gate" else ""
+        "LonelyRunner.Sieve.PrimePowerGate"
+        if bundle_kind == "prime_power_gate"
+        else ("LonelyRunner.Sieve.HybridRoute" if run_engine in ("hybrid", "tree-pure") else "")
     )
     lean_theorem = args.lean_theorem or (
         args.pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
         if bundle_kind == "prime_power_gate"
-        else ""
+        else (
+            "LonelyRunner.HybridRoute.dvd_speedProd_of_hybrid_partition"
+            if run_engine == "hybrid"
+            else (
+                "LonelyRunner.HybridRoute.dvd_speedProd_of_band1_horn_tree"
+                if run_engine == "tree-pure"
+                else ""
+            )
+        )
     )
 
     survivors: List[Dict[str, Any]] = []
@@ -1530,6 +1601,7 @@ def cmd_export(args: argparse.Namespace) -> None:
         pp_theorem=args.pp_theorem or lean_theorem,
         tight_q0=args.tight_q0,
         bundle_kind=bundle_kind,
+        engine=run_engine,
     )
     print(
         f"Exported {args.run_id} (v2) to {args.out}: {manifest['primes_count']}p, "
@@ -1549,6 +1621,8 @@ def add_common_metadata_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--divisor-key", default="baseLcm")
     p.add_argument("--tight-q0", type=int, default=None)
     p.add_argument("--solver", default="tools/solver/target/release/lr-solver")
+    p.add_argument("--solver-hybrid", default=None)
+    p.add_argument("--solver-tree-pure", default=None)
     p.add_argument("--out", required=True)
 
 
@@ -1570,6 +1644,15 @@ def main() -> None:
     p_run.add_argument("--bound", type=float, required=True)
     p_run.add_argument("--chain", required=True)
     p_run.add_argument("--expect", choices=("EMPTY", "TIGHT"), default="EMPTY")
+    p_run.add_argument(
+        "--engine",
+        choices=("lr-solver", "hybrid", "tree-pure"),
+        default="lr-solver",
+        help="Solver engine: lr-solver (default), hybrid (lr_hybrid), or tree-pure (lr_tree_pure)",
+    )
+    p_run.add_argument("--s0", type=int, default=None, help="Hybrid partition threshold s0")
+    p_run.add_argument("--max-e", type=int, default=None, help="Max dyadic lift exponent for hybrid/tree-pure")
+    p_run.add_argument("--q0", type=int, default=None, help="Tight-orbit threshold Q0 for hybrid/tree-pure")
     p_run.add_argument("--track", default="P")
     p_run.add_argument("--shard-map", default="0:1")
     p_run.add_argument("--split-depth", type=int, default=2)
@@ -1594,6 +1677,12 @@ def main() -> None:
     p_exp.add_argument("--bundle-id", default=None)
     p_exp.add_argument("--track", default="G")
     p_exp.add_argument("--audit-json", default=None)
+    p_exp.add_argument(
+        "--engine",
+        choices=("auto", "lr-solver", "hybrid", "tree-pure"),
+        default="auto",
+        help="Solver engine override for export (default: auto from DB)",
+    )
     p_exp.add_argument(
         "--collect-survivors",
         action="store_true",

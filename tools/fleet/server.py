@@ -22,6 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
+VALID_ENGINES: Tuple[str, ...] = ("lr-solver", "hybrid", "tree-pure")
+
 DEFAULT_SOLVER_ENV: Dict[str, str] = {
     "LR_ORDERLY": "4",
     "LR_ORDERLY_LEAF": "1",
@@ -137,7 +139,8 @@ CREATE TABLE IF NOT EXISTS runs (
     created_at REAL NOT NULL,
     notes TEXT DEFAULT '',
     pp_gates TEXT DEFAULT '',
-    run_kind TEXT DEFAULT 'prime_sieve'
+    run_kind TEXT DEFAULT 'prime_sieve',
+    engine TEXT NOT NULL DEFAULT 'lr-solver'
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -146,6 +149,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     n INTEGER NOT NULL,
     p INTEGER NOT NULL,
     modulus_kind TEXT NOT NULL DEFAULT 'prime',
+    engine TEXT NOT NULL DEFAULT 'lr-solver',
     chain TEXT NOT NULL,
     expect TEXT NOT NULL,
     split_depth INTEGER NOT NULL,
@@ -208,7 +212,11 @@ def open_db(db_path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_SQL)
     existing_run_cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
-    for col, typ in (("pp_gates", "TEXT DEFAULT ''"), ("run_kind", "TEXT DEFAULT 'prime_sieve'")):
+    for col, typ in (
+        ("pp_gates", "TEXT DEFAULT ''"),
+        ("run_kind", "TEXT DEFAULT 'prime_sieve'"),
+        ("engine", "TEXT NOT NULL DEFAULT 'lr-solver'"),
+    ):
         if col not in existing_run_cols:
             conn.execute(f"ALTER TABLE runs ADD COLUMN {col} {typ}")
     existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
@@ -217,6 +225,7 @@ def open_db(db_path: str) -> sqlite3.Connection:
         ("binary_sha256", "TEXT"),
         ("git_sha", "TEXT"),
         ("modulus_kind", "TEXT NOT NULL DEFAULT 'prime'"),
+        ("engine", "TEXT NOT NULL DEFAULT 'lr-solver'"),
     ):
         if col not in existing_cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typ}")
@@ -340,7 +349,10 @@ class FleetStore:
         pp_gates: Optional[List[int]] = None,
         pp_chains: Optional[Dict[int, str]] = None,
         run_kind: Optional[str] = None,
+        engine: str = "lr-solver",
     ) -> Tuple[int, int]:
+        if engine not in VALID_ENGINES:
+            raise ValueError(f"Unsupported engine={engine!r} (expected one of {VALID_ENGINES})")
         now = time.time()
         pp_list = list(pp_gates or [])
         pp_chain_map = dict(pp_chains or {})
@@ -363,7 +375,7 @@ class FleetStore:
         )
         pp_gates_str = ",".join(str(m) for m in pp_list)
 
-        base_env = dict(DEFAULT_SOLVER_ENV)
+        base_env = dict(DEFAULT_SOLVER_ENV) if engine == "lr-solver" else {}
         base_env.update(env_overrides)
         inserted = 0
         total = 0
@@ -377,17 +389,18 @@ class FleetStore:
             self.conn.execute(
                 """
                 INSERT OR REPLACE INTO runs(
-                    run_id, k, n, bound, d_val, chain, expect, created_at, notes, pp_gates, run_kind
+                    run_id, k, n, bound, d_val, chain, expect, created_at, notes, pp_gates, run_kind, engine
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (run_id, k, n, bound, d_val, chain, expect, now, notes, pp_gates_str, eff_run_kind),
+                (run_id, k, n, bound, d_val, chain, expect, now, notes, pp_gates_str, eff_run_kind, engine),
             )
             for p, mod_kind, m_chain in moduli_entries:
                 n_shards = shards_for_prime(p, fixed_shards, shard_rules)
-                use_gpu = 1 if p >= gpu_thresh else 0
+                use_gpu = (1 if p >= gpu_thresh else 0) if engine == "lr-solver" else 0
                 task_env = dict(base_env)
-                task_env["LR_GPU"] = "1" if use_gpu else "0"
+                if engine == "lr-solver":
+                    task_env["LR_GPU"] = "1" if use_gpu else "0"
                 env_json = json.dumps(task_env, sort_keys=True)
                 if priority_mode == "lpt":
                     prio = p
@@ -396,8 +409,8 @@ class FleetStore:
                 else:
                     prio = 0
                 # Ensure O4 has split_depth >= 2, and large shard counts have enough root items
-                eff_split = max(split_depth, 2)
-                if n_shards > 16 and eff_split < 3:
+                eff_split = max(split_depth, 2) if engine == "lr-solver" else split_depth
+                if engine == "lr-solver" and n_shards > 16 and eff_split < 3:
                     eff_split = 3
                 existing_cfg = self.conn.execute(
                     """
@@ -419,13 +432,13 @@ class FleetStore:
                     cur = self.conn.execute(
                         """
                         INSERT OR IGNORE INTO tasks(
-                            run_id, n, p, modulus_kind, chain, expect, split_depth, shard_idx, shard_total,
+                            run_id, n, p, modulus_kind, engine, chain, expect, split_depth, shard_idx, shard_total,
                             use_gpu, priority, env_json, status, lease_ttl_s, max_attempts
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                         """,
                         (
-                            run_id, n, p, mod_kind, m_chain, expect, eff_split, si, n_shards,
+                            run_id, n, p, mod_kind, engine, m_chain, expect, eff_split, si, n_shards,
                             use_gpu, prio, env_json, lease_ttl_s, max_attempts,
                         ),
                     )
@@ -549,6 +562,7 @@ class FleetStore:
                 "n": row["n"],
                 "p": row["p"],
                 "modulus_kind": row["modulus_kind"] if "modulus_kind" in row.keys() else "prime",
+                "engine": row["engine"] if "engine" in row.keys() and row["engine"] else "lr-solver",
                 "chain": row["chain"],
                 "expect": row["expect"],
                 "split_depth": row["split_depth"],
@@ -762,6 +776,7 @@ class FleetStore:
                     "d_val": r["d_val"],
                     "chain": r["chain"],
                     "expect": r["expect"],
+                    "engine": r["engine"] if "engine" in r.keys() and r["engine"] else "lr-solver",
                     "primes_done": done_primes,
                     "primes_total": agg["total_primes"],
                     "pending": counts.get("pending", 0),
@@ -940,6 +955,15 @@ def main() -> None:
         action="store_true",
         help="Enable LR_INB_PROD=1 product-nondivisible PrimePowerGate filter (sum v_q < e)",
     )
+    p_enq.add_argument(
+        "--engine",
+        choices=list(VALID_ENGINES),
+        default="lr-solver",
+        help="Solver engine: lr-solver (default), hybrid (lr_hybrid), or tree-pure (lr_tree_pure)",
+    )
+    p_enq.add_argument("--s0", type=int, default=None, help="Hybrid partition threshold s0 (default: n-1)")
+    p_enq.add_argument("--max-e", type=int, default=None, help="Max dyadic lift exponent for hybrid/tree-pure")
+    p_enq.add_argument("--q0", type=int, default=None, help="Tight-orbit threshold Q0 for hybrid/tree-pure")
     p_enq.add_argument("--env", action="append", default=[], help="Extra KEY=VAL solver env override")
     p_enq.add_argument("--notes", default="")
 
@@ -1000,7 +1024,9 @@ def main() -> None:
         if k is None or n is None:
             ap.error("Specify --preset or --k/--n")
         if chain is None:
-            if pp_gates and not args.primes and args.p_min is None and not args.preset:
+            if args.engine in ("hybrid", "tree-pure"):
+                chain = "2,2,2,2,2,2"
+            elif pp_gates and not args.primes and args.p_min is None and not args.preset:
                 # Default to first gate's safe chain when enqueueing a standalone pp-gate run
                 first_m = pp_gates[0]
                 chain = pp_chains.get(first_m) or PP_GATE_SAFE_CHAINS.get(k, {}).get(first_m)
@@ -1031,6 +1057,12 @@ def main() -> None:
             env_overrides["LR_CASCADE"] = args.cascade
         if args.inb_prod:
             env_overrides["LR_INB_PROD"] = "1"
+        if args.s0 is not None:
+            env_overrides["LR_HYBRID_S0"] = str(args.s0)
+        if args.max_e is not None:
+            env_overrides["LR_MAX_E"] = str(args.max_e)
+        if args.q0 is not None:
+            env_overrides["LR_Q0"] = str(args.q0)
         for kv in args.env:
             key, val = kv.split("=", 1)
             env_overrides[key] = val
@@ -1056,6 +1088,7 @@ def main() -> None:
             notes=args.notes,
             pp_gates=pp_gates,
             pp_chains=pp_chains,
+            engine=args.engine,
         )
         d_eff = d_val
         for m in pp_gates:
