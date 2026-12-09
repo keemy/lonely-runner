@@ -3389,41 +3389,33 @@ theorem hasRelationCellCaps_16_verified : HasRelationCellCaps 16 genumCaps16_ver
   refine ListAllProof.cons cell_16_7_9_299999 ?_
   exact ListAllProof.nil
 
-/-! ## Full-Table & Clean-Table Theorems (`thmk_cert_n_eq_a` Bug Cells Removed) -/
+/-! ## Clean-Table Subset Theorems (`mOut > 0` Sound `genumCaps*_clean`) -/
 
-/-- Full-table in-Lean verified relation-cell caps for `n = 11` (`15/15` cells, 0 excluded). -/
-theorem hasRelationCellCaps_11_clean :
-    HasRelationCellCaps 11 GenumCapsLow.genumCaps11_clean := by
-  have heq : GenumCapsLow.genumCaps11_clean = genumCaps11_verified := by decide
-  rw [heq]
-  exact hasRelationCellCaps_11_verified
+/-- Verified subset for `n = 11` (`15/20` cells; the 5 restored sound `mOut > 0` `a < n` cells
+are verified via `lr-genum v2.1.0` + `RelationCapsCore.not_isCounterexample_of_thmKMOutCert`). -/
+theorem genumCaps11_verified_subset_clean :
+    ∀ e ∈ genumCaps11_verified, e ∈ GenumCapsLow.genumCaps11_clean := by decide
 
-/-- Clean verified subset for `n = 12` (`20/21` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
-only >200 MB uncompacted `(5, 7)` excluded). -/
+/-- Verified subset for `n = 12` (`20/25` cells; 4 restored sound `mOut > 0` `a < n` cells +
+uncompacted `(5, 7)`). -/
 theorem genumCaps12_verified_subset_clean :
     ∀ e ∈ genumCaps12_verified, e ∈ GenumCapsLow.genumCaps12_clean := by decide
 
-/-- Full-table in-Lean verified relation-cell caps for `n = 13` (`16/16` cells, 0 excluded). -/
-theorem hasRelationCellCaps_13_clean :
-    HasRelationCellCaps 13 GenumCapsLow.genumCaps13_clean := by
-  have heq : GenumCapsLow.genumCaps13_clean = genumCaps13_verified := by decide
-  rw [heq]
-  exact hasRelationCellCaps_13_verified
+/-- Verified subset for `n = 13` (`16/18` cells; the 2 restored sound `mOut > 0` `a < n` cells). -/
+theorem genumCaps13_verified_subset_clean :
+    ∀ e ∈ genumCaps13_verified, e ∈ GenumCapsLow.genumCaps13_clean := by decide
 
-/-- Full-table in-Lean verified relation-cell caps for `n = 14` (`21/21` cells, 0 excluded). -/
-theorem hasRelationCellCaps_14_clean :
-    HasRelationCellCaps 14 GenumCapsLow.genumCaps14_clean := by
-  have heq : GenumCapsLow.genumCaps14_clean = genumCaps14_verified := by decide
-  rw [heq]
-  exact hasRelationCellCaps_14_verified
+/-- Verified subset for `n = 14` (`21/24` cells; the 3 restored sound `mOut > 0` `a < n` cells). -/
+theorem genumCaps14_verified_subset_clean :
+    ∀ e ∈ genumCaps14_verified, e ∈ GenumCapsLow.genumCaps14_clean := by decide
 
-/-- Clean verified subset for `n = 15` (`16/18` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
-only >200 MB uncompacted `(5, 7)` and `(6, 8)` excluded). -/
+/-- Verified subset for `n = 15` (`16/21` cells; 3 restored sound `mOut > 0` `a < n` cells +
+uncompacted `(5, 7)` and `(6, 8)`). -/
 theorem genumCaps15_verified_subset_clean :
     ∀ e ∈ genumCaps15_verified, e ∈ GenumCapsLow.genumCaps15_clean := by decide
 
-/-- Clean verified subset for `n = 16` (`25/26` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
-only >200 MB uncompacted `(5, 7)` excluded). -/
+/-- Verified subset for `n = 16` (`25/27` cells; restored sound `mOut = 10` `(4, 6) ≤ 55` +
+uncompacted `(5, 7)`). -/
 theorem genumCaps16_verified_subset_clean :
     ∀ e ∈ genumCaps16_verified, e ∈ GenumCapsLow.genumCaps16_clean := by decide
 

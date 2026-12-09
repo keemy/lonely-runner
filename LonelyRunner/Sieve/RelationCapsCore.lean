@@ -1407,6 +1407,1455 @@ theorem not_isCounterexample_of_thmKCert {n r : ℕ} (H : Fin r → Fin n → �
 end TheoremK
 
 
+/-! ## §2b. Sound `mOut = n - a ≥ 0` Theorem-K / Ternary-SOS Refutation Certificates -/
+
+section TheoremKMOut
+
+/-- Single sum-of-squares term `weight * |∑_{(m, c) ∈ pairs} c * exp(2π i (m · u))|²` (`weight ≥ 0`). -/
+structure SosTermQ where
+  weight : ℚ
+  pairs : List (List ℤ × ℤ)
+  deriving Repr, DecidableEq
+
+/-- Exact rational `mOut = n - a ≥ 0` Ternary-Riesz SOS refutation certificate for `(n, r, a)`,
+matching `tools/genum/src/thmk_mout.rs::ThmKMOutCert` bit-for-bit. -/
+structure ThmKMOutCert where
+  ker : List (List ℤ)
+  kPivots : List ℕ
+  kAInv : List (List ℤ)
+  kDet : ℤ
+  xHi : ℚ
+  yCut : ℚ
+  tVal : ℚ
+  fgTern : List (List ℤ × ℚ × ℚ)
+  sosF : List SosTermQ
+  sosG : List SosTermQ
+  strips : List (List SosTermQ × List SosTermQ)
+  deriving Repr, DecidableEq
+
+/-- Negate an integer frequency vector. -/
+def vecNegZ (a : List ℤ) : List ℤ := a.map (- ·)
+
+/-- Lexicographic strict comparison on `List ℤ`. -/
+def vecLtZ : List ℤ → List ℤ → Bool
+  | [], [] => false
+  | [], _ :: _ => true
+  | _ :: _, [] => false
+  | a :: as, b :: bs => if a < b then true else if a > b then false else vecLtZ as bs
+
+/-- Matrix-vector product `ker * h` over `ℤ`. -/
+def kerMulVecZ (ker : List (List ℤ)) (h : List ℤ) : List ℤ :=
+  ker.map fun row => (List.zipWith (· * ·) row h).sum
+
+/-- Check whether an integer vector is all zeros. -/
+def isZeroVecZ (v : List ℤ) : Bool := v.all (· == 0)
+
+/-- Merge adjacent equal frequencies in a sorted `List (List ℤ × ℚ)` and drop zero coefficients. -/
+def mergeSortedTrigQ (ps : List (List ℤ × ℚ)) : List (List ℤ × ℚ) :=
+  match ps with
+  | [] => []
+  | [(fr, c)] => if c == 0 then [] else [(fr, c)]
+  | (fr1, c1) :: (fr2, c2) :: rest =>
+    if fr1 == fr2 then
+      mergeSortedTrigQ ((fr1, c1 + c2) :: rest)
+    else if c1 == 0 then
+      mergeSortedTrigQ ((fr2, c2) :: rest)
+    else
+      (fr1, c1) :: mergeSortedTrigQ ((fr2, c2) :: rest)
+termination_by ps.length
+
+/-- Canonicalize a trigonometric polynomial `List (List ℤ × ℚ)` by sorting and merging equal frequencies. -/
+def normalizeTrigPolyQ (ps : List (List ℤ × ℚ)) : List (List ℤ × ℚ) :=
+  mergeSortedTrigQ (ps.mergeSort fun a b => !vecLtZ b.1 a.1)
+
+/-- Exact polynomial equality after normalization. -/
+def trigPolyEqQ (p q : List (List ℤ × ℚ)) : Bool :=
+  normalizeTrigPolyQ p == normalizeTrigPolyQ q
+
+/-- Expand a list of `SosTermQ` terms into raw `(freq, coeff)` pairs. -/
+def expandSosTermsQ (dKer : ℕ) (sos : List SosTermQ) : List (List ℤ × ℚ) :=
+  sos.flatMap fun st =>
+    st.pairs.flatMap fun (mi, ci) =>
+      st.pairs.flatMap fun (mj, cj) =>
+        if mi.length == dKer && mj.length == dKer then
+          let c : ℚ := st.weight * ((ci * cj : ℤ) : ℚ)
+          if c == 0 then [] else [(vecSubZ mi mj, c)]
+        else []
+
+/-- Multiply a trigonometric polynomial `ps` by `cos(2π k_i · u) - yCut`. -/
+def mulCosSubYCutQ (ki : List ℤ) (yCut : ℚ) (ps : List (List ℤ × ℚ)) : List (List ℤ × ℚ) :=
+  ps.flatMap fun (fr, c) =>
+    let halfC := c * mkRat 1 2
+    [(vecAddZ fr ki, halfC), (vecSubZ fr ki, halfC), (fr, -(yCut * c))]
+
+/-- Check `kAInv * ker[:, kPivots] = kDet * I_{dKer}` with `0 < kDet`. -/
+def checkKerFullRankQ (dKer a : ℕ) (ker : List (List ℤ)) (kPivots : List ℕ)
+    (kAInv : List (List ℤ)) (kDet : ℤ) : Bool :=
+  decide (0 < kDet) &&
+  (ker.length == dKer) &&
+  (ker.all (·.length == a)) &&
+  (kPivots.length == dKer) &&
+  (kPivots.all (· < a)) &&
+  (kAInv.length == dKer) &&
+  (kAInv.all (·.length == dKer)) &&
+  ((List.finRange dKer).all fun i =>
+    (List.finRange dKer).all fun j =>
+      let pj := kPivots.getD j.1 0
+      let entry : ℤ := ((List.finRange dKer).map fun k =>
+        (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD pj 0).sum
+      entry == if i == j then kDet else 0)
+
+/-- Build projected `(fProj, gProj, dProj)` from `fgTern` and `ker`. -/
+def fgTernProjectQ (ker : List (List ℤ)) (tVal : ℚ) (fgTern : List (List ℤ × ℚ × ℚ)) :
+    List (List ℤ × ℚ) × List (List ℤ × ℚ) × List (List ℤ × ℚ) :=
+  let fProj := fgTern.flatMap fun (h, fh, _) =>
+    let kh := kerMulVecZ ker h
+    if h.all (· == 0) then [(kh, fh)] else [(kh, fh), (vecNegZ kh, fh)]
+  let gProj := fgTern.flatMap fun (h, _, gh) =>
+    let kh := kerMulVecZ ker h
+    if h.all (· == 0) then [(kh, gh)] else [(kh, gh), (vecNegZ kh, gh)]
+  let dProj := fgTern.flatMap fun (h, fh, gh) =>
+    let kh := kerMulVecZ ker h
+    let dh := gh - tVal * fh
+    if h.all (· == 0) then [(kh, dh)] else [(kh, dh), (vecNegZ kh, dh)]
+  (fProj, gProj, dProj)
+
+/-- Compute `mainObj = ∑_{h ∈ span H} mult(h) * (g_h + (mOut - tVal) * f_h)`. -/
+def fgTernMainObjQ (ker : List (List ℤ)) (mOut : ℕ) (tVal : ℚ)
+    (fgTern : List (List ℤ × ℚ × ℚ)) : ℚ :=
+  let mOutSubT : ℚ := (mOut : ℚ) - tVal
+  (fgTern.map fun (h, fh, gh) =>
+    let kh := kerMulVecZ ker h
+    if isZeroVecZ kh then
+      let mult : ℚ := if h.all (· == 0) then 1 else 2
+      mult * (gh + mOutSubT * fh)
+    else 0).sum
+
+/-- Check every `fgTern` entry is ternary, canonical, and satisfies all `mOut` even/odd `wo` bounds. -/
+def checkFGTernAllQ (a mOut : ℕ) (ker : List (List ℤ)) (tVal : ℚ)
+    (fgTern : List (List ℤ × ℚ × ℚ)) : Bool :=
+  let maxE := if mOut % 2 == 0 then mOut else mOut - 1
+  let maxO := if mOut % 2 == 1 then mOut else mOut - 1
+  let mOutSubT : ℚ := (mOut : ℚ) - tVal
+  fgTern.all fun (h, fh, gh) =>
+    (h.length == a) &&
+    (h.all fun x => x == -1 || x == 0 || x == 1) &&
+    let wt := (h.map Int.natAbs).sum
+    let inSpan := isZeroVecZ (kerMulVecZ ker h)
+    if wt % 2 == 0 then
+      let wMin := if wt == 0 || inSpan then 2 else 0
+      (decide (wMin ≤ mOut) → decide (gh + (mOutSubT - 2 * (wMin : ℚ)) * fh ≤ 0)) &&
+      (decide (maxE ≤ mOut) → decide (gh + (mOutSubT - 2 * (maxE : ℚ)) * fh ≤ 0))
+    else if mOut ≥ 1 then
+      decide (0 ≤ gh + (mOutSubT - 2 * (1 : ℚ)) * fh) &&
+      (decide (maxO ≤ mOut) → decide (0 ≤ gh + (mOutSubT - 2 * (maxO : ℚ)) * fh))
+    else true
+
+/-- Complete pure-kernel verifier for sound `mOut = n - a ≥ 0` Ternary-Riesz SOS certificates. -/
+def checkThmKMOutCert (n r a : ℕ) (cert : ThmKMOutCert) : Bool :=
+  let dKer := a - r
+  let mOut := n - a
+  decide (2 ≤ n) &&
+  decide (r < a) &&
+  decide (a ≤ n) &&
+  checkKerFullRankQ dKer a cert.ker cert.kPivots cert.kAInv cert.kDet &&
+  decide (0 < cert.xHi) &&
+  decide (cert.xHi ≤ mkRat 3141592 1000000) &&
+  decide (2 * mkRat 3141593 1000000 ≤ cert.xHi * ((n : ℚ) + 1)) &&
+  decide (cert.yCut < 1) &&
+  decide (cert.yCut ≤ 1 - cert.xHi ^ 2 * mkRat 1 2 + cert.xHi ^ 4 * mkRat 1 24 - cert.xHi ^ 6 * mkRat 1 720) &&
+  decide (cert.tVal * (1 - cert.yCut) = 1 + cert.yCut) &&
+  checkFGTernAllQ a mOut cert.ker cert.tVal cert.fgTern &&
+  decide (fgTernMainObjQ cert.ker mOut cert.tVal cert.fgTern < 0) &&
+  (cert.sosF.all fun st => decide (0 ≤ st.weight)) &&
+  (cert.sosG.all fun st => decide (0 ≤ st.weight)) &&
+  (cert.strips.length == a) &&
+  let (fProj, gProj, dProj) := fgTernProjectQ cert.ker cert.tVal cert.fgTern
+  trigPolyEqQ fProj (expandSosTermsQ dKer cert.sosF) &&
+  trigPolyEqQ gProj (expandSosTermsQ dKer cert.sosG) &&
+  ((List.finRange a).all fun i =>
+    let (sTerms, pTerms) := cert.strips.getD i.1 ([], [])
+    let ki := cert.ker.map fun row => row.getD i.1 0
+    (sTerms.all fun st => decide (0 ≤ st.weight)) &&
+    (pTerms.all fun st => decide (0 ≤ st.weight)) &&
+    trigPolyEqQ dProj (expandSosTermsQ dKer sTerms ++ mulCosSubYCutQ ki cert.yCut (expandSosTermsQ dKer pTerms)))
+
+private noncomputable def freqDotZ {dKer : ℕ} (m : List ℤ) (u : Fin dKer → ℝ) : ℝ :=
+  ∑ d : Fin dKer, (m.getD d.1 0 : ℝ) * u d
+
+private noncomputable def cExpZ {dKer : ℕ} (m : List ℤ) (u : Fin dKer → ℝ) : ℂ :=
+  Complex.exp ((2 * Real.pi * freqDotZ m u : ℝ) * Complex.I)
+
+private noncomputable def evalTrigQ {dKer : ℕ} (ps : List (List ℤ × ℚ)) (u : Fin dKer → ℝ) : ℂ :=
+  (ps.map fun p => ((p.2 : ℝ) : ℂ) * cExpZ p.1 u).sum
+
+private lemma evalTrigQ_append {dKer : ℕ} (p q : List (List ℤ × ℚ)) (u : Fin dKer → ℝ) :
+    evalTrigQ (p ++ q) u = evalTrigQ p u + evalTrigQ q u := by
+  simp [evalTrigQ]
+
+private lemma evalTrigQ_perm {dKer : ℕ} {p q : List (List ℤ × ℚ)} (h : p.Perm q)
+    (u : Fin dKer → ℝ) : evalTrigQ p u = evalTrigQ q u :=
+  (h.map _).sum_eq
+
+private lemma evalTrigQ_mergeSorted {dKer : ℕ} (ps : List (List ℤ × ℚ)) (u : Fin dKer → ℝ) :
+    evalTrigQ (mergeSortedTrigQ ps) u = evalTrigQ ps u := by
+  induction hn : ps.length using Nat.strong_induction_on generalizing ps with
+  | _ m ih =>
+    match ps with
+    | [] => simp [mergeSortedTrigQ]
+    | [(fr, c)] =>
+      unfold mergeSortedTrigQ evalTrigQ
+      by_cases hc : c = 0
+      · subst hc; simp
+      · have hne : (c == 0) = false := beq_false_of_ne hc
+        simp [hne]
+    | (fr1, c1) :: (fr2, c2) :: rest =>
+      have hlen1 : ((fr1, c1 + c2) :: rest).length < m := by simp [← hn]
+      have hlen2 : ((fr2, c2) :: rest).length < m := by simp [← hn]
+      unfold mergeSortedTrigQ
+      by_cases heq : (fr1 == fr2) = true
+      · have hfr : fr1 = fr2 := by simpa using heq
+        subst hfr
+        simp only [heq, ↓reduceIte]
+        rw [ih _ hlen1 _ rfl]
+        simp only [evalTrigQ, List.map_cons, List.sum_cons, Rat.cast_add, Complex.ofReal_add]
+        ring
+      · have heqf : (fr1 == fr2) = false := Bool.eq_false_iff.mpr heq
+        simp only [heqf, Bool.false_eq_true, ↓reduceIte]
+        by_cases hc1 : (c1 == 0) = true
+        · have hc0 : c1 = 0 := by simpa using hc1
+          subst hc0
+          simp only [hc1, ↓reduceIte]
+          rw [ih _ hlen2 _ rfl]
+          simp [evalTrigQ]
+        · have hc1f : (c1 == 0) = false := Bool.eq_false_iff.mpr hc1
+          simp only [hc1f, Bool.false_eq_true, ↓reduceIte]
+          simp only [evalTrigQ, List.map_cons, List.sum_cons]
+          have hsub := ih _ hlen2 _ rfl
+          simp only [evalTrigQ, List.map_cons, List.sum_cons] at hsub
+          rw [hsub]
+
+private lemma evalTrigQ_normalize {dKer : ℕ} (ps : List (List ℤ × ℚ)) (u : Fin dKer → ℝ) :
+    evalTrigQ (normalizeTrigPolyQ ps) u = evalTrigQ ps u := by
+  unfold normalizeTrigPolyQ
+  rw [evalTrigQ_mergeSorted]
+  exact evalTrigQ_perm (List.mergeSort_perm ps _) u
+
+private lemma evalTrigQ_of_trigPolyEqQ {dKer : ℕ} {p q : List (List ℤ × ℚ)}
+    (h : trigPolyEqQ p q = true) (u : Fin dKer → ℝ) :
+    evalTrigQ p u = evalTrigQ q u := by
+  have heq : normalizeTrigPolyQ p = normalizeTrigPolyQ q := by simpa [trigPolyEqQ] using h
+  rw [← evalTrigQ_normalize p u, ← evalTrigQ_normalize q u, heq]
+
+private lemma freqDotZ_add {dKer : ℕ} {a b : List ℤ} (ha : a.length = dKer) (hb : b.length = dKer)
+    (u : Fin dKer → ℝ) : freqDotZ (vecAddZ a b) u = freqDotZ a u + freqDotZ b u := by
+  unfold freqDotZ vecAddZ
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun d _ => ?_
+  have h1 : (List.zipWith (· + ·) a b).getD d.1 0 = a.getD d.1 0 + b.getD d.1 0 := by
+    simp [List.getD_eq_getElem?_getD, show d.1 < a.length by omega, show d.1 < b.length by omega]
+  rw [h1]; push_cast; ring
+
+private lemma freqDotZ_sub {dKer : ℕ} {a b : List ℤ} (ha : a.length = dKer) (hb : b.length = dKer)
+    (u : Fin dKer → ℝ) : freqDotZ (vecSubZ a b) u = freqDotZ a u - freqDotZ b u := by
+  unfold freqDotZ vecSubZ
+  rw [← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun d _ => ?_
+  have h1 : (List.zipWith (· - ·) a b).getD d.1 0 = a.getD d.1 0 - b.getD d.1 0 := by
+    simp [List.getD_eq_getElem?_getD, show d.1 < a.length by omega, show d.1 < b.length by omega]
+  rw [h1]; push_cast; ring
+
+private lemma freqDotZ_neg {dKer : ℕ} {a : List ℤ} (ha : a.length = dKer)
+    (u : Fin dKer → ℝ) : freqDotZ (vecNegZ a) u = -freqDotZ a u := by
+  unfold freqDotZ vecNegZ
+  rw [← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun d _ => ?_
+  have h1 : (a.map (- ·)).getD d.1 0 = -a.getD d.1 0 := by
+    simp [List.getD_eq_getElem?_getD, show d.1 < a.length by omega]
+  rw [h1]; push_cast; ring
+
+private lemma cExpZ_sub {dKer : ℕ} {a b : List ℤ} (ha : a.length = dKer) (hb : b.length = dKer)
+    (u : Fin dKer → ℝ) : cExpZ (vecSubZ a b) u = cExpZ a u * starRingEnd ℂ (cExpZ b u) := by
+  unfold cExpZ
+  rw [freqDotZ_sub ha hb, ← Complex.exp_conj]
+  simp only [map_mul, Complex.conj_ofReal, Complex.conj_I, ← Complex.exp_add]
+  congr 1; push_cast; ring
+
+private lemma evalTrigQ_expandSosTermsQ {dKer : ℕ} (sos : List SosTermQ)
+    (hnn : ∀ st ∈ sos, 0 ≤ st.weight) (u : Fin dKer → ℝ) :
+    (∀ p ∈ expandSosTermsQ dKer sos, p.1.length = dKer) ∧
+    ∃ r : ℝ, 0 ≤ r ∧ evalTrigQ (expandSosTermsQ dKer sos) u = (r : ℂ) := by
+  induction sos with
+  | nil => exact ⟨fun _ hp => by simp [expandSosTermsQ] at hp, 0, le_rfl, rfl⟩
+  | cons st rest ih =>
+    obtain ⟨hrest_len, r_rest, hr_rest, hev_rest⟩ := ih (fun x hx => hnn x (List.mem_cons_of_mem _ hx))
+    have hw_nn : (0 : ℝ) ≤ (st.weight : ℝ) := Rat.cast_nonneg.mpr (hnn st (List.mem_cons_self ..))
+    let Z : ℂ := (st.pairs.map fun p => if p.1.length = dKer then (p.2 : ℂ) * cExpZ p.1 u else 0).sum
+    let singleList : List (List ℤ × ℚ) :=
+      st.pairs.flatMap fun (mi, ci) =>
+        st.pairs.flatMap fun (mj, cj) =>
+          if mi.length == dKer && mj.length == dKer then
+            let c : ℚ := st.weight * ((ci * cj : ℤ) : ℚ)
+            if c == 0 then [] else [(vecSubZ mi mj, c)]
+          else []
+    have hsingle_len : ∀ p ∈ singleList, p.1.length = dKer := by
+      intro p hp
+      dsimp only [singleList] at hp
+      rw [List.mem_flatMap] at hp; obtain ⟨⟨mi, ci⟩, _, hp⟩ := hp
+      rw [List.mem_flatMap] at hp; obtain ⟨⟨mj, cj⟩, _, hp⟩ := hp
+      split_ifs at hp with hlen hc0
+      · simp at hp
+      · simp only [List.mem_singleton] at hp; subst hp
+        simp only [Bool.and_eq_true, beq_iff_eq] at hlen
+        simp [vecSubZ, hlen.1, hlen.2]
+      · simp at hp
+    have hsum_flat_C : ∀ {α β : Type} (l : List α) (f : α → List β) (g : β → ℂ),
+        ((l.flatMap f).map g).sum = (l.map fun x => ((f x).map g).sum).sum := by
+      intro α β l f g; induction l with
+      | nil => simp
+      | cons a as ihl => simp [List.flatMap_cons, List.map_append, List.sum_append, ihl]
+    have hsingle_ev : evalTrigQ singleList u = (((st.weight : ℝ) * ‖Z‖ ^ 2 : ℝ) : ℂ) := by
+      have hnorm : ((‖Z‖ ^ 2 : ℝ) : ℂ) = Z * starRingEnd ℂ Z := by
+        rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]
+      rw [Complex.ofReal_mul, hnorm]
+      have hscal : ∀ (c : ℂ) (l : List ℂ), c * l.sum = (l.map (c * ·)).sum := by
+        intro c l; induction l <;> simp [mul_add, *]
+      have hmul_list : ∀ (l1 l2 : List ℂ), l1.sum * l2.sum = (l1.map fun a => (l2.map fun b => a * b).sum).sum := by
+        intro l1 l2
+        induction l1 with
+        | nil => simp
+        | cons x xs ihx =>
+          simp only [List.sum_cons, add_mul, List.map_cons, ihx]
+          rw [hscal x l2]
+      have hconj_list : ∀ l : List ℂ, starRingEnd ℂ l.sum = (l.map (starRingEnd ℂ)).sum := by
+        intro l; induction l <;> simp [*]
+      dsimp only [evalTrigQ, singleList, Z]
+      rw [hsum_flat_C, hconj_list, hmul_list, List.map_map, List.map_map]
+      rw [hscal, List.map_map]
+      congr 1; refine List.map_congr_left fun p _ => ?_
+      rcases p with ⟨mi, ci⟩
+      dsimp only [Function.comp_apply]
+      rw [hsum_flat_C, hscal]
+      simp only [List.map_map]
+      congr 1; refine List.map_congr_left fun q _ => ?_
+      rcases q with ⟨mj, cj⟩
+      dsimp only [Function.comp_apply]
+      by_cases hlen : mi.length = dKer ∧ mj.length = dKer
+      · simp only [hlen.1, hlen.2, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+        have hterm : ((st.weight * ((ci * cj : ℤ) : ℚ) : ℚ) : ℝ) * cExpZ (vecSubZ mi mj) u =
+            ((st.weight : ℝ) : ℂ) * (((ci : ℂ) * cExpZ mi u) * starRingEnd ℂ ((cj : ℂ) * cExpZ mj u)) := by
+          rw [cExpZ_sub hlen.1 hlen.2, map_mul, map_intCast]
+          push_cast; ring
+        by_cases hc0 : st.weight * ((ci * cj : ℤ) : ℚ) = 0
+        · have hc0b : (st.weight * ((ci * cj : ℤ) : ℚ) == 0) = true := by simpa using hc0
+          simp only [hc0b, ↓reduceIte, List.map_nil, List.sum_nil]
+          have h0 : ((st.weight * ((ci * cj : ℤ) : ℚ) : ℚ) : ℝ) = 0 := by rw [hc0]; simp
+          rw [h0, Complex.ofReal_zero, zero_mul] at hterm
+          exact hterm
+        · have hne : (st.weight * ((ci * cj : ℤ) : ℚ) == 0) = false := beq_false_of_ne hc0
+          simp only [hne, Bool.false_eq_true, ↓reduceIte, List.map_cons, List.map_nil, List.sum_cons,
+            List.sum_nil, add_zero]
+          exact hterm
+      · have hlen_b : (mi.length == dKer && mj.length == dKer) = false := by
+          simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
+          tauto
+        simp only [hlen_b, Bool.false_eq_true, ↓reduceIte, List.map_nil, List.sum_nil]
+        by_cases hi : mi.length = dKer
+        · have hj : mj.length ≠ dKer := fun h => hlen ⟨hi, h⟩
+          simp [hi, hj]
+        · simp [hi]
+    refine ⟨?_, (st.weight : ℝ) * ‖Z‖ ^ 2 + r_rest, by positivity, ?_⟩
+    · intro p hp
+      change p ∈ singleList ++ expandSosTermsQ dKer rest at hp
+      rcases List.mem_append.mp hp with h1 | h2
+      · exact hsingle_len p h1
+      · exact hrest_len p h2
+    · change evalTrigQ (singleList ++ expandSosTermsQ dKer rest) u = _
+      rw [evalTrigQ_append, hsingle_ev, hev_rest, Complex.ofReal_add]
+
+private lemma evalTrigQ_mulCosSubYCutQ {dKer : ℕ} {ki : List ℤ} (hki : ki.length = dKer)
+    (yCut : ℚ) (ps : List (List ℤ × ℚ)) (hps : ∀ p ∈ ps, p.1.length = dKer) (u : Fin dKer → ℝ) :
+    evalTrigQ (mulCosSubYCutQ ki yCut ps) u =
+      ((Real.cos (2 * Real.pi * freqDotZ ki u) - (yCut : ℝ) : ℝ) : ℂ) * evalTrigQ ps u := by
+  induction ps with
+  | nil => simp [mulCosSubYCutQ, evalTrigQ]
+  | cons p rest ih =>
+    rcases p with ⟨fr, c⟩
+    have hfr : fr.length = dKer := hps (fr, c) (List.mem_cons_self ..)
+    have ih' := ih (fun q hq => hps q (List.mem_cons_of_mem _ hq))
+    have hcons : mulCosSubYCutQ ki yCut ((fr, c) :: rest) =
+        [(vecAddZ fr ki, c * mkRat 1 2), (vecSubZ fr ki, c * mkRat 1 2), (fr, -(yCut * c))] ++
+          mulCosSubYCutQ ki yCut rest := rfl
+    rw [hcons, evalTrigQ_append, ih']
+    simp only [evalTrigQ, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+    have hcos : ((1 / 2 : ℝ) : ℂ) * cExpZ (vecAddZ fr ki) u +
+        ((1 / 2 : ℝ) : ℂ) * cExpZ (vecSubZ fr ki) u =
+        (Real.cos (2 * Real.pi * freqDotZ ki u) : ℂ) * cExpZ fr u := by
+      unfold cExpZ
+      rw [freqDotZ_add hfr hki, freqDotZ_sub hfr hki, Complex.ofReal_cos, Complex.cos, neg_mul]
+      have he1 : Complex.exp ((2 * Real.pi * (freqDotZ fr u + freqDotZ ki u) : ℝ) * Complex.I) =
+          Complex.exp ((2 * Real.pi * freqDotZ ki u : ℝ) * Complex.I) *
+          Complex.exp ((2 * Real.pi * freqDotZ fr u : ℝ) * Complex.I) := by
+        rw [← Complex.exp_add]; congr 1; push_cast; ring
+      have he2 : Complex.exp ((2 * Real.pi * (freqDotZ fr u - freqDotZ ki u) : ℝ) * Complex.I) =
+          Complex.exp (-((2 * Real.pi * freqDotZ ki u : ℝ) * Complex.I)) *
+          Complex.exp ((2 * Real.pi * freqDotZ fr u : ℝ) * Complex.I) := by
+        rw [← Complex.exp_add]; congr 1; push_cast; ring
+      rw [he1, he2]; push_cast; ring
+    have hm1 : ((mkRat 1 2 : ℚ) : ℝ) = 1 / 2 := by norm_num
+    simp only [Rat.cast_mul, Rat.cast_neg, Complex.ofReal_mul, Complex.ofReal_neg,
+      Complex.ofReal_sub, hm1]
+    calc (((c : ℝ) : ℂ) * ((1 / 2 : ℝ) : ℂ) * cExpZ (vecAddZ fr ki) u +
+            (((c : ℝ) : ℂ) * ((1 / 2 : ℝ) : ℂ) * cExpZ (vecSubZ fr ki) u +
+              -(((yCut : ℝ) : ℂ) * ((c : ℝ) : ℂ)) * cExpZ fr u)) +
+            ((Real.cos (2 * Real.pi * freqDotZ ki u) : ℂ) - ((yCut : ℝ) : ℂ)) *
+              (rest.map fun p => ((p.2 : ℝ) : ℂ) * cExpZ p.1 u).sum
+        = ((c : ℝ) : ℂ) * (((1 / 2 : ℝ) : ℂ) * cExpZ (vecAddZ fr ki) u +
+            ((1 / 2 : ℝ) : ℂ) * cExpZ (vecSubZ fr ki) u) -
+            ((yCut : ℝ) : ℂ) * (((c : ℝ) : ℂ) * cExpZ fr u) +
+            ((Real.cos (2 * Real.pi * freqDotZ ki u) : ℂ) - ((yCut : ℝ) : ℂ)) *
+              (rest.map fun p => ((p.2 : ℝ) : ℂ) * cExpZ p.1 u).sum := by ring
+      _ = ((Real.cos (2 * Real.pi * freqDotZ ki u) : ℂ) - ((yCut : ℝ) : ℂ)) *
+            (((c : ℝ) : ℂ) * cExpZ fr u + (rest.map fun p => ((p.2 : ℝ) : ℂ) * cExpZ p.1 u).sum) := by
+          rw [hcos]; ring
+
+private lemma checkKerFullRankQ_li {dKer a : ℕ} {ker : List (List ℤ)} {kPivots : List ℕ}
+    {kAInv : List (List ℤ)} {kDet : ℤ}
+    (h : checkKerFullRankQ dKer a ker kPivots kAInv kDet = true) :
+    ker.length = dKer ∧ (∀ row ∈ ker, row.length = a) ∧
+    LinearIndependent ℚ (fun d : Fin dKer => fun c : Fin a => (((ker.getD d.1 []).getD c.1 0 : ℤ) : ℚ)) := by
+  unfold checkKerFullRankQ at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true, List.mem_finRange,
+    true_implies] at h
+  rcases h with ⟨⟨⟨⟨⟨⟨⟨hdet_pos, hker_len⟩, hker_row⟩, hpiv_len⟩, hpiv_lt⟩, hainv_len⟩, hainv_row⟩, hmul⟩
+  refine ⟨hker_len, hker_row, ?_⟩
+  rw [Fintype.linearIndependent_iff]
+  intro α hα
+  have hdetQ : (kDet : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (ne_of_gt hdet_pos)
+  let piv : Fin dKer → Fin a := fun j =>
+    ⟨kPivots.getD j.1 0, by
+      have hm := hpiv_lt (kPivots.getD j.1 0)
+      have hget : kPivots.getD j.1 0 = kPivots[j.1]'(by omega) := by
+        simp [List.getD_eq_getElem?_getD, show j.1 < kPivots.length by omega]
+      rw [hget] at hm ⊢; exact hm (List.getElem_mem _)⟩
+  have hmat : ∀ i j : Fin dKer,
+      ∑ k : Fin dKer, (((kAInv.getD i.1 []).getD k.1 0 : ℤ) : ℚ) *
+        (((ker.getD k.1 []).getD (piv j).1 0 : ℤ) : ℚ) =
+      if i = j then (kDet : ℚ) else 0 := fun i j => by
+    have hij := hmul i j
+    have hsum : ((List.finRange dKer).map fun k =>
+        (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0).sum =
+        ∑ k : Fin dKer, (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0 := by
+      have hof : (List.finRange dKer).map (fun k : Fin dKer =>
+          (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0) =
+          List.ofFn (fun k : Fin dKer => (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0) := by
+        apply List.ext_getElem (by simp); intro m _ _; simp
+      rw [hof, List.sum_ofFn]
+    rw [hsum] at hij
+    have hij' : (∑ k : Fin dKer, (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0) =
+        if i = j then kDet else 0 := by simpa [beq_iff_eq] using hij
+    have hQ : ((∑ k : Fin dKer, (kAInv.getD i.1 []).getD k.1 0 * (ker.getD k.1 []).getD (piv j).1 0 : ℤ) : ℚ) =
+        ((if i = j then kDet else 0 : ℤ) : ℚ) := congrArg (fun z : ℤ => (z : ℚ)) hij'
+    push_cast at hQ
+    simpa [apply_ite] using hQ
+  let MA : Matrix (Fin dKer) (Fin dKer) ℚ :=
+    Matrix.of fun i k => (((kAInv.getD i.1 []).getD k.1 0 : ℤ) : ℚ) / (kDet : ℚ)
+  let MK : Matrix (Fin dKer) (Fin dKer) ℚ :=
+    Matrix.of fun k j => (((ker.getD k.1 []).getD (piv j).1 0 : ℤ) : ℚ)
+  have h1 : MA * MK = 1 := by
+    ext i j
+    simp only [MA, MK, Matrix.mul_apply, Matrix.of_apply, Matrix.one_apply, div_mul_eq_mul_div,
+      ← Finset.sum_div, hmat i j]
+    split_ifs <;> simp [hdetQ]
+  have h2 : MK * MA = 1 := mul_eq_one_comm.mp h1
+  intro d
+  have hα_piv : ∀ j : Fin dKer, ∑ k : Fin dKer, α k * MK k j = 0 := fun j => by
+    have := congrFun hα (piv j)
+    simpa [MK, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using this
+  have hcalc : α d = ∑ j : Fin dKer, (∑ k : Fin dKer, α k * MK k j) * MA j d := by
+    simp_rw [Finset.sum_mul]
+    rw [Finset.sum_comm]
+    have hrow : ∀ k : Fin dKer, ∑ j : Fin dKer, MK k j * MA j d = if k = d then 1 else 0 := fun k => by
+      have := congrFun (congrFun h2 k) d
+      simpa [Matrix.mul_apply, Matrix.one_apply] using this
+    calc α d = ∑ k : Fin dKer, α k * (if k = d then 1 else 0) := by simp
+      _ = ∑ k : Fin dKer, α k * ∑ j : Fin dKer, MK k j * MA j d := by simp_rw [hrow]
+      _ = ∑ k : Fin dKer, ∑ j : Fin dKer, α k * MK k j * MA j d := by
+            refine Finset.sum_congr rfl fun k _ => ?_
+            rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun j _ => by ring
+  rw [hcalc]
+  exact Finset.sum_eq_zero fun j _ => by rw [hα_piv j, zero_mul]
+
+private lemma orthogonal_span_eq_ker_rc {r dKer a : ℕ} (hdim : r + dKer = a)
+    {H : Fin r → Fin a → ℚ} {K : Fin dKer → Fin a → ℚ}
+    (hH : LinearIndependent ℚ H) (hK : LinearIndependent ℚ K)
+    (horth : ∀ k : Fin r, ∀ d : Fin dKer, ∑ c : Fin a, H k c * K d c = 0) :
+    (∀ x : Fin a → ℚ, (∀ k : Fin r, ∑ c : Fin a, H k c * x c = 0) ↔
+      ∃ u : Fin dKer → ℚ, ∀ c : Fin a, x c = ∑ d : Fin dKer, u d * K d c) ∧
+    (∀ y : Fin a → ℚ, (∀ d : Fin dKer, ∑ c : Fin a, K d c * y c = 0) ↔
+      y ∈ Submodule.span ℚ (Set.range H)) := by
+  let fH : (Fin a → ℚ) →ₗ[ℚ] (Fin r → ℚ) :=
+    { toFun := fun x k => ∑ c : Fin a, H k c * x c
+      map_add' := fun x y => by ext k; simp [mul_add, Finset.sum_add_distrib]
+      map_smul' := fun s x => by ext k; simp [Finset.mul_sum]; refine Finset.sum_congr rfl fun c _ => by ring }
+  let fK : (Fin a → ℚ) →ₗ[ℚ] (Fin dKer → ℚ) :=
+    { toFun := fun y d => ∑ c : Fin a, K d c * y c
+      map_add' := fun x y => by ext d; simp [mul_add, Finset.sum_add_distrib]
+      map_smul' := fun s x => by ext d; simp [Finset.mul_sum]; refine Finset.sum_congr rfl fun c _ => by ring }
+  have hleK : Submodule.span ℚ (Set.range K) ≤ LinearMap.ker fH := by
+    rw [Submodule.span_le]; rintro _ ⟨d, rfl⟩
+    change fH (K d) = 0; ext k; exact horth k d
+  have hleH : Submodule.span ℚ (Set.range H) ≤ LinearMap.ker fK := by
+    rw [Submodule.span_le]; rintro _ ⟨k, rfl⟩
+    change fK (H k) = 0; ext d; simpa [fK, mul_comm] using horth k d
+  have hfinH : Module.finrank ℚ (Submodule.span ℚ (Set.range H)) = r := by
+    rw [finrank_span_eq_card hH, Fintype.card_fin]
+  have hfinK : Module.finrank ℚ (Submodule.span ℚ (Set.range K)) = dKer := by
+    rw [finrank_span_eq_card hK, Fintype.card_fin]
+  have hkerH_fin : Module.finrank ℚ (LinearMap.ker fH) ≤ dKer := by
+    have hsurj : Function.Surjective fH := by
+      -- `fH` is surjective because `H` is linearly independent (`finrank (range fH) = r`)
+      have hker_triv : ∀ α : Fin r → ℚ, (∀ x : Fin a → ℚ, ∑ k : Fin r, α k * fH x k = 0) → α = 0 := by
+        intro α hα
+        rw [Fintype.linearIndependent_iff] at hH
+        funext k
+        refine hH α ?_ k
+        funext c
+        have hc := hα (Pi.single c 1)
+        simp only [fH, LinearMap.coe_mk, AddHom.coe_mk, mul_ite, mul_one, mul_zero,
+          Pi.single_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hc
+        simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_comm] using hc
+      have htop : LinearMap.range fH = ⊤ := by
+        by_contra hne
+        obtain ⟨φ, hφ_ne, hφ_ker⟩ := Submodule.exists_le_ker_of_lt_top (LinearMap.range fH) (lt_top_iff_ne_top.mpr hne)
+        let α : Fin r → ℚ := fun k => φ (Pi.single k 1)
+        have hα0 : α = 0 := hker_triv α fun x => by
+          have hmem : fH x ∈ LinearMap.ker φ := hφ_ker (LinearMap.mem_range_self fH x)
+          have hdecomp : fH x = ∑ k : Fin r, fH x k • Pi.single k (1 : ℚ) := by
+            ext m; simp [Finset.sum_apply, Pi.single_apply]
+          rw [LinearMap.mem_ker, hdecomp, map_sum] at hmem
+          simpa [α, smul_eq_mul, mul_comm] using hmem
+        apply hφ_ne; apply LinearMap.ext; intro y
+        have hdecomp : y = ∑ k : Fin r, y k • Pi.single k (1 : ℚ) := by
+          ext m; simp [Finset.sum_apply, Pi.single_apply]
+        rw [hdecomp, map_sum]
+        exact Finset.sum_eq_zero fun k _ => by
+          have := congrFun hα0 k
+          simp [α] at this; simp [this]
+      intro y; rw [← LinearMap.mem_range, htop]; trivial
+    have hrk := LinearMap.finrank_range_add_finrank_ker fH
+    rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_pi, Module.finrank_pi,
+        Fintype.card_fin, Fintype.card_fin] at hrk
+    omega
+  have hkerK_fin : Module.finrank ℚ (LinearMap.ker fK) ≤ r := by
+    have hsurj : Function.Surjective fK := by
+      have hker_triv : ∀ α : Fin dKer → ℚ, (∀ x : Fin a → ℚ, ∑ d : Fin dKer, α d * fK x d = 0) → α = 0 := by
+        intro α hα
+        rw [Fintype.linearIndependent_iff] at hK
+        funext d
+        refine hK α ?_ d
+        funext c
+        have hc := hα (Pi.single c 1)
+        simp only [fK, LinearMap.coe_mk, AddHom.coe_mk, mul_ite, mul_one, mul_zero,
+          Pi.single_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hc
+        simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_comm] using hc
+      have htop : LinearMap.range fK = ⊤ := by
+        by_contra hne
+        obtain ⟨φ, hφ_ne, hφ_ker⟩ := Submodule.exists_le_ker_of_lt_top (LinearMap.range fK) (lt_top_iff_ne_top.mpr hne)
+        let α : Fin dKer → ℚ := fun d => φ (Pi.single d 1)
+        have hα0 : α = 0 := hker_triv α fun x => by
+          have hmem : fK x ∈ LinearMap.ker φ := hφ_ker (LinearMap.mem_range_self fK x)
+          have hdecomp : fK x = ∑ d : Fin dKer, fK x d • Pi.single d (1 : ℚ) := by
+            ext m; simp [Finset.sum_apply, Pi.single_apply]
+          rw [LinearMap.mem_ker, hdecomp, map_sum] at hmem
+          simpa [α, smul_eq_mul, mul_comm] using hmem
+        apply hφ_ne; apply LinearMap.ext; intro y
+        have hdecomp : y = ∑ d : Fin dKer, y d • Pi.single d (1 : ℚ) := by
+          ext m; simp [Finset.sum_apply, Pi.single_apply]
+        rw [hdecomp, map_sum]
+        exact Finset.sum_eq_zero fun d _ => by
+          have := congrFun hα0 d
+          simp [α] at this; simp [this]
+      intro y; rw [← LinearMap.mem_range, htop]; trivial
+    have hrk := LinearMap.finrank_range_add_finrank_ker fK
+    rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_pi, Module.finrank_pi,
+        Fintype.card_fin, Fintype.card_fin] at hrk
+    omega
+  have heqK : Submodule.span ℚ (Set.range K) = LinearMap.ker fH := by
+    have hmono : Module.finrank ℚ (Submodule.span ℚ (Set.range K)) ≤ Module.finrank ℚ (LinearMap.ker fH) :=
+      Submodule.finrank_mono hleK
+    exact Submodule.eq_of_le_of_finrank_eq hleK (by omega)
+  have heqH : Submodule.span ℚ (Set.range H) = LinearMap.ker fK := by
+    have hmono : Module.finrank ℚ (Submodule.span ℚ (Set.range H)) ≤ Module.finrank ℚ (LinearMap.ker fK) :=
+      Submodule.finrank_mono hleH
+    exact Submodule.eq_of_le_of_finrank_eq hleH (by omega)
+  constructor
+  · intro x
+    have : x ∈ LinearMap.ker fH ↔ x ∈ Submodule.span ℚ (Set.range K) := by rw [heqK]
+    rw [LinearMap.mem_ker, funext_iff, Submodule.mem_span_range_iff_exists_fun] at this
+    simpa [fH, funext_iff, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, eq_comm] using this
+  · intro y
+    have : y ∈ LinearMap.ker fK ↔ y ∈ Submodule.span ℚ (Set.range H) := by rw [heqH]
+    rw [LinearMap.mem_ker, funext_iff] at this
+    simpa [fK] using this
+
+private lemma one_sub_cos_eq_sum_exp_rc (θ : ℝ) :
+    ((1 - Real.cos θ : ℝ) : ℂ) =
+      ∑ a ∈ ({-1, 0, 1} : Finset ℤ),
+        ((-1 / 2 : ℂ) ^ a.natAbs) * Complex.exp ((a : ℂ) * ((θ : ℂ) * Complex.I)) := by
+  have hcos : Complex.cos (θ : ℂ) =
+      (Complex.exp ((θ : ℂ) * Complex.I) + Complex.exp (-((θ : ℂ) * Complex.I))) / 2 := by
+    rw [Complex.cos, neg_mul]
+  have hset : ({-1, 0, 1} : Finset ℤ) = insert (-1 : ℤ) (insert (0 : ℤ) {(1 : ℤ)}) := rfl
+  rw [hset, Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
+  push_cast; rw [hcos]
+  simp only [pow_one, pow_zero, one_mul, zero_mul, Complex.exp_zero, neg_mul]; ring
+
+private lemma one_add_cos_eq_sum_exp_rc (θ : ℝ) :
+    ((1 + Real.cos θ : ℝ) : ℂ) =
+      ∑ a ∈ ({-1, 0, 1} : Finset ℤ),
+        ((1 / 2 : ℂ) ^ a.natAbs) * Complex.exp ((a : ℂ) * ((θ : ℂ) * Complex.I)) := by
+  have hcos : Complex.cos (θ : ℂ) =
+      (Complex.exp ((θ : ℂ) * Complex.I) + Complex.exp (-((θ : ℂ) * Complex.I))) / 2 := by
+    rw [Complex.cos, neg_mul]
+  have hset : ({-1, 0, 1} : Finset ℤ) = insert (-1 : ℤ) (insert (0 : ℤ) {(1 : ℤ)}) := rfl
+  rw [hset, Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
+  push_cast; rw [hcos]
+  simp only [pow_one, pow_zero, one_mul, zero_mul, Complex.exp_zero, neg_mul]; ring
+
+private lemma prod_one_sub_cos_eq_sum_rc {m : ℕ} (v : Fin m → ℕ) (t : ℝ) :
+    ((∏ j : Fin m, (1 - Real.cos (2 * Real.pi * (v j : ℝ) * t)) : ℝ) : ℂ) =
+      ∑ β ∈ ternaryBox m,
+        ((-1 / 2 : ℂ) ^ l1Weight β) *
+          Complex.exp (((∑ j : Fin m, β j * (v j : ℤ) : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I)) := by
+  rw [Complex.ofReal_prod]
+  simp_rw [one_sub_cos_eq_sum_exp_rc]
+  rw [Finset.prod_univ_sum]
+  change (∑ β ∈ ternaryBox m, _) = _
+  refine Finset.sum_congr rfl fun β _ => ?_
+  rw [Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, ← Complex.exp_sum]
+  congr 1; congr 1
+  rw [Int.cast_sum, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun j _ => by push_cast; ring
+
+private lemma sum_one_add_cos_prod_eq_sum_rc {m : ℕ} (v : Fin m → ℕ) (t : ℝ) :
+    ((∑ i : Fin m, (1 + Real.cos (2 * Real.pi * (v i : ℝ) * t)) *
+        (∏ j ∈ Finset.univ.erase i, (1 - Real.cos (2 * Real.pi * (v j : ℝ) * t))) : ℝ) : ℂ) =
+      ∑ β ∈ ternaryBox m,
+        (((m : ℂ) - 2 * (l1Weight β : ℂ)) * ((-1 / 2 : ℂ) ^ l1Weight β)) *
+          Complex.exp (((∑ j : Fin m, β j * (v j : ℤ) : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I)) := by
+  have hsingle : ∀ i : Fin m,
+      (((1 + Real.cos (2 * Real.pi * (v i : ℝ) * t)) *
+        (∏ j ∈ Finset.univ.erase i, (1 - Real.cos (2 * Real.pi * (v j : ℝ) * t))) : ℝ) : ℂ) =
+        ∑ β ∈ ternaryBox m,
+          (if β i = 0 then (1 : ℂ) else (-1 : ℂ)) *
+            ((-1 / 2 : ℂ) ^ l1Weight β) *
+            Complex.exp (((∑ j : Fin m, β j * (v j : ℤ) : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I)) := by
+    intro i
+    have hprod :
+        ((1 + Real.cos (2 * Real.pi * (v i : ℝ) * t)) *
+          (∏ j ∈ Finset.univ.erase i, (1 - Real.cos (2 * Real.pi * (v j : ℝ) * t))) : ℝ) =
+          ∏ j : Fin m, (if j = i then 1 + Real.cos (2 * Real.pi * (v j : ℝ) * t)
+            else 1 - Real.cos (2 * Real.pi * (v j : ℝ) * t)) := by
+      rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i)]
+      simp only [↓reduceIte]
+      congr 1; refine Finset.prod_congr rfl fun j hj => by simp [Finset.ne_of_mem_erase hj]
+    rw [hprod, Complex.ofReal_prod]
+    have hfac : ∀ j : Fin m,
+        (((if j = i then 1 + Real.cos (2 * Real.pi * (v j : ℝ) * t)
+            else 1 - Real.cos (2 * Real.pi * (v j : ℝ) * t)) : ℝ) : ℂ) =
+          ∑ a ∈ ({-1, 0, 1} : Finset ℤ),
+            ((if j = i then (1 / 2 : ℂ) else (-1 / 2 : ℂ)) ^ a.natAbs) *
+              Complex.exp ((a : ℂ) * (((2 * Real.pi * (v j : ℝ) * t : ℝ) : ℂ) * Complex.I)) := by
+      intro j; split_ifs
+      · exact one_add_cos_eq_sum_exp_rc _
+      · exact one_sub_cos_eq_sum_exp_rc _
+    simp_rw [hfac]
+    rw [Finset.prod_univ_sum]
+    change (∑ β ∈ ternaryBox m, _) = _
+    refine Finset.sum_congr rfl fun β hβ => ?_
+    rw [Finset.prod_mul_distrib, ← Complex.exp_sum]
+    congr 1
+    · rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i)]
+      simp only [↓reduceIte]
+      have herase : (∏ j ∈ Finset.univ.erase i,
+          (if j = i then (1 / 2 : ℂ) else (-1 / 2 : ℂ)) ^ (β j).natAbs) =
+          (-1 / 2 : ℂ) ^ (∑ j ∈ Finset.univ.erase i, (β j).natAbs) := by
+        rw [← Finset.prod_pow_eq_pow_sum]
+        refine Finset.prod_congr rfl fun j hj => by simp [Finset.ne_of_mem_erase hj]
+      rw [herase]
+      have hw : l1Weight β = (β i).natAbs + ∑ j ∈ Finset.univ.erase i, (β j).natAbs :=
+        (Finset.add_sum_erase Finset.univ (fun j => (β j).natAbs) (Finset.mem_univ i)).symm
+      rw [hw, pow_add]
+      rcases (mem_ternaryBox.mp hβ) i with hi | hi | hi <;> simp [hi] <;> ring
+    · congr 1
+      rw [Int.cast_sum, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun j _ => by push_cast; ring
+  rw [Complex.ofReal_sum]
+  simp_rw [hsingle]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun β hβ => ?_
+  rw [← Finset.sum_mul, ← Finset.sum_mul]
+  congr 2
+  have hterm : ∀ i : Fin m,
+      (if β i = 0 then (1 : ℂ) else (-1 : ℂ)) = 1 - 2 * ((β i).natAbs : ℂ) := by
+    intro i; rcases (mem_ternaryBox.mp hβ) i with hi | hi | hi <;> simp [hi] <;> ring
+  simp_rw [hterm]
+  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_one, ← Finset.mul_sum]
+  unfold l1Weight; push_cast; rfl
+
+private lemma affine_le_zero_between_rc {c0 c1 : ℝ} {lo mid hi : ℕ}
+    (hlo : lo ≤ mid) (hhi : mid ≤ hi)
+    (h1 : c0 + c1 * (lo : ℝ) ≤ 0) (h2 : c0 + c1 * (hi : ℝ) ≤ 0) :
+    c0 + c1 * (mid : ℝ) ≤ 0 := by
+  have hloR : (lo : ℝ) ≤ (mid : ℝ) := Nat.cast_le.mpr hlo
+  have hhiR : (mid : ℝ) ≤ (hi : ℝ) := Nat.cast_le.mpr hhi
+  by_cases hEq : lo = hi
+  · have hm : mid = lo := by omega
+    subst hm; exact h1
+  · have hpos : (0 : ℝ) < (hi : ℝ) - (lo : ℝ) := by
+      have : (lo : ℝ) < (hi : ℝ) := Nat.cast_lt.mpr (by omega)
+      linarith
+    have hcomb : ((hi : ℝ) - (mid : ℝ)) * (c0 + c1 * (lo : ℝ)) +
+        ((mid : ℝ) - (lo : ℝ)) * (c0 + c1 * (hi : ℝ)) ≤ 0 := by nlinarith
+    have hid : ((hi : ℝ) - (mid : ℝ)) * (c0 + c1 * (lo : ℝ)) +
+        ((mid : ℝ) - (lo : ℝ)) * (c0 + c1 * (hi : ℝ)) =
+        ((hi : ℝ) - (lo : ℝ)) * (c0 + c1 * (mid : ℝ)) := by ring
+    nlinarith
+
+private lemma yCut_lt_cos_of_distToInt_rc {n : ℕ} {xHi yCut x : ℝ}
+    (hxHi_pos : 0 < xHi)
+    (hxHi_le : xHi ≤ 3141592 / 1000000)
+    (h2pi_le : 2 * 3141593 / 1000000 ≤ xHi * ((n : ℝ) + 1))
+    (hyCut_le : yCut ≤ 1 - xHi ^ 2 / 2 + xHi ^ 4 / 24 - xHi ^ 6 / 720)
+    (hdist : distToInt x < 1 / ((n : ℝ) + 1)) :
+    yCut < Real.cos (2 * Real.pi * x) := by
+  have hper : Real.cos (2 * Real.pi * x) = Real.cos (2 * Real.pi * distToInt x) := by
+    rw [distToInt_eq_dist1, dist1]
+    have h1 : Real.cos (2 * Real.pi * x) = Real.cos (2 * Real.pi * (x - (round x : ℝ))) := by
+      have hmul : 2 * Real.pi * x = 2 * Real.pi * (x - (round x : ℝ)) + ((round x : ℤ) : ℝ) * (2 * Real.pi) := by ring
+      rw [hmul, Real.cos_add_int_mul_two_pi]
+    rw [h1, ← Real.cos_abs (2 * Real.pi * (x - (round x : ℝ))), abs_mul, abs_of_pos (by positivity)]
+  rw [hper]
+  have hpi_gt : (3141592 / 1000000 : ℝ) < Real.pi := by linarith [Real.pi_gt_d6]
+  have hpi_lt : Real.pi < (3141593 / 1000000 : ℝ) := by linarith [Real.pi_lt_d6]
+  have hxHi_lt_pi : xHi < Real.pi := lt_of_le_of_lt hxHi_le hpi_gt
+  have hn1_pos : (0 : ℝ) < (n : ℝ) + 1 := by positivity
+  have h2pi_lt : 2 * Real.pi / ((n : ℝ) + 1) < xHi := by rw [div_lt_iff₀ hn1_pos]; linarith
+  have harg_nn : 0 ≤ 2 * Real.pi * distToInt x := mul_nonneg (by positivity) (distToInt_nonneg x)
+  have harg_lt : 2 * Real.pi * distToInt x < xHi := by
+    have h1 : 2 * Real.pi * distToInt x < 2 * Real.pi / ((n : ℝ) + 1) := by
+      have := mul_lt_mul_of_pos_left hdist (by positivity : (0 : ℝ) < 2 * Real.pi)
+      rwa [mul_one_div] at this
+    exact lt_trans h1 h2pi_lt
+  have hcos_gt : Real.cos xHi < Real.cos (2 * Real.pi * distToInt x) :=
+    Real.strictAntiOn_cos ⟨harg_nn, le_of_lt (lt_trans harg_lt hxHi_lt_pi)⟩
+      ⟨le_of_lt hxHi_pos, le_of_lt hxHi_lt_pi⟩ harg_lt
+  have htay : 1 - xHi ^ 2 / 2 + xHi ^ 4 / 24 - xHi ^ 6 / 720 ≤ Real.cos xHi :=
+    taylor6_le_cos (le_of_lt hxHi_pos)
+  linarith
+
+set_option maxHeartbeats 800000 in
+/-- **Pure-Kernel Soundness Theorem for `mOut = n - a ≥ 0` Ternary-Riesz SOS Refutation (`not_isCounterexample_of_thmKMOutCert`):**
+If `checkThmKMOutCert n r a cert = true`, then NO positive counterexample `v : Fin n → ℕ` (`¬ HasLR v`)
+can have its odd-weight ternary relations supported on `S : Fin a ↪ Fin n` and spanned by `H : Fin r → Fin a → ℚ`
+orthogonal to `cert.ker` (accounting rigorously for all `mOut = n - a` outside runners). -/
+theorem not_isCounterexample_of_thmKMOutCert {n r a : ℕ} {cert : ThmKMOutCert}
+    (hcert : checkThmKMOutCert n r a cert = true)
+    {v : Fin n → ℕ} (_hv_pos : ∀ j, 0 < v j) (hce : ¬ HasLR v)
+    (S : Fin a ↪ Fin n) (sg : Fin a → ℤ) (hsg : ∀ c, sg c = 1 ∨ sg c = -1)
+    (H : Fin r → Fin a → ℚ) (hH_li : LinearIndependent ℚ H)
+    (horth_ker : ∀ k : Fin r, ∀ d : Fin (a - r),
+      ∑ c : Fin a, H k c * (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℚ) = 0)
+    (horth_v : ∀ k : Fin r, ∑ c : Fin a, H k c * ((sg c * (v (S c) : ℤ) : ℤ) : ℚ) = 0)
+    (hodd : ∀ z ∈ ternaryRels v, Odd (l1Weight z) →
+      (∀ j : Fin n, j ∉ Set.range S → z j = 0) ∧
+      (fun c : Fin a => ((sg c * z (S c) : ℤ) : ℚ)) ∈ Submodule.span ℚ (Set.range H)) :
+    False := by
+  classical
+  set dKer := a - r
+  set mOut := n - a
+  unfold checkThmKMOutCert at hcert
+  dsimp only at hcert
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true, List.mem_finRange,
+    true_implies] at hcert
+  rcases hcert with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn2, hra⟩, han⟩, hker_ok⟩, hxHi_pos⟩, hxHi_le⟩, h2pi_le⟩,
+    hyCut_lt1⟩, hyCut_tay⟩, htVal_eq⟩, hfg_ok⟩, hmain_lt0⟩, hsosF_nn⟩, hsosG_nn⟩, hstrips_len⟩,
+    ⟨⟨hpeF, hpeG⟩, hstrips_ok⟩⟩
+  have hdim : r + dKer = a := by omega
+  obtain ⟨hker_len, hker_row, hker_li⟩ := checkKerFullRankQ_li hker_ok
+  let K' : Fin dKer → Fin a → ℚ := fun d c => (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℚ)
+  obtain ⟨hspanK, hspanH⟩ := orthogonal_span_eq_ker_rc hdim hH_li hker_li horth_ker
+  obtain ⟨u0, hu0⟩ := (hspanK (fun c => ((sg c * (v (S c) : ℤ) : ℤ) : ℚ))).mp horth_v
+  let uOf (t : ℝ) : Fin dKer → ℝ := fun d => (u0 d : ℝ) * t
+  have hu_dot_c : ∀ (t : ℝ) (c : Fin a),
+      ∑ d : Fin dKer, (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℝ) * uOf t d =
+        (sg c : ℝ) * (v (S c) : ℝ) * t := fun t c => by
+    have hQ : (∑ d : Fin dKer, u0 d * K' d c) = ((sg c * (v (S c) : ℤ) : ℤ) : ℚ) := (hu0 c).symm
+    have hR : (∑ d : Fin dKer, (u0 d : ℝ) * (K' d c : ℝ)) = (sg c : ℝ) * (v (S c) : ℝ) := by
+      have hc := congrArg (fun q : ℚ => (q : ℝ)) hQ
+      simpa [Rat.cast_sum, Rat.cast_mul, Rat.cast_intCast, Rat.cast_natCast] using hc
+    calc ∑ d : Fin dKer, (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℝ) * uOf t d
+        = (∑ d : Fin dKer, (u0 d : ℝ) * (K' d c : ℝ)) * t := by
+            rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun d _ => by dsimp only [K', uOf]; push_cast; ring
+      _ = (sg c : ℝ) * (v (S c) : ℝ) * t := by rw [hR]
+  have hcos_active : ∀ (t : ℝ) (c : Fin a),
+      Real.cos (2 * Real.pi * freqDotZ (cert.ker.map fun row => row.getD c.1 0) (uOf t)) =
+        Real.cos (2 * Real.pi * (v (S c) : ℝ) * t) := fun t c => by
+    have hdot : freqDotZ (cert.ker.map fun row => row.getD c.1 0) (uOf t) =
+        ∑ d : Fin dKer, (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℝ) * uOf t d := by
+      unfold freqDotZ
+      refine Finset.sum_congr rfl fun d _ => ?_
+      have hd : d.1 < cert.ker.length := by omega
+      have h1 : (cert.ker.map fun row => row.getD c.1 0).getD d.1 0 = (cert.ker.getD d.1 []).getD c.1 0 := by
+        simp [List.getD_eq_getElem?_getD, hd]
+      rw [h1]
+    rw [hdot, hu_dot_c t c]
+    rcases hsg c with h1 | hm1
+    · simp [h1]; ring_nf
+    · simp only [hm1, Int.cast_neg, Int.cast_one, neg_one_mul]
+      rw [show 2 * Real.pi * (-(v (S c) : ℝ) * t) = -(2 * Real.pi * (v (S c) : ℝ) * t) by ring, Real.cos_neg]
+  -- Parameterize the `mOut = n - a` outer runners via `eOut`
+  have hcard_out : Fintype.card {j : Fin n // j ∉ Set.range S} = mOut := by
+    rw [Fintype.card_subtype]
+    have hcomp : ((Finset.univ : Finset (Fin n)).filter (fun j => j ∉ Set.range S)) =
+        Finset.univ \ (Finset.univ.image S) := by ext j; simp [Set.mem_range]
+    rw [hcomp, Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
+        Finset.card_image_of_injective _ S.injective, Finset.card_univ, Fintype.card_fin]
+  let eOut : Fin mOut ≃ {j : Fin n // j ∉ Set.range S} := (Fintype.equivFinOfCardEq hcard_out).symm
+  let vOut : Fin mOut → ℕ := fun k => v (eOut k).1
+  let P0 (t : ℝ) : ℝ := ∏ j : Fin mOut, (1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t))
+  let P1 (t : ℝ) : ℝ := ∑ i : Fin mOut, (1 + Real.cos (2 * Real.pi * (vOut i : ℝ) * t)) *
+      ∏ j ∈ Finset.univ.erase i, (1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t))
+  let fProj := (fgTernProjectQ cert.ker cert.tVal cert.fgTern).1
+  let gProj := (fgTernProjectQ cert.ker cert.tVal cert.fgTern).2.1
+  let dProj := (fgTernProjectQ cert.ker cert.tVal cert.fgTern).2.2
+  have hdProj_eq : ∀ u : Fin dKer → ℝ,
+      evalTrigQ dProj u = evalTrigQ gProj u - ((cert.tVal : ℝ) : ℂ) * evalTrigQ fProj u := by
+    intro u
+    suffices h : ∀ xs : List (List ℤ × ℚ × ℚ),
+        evalTrigQ (fgTernProjectQ cert.ker cert.tVal xs).2.2 u =
+          evalTrigQ (fgTernProjectQ cert.ker cert.tVal xs).2.1 u -
+          ((cert.tVal : ℝ) : ℂ) * evalTrigQ (fgTernProjectQ cert.ker cert.tVal xs).1 u from h cert.fgTern
+    intro xs
+    induction xs with
+    | nil => simp [fgTernProjectQ, evalTrigQ]
+    | cons item rest ih =>
+      rcases item with ⟨h, fh, gh⟩
+      simp only [fgTernProjectQ, List.flatMap_cons, evalTrigQ_append] at ih ⊢
+      rw [ih]
+      split_ifs <;> simp only [evalTrigQ, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+        add_zero, Rat.cast_sub, Rat.cast_mul, Complex.ofReal_sub, Complex.ofReal_mul] <;> ring
+  let Phi (t : ℝ) : ℂ :=
+    evalTrigQ gProj (uOf t) * (P0 t : ℂ) +
+      evalTrigQ fProj (uOf t) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)
+  -- STEP 1: Pointwise nonnegativity `∀ t, ∃ r ≥ 0, Phi t = (r : ℂ)`
+  have hxHi_posR : (0 : ℝ) < (cert.xHi : ℝ) := Rat.cast_pos.mpr hxHi_pos
+  have hxHi_leR : (cert.xHi : ℝ) ≤ 3141592 / 1000000 := by
+    have hq : (cert.xHi : ℝ) ≤ ((mkRat 3141592 1000000 : ℚ) : ℝ) := by exact_mod_cast hxHi_le
+    norm_num at hq; linarith
+  have h2pi_leR : 2 * 3141593 / 1000000 ≤ (cert.xHi : ℝ) * ((n : ℝ) + 1) := by
+    have hq : ((2 * mkRat 3141593 1000000 : ℚ) : ℝ) ≤ ((cert.xHi * ((n : ℚ) + 1) : ℚ) : ℝ) := by
+      exact_mod_cast h2pi_le
+    push_cast at hq; norm_num at hq; linarith
+  have hyCut_lt1R : (cert.yCut : ℝ) < 1 := by exact_mod_cast hyCut_lt1
+  have hyCut_tayR : (cert.yCut : ℝ) ≤ 1 - (cert.xHi : ℝ) ^ 2 / 2 + (cert.xHi : ℝ) ^ 4 / 24 - (cert.xHi : ℝ) ^ 6 / 720 := by
+    have hq := Rat.cast_le (K := ℝ).mpr hyCut_tay
+    have hm1 : ((mkRat 1 2 : ℚ) : ℝ) = 1 / 2 := by norm_num
+    have hm2 : ((mkRat 1 24 : ℚ) : ℝ) = 1 / 24 := by norm_num
+    have hm3 : ((mkRat 1 720 : ℚ) : ℝ) = 1 / 720 := by norm_num
+    push_cast at hq; rw [hm1, hm2, hm3] at hq; linarith
+  have htVal_eqR : (cert.tVal : ℝ) * (1 - (cert.yCut : ℝ)) = 1 + (cert.yCut : ℝ) := by
+    have hq := congrArg (fun q : ℚ => (q : ℝ)) htVal_eq; push_cast at hq; exact hq
+  have hPhi_nonneg : ∀ t : ℝ, ∃ r : ℝ, 0 ≤ r ∧ Phi t = (r : ℂ) := by
+    intro t
+    obtain ⟨_, rf, hrf_nn, hrf_ev⟩ := evalTrigQ_expandSosTermsQ cert.sosF hsosF_nn (uOf t)
+    obtain ⟨_, rg, hrg_nn, hrg_ev⟩ := evalTrigQ_expandSosTermsQ cert.sosG hsosG_nn (uOf t)
+    have hf_eq : evalTrigQ fProj (uOf t) = (rf : ℂ) := (evalTrigQ_of_trigPolyEqQ hpeF (uOf t)).trans hrf_ev
+    have hg_eq : evalTrigQ gProj (uOf t) = (rg : ℂ) := (evalTrigQ_of_trigPolyEqQ hpeG (uOf t)).trans hrg_ev
+    have hc_nn : ∀ j : Fin mOut, 0 ≤ 1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t) := fun j => by
+      linarith [Real.cos_le_one (2 * Real.pi * (vOut j : ℝ) * t)]
+    have hp_nn : ∀ j : Fin mOut, 0 ≤ 1 + Real.cos (2 * Real.pi * (vOut j : ℝ) * t) := fun j => by
+      linarith [Real.neg_one_le_cos (2 * Real.pi * (vOut j : ℝ) * t)]
+    have hP0_nn : 0 ≤ P0 t := Finset.prod_nonneg fun j _ => hc_nn j
+    have hP1_nn : 0 ≤ P1 t := Finset.sum_nonneg fun i _ =>
+      mul_nonneg (hp_nn i) (Finset.prod_nonneg fun j _ => hc_nn j)
+    refine ⟨rg * P0 t + rf * (P1 t - (cert.tVal : ℝ) * P0 t), ?_, ?_⟩
+    · have hce_t : ∃ j0 : Fin n, distToInt (t * (v j0 : ℝ)) < 1 / ((n : ℝ) + 1) := by
+        by_contra hall; push Not at hall
+        exact hce (hasLR_of_exists_real_time ⟨t, fun j => hall j⟩)
+      obtain ⟨j0, hj0⟩ := hce_t
+      have hcos_gt : (cert.yCut : ℝ) < Real.cos (2 * Real.pi * (v j0 : ℝ) * t) := by
+        have := yCut_lt_cos_of_distToInt_rc hxHi_posR hxHi_leR h2pi_leR hyCut_tayR hj0
+        have hmul : 2 * Real.pi * (t * (v j0 : ℝ)) = 2 * Real.pi * (v j0 : ℝ) * t := by ring
+        rwa [hmul] at this
+      by_cases hmem : j0 ∈ Set.range S
+      · obtain ⟨i, rfl⟩ := hmem
+        obtain ⟨⟨hs_nn, hp_nn_st⟩, hpe_strip⟩ := hstrips_ok i
+        let sTerms := (cert.strips.getD i.1 ([], [])).1
+        let pTerms := (cert.strips.getD i.1 ([], [])).2
+        let ki := cert.ker.map fun row => row.getD i.1 0
+        have hki_len : ki.length = dKer := by simp [ki, hker_len, dKer]
+        obtain ⟨_, rs, hrs_nn, hrs_ev⟩ := evalTrigQ_expandSosTermsQ sTerms hs_nn (uOf t)
+        obtain ⟨hp_len, rp, hrp_nn, hrp_ev⟩ := evalTrigQ_expandSosTermsQ pTerms hp_nn_st (uOf t)
+        have hd_ev := evalTrigQ_of_trigPolyEqQ hpe_strip (uOf t)
+        rw [evalTrigQ_append, evalTrigQ_mulCosSubYCutQ hki_len cert.yCut _ hp_len (uOf t),
+            hdProj_eq, hf_eq, hg_eq, hrs_ev, hrp_ev, hcos_active t i] at hd_ev
+        have hre := congrArg Complex.re hd_ev
+        simp only [← Complex.ofReal_mul, ← Complex.ofReal_sub, ← Complex.ofReal_add, Complex.ofReal_re] at hre
+        have hd_nn : 0 ≤ rg - (cert.tVal : ℝ) * rf := by rw [hre]; nlinarith
+        have hrearr : rg * P0 t + rf * (P1 t - (cert.tVal : ℝ) * P0 t) =
+            (rg - (cert.tVal : ℝ) * rf) * P0 t + rf * P1 t := by ring
+        rw [hrearr]; nlinarith
+      · let k0 : Fin mOut := eOut.symm ⟨j0, hmem⟩
+        have hk0_v : vOut k0 = v j0 := by dsimp only [vOut, k0]; simp
+        have hfac_pos : 0 < (1 + Real.cos (2 * Real.pi * (vOut k0 : ℝ) * t)) -
+            (cert.tVal : ℝ) * (1 - Real.cos (2 * Real.pi * (vOut k0 : ℝ) * t)) := by
+          rw [hk0_v]
+          have h1my : 0 < 1 - (cert.yCut : ℝ) := by linarith
+          have hmul : (1 - (cert.yCut : ℝ)) *
+              ((1 + Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) -
+                (cert.tVal : ℝ) * (1 - Real.cos (2 * Real.pi * (v j0 : ℝ) * t))) =
+              2 * (Real.cos (2 * Real.pi * (v j0 : ℝ) * t) - (cert.yCut : ℝ)) := by
+            calc (1 - (cert.yCut : ℝ)) *
+                  ((1 + Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) -
+                    (cert.tVal : ℝ) * (1 - Real.cos (2 * Real.pi * (v j0 : ℝ) * t)))
+                = (1 - (cert.yCut : ℝ)) * (1 + Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) -
+                    ((cert.tVal : ℝ) * (1 - (cert.yCut : ℝ))) * (1 - Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) := by ring
+              _ = (1 - (cert.yCut : ℝ)) * (1 + Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) -
+                    (1 + (cert.yCut : ℝ)) * (1 - Real.cos (2 * Real.pi * (v j0 : ℝ) * t)) := by rw [htVal_eqR]
+              _ = 2 * (Real.cos (2 * Real.pi * (v j0 : ℝ) * t) - (cert.yCut : ℝ)) := by ring
+          nlinarith
+        have hP0_split : P0 t = (1 - Real.cos (2 * Real.pi * (vOut k0 : ℝ) * t)) *
+            ∏ j ∈ Finset.univ.erase k0, (1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t)) :=
+          (Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k0)).symm
+        have hP1_ge : (1 + Real.cos (2 * Real.pi * (vOut k0 : ℝ) * t)) *
+            ∏ j ∈ Finset.univ.erase k0, (1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t)) ≤ P1 t :=
+          Finset.single_le_sum
+            (fun i _ => mul_nonneg (hp_nn i) (Finset.prod_nonneg fun j _ => hc_nn j))
+            (Finset.mem_univ k0)
+        have hprod_nn : 0 ≤ ∏ j ∈ Finset.univ.erase k0, (1 - Real.cos (2 * Real.pi * (vOut j : ℝ) * t)) :=
+          Finset.prod_nonneg fun j _ => hc_nn j
+        have hPdiff_nn : 0 ≤ P1 t - (cert.tVal : ℝ) * P0 t := by rw [hP0_split]; nlinarith
+        nlinarith
+    · dsimp only [Phi]; rw [hf_eq, hg_eq]; push_cast; rfl
+  -- STEP 2: Average `Phi(k / N)` over exact finite grid `k : Fin N` (`N = (∑ j, v j) + 1`)
+  let N : ℕ := (∑ j : Fin n, v j) + 1
+  have hN_pos : 0 < N := Nat.succ_pos _
+  have hN_posR : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN_pos
+  have hgrid_re_nn : 0 ≤ (∑ k : Fin N, Phi (((k : ℕ) : ℝ) / (N : ℝ))).re := by
+    rw [Complex.re_sum]
+    refine Finset.sum_nonneg fun k _ => ?_
+    obtain ⟨r, hr_nn, hr_eq⟩ := hPhi_nonneg (((k : ℕ) : ℝ) / (N : ℝ))
+    rw [hr_eq, Complex.ofReal_re]; exact hr_nn
+  -- Compute `freqDotZ (kerMulVecZ cert.ker h) (uOf t) = (∑ c, h[c] * sg c * v(S c)) * t`
+  have hkerMul_len : ∀ h : List ℤ, (kerMulVecZ cert.ker h).length = dKer := fun h => by
+    simp [kerMulVecZ, hker_len, dKer]
+  have hkerMul_get : ∀ (h : List ℤ) (hh_len : h.length = a) (d : Fin dKer),
+      (kerMulVecZ cert.ker h).getD d.1 0 = ∑ c : Fin a, (cert.ker.getD d.1 []).getD c.1 0 * h.getD c.1 0 := by
+    intro h hh_len d
+    have hd : d.1 < cert.ker.length := by omega
+    have hrow_len : (cert.ker.getD d.1 []).length = a := by
+      have hget : cert.ker.getD d.1 [] = cert.ker[d.1] := by simp [List.getD_eq_getElem?_getD, hd]
+      rw [hget]; exact hker_row _ (List.getElem_mem hd)
+    have h1 : (kerMulVecZ cert.ker h).getD d.1 0 = (List.zipWith (· * ·) (cert.ker.getD d.1 []) h).sum := by
+      simp [kerMulVecZ, List.getD_eq_getElem?_getD, hd]
+    rw [h1]
+    set row := cert.ker.getD d.1 []
+    have hzip : List.zipWith (· * ·) row h =
+        List.ofFn (fun c : Fin a => row.getD c.1 0 * h.getD c.1 0) := by
+      apply List.ext_getElem (by simp [hh_len, hrow_len])
+      intro i hi1 hi2
+      have hi_a : i < a := by simpa using hi2
+      have hi_row : i < row.length := by omega
+      have hi_h : i < h.length := by omega
+      simp only [List.getElem_zipWith, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hi_row, List.getElem?_eq_getElem hi_h, Option.getD_some]
+    rw [hzip, List.sum_ofFn]
+  have hfreq_h : ∀ (h : List ℤ) (hh_len : h.length = a) (t : ℝ),
+      freqDotZ (kerMulVecZ cert.ker h) (uOf t) =
+        (((∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ)) : ℤ) : ℝ)) * t := by
+    intro h hh_len t
+    unfold freqDotZ
+    calc ∑ d : Fin dKer, ((kerMulVecZ cert.ker h).getD d.1 0 : ℝ) * uOf t d
+        = ∑ d : Fin dKer, (∑ c : Fin a, (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℝ) * (h.getD c.1 0 : ℝ)) * uOf t d := by
+            refine Finset.sum_congr rfl fun d _ => by rw [hkerMul_get h hh_len d]; push_cast; rfl
+      _ = ∑ c : Fin a, (h.getD c.1 0 : ℝ) * (∑ d : Fin dKer, (((cert.ker.getD d.1 []).getD c.1 0 : ℤ) : ℝ) * uOf t d) := by
+            simp_rw [Finset.sum_mul]; rw [Finset.sum_comm]
+            refine Finset.sum_congr rfl fun c _ => by
+              rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun d _ => by ring
+      _ = ∑ c : Fin a, (h.getD c.1 0 : ℝ) * ((sg c : ℝ) * (v (S c) : ℝ) * t) := by
+            refine Finset.sum_congr rfl fun c _ => by rw [hu_dot_c t c]
+      _ = (((∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ)) : ℤ) : ℝ)) * t := by
+            push_cast; rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun c _ => by ring
+  -- Evaluate grid average of a single `(h, ε, fh, gh)` term against `P0, P1 - tVal * P0`
+  have hterm_grid : ∀ (h : List ℤ) (fh gh : ℚ) (ε : ℤ),
+      h.length = a → (∀ x ∈ h, x = -1 ∨ x = 0 ∨ x = 1) → (ε = 1 ∨ ε = -1) →
+      let wt := (h.map Int.natAbs).sum
+      let inSpan := isZeroVecZ (kerMulVecZ cert.ker h)
+      (wt % 2 = 0 → ∀ wo : ℕ, (if wt = 0 ∨ inSpan = true then 2 else 0) ≤ wo → wo ≤ mOut → wo % 2 = 0 →
+        (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (wo : ℝ)) * (fh : ℝ) ≤ 0) →
+      (wt % 2 = 1 → ∀ wo : ℕ, 1 ≤ wo → wo ≤ mOut → wo % 2 = 1 →
+        0 ≤ (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (wo : ℝ)) * (fh : ℝ)) →
+      (∑ k : Fin N,
+        let t := ((k : ℕ) : ℝ) / (N : ℝ)
+        let expH : ℂ := Complex.exp (((ε * ∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ)) : ℤ) : ℂ) *
+          (2 * Real.pi * t * Complex.I))
+        (((gh : ℝ) : ℂ) * expH) * (P0 t : ℂ) +
+        (((fh : ℝ) : ℂ) * expH) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)).re ≤
+      (N : ℝ) * (if inSpan = true then (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ)) * (fh : ℝ) else 0) := by
+    intro h fh gh ε hh_len htern hε wt inSpan hEven hOdd
+    let dotH : ℤ := ∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ))
+    have htern_get : ∀ c : Fin a, h.getD c.1 0 = -1 ∨ h.getD c.1 0 = 0 ∨ h.getD c.1 0 = 1 := fun c => by
+      have hc : c.1 < h.length := by omega
+      have hget : h.getD c.1 0 = h[c.1] := by simp [List.getD_eq_getElem?_getD, hc]
+      rw [hget]; exact htern _ (List.getElem_mem hc)
+    have hwt_eq : wt = ∑ c : Fin a, (h.getD c.1 0).natAbs := by
+      dsimp only [wt]
+      have hof : h.map Int.natAbs = List.ofFn (fun c : Fin a => (h.getD c.1 0).natAbs) := by
+        apply List.ext_getElem (by simp [hh_len])
+        intro i hi1 hi2
+        have hi_lt : i < h.length := by simpa using hi1
+        simp only [List.getElem_map, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem hi_lt, Option.getD_some]
+      rw [hof, List.sum_ofFn]
+    have hpt : ∀ k : Fin N,
+        let t := ((k : ℕ) : ℝ) / (N : ℝ)
+        let expH : ℂ := Complex.exp (((ε * dotH : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I))
+        (((gh : ℝ) : ℂ) * expH) * (P0 t : ℂ) +
+        (((fh : ℝ) : ℂ) * expH) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ) =
+        ∑ β ∈ ternaryBox mOut,
+          ((((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight β : ℝ)) * (fh : ℝ) : ℝ) : ℂ) *
+            ((-1 / 2 : ℂ) ^ l1Weight β)) *
+          Complex.exp (((ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) : ℤ) : ℂ) *
+            (2 * Real.pi * ((k : ℕ) : ℝ) / (N : ℝ) * Complex.I)) := by
+      intro k; dsimp only
+      set t := ((k : ℕ) : ℝ) / (N : ℝ)
+      have hsub : ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ) = (P1 t : ℂ) - ((cert.tVal : ℝ) : ℂ) * (P0 t : ℂ) := by
+        push_cast; rfl
+      rw [hsub]; dsimp only [P0, P1]
+      rw [prod_one_sub_cos_eq_sum_rc vOut t, sum_one_add_cos_prod_eq_sum_rc vOut t]
+      simp only [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun β _ => ?_
+      have hexp :
+          Complex.exp (((ε * dotH : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I)) *
+            Complex.exp (((∑ j : Fin mOut, β j * (vOut j : ℤ) : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I)) =
+          Complex.exp (((ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) : ℤ) : ℂ) *
+            (2 * Real.pi * ((k : ℕ) : ℝ) / (N : ℝ) * Complex.I)) := by
+        rw [← Complex.exp_add]; congr 1; dsimp only [t]; push_cast; ring
+      rw [← hexp]; push_cast; ring
+    have hsum_pt :
+        (∑ k : Fin N,
+          let t := ((k : ℕ) : ℝ) / (N : ℝ)
+          let expH : ℂ := Complex.exp (((ε * dotH : ℤ) : ℂ) * (2 * Real.pi * t * Complex.I))
+          (((gh : ℝ) : ℂ) * expH) * (P0 t : ℂ) +
+          (((fh : ℝ) : ℂ) * expH) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)) =
+        ∑ k : Fin N, ∑ β ∈ ternaryBox mOut,
+          ((((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight β : ℝ)) * (fh : ℝ) : ℝ) : ℂ) *
+            ((-1 / 2 : ℂ) ^ l1Weight β)) *
+          Complex.exp (((ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) : ℤ) : ℂ) *
+            (2 * Real.pi * ((k : ℕ) : ℝ) / (N : ℝ) * Complex.I)) :=
+      Finset.sum_congr rfl fun k _ => hpt k
+    rw [hsum_pt, Finset.sum_comm]
+    -- Build full ternary vector `zOf β : Fin n → ℤ`
+    let zOf (β : Fin mOut → ℤ) : Fin n → ℤ := fun j =>
+      if hj : j ∈ Set.range S then
+        let c : Fin a := Classical.choose hj
+        ε * h.getD c.1 0 * sg c
+      else β (eOut.symm ⟨j, hj⟩)
+    have hz_active : ∀ (β : Fin mOut → ℤ) (c : Fin a), zOf β (S c) = ε * h.getD c.1 0 * sg c := fun β c => by
+      have hmem : S c ∈ Set.range S := ⟨c, rfl⟩
+      dsimp only [zOf]; rw [dite_eq_left hmem]
+      have hc_eq : Classical.choose hmem = c := S.injective (Classical.choose_spec hmem)
+      rw [hc_eq]
+    have hz_out : ∀ (β : Fin mOut → ℤ) (k : Fin mOut), zOf β (eOut k).1 = β k := fun β k => by
+      dsimp only [zOf]; rw [dite_eq_right (eOut k).2]
+      have : eOut.symm ⟨(eOut k).1, (eOut k).2⟩ = k := by simp
+      rw [this]
+    have hz_box : ∀ β ∈ ternaryBox mOut, zOf β ∈ ternaryBox n := fun β hβ => by
+      rw [mem_ternaryBox]; intro j; dsimp only [zOf]
+      split_ifs with hj
+      · let c := Classical.choose hj
+        change (ε * h.getD c.1 0 * sg c = -1 ∨ ε * h.getD c.1 0 * sg c = 0 ∨ ε * h.getD c.1 0 * sg c = 1)
+        rcases hε with rfl | rfl <;> rcases htern_get c with hc | hc | hc <;>
+          rcases hsg c with hs | hs <;> rw [hc, hs] <;> decide
+      · exact (mem_ternaryBox.mp hβ) _
+    have hz_dot : ∀ β : Fin mOut → ℤ,
+        ∑ j : Fin n, zOf β j * (v j : ℤ) = ε * dotH + ∑ k : Fin mOut, β k * (vOut k : ℤ) := fun β => by
+      have hpart : (Finset.univ : Finset (Fin n)) =
+          (Finset.univ.image S) ∪ (Finset.univ.filter fun j : Fin n => j ∉ Set.range S) := by
+        ext j; simp [Set.mem_range]; tauto
+      have hdisj : Disjoint (Finset.univ.image S) (Finset.univ.filter fun j : Fin n => j ∉ Set.range S) := by
+        rw [Finset.disjoint_left]; intro j hj1 hj2
+        rw [Finset.mem_image] at hj1; rw [Finset.mem_filter] at hj2
+        obtain ⟨c, _, rfl⟩ := hj1; exact hj2.2 ⟨c, rfl⟩
+      rw [hpart, Finset.sum_union hdisj, Finset.sum_image (fun _ _ _ _ h => S.injective h)]
+      congr 1
+      · dsimp only [dotH]; rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun c _ => by rw [hz_active β c]; ring
+      · symm
+        refine Finset.sum_bij (fun k _ => (eOut k).1)
+          (fun k _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (eOut k).2⟩)
+          (fun k1 _ k2 _ h => eOut.injective (Subtype.ext h))
+          (fun j hj => ⟨eOut.symm ⟨j, (Finset.mem_filter.mp hj).2⟩, Finset.mem_univ _, by simp⟩)
+          (fun k _ => by rw [hz_out β k])
+    have hz_wt : ∀ β : Fin mOut → ℤ, l1Weight (zOf β) = wt + l1Weight β := fun β => by
+      unfold l1Weight; rw [hwt_eq]
+      have hpart : (Finset.univ : Finset (Fin n)) =
+          (Finset.univ.image S) ∪ (Finset.univ.filter fun j : Fin n => j ∉ Set.range S) := by
+        ext j; simp [Set.mem_range]; tauto
+      have hdisj : Disjoint (Finset.univ.image S) (Finset.univ.filter fun j : Fin n => j ∉ Set.range S) := by
+        rw [Finset.disjoint_left]; intro j hj1 hj2
+        rw [Finset.mem_image] at hj1; rw [Finset.mem_filter] at hj2
+        obtain ⟨c, _, rfl⟩ := hj1; exact hj2.2 ⟨c, rfl⟩
+      rw [hpart, Finset.sum_union hdisj, Finset.sum_image (fun _ _ _ _ h => S.injective h)]
+      congr 1
+      · refine Finset.sum_congr rfl fun c _ => by
+          rw [hz_active β c]
+          rcases hε with rfl | rfl <;> rcases hsg c with hs | hs <;> simp [hs]
+      · symm
+        refine Finset.sum_bij (fun k _ => (eOut k).1)
+          (fun k _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (eOut k).2⟩)
+          (fun k1 _ k2 _ h => eOut.injective (Subtype.ext h))
+          (fun j hj => ⟨eOut.symm ⟨j, (Finset.mem_filter.mp hj).2⟩, Finset.mem_univ _, by simp⟩)
+          (fun k _ => by rw [hz_out β k])
+    have hfreq_lt_N : ∀ β ∈ ternaryBox mOut,
+        (ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ)).natAbs < N := fun β hβ => by
+      rw [← hz_dot β]
+      have hsum_le : ∀ (s : Finset (Fin n)) (f : Fin n → ℤ),
+          (∑ j ∈ s, f j).natAbs ≤ ∑ j ∈ s, (f j).natAbs := by
+        intro s f; induction s using Finset.induction_on with
+        | empty => simp
+        | insert a s ha ih =>
+          rw [Finset.sum_insert ha, Finset.sum_insert ha]
+          exact le_trans (Int.natAbs_add_le _ _) (Nat.add_le_add_left ih _)
+      have h1 := hsum_le Finset.univ (fun j => zOf β j * (v j : ℤ))
+      have h2 : ∑ j : Fin n, (zOf β j * (v j : ℤ)).natAbs ≤ ∑ j : Fin n, v j :=
+        Finset.sum_le_sum fun j _ => by
+          rcases (mem_ternaryBox.mp (hz_box β hβ)) j with h0 | h0 | h0 <;> simp [h0]
+      omega
+    have hsum_eval :
+        (∑ β ∈ ternaryBox mOut, ∑ k : Fin N,
+          ((((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight β : ℝ)) * (fh : ℝ) : ℝ) : ℂ) *
+            ((-1 / 2 : ℂ) ^ l1Weight β)) *
+          Complex.exp (((ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) : ℤ) : ℂ) *
+            (2 * Real.pi * ((k : ℕ) : ℝ) / (N : ℝ) * Complex.I))).re =
+        ∑ β ∈ ternaryBox mOut,
+          if ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) = 0 then
+            (N : ℝ) * (((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight β : ℝ)) * (fh : ℝ)) *
+              ((-1 / 2 : ℝ) ^ l1Weight β))
+          else 0 := by
+      rw [Complex.re_sum]
+      refine Finset.sum_congr rfl fun β hβ => ?_
+      rw [← Finset.mul_sum, sum_exp_grid_rc hN_pos _ (hfreq_lt_N β hβ)]
+      split_ifs
+      · have hcast : ((-1 / 2 : ℂ) ^ l1Weight β) = (((-1 / 2 : ℝ) ^ l1Weight β : ℝ) : ℂ) := by push_cast; rfl
+        rw [hcast, ← Complex.ofReal_mul, ← Complex.ofReal_natCast, ← Complex.ofReal_mul, Complex.ofReal_re]
+        ring
+      · simp
+    rw [hsum_eval]
+    have h0_mem : (0 : Fin mOut → ℤ) ∈ ternaryBox mOut := by rw [mem_ternaryBox]; intro _; exact Or.inr (Or.inl rfl)
+    rw [← Finset.add_sum_erase _ _ h0_mem]
+    have herase_le0 :
+        ∑ β ∈ (ternaryBox mOut).erase 0,
+          (if ε * dotH + ∑ j : Fin mOut, β j * (vOut j : ℤ) = 0 then
+            (N : ℝ) * (((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight β : ℝ)) * (fh : ℝ)) *
+              ((-1 / 2 : ℝ) ^ l1Weight β))
+          else 0) ≤ 0 := by
+      refine Finset.sum_nonpos fun β hβ_er => ?_
+      have hβ_ne0 : β ≠ 0 := Finset.ne_of_mem_erase hβ_er
+      have hβ_mem : β ∈ ternaryBox mOut := Finset.mem_of_mem_erase hβ_er
+      split_ifs with hrel
+      · have hwo_le : l1Weight β ≤ mOut := by
+          unfold l1Weight
+          calc ∑ j : Fin mOut, (β j).natAbs ≤ ∑ _j : Fin mOut, 1 :=
+                Finset.sum_le_sum fun j _ => by rcases (mem_ternaryBox.mp hβ_mem) j with h0 | h0 | h0 <;> simp [h0]
+            _ = mOut := by simp
+        have hwo_pos : 1 ≤ l1Weight β := by
+          by_contra h0; push Not at h0
+          have hall0 : ∀ j : Fin mOut, β j = 0 := fun j =>
+            Int.natAbs_eq_zero.mp ((Finset.sum_eq_zero_iff.mp (by omega : l1Weight β = 0)) j (Finset.mem_univ _))
+          exact hβ_ne0 (funext hall0)
+        -- `zOf β` is a ternary relation of `v` with nonzero outer support -> `l1Weight (zOf β)` MUST be even!
+        have hz_even : l1Weight (zOf β) % 2 = 0 := by
+          by_contra hodd_par
+          have hz_rel : zOf β ∈ ternaryRels v := by
+            rw [mem_ternaryRels]; exact ⟨mem_ternaryBox.mp (hz_box β hβ_mem), by rw [hz_dot β]; exact hrel⟩
+          have hsupp := (hodd (zOf β) hz_rel (Nat.odd_iff.mpr (by omega))).1
+          apply hβ_ne0; funext k
+          have := hsupp (eOut k).1 (eOut k).2
+          rwa [hz_out β k] at this
+        rw [hz_wt β] at hz_even
+        by_cases hwt_par : wt % 2 = 0
+        · have hwo_even : l1Weight β % 2 = 0 := by omega
+          have hwo_ge : (if wt = 0 ∨ inSpan = true then 2 else 0) ≤ l1Weight β := by split_ifs <;> omega
+          have hcoeff := hEven hwt_par (l1Weight β) hwo_ge hwo_le hwo_even
+          have hpow_nn : 0 ≤ (-1 / 2 : ℝ) ^ l1Weight β := by
+            have hev : Even (l1Weight β) := Nat.even_iff.mpr hwo_even
+            rw [show (-1 / 2 : ℝ) = (-1 : ℝ) * (1 / 2 : ℝ) by ring, mul_pow, hev.neg_one_pow, one_mul]
+            positivity
+          exact mul_nonpos_of_nonneg_of_nonpos (le_of_lt hN_posR) (mul_nonpos_of_nonpos_of_nonneg hcoeff hpow_nn)
+        · have hwo_odd : l1Weight β % 2 = 1 := by omega
+          have hcoeff := hOdd (by omega) (l1Weight β) hwo_pos hwo_le hwo_odd
+          have hpow_np : (-1 / 2 : ℝ) ^ l1Weight β ≤ 0 := by
+            have hod : Odd (l1Weight β) := Nat.odd_iff.mpr hwo_odd
+            rw [show (-1 / 2 : ℝ) = (-1 : ℝ) * (1 / 2 : ℝ) by ring, mul_pow, hod.neg_one_pow]
+            have : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ l1Weight β := by positivity
+            linarith
+          exact mul_nonpos_of_nonneg_of_nonpos (le_of_lt hN_posR) (mul_nonpos_of_nonneg_of_nonpos hcoeff hpow_np)
+      · exact le_rfl
+    have h0_term :
+        (if ε * dotH + ∑ j : Fin mOut, (0 : Fin mOut → ℤ) j * (vOut j : ℤ) = 0 then
+          (N : ℝ) * (((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (l1Weight (0 : Fin mOut → ℤ) : ℝ)) * (fh : ℝ)) *
+            ((-1 / 2 : ℝ) ^ l1Weight (0 : Fin mOut → ℤ)))
+        else 0) ≤
+        (N : ℝ) * (if inSpan = true then (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ)) * (fh : ℝ) else 0) := by
+      have hl1_0 : l1Weight (0 : Fin mOut → ℤ) = 0 := by simp [l1Weight]
+      simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero, add_zero, hl1_0,
+        Nat.cast_zero, mul_zero, sub_zero, pow_zero, mul_one]
+      by_cases his : inSpan = true
+      · have hdot0 : dotH = 0 := by
+          have hkh0 : ∀ d : Fin dKer, (kerMulVecZ cert.ker h).getD d.1 0 = 0 := fun d => by
+            have hall := List.all_eq_true.mp his
+            have hd : d.1 < (kerMulVecZ cert.ker h).length := by rw [hkerMul_len]; exact d.2
+            have hget : (kerMulVecZ cert.ker h).getD d.1 0 = (kerMulVecZ cert.ker h)[d.1] := by
+              simp [List.getD_eq_getElem?_getD, hd]
+            rw [hget]; simpa using hall _ (List.getElem_mem hd)
+          have hQ : (dotH : ℚ) = 0 := by
+            have h1 : (dotH : ℚ) = ∑ c : Fin a, (h.getD c.1 0 : ℚ) * ∑ d : Fin dKer, u0 d * K' d c := by
+              dsimp only [dotH]; push_cast
+              refine Finset.sum_congr rfl fun c _ => by have hc := hu0 c; push_cast at hc; rw [← hc]
+            rw [h1]
+            calc ∑ c : Fin a, (h.getD c.1 0 : ℚ) * ∑ d : Fin dKer, u0 d * K' d c
+                = ∑ d : Fin dKer, u0 d * ∑ c : Fin a, K' d c * (h.getD c.1 0 : ℚ) := by
+                    simp_rw [Finset.mul_sum]; rw [Finset.sum_comm]
+                    refine Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun c _ => by ring
+              _ = ∑ d : Fin dKer, u0 d * 0 := by
+                    refine Finset.sum_congr rfl fun d _ => by
+                      have hd0 := hkh0 d
+                      rw [hkerMul_get h hh_len d] at hd0
+                      have hdQ : (∑ c : Fin a, K' d c * (h.getD c.1 0 : ℚ)) = 0 := by
+                        dsimp only [K']; exact_mod_cast hd0
+                      rw [hdQ]
+              _ = 0 := by simp
+          exact_mod_cast hQ
+        simp [his, hdot0]
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false his), mul_zero]
+        by_cases hrel0 : ε * dotH = 0
+        · simp only [hrel0, ↓reduceIte]
+          have hwt_even : wt % 2 = 0 := by
+            by_contra hwt_odd
+            have hz0_rel : zOf 0 ∈ ternaryRels v := by
+              rw [mem_ternaryRels]; exact ⟨mem_ternaryBox.mp (hz_box 0 h0_mem), by rw [hz_dot 0]; simp [hrel0]⟩
+            have hz0_odd : Odd (l1Weight (zOf 0)) := by rw [hz_wt 0, hl1_0, add_zero]; exact Nat.odd_iff.mpr (by omega)
+            have hmemH := (hodd (zOf 0) hz0_rel hz0_odd).2
+            have hvec_eq : (fun c : Fin a => ((sg c * zOf 0 (S c) : ℤ) : ℚ)) =
+                (ε : ℚ) • (fun c : Fin a => (h.getD c.1 0 : ℚ)) := by
+              funext c; rw [hz_active 0 c, Pi.smul_apply, smul_eq_mul]
+              rcases hsg c with hs | hs <;> simp [hs]
+            rw [hvec_eq] at hmemH
+            have hε_ne : (ε : ℚ) ≠ 0 := by rcases hε with rfl | rfl <;> norm_num
+            have hh_memH : (fun c : Fin a => (h.getD c.1 0 : ℚ)) ∈ Submodule.span ℚ (Set.range H) := by
+              simpa [smul_smul, inv_mul_cancel₀ hε_ne] using Submodule.smul_mem _ (ε : ℚ)⁻¹ hmemH
+            have hker0 := (hspanH (fun c : Fin a => (h.getD c.1 0 : ℚ))).mpr hh_memH
+            apply his
+            dsimp only [inSpan]
+            rw [isZeroVecZ, List.all_eq_true]
+            intro x hx
+            obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hx
+            have hidx_d : idx < dKer := by rwa [hkerMul_len] at hidx
+            have hget : (kerMulVecZ cert.ker h)[idx] = (kerMulVecZ cert.ker h).getD idx 0 := by
+              simp [List.getD_eq_getElem?_getD, hidx]
+            rw [hget, hkerMul_get h hh_len ⟨idx, hidx_d⟩]
+            have hQ := hker0 ⟨idx, hidx_d⟩
+            have hZ : (∑ c : Fin a, (cert.ker.getD idx []).getD c.1 0 * h.getD c.1 0) = 0 := by
+              have hQ' : (∑ c : Fin a, (((cert.ker.getD idx []).getD c.1 0 : ℤ) : ℚ) * (h.getD c.1 0 : ℚ)) = 0 := hQ
+              exact_mod_cast hQ'
+            rw [hZ]; simp
+          have hwt_nz : wt ≠ 0 := by
+            intro hw0; apply his
+            dsimp only [inSpan]
+            rw [isZeroVecZ, List.all_eq_true]
+            intro x hx
+            obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hx
+            have hidx_d : idx < dKer := by rwa [hkerMul_len] at hidx
+            have hget : (kerMulVecZ cert.ker h)[idx] = (kerMulVecZ cert.ker h).getD idx 0 := by
+              simp [List.getD_eq_getElem?_getD, hidx]
+            rw [hget, hkerMul_get h hh_len ⟨idx, hidx_d⟩]
+            rw [hwt_eq] at hw0
+            have hall0 : ∀ c : Fin a, h.getD c.1 0 = 0 := fun c =>
+              Int.natAbs_eq_zero.mp ((Finset.sum_eq_zero_iff.mp hw0) c (Finset.mem_univ _))
+            simp_rw [hall0]; simp
+          have h0_le0 := hEven hwt_even 0 (by simp [hwt_nz, his]) (Nat.zero_le _) rfl
+          simp only [Nat.cast_zero, mul_zero, sub_zero] at h0_le0
+          exact mul_nonpos_of_nonneg_of_nonpos (le_of_lt hN_posR) h0_le0
+        · simp [hrel0]
+    linarith
+  -- STEP 3: Sum `hterm_grid` over `cert.fgTern` and conclude `0 ≤ N * mainObj < 0`!
+  have hsum_phi_le :
+      (∑ k : Fin N, Phi (((k : ℕ) : ℝ) / (N : ℝ))).re ≤
+        (N : ℝ) * (fgTernMainObjQ cert.ker mOut cert.tVal cert.fgTern : ℝ) := by
+    suffices hlist : ∀ xs : List (List ℤ × ℚ × ℚ),
+        checkFGTernAllQ a mOut cert.ker cert.tVal xs = true →
+        (∑ k : Fin N,
+          let t := ((k : ℕ) : ℝ) / (N : ℝ)
+          evalTrigQ (fgTernProjectQ cert.ker cert.tVal xs).2.1 (uOf t) * (P0 t : ℂ) +
+            evalTrigQ (fgTernProjectQ cert.ker cert.tVal xs).1 (uOf t) *
+              ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)).re ≤
+        (N : ℝ) * (fgTernMainObjQ cert.ker mOut cert.tVal xs : ℝ) from hlist cert.fgTern hfg_ok
+    intro xs
+    induction xs with
+    | nil => intro _; simp [fgTernProjectQ, fgTernMainObjQ, evalTrigQ]
+    | cons item rest ih =>
+      intro hall
+      rcases item with ⟨h, fh, gh⟩
+      have hhead : checkFGTernAllQ a mOut cert.ker cert.tVal [(h, fh, gh)] = true := by
+        unfold checkFGTernAllQ at hall ⊢; dsimp only at hall ⊢
+        rw [List.all_cons, Bool.and_eq_true] at hall
+        rw [List.all_cons, List.all_nil, Bool.and_true]; exact hall.1
+      have htail : checkFGTernAllQ a mOut cert.ker cert.tVal rest = true := by
+        unfold checkFGTernAllQ at hall ⊢; dsimp only at hall ⊢
+        rw [List.all_cons, Bool.and_eq_true] at hall; exact hall.2
+      have hih := ih htail
+      unfold checkFGTernAllQ at hhead
+      simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq,
+        List.all_eq_true, Bool.or_eq_true] at hhead
+      obtain ⟨⟨hh_len, htern_b⟩, hwo_ok⟩ := hhead
+      have htern : ∀ x ∈ h, x = -1 ∨ x = 0 ∨ x = 1 := fun x hx => by
+        rcases htern_b x hx with (h1 | h2) | h3
+        · exact Or.inl h1
+        · exact Or.inr (Or.inl h2)
+        · exact Or.inr (Or.inr h3)
+      set wt := (h.map Int.natAbs).sum
+      set inSpan := isZeroVecZ (kerMulVecZ cert.ker h)
+      have hEven : wt % 2 = 0 → ∀ wo : ℕ, (if wt = 0 ∨ inSpan = true then 2 else 0) ≤ wo → wo ≤ mOut → wo % 2 = 0 →
+          (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (wo : ℝ)) * (fh : ℝ) ≤ 0 := by
+        intro hpar wo hge hle hwo_ev
+        simp only [hpar, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at hwo_ok
+        set wMin := if wt = 0 ∨ inSpan = true then 2 else 0
+        set maxE := if mOut % 2 = 0 then mOut else mOut - 1
+        have hwo_le_maxE : wo ≤ maxE := by dsimp only [maxE]; split_ifs <;> omega
+        have hw1 : (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (wMin : ℝ)) * (fh : ℝ) ≤ 0 := by
+          have hq := Rat.cast_le (K := ℝ).mpr (hwo_ok.1 (le_trans hge hle)); push_cast at hq; exact hq
+        have hw2 : (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (maxE : ℝ)) * (fh : ℝ) ≤ 0 := by
+          have hq := Rat.cast_le (K := ℝ).mpr (hwo_ok.2 (by dsimp only [maxE]; split_ifs <;> omega))
+          push_cast at hq; exact hq
+        have hb := affine_le_zero_between_rc (c0 := (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ)) * (fh : ℝ))
+          (c1 := -2 * (fh : ℝ)) hge hwo_le_maxE (by linarith) (by linarith)
+        linarith
+      have hOdd : wt % 2 = 1 → ∀ wo : ℕ, 1 ≤ wo → wo ≤ mOut → wo % 2 = 1 →
+          0 ≤ (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (wo : ℝ)) * (fh : ℝ) := by
+        intro hpar wo hge hle hwo_od
+        have hpar_ne : wt % 2 ≠ 0 := by omega
+        have hm1 : mOut ≥ 1 := by omega
+        simp only [hpar_ne, ↓reduceIte, hm1, Bool.and_eq_true, decide_eq_true_eq] at hwo_ok
+        set maxO := if mOut % 2 = 1 then mOut else mOut - 1
+        have hwo_le_maxO : wo ≤ maxO := by dsimp only [maxO]; split_ifs <;> omega
+        have hw1 : 0 ≤ (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (1 : ℝ)) * (fh : ℝ) := by
+          have hq := Rat.cast_le (K := ℝ).mpr hwo_ok.1; push_cast at hq; linarith
+        have hw2 : 0 ≤ (gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ) - 2 * (maxO : ℝ)) * (fh : ℝ) := by
+          have hq := Rat.cast_le (K := ℝ).mpr (hwo_ok.2 (by dsimp only [maxO]; split_ifs <;> omega))
+          push_cast at hq; exact hq
+        have hb := affine_le_zero_between_rc (c0 := -((gh : ℝ) + ((mOut : ℝ) - (cert.tVal : ℝ)) * (fh : ℝ)))
+          (c1 := 2 * (fh : ℝ)) hge hwo_le_maxO (by push_cast; linarith) (by linarith)
+        linarith
+      have hpos_le := hterm_grid h fh gh 1 hh_len htern (Or.inl rfl) hEven hOdd
+      have hneg_le := hterm_grid h fh gh (-1) hh_len htern (Or.inr rfl) hEven hOdd
+      have hcExp_pos : ∀ k : Fin N,
+          let t := ((k : ℕ) : ℝ) / (N : ℝ)
+          cExpZ (kerMulVecZ cert.ker h) (uOf t) =
+            Complex.exp ((((1 : ℤ) * ∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ)) : ℤ) : ℂ) *
+              (2 * Real.pi * t * Complex.I)) := fun k => by
+        dsimp only; unfold cExpZ; rw [hfreq_h h hh_len]; congr 1; push_cast; ring
+      have hcExp_neg : ∀ k : Fin N,
+          let t := ((k : ℕ) : ℝ) / (N : ℝ)
+          cExpZ (vecNegZ (kerMulVecZ cert.ker h)) (uOf t) =
+            Complex.exp ((((-1 : ℤ) * ∑ c : Fin a, h.getD c.1 0 * (sg c * (v (S c) : ℤ)) : ℤ) : ℂ) *
+              (2 * Real.pi * t * Complex.I)) := fun k => by
+        dsimp only; unfold cExpZ; rw [freqDotZ_neg (hkerMul_len h), hfreq_h h hh_len]; congr 1; push_cast; ring
+      have hmain_cons : fgTernMainObjQ cert.ker mOut cert.tVal ((h, fh, gh) :: rest) =
+          (if isZeroVecZ (kerMulVecZ cert.ker h) = true then
+            (if h.all (· == 0) = true then (1 : ℚ) else 2) * (gh + ((mOut : ℚ) - cert.tVal) * fh)
+          else 0) + fgTernMainObjQ cert.ker mOut cert.tVal rest := by
+        simp [fgTernMainObjQ]
+      have hproj1_cons : ∀ u : Fin dKer → ℝ,
+          evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).1 u =
+            (if h.all (· == 0) = true then ((fh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) u
+             else ((fh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) u +
+                  ((fh : ℝ) : ℂ) * cExpZ (vecNegZ (kerMulVecZ cert.ker h)) u) +
+            evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).1 u := fun u => by
+        change evalTrigQ ((if h.all (· == 0) then [(kerMulVecZ cert.ker h, fh)]
+          else [(kerMulVecZ cert.ker h, fh), (vecNegZ (kerMulVecZ cert.ker h), fh)]) ++
+          (fgTernProjectQ cert.ker cert.tVal rest).1) u = _
+        rw [evalTrigQ_append]; split_ifs <;> simp [evalTrigQ]
+      have hproj2_cons : ∀ u : Fin dKer → ℝ,
+          evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).2.1 u =
+            (if h.all (· == 0) = true then ((gh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) u
+             else ((gh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) u +
+                  ((gh : ℝ) : ℂ) * cExpZ (vecNegZ (kerMulVecZ cert.ker h)) u) +
+            evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).2.1 u := fun u => by
+        change evalTrigQ ((if h.all (· == 0) then [(kerMulVecZ cert.ker h, gh)]
+          else [(kerMulVecZ cert.ker h, gh), (vecNegZ (kerMulVecZ cert.ker h), gh)]) ++
+          (fgTernProjectQ cert.ker cert.tVal rest).2.1) u = _
+        rw [evalTrigQ_append]; split_ifs <;> simp [evalTrigQ]
+      rw [hmain_cons, Rat.cast_add, mul_add]
+      have hsplit_sum : ∀ (f1 f2 : Fin N → ℂ),
+          (∑ k : Fin N, (f1 k + f2 k)).re = (∑ k : Fin N, f1 k).re + (∑ k : Fin N, f2 k).re := fun f1 f2 => by
+        rw [Finset.sum_add_distrib, Complex.add_re]
+      by_cases hall0 : h.all (· == 0) = true
+      · have hrearr : ∀ k : Fin N,
+            let t := ((k : ℕ) : ℝ) / (N : ℝ)
+            evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).2.1 (uOf t) * (P0 t : ℂ) +
+              evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).1 (uOf t) *
+                ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ) =
+            ((((gh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) (uOf t)) * (P0 t : ℂ) +
+              (((fh : ℝ) : ℂ) * cExpZ (kerMulVecZ cert.ker h) (uOf t)) *
+                ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)) +
+            (evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).2.1 (uOf t) * (P0 t : ℂ) +
+              evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).1 (uOf t) *
+                ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)) := fun k => by
+          dsimp only; rw [hproj1_cons, hproj2_cons, ite_eq_left hall0, ite_eq_left hall0]; ring
+        simp_rw [hrearr]
+        rw [hsplit_sum]
+        simp_rw [hcExp_pos]
+        simp only [hall0, ↓reduceIte]
+        by_cases his : isZeroVecZ (kerMulVecZ cert.ker h) = true
+        · simp only [his, ↓reduceIte, one_mul, Rat.cast_add, Rat.cast_sub, Rat.cast_mul,
+            Rat.cast_natCast] at hpos_le ⊢
+          linarith
+        · simp only [his, Bool.false_eq_true, ↓reduceIte, Rat.cast_zero] at hpos_le ⊢
+          linarith
+      · have hrearr : ∀ k : Fin N,
+            let t := ((k : ℕ) : ℝ) / (N : ℝ)
+            let kh := kerMulVecZ cert.ker h
+            evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).2.1 (uOf t) * (P0 t : ℂ) +
+              evalTrigQ (fgTernProjectQ cert.ker cert.tVal ((h, fh, gh) :: rest)).1 (uOf t) *
+                ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ) =
+            (((((gh : ℝ) : ℂ) * cExpZ kh (uOf t)) * (P0 t : ℂ) +
+              (((fh : ℝ) : ℂ) * cExpZ kh (uOf t)) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)) +
+             ((((gh : ℝ) : ℂ) * cExpZ (vecNegZ kh) (uOf t)) * (P0 t : ℂ) +
+              (((fh : ℝ) : ℂ) * cExpZ (vecNegZ kh) (uOf t)) * ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ))) +
+            (evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).2.1 (uOf t) * (P0 t : ℂ) +
+              evalTrigQ (fgTernProjectQ cert.ker cert.tVal rest).1 (uOf t) *
+                ((P1 t - (cert.tVal : ℝ) * P0 t : ℝ) : ℂ)) := fun k => by
+          dsimp only; rw [hproj1_cons, hproj2_cons, ite_eq_right hall0, ite_eq_right hall0]; ring
+        simp_rw [hrearr]
+        rw [hsplit_sum, hsplit_sum]
+        simp_rw [hcExp_pos, hcExp_neg]
+        by_cases his : isZeroVecZ (kerMulVecZ cert.ker h) = true
+        · simp only [his, hall0, Bool.false_eq_true, ↓reduceIte, Rat.cast_mul, Rat.cast_add,
+            Rat.cast_sub, Rat.cast_natCast, Rat.cast_ofNat] at hpos_le hneg_le ⊢
+          linarith
+        · simp only [his, Bool.false_eq_true, ↓reduceIte, Rat.cast_zero] at hpos_le hneg_le ⊢
+          linarith
+  have hmain_lt0R : (fgTernMainObjQ cert.ker mOut cert.tVal cert.fgTern : ℝ) < 0 :=
+    Rat.cast_lt_zero.mpr hmain_lt0
+  nlinarith
+
+end TheoremKMOut
+
+
 /-! ## §3. Universal Support Deduplication & Profile-Level `SC`/`SCP` Caps (`n = 17..20`, `r = 4..11`) -/
 
 section ProfileCaps

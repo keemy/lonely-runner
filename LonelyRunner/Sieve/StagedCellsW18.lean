@@ -6009,7 +6009,7 @@ theorem tables_17_G_D_forced_all_ok :
     (`D = 1764322560`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `93` primes in `[19..571]`). -/
     theorem lonelyRunnerPosInt_W_17_G_D_forced_p_gt_18 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 1764322560 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -6054,7 +6054,7 @@ theorem tables_17_G_D_forced_all_ok :
         F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
         theorem lonelyRunnerPosInt_W_17_G_D_forced_p_gt_18_of_forced {S₁ : ℕ}
-            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (h2 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 2 ^ 8 ∣ speedProd v)
         (h3 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 3 ^ 4 ∣ speedProd v)
             (hq : ∀ v : Fin 17 → ℕ,
@@ -6098,7 +6098,7 @@ theorem tables_17_G_D_forced_all_ok :
     (`D = 1764322560`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `83` primes in `[163..683]`). -/
     theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_163 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 1764322560 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -6143,7 +6143,7 @@ theorem tables_17_G_D_forced_all_ok :
         F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
         theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_163_of_forced {S₁ : ℕ}
-            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (h2 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 2 ^ 8 ∣ speedProd v)
         (h3 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 3 ^ 4 ∣ speedProd v)
             (hq : ∀ v : Fin 17 → ℕ,
@@ -6187,7 +6187,7 @@ theorem tables_17_G_D_forced_all_ok :
     (`D = 1764322560`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `81` primes in `[211..733]`). -/
     theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_211 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 1764322560 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -6232,7 +6232,7 @@ theorem tables_17_G_D_forced_all_ok :
         F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
         theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_211_of_forced {S₁ : ℕ}
-            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (h2 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 2 ^ 8 ∣ speedProd v)
         (h3 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 3 ^ 4 ∣ speedProd v)
             (hq : ∀ v : Fin 17 → ℕ,
@@ -6276,7 +6276,7 @@ theorem tables_17_G_D_forced_all_ok :
     (`D = 1764322560`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `80` primes in `[257..773]`). -/
     theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_257 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 1764322560 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -6321,7 +6321,7 @@ theorem tables_17_G_D_forced_all_ok :
         F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
 
         theorem lonelyRunnerPosInt_W_17_G_D_forced_p_ge_257_of_forced {S₁ : ℕ}
-            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+            (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (h2 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 2 ^ 8 ∣ speedProd v)
         (h3 : ∀ v : Fin 17 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 3 ^ 4 ∣ speedProd v)
             (hq : ∀ v : Fin 17 → ℕ,
@@ -7760,7 +7760,7 @@ theorem tables_17_G_baseLcm_all_ok :
     (`D = 12252240`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `93` primes in `[23..571]`). -/
     theorem lonelyRunnerPosInt_W_17_G_baseLcm_p_gt_18 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 12252240 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -7808,7 +7808,7 @@ theorem tables_17_G_baseLcm_all_ok :
     (`D = 12252240`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `84` primes in `[163..701]`). -/
     theorem lonelyRunnerPosInt_W_17_G_baseLcm_p_ge_163 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 12252240 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -7856,7 +7856,7 @@ theorem tables_17_G_baseLcm_all_ok :
     (`D = 12252240`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `82` primes in `[211..733]`). -/
     theorem lonelyRunnerPosInt_W_17_G_baseLcm_p_ge_211 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 12252240 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -7904,7 +7904,7 @@ theorem tables_17_G_baseLcm_all_ok :
     (`D = 12252240`, `B_scen = 512.3958`, `B_target = 512.3971`,
     `81` primes in `[257..787]`). -/
     theorem lonelyRunnerPosInt_W_17_G_baseLcm_p_ge_257 {S₁ : ℕ}
-        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17)
+        (hgen : GenumCaps.HasRelationCellCaps 17 GenumCaps.genumCaps17_clean)
 (hD : ∀ v : Fin 17 → ℕ,
           WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → 12252240 ∣ speedProd v)
         (hq : ∀ v : Fin 17 → ℕ,
@@ -7954,10 +7954,10 @@ end Track_17_G_baseLcm
 
 section OrbitAudits
 
-theorem capAudit_17_r4_a5 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 5 = some 0 := by
+theorem capAudit_17_r4_a5 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 5 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a6 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 6 = some 0 := by
+theorem capAudit_17_r4_a6 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 6 = some 0 := by
   decide +kernel
 
 def thmkOrbit_17_r4_a6_0_rows : List (List ℤ) := [[1, 1, 1, 0, 0, 0], [1, -1, 0, 1, 0, 0], [0, 1, 0, 1, 1, 0], [0, 1, 0, 0, -1, 1]]
@@ -7972,40 +7972,40 @@ theorem thmkOrbit_17_r4_a6_1_pivotInv_ok :
     RelationCaps.checkPivotInvQ thmkOrbit_17_r4_a6_1 [0, 1, 2, 3] [[(1 : ℚ) / 8, (1 : ℚ) / 4, (1 : ℚ) / 4, (3 : ℚ) / 8], [(3 : ℚ) / 8, (-1 : ℚ) / 4, (-1 : ℚ) / 4, (1 : ℚ) / 8], [(1 : ℚ) / 2, (0 : ℚ), (0 : ℚ), (-1 : ℚ) / 2], [(1 : ℚ) / 4, (1 : ℚ) / 2, (-1 : ℚ) / 2, (-1 : ℚ) / 4]] = true := by
   decide +kernel
 
-theorem capAudit_17_r4_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 7 = some 0 := by
+theorem capAudit_17_r4_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 7 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 8 = some 0 := by
+theorem capAudit_17_r4_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 8 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 9 = some 0 := by
+theorem capAudit_17_r4_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 9 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 10 = some 0 := by
+theorem capAudit_17_r4_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 10 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a11 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 11 = some 0 := by
+theorem capAudit_17_r4_a11 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 11 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a12 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 12 = some 0 := by
+theorem capAudit_17_r4_a12 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 12 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a13 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 13 = some 0 := by
+theorem capAudit_17_r4_a13 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 13 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a14 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 14 = some 0 := by
+theorem capAudit_17_r4_a14 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 14 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a15 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 15 = some 0 := by
+theorem capAudit_17_r4_a15 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 15 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a16 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 16 = some 0 := by
+theorem capAudit_17_r4_a16 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 16 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r4_a17 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 4 17 = some 0 := by
+theorem capAudit_17_r4_a17 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 4 17 = some 0 := by
   decide +kernel
 
-theorem capAudit_17_r5_a6 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 6 = some 0 := by
+theorem capAudit_17_r5_a6 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 6 = some 0 := by
   decide +kernel
 
 def thmkOrbit_17_r5_a6_0_rows : List (List ℤ) := [[1, 1, 1, 0, 0, 0], [1, -1, 0, 1, 0, 0], [0, 1, 0, 1, 1, 0], [0, 1, 0, 0, -1, 1], [1, 1, 0, 1, -1, -1]]
@@ -8020,7 +8020,7 @@ theorem thmkOrbit_17_r5_a6_1_pivotInv_ok :
     RelationCaps.checkPivotInvQ thmkOrbit_17_r5_a6_1 [0, 1, 2, 3, 4] [[(4 : ℚ) / 13, (3 : ℚ) / 13, (3 : ℚ) / 13, (1 : ℚ) / 13, (2 : ℚ) / 13], [(6 : ℚ) / 13, (-2 : ℚ) / 13, (-2 : ℚ) / 13, (-5 : ℚ) / 13, (3 : ℚ) / 13], [(3 : ℚ) / 13, (-1 : ℚ) / 13, (-1 : ℚ) / 13, (4 : ℚ) / 13, (-5 : ℚ) / 13], [(2 : ℚ) / 13, (8 : ℚ) / 13, (-5 : ℚ) / 13, (-6 : ℚ) / 13, (1 : ℚ) / 13], [(-1 : ℚ) / 13, (-4 : ℚ) / 13, (9 : ℚ) / 13, (3 : ℚ) / 13, (-7 : ℚ) / 13]] = true := by
   decide +kernel
 
-theorem capAudit_17_r5_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 7 = some 0 := by
+theorem capAudit_17_r5_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 7 = some 963 := by
   decide +kernel
 
 def thmkOrbit_17_r5_a7_0_rows : List (List ℤ) := [[1, 1, 1, 0, 0, 0, 0], [1, 0, 0, 1, 1, 0, 0], [1, 0, 0, 0, -1, 1, 0], [1, 0, -1, 0, 0, -1, 0], [0, 1, -1, -1, 0, 1, 1]]
@@ -8035,49 +8035,49 @@ theorem thmkOrbit_17_r5_a7_1_pivotInv_ok :
     RelationCaps.checkPivotInvQ thmkOrbit_17_r5_a7_1 [0, 1, 2, 3, 4] [[(0 : ℚ), (1 : ℚ), (-1 : ℚ), (-1 : ℚ), (3 : ℚ)], [(0 : ℚ), (0 : ℚ), (0 : ℚ), (0 : ℚ), (1 : ℚ)], [(1 : ℚ), (-1 : ℚ), (1 : ℚ), (1 : ℚ), (-4 : ℚ)], [(0 : ℚ), (0 : ℚ), (1 : ℚ), (1 : ℚ), (-2 : ℚ)], [(0 : ℚ), (0 : ℚ), (0 : ℚ), (-1 : ℚ), (1 : ℚ)]] = true := by
   decide +kernel
 
-theorem capAudit_17_r5_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 8 = some 960 := by
+theorem capAudit_17_r5_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 8 = some 960 := by
   decide +kernel
 
-theorem capAudit_17_r5_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 9 = some 1149 := by
+theorem capAudit_17_r5_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 9 = some 1149 := by
   decide +kernel
 
-theorem capAudit_17_r5_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 10 = some 1399 := by
+theorem capAudit_17_r5_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 10 = some 1399 := by
   decide +kernel
 
-theorem capAudit_17_r5_a11 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 11 = some 1599 := by
+theorem capAudit_17_r5_a11 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 11 = some 1599 := by
   decide +kernel
 
-theorem capAudit_17_r5_a12 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 12 = some 1599 := by
+theorem capAudit_17_r5_a12 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 12 = some 1599 := by
   decide +kernel
 
-theorem capAudit_17_r5_a13 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 13 = some 1599 := by
+theorem capAudit_17_r5_a13 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 13 = some 1599 := by
   decide +kernel
 
-theorem capAudit_17_r5_a14 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 14 = some 1672 := by
+theorem capAudit_17_r5_a14 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 14 = some 1672 := by
   decide +kernel
 
-theorem capAudit_17_r5_a15 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 15 = some 1819 := by
+theorem capAudit_17_r5_a15 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 15 = some 1819 := by
   decide +kernel
 
-theorem capAudit_17_r5_a16 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 16 = some 1938 := by
+theorem capAudit_17_r5_a16 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 16 = some 1938 := by
   decide +kernel
 
-theorem capAudit_17_r5_a17 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 5 17 = some 2085 := by
+theorem capAudit_17_r5_a17 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 5 17 = some 2085 := by
   decide +kernel
 
-theorem capAudit_17_r6_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 6 7 = some 5364 := by
+theorem capAudit_17_r6_a7 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 6 7 = some 5364 := by
   decide +kernel
 
-theorem capAudit_17_r6_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 6 8 = some 9499 := by
+theorem capAudit_17_r6_a8 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 6 8 = some 9499 := by
   decide +kernel
 
-theorem capAudit_17_r6_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 6 9 = some 21999 := by
+theorem capAudit_17_r6_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 6 9 = some 21999 := by
   decide +kernel
 
-theorem capAudit_17_r6_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 6 10 = some 41999 := by
+theorem capAudit_17_r6_a10 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 6 10 = some 41999 := by
   decide +kernel
 
-theorem capAudit_17_r7_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17 7 9 = some 249999 := by
+theorem capAudit_17_r7_a9 : GenumCaps.cellMaxg? GenumCaps.genumCaps17_clean 7 9 = some 249999 := by
   decide +kernel
 
 /- Total representative surviving-orbit pivot-inverse audits verified at `n = 17`: `6`. -/
