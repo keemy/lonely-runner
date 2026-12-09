@@ -131,3 +131,37 @@ python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000
 | `top` | `k=19 p=701` (`2,2`, `1k/1M`) | `gate-c1v4` | `TIMEOUT` 12.01s (n=5.36M, l1=0) | `TIMEOUT` 12.32s (n=76.54M, l1=0) | - | - | `13.9×` GPU/CPU node rate |
 
 Details: [`ideas/RESULTS_silver_tree_pure.md`](RESULTS_silver_tree_pure.md), [`ideas/RESULTS_silver_hybrid.md`](RESULTS_silver_hybrid.md), [`ideas/RESULTS_silver_top_pruning.md`](RESULTS_silver_top_pruning.md).
+
+---
+
+## 6. Integrated Post-Turbo Head-to-Head Results (`520c685` + `f942fde` + `88c8b13`)
+
+After landing all four speedup workers on `main` (`f2ca386` `bounds-genum-k19-k21`, `520c685` `hybrid-tree-fleet`, `f942fde` `cpu-wgain-avx2-turbo`, `88c8b13` `gpu-kernel-turbo` — **`84/84`** `cargo test --release` PASS across all 3 binaries, `0` warnings), we re-ran:
+```bash
+python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000
+```
+
+| Regime | Case (`k, p, steps, slice`) | `lr-solver` CPU (4T) | `lr-solver` GPU (4T+Metal) | `lr_tree_pure` (4T) | `lr_hybrid` (4T) | Cumulative Gain vs Pre-Port Baseline |
+|---|---|---|---|---|---|---|
+| `tree-pure` | `k=19 p=31` (`2^6`, `full`) | `TIMEOUT` 12.00s (n=3, l1=1) | `TIMEOUT` 12.00s (n=151, l1=1) | `TIMEOUT` 12.00s (n=8.48M, l1=740.7k) | - | `740.7k` Burnside orbits + `--shard`/`l1_hash` |
+| `tree-pure` | **`k=19 p=37`** (`2^4`, `full`) | `TIMEOUT` 12.00s (n=1, l1=1) | `TIMEOUT` 12.00s (n=1, l1=1) | **`TIGHT` 1.97s** (n=1.84M, l1=905) | - | **`TIMEOUT` → `1.97s` exact Silver trace** |
+| `tree-pure` | `k=19 p=53` (`2^4`, `full`) | `SURVIVOR` 1.35s (n=27, l1=1) | `SURVIVOR` 2.45s (n=10.2k, l1=4) | `TIMEOUT` 12.01s (n=36.57M, l1=60) | - | `36.6M` canonical-tree nodes |
+| `tree-pure` | `k=19 p=71` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=538, l1=1.4k) | `TIMEOUT` 12.00s (n=93.9k, l1=1.3k) | `TIMEOUT` 12.01s (n=42.06M, l1=15.8k) | - | `42.1M` canonical-tree nodes |
+| `tree-pure` | `k=19 p=73` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=607, l1=1.8k) | `TIMEOUT` 12.00s (n=72.6k, l1=1.9k) | `TIMEOUT` 12.01s (n=29.59M, l1=20.8k) | - | `29.6M` canonical-tree nodes |
+| `hybrid` | `k=18 p=127` (`2^4`, `full`) | `SURVIVOR` 1.49s (n=1.1k, l1=23.1k) | `SURVIVOR` 7.88s (n=4.26M, l1=841) | - | **`TIMEOUT` 12.01s (n=5.73M, l1=2.47M)** | **`1.78×` `lr_hybrid` L1 vs initial port** |
+| `hybrid` | `k=19 p=127` (`2^4`, `full`) | `SURVIVOR` 1.29s (n=2.0k, l1=9.1k) | `TIMEOUT` 12.00s (n=4.21M, l1=39.5k) | - | **`TIMEOUT` 12.01s (n=3.80M, l1=1.74M)** | **`1.72×` `lr_hybrid` L1 vs initial port** |
+| `hybrid` | `k=19 p=151` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=445.6k, l1=1.44M) | `TIMEOUT` 18.06s (lp=0, l1=0) | - | **`TIMEOUT` 12.00s (n=8.18M, l1=6.21M)** | **`4.31×` L1 vs CPU (`1.58×` vs initial)** |
+| `hybrid` | `k=19 p=173` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=268.9k, l1=1.26M) | `TIMEOUT` 15.65s (n=5.33M, l1=1.24M) | - | **`TIMEOUT` 12.01s (n=5.37M, l1=5.65M)** | **`4.48×` L1 vs CPU (`1.70×` vs initial)** |
+| `hybrid` | `k=19 p=211` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=2.00M, l1=4.93M) | `TIMEOUT` 18.06s (lp=0, l1=0) | - | **`TIMEOUT` 12.00s (n=6.60M, l1=9.24M)** | **`1.87×` L1 vs CPU (`1.45×` vs initial)** |
+| `gate-block` | `k=19 p=313` (`2,2`, `0/4096`) | `TIMEOUT` 12.00s (n=11.86M, l1=1.18M) | **`TIMEOUT` 12.00s (n=109.46M, l1=9.89M)** | - | - | **`2.64×` GPU L1/s** (`5.12M/16.4s → 9.89M/12s`) |
+| `gate-block` | `k=19 p=331` (`2,2`, `0/4096`) | `TIMEOUT` 12.00s (n=11.99M, l1=786.7k) | **`TIMEOUT` 14.10s (n=164.13M, l1=5.03M)** | - | - | **`1.98×` GPU L1/s** (`3.06M/16.9s → 5.03M/14.1s`) |
+| `gate-block` | `k=19 p=373` (`2,2`, `0/2048`) | `TIMEOUT` 12.00s (n=20.67M, l1=68.3k) | **`TIMEOUT` 12.69s (n=229.44M, l1=376.6k)** | - | - | **`1.44×` GPU L1/s, `1.38×` GPU n/s** |
+| `gate-block` | `k=19 p=461` (`2,2`, `0/2048`) | `TIMEOUT` 12.00s (n=28.83M, l1=76.7k) | **`TIMEOUT` 12.01s (n=185.28M, l1=217.6k)** | - | - | **`1.58×` GPU L1/s, `1.39×` GPU n/s** |
+| `top` | `k=17 p=449` (`2,2`, `0/128`) | `TIMEOUT` 12.01s (n=30.13M, l1=354) | **`TIMEOUT` 12.01s (n=210.22M, l1=113)** | - | - | **`1.45×` GPU n/s (`7.0×` GPU/CPU)** |
+| `top` | `k=17 p=571` (`2,2`, `100/8192`) | `TIMEOUT` 12.01s (n=16.27M, l1=0) | **`TIMEOUT` 12.13s (n=128.36M, l1=0)** | - | - | **`1.33×` GPU n/s (`7.8×` GPU/CPU)** |
+| `top` | `k=18 p=557` (`2,2`, `100/16384`) | `TIMEOUT` 12.01s (n=6.95M, l1=0) | **`TIMEOUT` 12.89s (n=181.79M, l1=0)** | - | - | **`1.66×` GPU n/s (`24.4×` GPU/CPU)** |
+| `top` | **`k=18 p=661`** (`2,2`, `50k/1M`) | `TIMEOUT` 12.00s (n=5.59M, l1=0) | **`EMPTY` 3.73s (n=38.74M, l1=0)** | - | - | **`8.85s → 3.73s` (`2.37×` wall), `-44.1%` nodes!** |
+| `top` | `k=19 p=661` (`2,2`, `1k/1M`) | `TIMEOUT` 12.01s (n=4.19M, l1=0) | **`TIMEOUT` 12.17s (n=120.86M, l1=0)** | - | - | **`1.35×` GPU n/s (`28.5×` GPU/CPU)** |
+| `top` | `k=19 p=701` (`2,2`, `1k/1M`) | `TIMEOUT` 12.00s (n=5.03M, l1=0) | **`TIMEOUT` 12.20s (n=121.60M, l1=0)** | - | - | **`1.36×` GPU n/s (`23.8×` GPU/CPU)** |
+
+Details: [`ideas/RESULTS_hybrid_tree_fleet.md`](RESULTS_hybrid_tree_fleet.md), [`ideas/RESULTS_gpu_kernel_turbo.md`](RESULTS_gpu_kernel_turbo.md), [`ideas/RESULTS_cpu_wgain_turbo.md`](RESULTS_cpu_wgain_turbo.md), [`ideas/RESULTS_bounds_k19_k21_turbo.md`](RESULTS_bounds_k19_k21_turbo.md).
