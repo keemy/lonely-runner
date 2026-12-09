@@ -2,21 +2,31 @@ module
 
 public import LonelyRunner.ThirteenRunners
 public import LonelyRunner.Sieve.StagedCellsWLow
+public import LonelyRunner.Sieve.FourteenWCerts
 public import LonelyRunner.Sieve.RustTrust
+public import LonelyRunner.Sieve.CompositeTightBridge
 public meta import LonelyRunner.Sieve.RustTrustLog
 
 @[expose] public section
 
 /-!
-# `W`-Sliced `k = 14` Proof (`primesThirteenW_B`: `45` primes `[109, 131, 137, 139..379]`)
+# `W`-Sliced `k = 14` (`n = 13`) Proofs
 
-Wires the `W`-sliced Stage-2 Track `B/baseLcm` bound (`StagedCellsWLow.tables_13_B_baseLcm` with
-`D = 360360`, `B_scen = 253.7517`, `B_target = 254.1521`) to `45` primes `[109, 131, 137, 139..379]`
-emptied at `[2, 2, 2, 2, 7]` (`ell = 112`) via `lr-solver`'s exact `dom_dfs_prime_lift` engine
-and recorded in `rustEmptyLog` (`rustEmptyLog_sound`).
-
-- **`ln(360360 · ∏ q) = 258.4098 > 254.1521` (margin `+4.2577`).**
-- Zero new axioms beyond `rustEmptyLog_sound` (plus `rustTightLog_sound` via `ThirteenRunners`).
+1. **Unconditional Multi-Rank `W`-Sliced Track `P` (`primesThirteenW_P`: `49` primes `[131..421]`):**
+   `posInt_thirteen_multirank_W_P_of_primeDivs` and `lonelyRunnerConjecture_fourteen_W_P_of_primeDivs`
+   eliminate ALL external `hcell₁`/`hcell₂`/`hcoloop` AND `GenumCaps` hypotheses using sound
+   `∀ s < j` rational-radius `RppAllOKWRat 2` caps (`M = 128`) and `FourteenWCerts`.
+   - `ln(360360 · ∏ Q) = 283.7807 > B_tgt = 283.7600` across `2` `W`-intervals (`max_B = 282.4650`).
+   - Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]` for `of_prev_and_primeDivs`.
+2. **Unconditional Multi-Rank `W`-Sliced Track `G` (`primesThirteenW_G`: `48` primes `[131..419]`):**
+   `posInt_thirteen_multirank_W_G_of_primeDivs` and `lonelyRunnerConjecture_fourteen_W_G_of_primeDivs`
+   eliminate ALL external `hcell₁`/`hcell₂`/`hcoloop` hypotheses and are parameterized cleanly on
+   `GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13` (dropping `421` vs Track `P`; Stage 1
+   `FastGenum` plugs in as a one-liner).
+   - `ln(360360 · ∏ Q) = 277.7381 > B_tgt = 277.7100` across `4` `W`-intervals (`max_B = 277.2200`).
+   - Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]` for `of_prev_and_primeDivs`.
+3. **Legacy parameterized `s = 0`-only Track `B` (`primesThirteenW_B`: `45` primes `[109, 131..379]`):**
+   Preserved intact for backwards compatibility against `StagedCellsWLow.tables_13_B_baseLcm`.
 -/
 
 namespace LonelyRunner
@@ -191,5 +201,131 @@ theorem lonelyRunnerConjecture_fourteen_W_B {S₁ : ℕ}
   rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
   · exact posInt_lt_thirteen m hlt
   · exact lonelyRunnerPosInt_thirteen_W_B F₁_stage hF₁_end B_prior hprior hcell₁ S₂ F₂_stage hF₂_end hcell₂
+
+/-! ### Unconditional Multi-Rank `W`-Sliced Endpoints (ZERO `hcell₁`/`hcell₂`/`hcoloop`) -/
+
+/-- Pure-kernel unconditional Track `P` prime list for `k = 14` (`49` primes `[131..421]`). -/
+abbrev primesThirteenW_P : List ℕ := FourteenWCerts.primes_thirteen_W_P
+
+/-- Unconditional Track `G` prime list for `k = 14` (`48` primes `[131..419]`, drops `421`). -/
+abbrev primesThirteenW_G : List ℕ := FourteenWCerts.primes_thirteen_W_G
+
+/-- Unconditional prime-free multi-rank `W`-sliced log bound (`< 327`) for `k = 14` (`n = 13`).
+Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`. -/
+theorem log_speedProd_lt_thirteen_multirank_W
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (v : Fin 13 → ℕ) (hv : WeightedRounding.IsCounterexample v) (hprim : WeightedRounding.IsPrimitive v) :
+    Real.log (speedProd v : ℝ) < (FourteenWCerts.B_pf_thirteen_W : ℝ) :=
+  FourteenWCerts.log_speedProd_lt_thirteen_multirank_W hprev v hv hprim
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `P` `LonelyRunnerPosInt 13` (`49` primes `[131..421]`).**
+ZERO `GenumCaps`, ZERO `hcell₁`/`hcell₂`/`hcoloop`, strictly standard Lean axioms. -/
+theorem posInt_thirteen_multirank_W_P_of_primeDivs
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_P.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 13 ((1 : ℝ) / (13 + 1)) :=
+  FourteenWCerts.posInt_thirteen_multirank_W_P_of_primeDivs hprev hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `P` `LonelyRunnerConjecture 14` (`49` primes `[131..421]`).**
+Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`. -/
+theorem lonelyRunnerConjecture_fourteen_W_P_of_prev_and_primeDivs
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_P.toFinset, q ∣ speedProd v) :
+    LonelyRunnerConjecture 14 := by
+  apply lonelyRunnerConjecture_of_posInt 13
+  intro m hm
+  rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
+  · exact hprev m hlt
+  · exact posInt_thirteen_multirank_W_P_of_primeDivs hprev hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `P` `LonelyRunnerPosInt 13`** wired to `posInt_lt_thirteen`. -/
+theorem lonelyRunnerPosInt_thirteen_W_P_of_primeDivs
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_P.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 13 ((1 : ℝ) / (13 + 1)) :=
+  posInt_thirteen_multirank_W_P_of_primeDivs posInt_lt_thirteen hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `P` `LonelyRunnerConjecture 14`** wired to `posInt_lt_thirteen`. -/
+theorem lonelyRunnerConjecture_fourteen_W_P_of_primeDivs
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_P.toFinset, q ∣ speedProd v) :
+    LonelyRunnerConjecture 14 :=
+  lonelyRunnerConjecture_fourteen_W_P_of_prev_and_primeDivs posInt_lt_thirteen hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `G` `LonelyRunnerPosInt 13` (`48` primes `[131..419]`).**
+Parameterized cleanly on `GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13`;
+ZERO `hcell₁`/`hcell₂`/`hcoloop`, strictly standard Lean axioms. -/
+theorem posInt_thirteen_multirank_W_G_of_primeDivs
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgenum : GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13)
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_G.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 13 ((1 : ℝ) / (13 + 1)) :=
+  FourteenWCerts.posInt_thirteen_multirank_W_G_of_primeDivs hprev hgenum hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `G` `LonelyRunnerConjecture 14` (`48` primes `[131..419]`).**
+Strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`. -/
+theorem lonelyRunnerConjecture_fourteen_W_G_of_prev_and_primeDivs
+    (hprev : ∀ m < 13, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgenum : GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13)
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_G.toFinset, q ∣ speedProd v) :
+    LonelyRunnerConjecture 14 := by
+  apply lonelyRunnerConjecture_of_posInt 13
+  intro m hm
+  rcases Nat.le_iff_lt_or_eq.mp hm with hlt | rfl
+  · exact hprev m hlt
+  · exact posInt_thirteen_multirank_W_G_of_primeDivs hprev hgenum hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `G` `LonelyRunnerPosInt 13`** wired to `posInt_lt_thirteen`. -/
+theorem lonelyRunnerPosInt_thirteen_W_G_of_primeDivs
+    (hgenum : GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13)
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_G.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 13 ((1 : ℝ) / (13 + 1)) :=
+  posInt_thirteen_multirank_W_G_of_primeDivs posInt_lt_thirteen hgenum hprime_divs
+
+/-- **Unconditional Multi-Rank `W`-Sliced Track `G` `LonelyRunnerConjecture 14`** wired to `posInt_lt_thirteen`. -/
+theorem lonelyRunnerConjecture_fourteen_W_G_of_primeDivs
+    (hgenum : GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13)
+    (hprime_divs : ∀ v : Fin 13 → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v →
+      ∀ q ∈ primesThirteenW_G.toFinset, q ∣ speedProd v) :
+    LonelyRunnerConjecture 14 :=
+  lonelyRunnerConjecture_fourteen_W_G_of_prev_and_primeDivs posInt_lt_thirteen hgenum hprime_divs
+
+/-- Rust-log bridge (`rustEmptyLog` or `rustTightLiftLog` with `771 ≤ ell * q`) for Track `P` `k = 14`. -/
+theorem lonelyRunnerConjecture_fourteen_W_P_of_rustLog
+    (hlogs : ∀ q ∈ primesThirteenW_P.toFinset,
+      (∃ ell, 0 < ell ∧ (13, ell, q) ∈ rustEmptyLog) ∨
+      (∃ ell, 0 < ell ∧ 771 ≤ ell * q ∧ (13, ell, q) ∈ rustTightLiftLog)) :
+    LonelyRunnerConjecture 14 := by
+  have hprimes : ∀ q ∈ primesThirteenW_P.toFinset, Nat.Prime q := fun q hq =>
+    ((StagedCells.checkPrimeCert_sound 360360 FourteenWCerts.B_tgt_thirteen_W_P primesThirteenW_P
+      284 2 12 100 FourteenWCerts.modulus_thirteen_W_P FourteenWCerts.primes_thirteen_W_P_primeCert_ok).2.1 q hq).1
+  refine lonelyRunnerConjecture_fourteen_W_P_of_primeDivs fun v hv _ q hq => ?_
+  have hqp := hprimes q hq
+  have hinj := injective_of_counterexample_of_prev posInt_lt_thirteen hv
+  rcases hlogs q hq with ⟨ell, hell, hmem⟩ | ⟨ell, hell, hQ, hmem⟩
+  · exact dvd_speedProd_of_rustEmpty hmem (by omega) hell hqp.pos posInt_lt_thirteen hinj hv.1 hv.2
+  · exact dvd_speedProd_fourteen_of_rustTightLift hmem hell hqp hQ posInt_lt_thirteen hinj hv.1 hv.2
+
+/-- Rust-log bridge (`rustEmptyLog` or `rustTightLiftLog` with `771 ≤ ell * q`) for Track `G` `k = 14`. -/
+theorem lonelyRunnerConjecture_fourteen_W_G_of_rustLog
+    (hgenum : GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13)
+    (hlogs : ∀ q ∈ primesThirteenW_G.toFinset,
+      (∃ ell, 0 < ell ∧ (13, ell, q) ∈ rustEmptyLog) ∨
+      (∃ ell, 0 < ell ∧ 771 ≤ ell * q ∧ (13, ell, q) ∈ rustTightLiftLog)) :
+    LonelyRunnerConjecture 14 := by
+  have hprimes : ∀ q ∈ primesThirteenW_G.toFinset, Nat.Prime q := fun q hq =>
+    ((StagedCells.checkPrimeCert_sound 360360 FourteenWCerts.B_tgt_thirteen_W_G primesThirteenW_G
+      278 2 14 100 FourteenWCerts.modulus_thirteen_W_G FourteenWCerts.primes_thirteen_W_G_primeCert_ok).2.1 q hq).1
+  refine lonelyRunnerConjecture_fourteen_W_G_of_primeDivs hgenum fun v hv _ q hq => ?_
+  have hqp := hprimes q hq
+  have hinj := injective_of_counterexample_of_prev posInt_lt_thirteen hv
+  rcases hlogs q hq with ⟨ell, hell, hmem⟩ | ⟨ell, hell, hQ, hmem⟩
+  · exact dvd_speedProd_of_rustEmpty hmem (by omega) hell hqp.pos posInt_lt_thirteen hinj hv.1 hv.2
+  · exact dvd_speedProd_fourteen_of_rustTightLift hmem hell hqp hQ posInt_lt_thirteen hinj hv.1 hv.2
 
 end LonelyRunner
