@@ -97,3 +97,37 @@ Production `lr-solver` flags: `LR_ORDERLY=5 LR_ORDERLY_LEAF=1 LR_WSHIFT=1 LR_WGA
 3. **Regime (c)–(d) `gate-block` & `top` (`silver-top-pruning` target):**
    - Our Metal GPU already delivers **6×–15.6×** node-rate throughput over 4T CPU (`k=18 p=661` closes `EMPTY` in `8.85s` on Metal GPU vs 4T CPU timeout at `6.46M` nodes), and **5×–8×** L1 cover throughput on `gate-block` (`p = 313, 331, 373`).
    - **Target:** Port any `sbdd4` weighted-gain / `prune_E` candidate-elimination / `BLOCK=1` subcover-routing improvements that beat our current `LR_WGAIN=4 + LR_ORDERLY=5 + Metal` baseline, and re-run `python3 scripts/bench_vs_silver.py` to verify exact verdict & `l1_hash` parity and wall-time speedup.
+
+---
+
+## 5. Post-Port Head-to-Head Results (`lr-solver` + `lr_tree_pure` + `lr_hybrid`)
+
+After landing all three Silver porting workers on `main` (`3ea3b9e` `lr_tree_pure`, `426386c` `lr_hybrid`, `c1afdfc` `silver-top-pruning` — `82/82` `cargo test --release` PASS across all 3 binaries), we re-ran:
+```bash
+python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000
+```
+
+| Regime | Case (`k, p, steps, slice`) | Silver `k18` Ref | `lr-solver` CPU (4T) | `lr-solver` GPU (4T+Metal) | `lr_tree_pure` (4T) | `lr_hybrid` (4T) | Post-Port Highlight |
+|---|---|---|---|---|---|---|---|
+| `tree-pure` | `k=19 p=31` (`2^6`, `full`) | `tree-pure` | `TIMEOUT` 12.00s (n=3, l1=1) | `TIMEOUT` 12.00s (n=151, l1=1) | `TIMEOUT` 12.00s (n=8.96M, l1=740.7k) | - | `740.7k` `2q` Burnside orbits (`d=3`) |
+| `tree-pure` | **`k=19 p=37`** (`2^4`, `full`) | `tree-pure` (16,156w/905orb) | `TIMEOUT` 12.00s (n=1, l1=1) | `TIMEOUT` 12.00s (n=1, l1=1) | **`TIGHT` 1.88s** (n=1.84M, l1=905) | - | **Full closure; exact Silver trace** |
+| `tree-pure` | `k=19 p=53` (`2^4`, `full`) | `tree-pure` | `SURVIVOR` 1.30s (n=27, l1=1) | `SURVIVOR` 2.23s (n=10.3k, l1=4) | `TIMEOUT` 12.01s (n=55.69M, l1=60) | - | `55.7M` canonical-tree nodes (`d<=5`) |
+| `tree-pure` | `k=19 p=71` (`2^4`, `full`) | `tree-pure` | `TIMEOUT` 12.00s (n=599, l1=1.6k) | `TIMEOUT` 12.00s (n=94.8k, l1=1.6k) | `TIMEOUT` 12.01s (n=70.09M, l1=15.8k) | - | `70.1M` canonical-tree nodes (`d<=6`) |
+| `tree-pure` | `k=19 p=73` (`2^4`, `full`) | `tree-pure` | `TIMEOUT` 12.00s (n=633, l1=1.9k) | `TIMEOUT` 12.00s (n=84.9k, l1=2.1k) | `TIMEOUT` 12.04s (n=61.90M, l1=20.8k) | - | `61.9M` canonical-tree nodes (`d<=6`) |
+| `hybrid` | `k=18 p=127` (`2^4`, `full`) | - | `SURVIVOR` 1.37s (n=1.1k, l1=23.1k) | `SURVIVOR` 2.02s (n=4.26M, l1=844) | - | `TIMEOUT` 12.00s (n=3.76M, l1=1.39M) | `0` non-tight surv through `2^6` |
+| `hybrid` | `k=19 p=127` (`2^4`, `full`) | `hybrid` | `SURVIVOR` 1.20s (n=2.0k, l1=9.1k) | `TIMEOUT` 18.19s (lp=0, l1=0) | - | `TIMEOUT` 12.00s (n=2.38M, l1=1.01M) | `0` non-tight surv through `2^6` |
+| `hybrid` | `k=19 p=151` (`2^4`, `full`) | `hybrid` | `TIMEOUT` 12.00s (n=446.7k, l1=1.45M) | `TIMEOUT` 17.98s (n=63.42M, l1=1.46M) | - | `TIMEOUT` 12.00s (n=10.80M, l1=3.94M) | **`24.2×` node / `2.72×` L1 vs CPU** |
+| `hybrid` | `k=19 p=173` (`2^4`, `full`) | `hybrid` | `TIMEOUT` 12.00s (n=285.3k, l1=1.32M) | `TIMEOUT` 18.18s (lp=0, l1=0) | - | `TIMEOUT` 12.00s (n=4.61M, l1=3.33M) | **`16.2×` node / `2.52×` L1 vs CPU** |
+| `hybrid` | `k=19 p=211` (`2^4`, `full`) | `hybrid` | `TIMEOUT` 12.00s (n=2.11M, l1=5.28M) | `TIMEOUT` 18.10s (lp=0, l1=0) | - | `TIMEOUT` 12.00s (n=10.80M, l1=6.38M) | **`5.1×` node / `1.21×` L1 vs CPU** |
+| `gate-block` | `k=19 p=313` (`2,2`, `0/4096`) | `gate-block-accel` (`8.84B`) | `TIMEOUT` 12.00s (n=12.42M, l1=1.22M) | `TIMEOUT` 15.12s (n=140.96M, l1=8.62M) | - | - | **GPU L1 `5.12M→8.62M` (`+82%` L1/s)** |
+| `gate-block` | `k=19 p=331` (`2,2`, `0/4096`) | `gate-block-accel` (`1.66B`) | `TIMEOUT` 12.00s (n=12.54M, l1=846.9k) | `TIMEOUT` 15.68s (n=174.36M, l1=4.56M) | - | - | **GPU L1 `3.06M→4.56M` (`+61%` L1/s)** |
+| `gate-block` | `k=19 p=373` (`2,2`, `0/2048`) | `gate-block` | `TIMEOUT` 12.00s (n=22.15M, l1=76.7k) | `TIMEOUT` 13.09s (n=168.39M, l1=288.0k) | - | - | **CPU L1 `29.6k→76.7k` (`2.59×`)** |
+| `gate-block` | `k=19 p=461` (`2,2`, `0/2048`) | `gate-block` | `TIMEOUT` 12.01s (n=33.12M, l1=131.2k) | `TIMEOUT` 12.44s (n=145.80M, l1=212.7k) | - | - | **GPU L1 `162.4k→212.7k` (`+49%` L1/s)** |
+| `top` | `k=17 p=449` (`2,2`, `0/128`) | - | `TIMEOUT` 12.01s (n=30.82M, l1=364) | `TIMEOUT` 12.06s (n=121.04M, l1=295) | - | - | **CPU L1 `175→364`, GPU L1 `76→295`** |
+| `top` | `k=17 p=571` (`2,2`, `100/8192`) | - | `TIMEOUT` 12.01s (n=19.18M, l1=0) | `TIMEOUT` 12.00s (n=104.08M, l1=0) | - | - | `5.4×` GPU/CPU (`1.75×` CPU on `sd=4`) |
+| `top` | `k=18 p=557` (`2,2`, `100/16384`) | - | `TIMEOUT` 12.00s (n=7.37M, l1=0) | `TIMEOUT` 12.77s (n=124.11M, l1=0) | - | - | `15.8×` GPU/CPU node rate |
+| `top` | **`k=18 p=661`** (`2,2`, `50k/1M`) | - | `TIMEOUT` 12.01s (n=6.12M, l1=0) | **`EMPTY` 5.71s** (n=42.47M, l1=0) | - | - | **`8.85s → 5.71s` (`1.55×`), `-38.7%` nodes** |
+| `top` | `k=19 p=661` (`2,2`, `1k/1M`) | `gate-clean` | `TIMEOUT` 12.00s (n=4.51M, l1=0) | `TIMEOUT` 12.10s (n=77.04M, l1=0) | - | - | `17.0×` GPU/CPU node rate |
+| `top` | `k=19 p=701` (`2,2`, `1k/1M`) | `gate-c1v4` | `TIMEOUT` 12.01s (n=5.36M, l1=0) | `TIMEOUT` 12.32s (n=76.54M, l1=0) | - | - | `13.9×` GPU/CPU node rate |
+
+Details: [`ideas/RESULTS_silver_tree_pure.md`](RESULTS_silver_tree_pure.md), [`ideas/RESULTS_silver_hybrid.md`](RESULTS_silver_hybrid.md), [`ideas/RESULTS_silver_top_pruning.md`](RESULTS_silver_top_pruning.md).
