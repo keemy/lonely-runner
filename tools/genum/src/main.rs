@@ -89,6 +89,13 @@ fn format_thmk_cert_json(cert: &ThmKCert, avg: &Ratio) -> String {
     )
 }
 
+/// `find_thmk_cert` proves Theorem K for `n = a` (`mOut = n - a = 0` outside runners).
+/// Applying it when `a < n` (`mOut > 0`) is unsound because the `n - a` outside runners
+/// are not accounted for by `checkThmKCert`.
+pub fn thmk_n_eq_a_sound(n: usize, a: usize) -> bool {
+    a == n
+}
+
 fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u64) {
     let t0 = Instant::now();
     let res = run_cell(&EnumConfig {
@@ -108,13 +115,14 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
         by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
     }
 
+    let effective_thmk = job.run_thmk && thmk_n_eq_a_sound(n, job.a);
     let maxg_pre_thmk = res.max_g_found as u64;
     let mut thmk_all_ok = true;
     let mut max_unrefuted: u64 = 0;
     let mut orbit_jsons = Vec::new();
     for (_sig, lats) in &by_orbit {
         let rep = lats[0];
-        if job.run_thmk {
+        if effective_thmk {
             match find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, job.a) {
                 Ok((cert, avg)) => {
                     orbit_jsons.push(format!(
@@ -150,7 +158,7 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
             Some(sc) => raw_cap.min(sc),
             None => raw_cap,
         }
-    } else if job.run_thmk {
+    } else if effective_thmk {
         if thmk_all_ok {
             let raw_cap = job.g_min - 1;
             match job.sc_cap_fallback {
@@ -192,7 +200,7 @@ fn run_and_serialize_cell(n: usize, job: &CellJob, threads: usize) -> (String, u
         by_orbit.len(),
         maxg_pre_thmk,
         maxg_final,
-        job.run_thmk && thmk_all_ok && !by_orbit.is_empty(),
+        effective_thmk && thmk_all_ok && !by_orbit.is_empty(),
         dt,
         digest,
         orbit_jsons.join(", ")
@@ -455,12 +463,19 @@ fn main() {
             for lat in &res.distinct_lattices {
                 by_orbit.entry(lat.orbit_sig.clone()).or_default().push(lat);
             }
+            let effective_thmk = run_thmk && thmk_n_eq_a_sound(n, a);
+            if run_thmk && !effective_thmk {
+                eprintln!(
+                    "WARNING: --thmk disabled for n={} a={} (a < n, mOut={}): n=a Theorem K cert is unsound when a < n",
+                    n, a, n.saturating_sub(a)
+                );
+            }
             let mut thmk_ok_cnt = 0usize;
             let mut thmk_fail_cnt = 0usize;
             let mut max_unrefuted = 0u64;
             for (idx, (_sig, lats)) in by_orbit.iter().enumerate() {
                 let rep = lats[0];
-                let thmk_status = if run_thmk {
+                let thmk_status = if effective_thmk {
                     match find_thmk_cert(&rep.sample_basis, &rep.sat.ker_basis, a) {
                         Ok((cert, avg)) => {
                             thmk_ok_cnt += 1;
@@ -475,7 +490,7 @@ fn main() {
                 } else {
                     String::new()
                 };
-                if by_orbit.len() <= 32 || run_thmk && thmk_status.contains("FAIL") {
+                if by_orbit.len() <= 32 || effective_thmk && thmk_status.contains("FAIL") {
                     println!(
                         "  orbit #{}: count={}, g={}, profile={:?}{}",
                         idx + 1, lats.len(), rep.sat.g_sat, rep.profile, thmk_status
@@ -488,7 +503,7 @@ fn main() {
                     Some(sc) => raw.min(sc),
                     None => raw,
                 }
-            } else if run_thmk {
+            } else if effective_thmk {
                 if thmk_fail_cnt == 0 {
                     let raw = g_min - 1;
                     match sc_fallback {
@@ -783,5 +798,42 @@ mod tests {
                 assert!(res_cert.is_ok(), "ThmK failed on n=18 ({},{}) g={}", r, a, rep.sat.g_sat);
             }
         }
+    }
+
+    #[test]
+    fn test_thmk_enforces_a_eq_n_rejects_a_lt_n() {
+        assert!(!thmk_n_eq_a_sound(11, 4));
+        assert!(!thmk_n_eq_a_sound(15, 6));
+        assert!(!thmk_n_eq_a_sound(17, 7));
+        assert!(thmk_n_eq_a_sound(6, 6));
+        assert!(thmk_n_eq_a_sound(11, 11));
+
+        // Regression test for the `thmk_cert_n_eq_a` bug (`a < n`, `mOut = n - a > 0`):
+        // n=11 (2, 4) has surviving lattices with maxg_pre_thmk > 0; with `run_thmk: true`,
+        // `run_and_serialize_cell` must NOT apply `n = a` Theorem K refutation when `a < n`.
+        let job_11 = CellJob {
+            r: 2,
+            a: 4,
+            g_min: 1,
+            run_thmk: true,
+            sc_cap_fallback: None,
+        };
+        let (json_11, maxg_11) = run_and_serialize_cell(11, &job_11, 4);
+        assert!(maxg_11 > 0, "n=11 (2,4) must not be refuted to 0 by n=a ThmK when a < n");
+        assert!(json_11.contains("\"thmk_refuted_all\": false"));
+        assert!(!json_11.contains("thmk_cert_n_eq_a"));
+
+        // Also check n=15 (4, 6) (`a = 6 < 15 = n`, `mOut = 9`):
+        let job_15 = CellJob {
+            r: 4,
+            a: 6,
+            g_min: 1,
+            run_thmk: true,
+            sc_cap_fallback: None,
+        };
+        let (json_15, maxg_15) = run_and_serialize_cell(15, &job_15, 4);
+        assert!(maxg_15 > 0, "n=15 (4,6) must not be refuted to 0 by n=a ThmK when a < n");
+        assert!(json_15.contains("\"thmk_refuted_all\": false"));
+        assert!(!json_15.contains("thmk_cert_n_eq_a"));
     }
 }

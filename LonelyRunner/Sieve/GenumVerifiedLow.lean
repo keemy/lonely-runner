@@ -3389,4 +3389,42 @@ theorem hasRelationCellCaps_16_verified : HasRelationCellCaps 16 genumCaps16_ver
   refine ListAllProof.cons cell_16_7_9_299999 ?_
   exact ListAllProof.nil
 
+/-! ## Full-Table & Clean-Table Theorems (`thmk_cert_n_eq_a` Bug Cells Removed) -/
+
+/-- Full-table in-Lean verified relation-cell caps for `n = 11` (`15/15` cells, 0 excluded). -/
+theorem hasRelationCellCaps_11_clean :
+    HasRelationCellCaps 11 GenumCapsLow.genumCaps11_clean := by
+  have heq : GenumCapsLow.genumCaps11_clean = genumCaps11_verified := by decide
+  rw [heq]
+  exact hasRelationCellCaps_11_verified
+
+/-- Clean verified subset for `n = 12` (`20/21` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
+only >200 MB uncompacted `(5, 7)` excluded). -/
+theorem genumCaps12_verified_subset_clean :
+    ∀ e ∈ genumCaps12_verified, e ∈ GenumCapsLow.genumCaps12_clean := by decide
+
+/-- Full-table in-Lean verified relation-cell caps for `n = 13` (`16/16` cells, 0 excluded). -/
+theorem hasRelationCellCaps_13_clean :
+    HasRelationCellCaps 13 GenumCapsLow.genumCaps13_clean := by
+  have heq : GenumCapsLow.genumCaps13_clean = genumCaps13_verified := by decide
+  rw [heq]
+  exact hasRelationCellCaps_13_verified
+
+/-- Full-table in-Lean verified relation-cell caps for `n = 14` (`21/21` cells, 0 excluded). -/
+theorem hasRelationCellCaps_14_clean :
+    HasRelationCellCaps 14 GenumCapsLow.genumCaps14_clean := by
+  have heq : GenumCapsLow.genumCaps14_clean = genumCaps14_verified := by decide
+  rw [heq]
+  exact hasRelationCellCaps_14_verified
+
+/-- Clean verified subset for `n = 15` (`16/18` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
+only >200 MB uncompacted `(5, 7)` and `(6, 8)` excluded). -/
+theorem genumCaps15_verified_subset_clean :
+    ∀ e ∈ genumCaps15_verified, e ∈ GenumCapsLow.genumCaps15_clean := by decide
+
+/-- Clean verified subset for `n = 16` (`25/26` cells; 0 `thmk_cert_n_eq_a`-excluded cells,
+only >200 MB uncompacted `(5, 7)` excluded). -/
+theorem genumCaps16_verified_subset_clean :
+    ∀ e ∈ genumCaps16_verified, e ∈ GenumCapsLow.genumCaps16_clean := by decide
+
 end LonelyRunner.GenumVerifiedLow
