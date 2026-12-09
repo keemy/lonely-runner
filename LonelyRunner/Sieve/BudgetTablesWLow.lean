@@ -3,16 +3,15 @@ module
 public import LonelyRunner.Sieve.RppWSlice
 public import LonelyRunner.Sieve.BudgetTablesWLow1
 public import LonelyRunner.Sieve.BudgetTablesW15
-public import LonelyRunner.Sieve.BudgetTablesW16
 
 @[expose] public section
 
 /-!
-# Kernel-Verified W-Sliced Lemma R++ Budget Tables (`n = 6..16`, `Q = 128`, `ρmin = 2`, `M = 512`)
+# Kernel-Verified W-Sliced Lemma R++ Budget Tables (`n = 6..15`, `Q = 128`, `ρmin = 2`, `M = 512`)
 
-Re-exports `BudgetTablesWLow1` (`n = 6..14`), `BudgetTablesW15`, and `BudgetTablesW16`
+Re-exports `BudgetTablesWLow1` (`n = 6..14`) and `BudgetTablesW15` (`n = 15`)
 (`lr-wbounds rpp-w` at `Q = 128`, `M = 512`) and provides the combined `rppWSliceTables` table
-and `rppAllOKWQ_of_lookup` theorem.
+and `rppAllOKWQ_of_lookup` theorem. (`n = 16` moved to `BudgetTablesW` at `Q = 256, M = 2048`.)
 -/
 
 namespace LonelyRunner.BudgetTablesWLow
@@ -21,18 +20,16 @@ open LonelyRunner.RppWSlice
 
 def rppWSliceTables : List (ℕ × ℚ × List (ℕ × ℕ × ℕ × ℕ)) :=
   LonelyRunner.BudgetTablesWLow1.rppWSliceTables ++
-  LonelyRunner.BudgetTablesW15.rppWSliceTables ++
-  LonelyRunner.BudgetTablesW16.rppWSliceTables
+  LonelyRunner.BudgetTablesW15.rppWSliceTables
 
 theorem rppAllOKWQ_table_sound :
     ∀ entry ∈ rppWSliceTables, ∀ e ∈ entry.2.2,
       RppAllOKWQ 128 2 e.1 e.2.1 e.2.2.1 e.2.2.2 512 entry.2.1 := by
   intro entry hentry e he
   simp only [rppWSliceTables, List.mem_append] at hentry
-  rcases hentry with (h1 | h15) | h16
+  rcases hentry with h1 | h15
   · exact LonelyRunner.BudgetTablesWLow1.rppAllOKWQ_table_sound entry h1 e he
   · exact LonelyRunner.BudgetTablesW15.rppAllOKWQ_table_sound entry h15 e he
-  · exact LonelyRunner.BudgetTablesW16.rppAllOKWQ_table_sound entry h16 e he
 
 def lookupRppWShift (n j s : ℕ) (W_hi : ℚ) : Option ℕ :=
   match rppWSliceTables.find? (fun entry => entry.1 == n && entry.2.1 == W_hi) with

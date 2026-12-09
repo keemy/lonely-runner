@@ -1694,7 +1694,8 @@ fn step_shifts_pdd(
     a_cap_full: &[usize],
     shift_den: usize,
     b0_f: f64,
-    b_tgt_f: f64,
+    dmax_tgt_f: f64,
+    pd_tgt_f: f64,
     pdd_logs: &[f64],
     m_f: f64,
     log_lam_map: &BTreeMap<usize, f64>,
@@ -1714,11 +1715,11 @@ fn step_shifts_pdd(
                     let e = n - k;
                     if e < dmax_tab.len()
                         && u_bound_dmax_cell_float(n, j, a, shift_den, k, dmax_tab[e], m_f, log_lam_map)
-                            < b_tgt_f - 0.001
+                            < dmax_tgt_f - 0.001
                     {
                         continue;
                     }
-                    if class_pd_req_cell(n, j, a, shift_den, k, b0_f, pdd_logs[k], m_f, log_lam_map) > b_tgt_f {
+                    if class_pd_req_cell(n, j, a, shift_den, k, b0_f, pdd_logs[k], m_f, log_lam_map) > pd_tgt_f {
                         return false;
                     }
                 }
@@ -2181,6 +2182,7 @@ fn solve_interval_stage2_sound(
     shift_den: usize,
     b0_init_f: f64,
     b_tgt_f: f64,
+    pd_tgt_f: f64,
     pdd_logs: &[f64],
     m_f: f64,
     dmax_tab: &[u64],
@@ -2202,7 +2204,7 @@ fn solve_interval_stage2_sound(
         if bsc_now + 0.002 < b_prior {
             b_prior = bsc_now + 0.002;
         }
-        let a_nxt = step_shifts_pdd(n, max_j, &a_cur, &a_cap_full, shift_den, b_prior, b_tgt_f, pdd_logs, m_f, &log_lam, dmax_tab);
+        let a_nxt = step_shifts_pdd(n, max_j, &a_cur, &a_cap_full, shift_den, b_prior, b_tgt_f, pd_tgt_f, pdd_logs, m_f, &log_lam, dmax_tab);
         if a_nxt == a_cur {
             break;
         }
@@ -2459,21 +2461,22 @@ fn solve_track_div(
     }
 
     // Binary search minimum sound Stage-2 B_target across all base intervals
-    let all_close = |btgt: f64| -> bool {
+    let all_close_with = |btgt: f64, pd_tgt: f64| -> bool {
         base_items.iter().all(|(_wl, wh, cf)| {
             solve_interval_stage2_sound(
-                n, max_j, cf, a_init_sub, &rpp_w_n[wh], shift_den, b0_f, btgt, &pdd_logs, m_f, dmax_tab, 48, false, &eh,
+                n, max_j, cf, a_init_sub, &rpp_w_n[wh], shift_den, b0_f, btgt, pd_tgt, &pdd_logs, m_f, dmax_tab, 48, false, &eh,
             ) <= btgt
         })
     };
-    let b_plan = if all_close(b_rppw_only_f + 0.005) {
+    let pmin_list = pmin_lists_for_n(n, is_low_mode);
+    let b_plan_indep = if all_close_with(b_rppw_only_f + 0.005, b_rppw_only_f + 0.005) {
         b_rppw_only_f
     } else {
         let mut lo = b_rppw_only_f;
         let mut hi = b0_f;
         for _ in 0..22 {
             let mid = 0.5 * (lo + hi);
-            if all_close(mid) {
+            if all_close_with(mid, mid) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -2481,34 +2484,52 @@ fn solve_track_div(
         }
         hi
     };
+    // If prime-list-independent Stage-2 stalls above the R++ floor, check whether the actual
+    // prime lists covering b_rppw_only_f provide a higher PD threshold min_log_n > b_tgt_f
+    // (sound: PddWaste.checkPDWitnessCellSharpPddQ uses D * N_Q directly, while Dmax still uses B_target).
+    let b_plan = if b_plan_indep > b_rppw_only_f + 0.01 {
+        let b_try_rat = BigRat::from_i128(((b_rppw_only_f + 0.005) * 10000.0).ceil() as i128, 10000);
+        let mut min_log_n = f64::INFINITY;
+        for &(_, p_start) in &pmin_list {
+            let (_, log_n, _, _) = knapsack_prime_list(n + 1, &b_try_rat, d_val, p_start, &[], &[]);
+            if log_n < min_log_n {
+                min_log_n = log_n;
+            }
+        }
+        if n == 18 && div_label == "baseLcm" && (track_name == "G_SetI" || track_name == "G_SetII") {
+            let log_q18 = (d_val as f64).ln() + silver_q18.iter().map(|&q| (q as f64).ln()).sum::<f64>();
+            if log_q18 < min_log_n {
+                min_log_n = log_q18;
+            }
+        }
+        let pd_avail = (min_log_n - 0.002).max(b_rppw_only_f + 0.005);
+        if all_close_with(b_rppw_only_f + 0.005, pd_avail) {
+            b_rppw_only_f
+        } else if pd_avail > b_rppw_only_f + 0.01 {
+            let mut lo = b_rppw_only_f;
+            let mut hi = b_plan_indep;
+            for _ in 0..22 {
+                let mid = 0.5 * (lo + hi);
+                if all_close_with(mid, pd_avail.max(mid)) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            hi
+        } else {
+            b_plan_indep
+        }
+    } else {
+        b_plan_indep
+    };
 
-    let pmin_list = pmin_lists_for_n(n, is_low_mode);
     let mut cushion = 0.005f64;
     loop {
         let cm = if n <= 14 { 0.002 } else { (cushion * 0.4).clamp(0.002, 0.02) };
         let b_tgt_try = ((b_plan + cushion) * 10000.0).ceil() as i128;
         let b_tgt_rat = BigRat::from_i128(b_tgt_try, 10000);
         let b_tgt_f = b_tgt_rat.to_f64();
-
-        // Coarsen adjacent intervals
-        let mut merged: Vec<(Q128, Q128)> = Vec::new();
-        for &(wl, wh) in base_ints {
-            if merged.is_empty() {
-                merged.push((wl, wh));
-                continue;
-            }
-            let cand_lo = merged.last().unwrap().0;
-            let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
-            let cf = to_cells_float(&sp);
-            let b_cand = solve_interval_stage2_sound(
-                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], shift_den, b0_f, b_tgt_f - cm, &pdd_logs, m_f, dmax_tab, 48, true, &eh,
-            );
-            if b_cand <= b_tgt_f - cm {
-                merged.last_mut().unwrap().1 = wh;
-            } else {
-                merged.push((wl, wh));
-            }
-        }
 
         let mut prime_variants: Vec<PrimeListVariant> = Vec::new();
         for (pl_name, p_start) in &pmin_list {
@@ -2541,6 +2562,28 @@ fn solve_track_div(
                 cert_sub: cert_q18,
                 interval_pd_witnesses: None,
             });
+        }
+        let min_log_n = prime_variants.iter().map(|pv| pv.log_n).fold(f64::INFINITY, f64::min);
+        let pd_tgt_f = (min_log_n - 0.002).max(b_tgt_f - 0.0002);
+
+        // Coarsen adjacent intervals
+        let mut merged: Vec<(Q128, Q128)> = Vec::new();
+        for &(wl, wh) in base_ints {
+            if merged.is_empty() {
+                merged.push((wl, wh));
+                continue;
+            }
+            let cand_lo = merged.last().unwrap().0;
+            let sp = make_cells_for_interval(n, use_r0_only, cand_lo, dp_cells, h_uncond, schur_w, sc_caps, gmap);
+            let cf = to_cells_float(&sp);
+            let b_cand = solve_interval_stage2_sound(
+                n, max_j, &cf, a_init_sub, &rpp_w_n[&wh], shift_den, b0_f, b_tgt_f - cm, pd_tgt_f, &pdd_logs, m_f, dmax_tab, 48, true, &eh,
+            );
+            if b_cand <= b_tgt_f - cm {
+                merged.last_mut().unwrap().1 = wh;
+            } else {
+                merged.push((wl, wh));
+            }
         }
 
         let first_primes = prime_variants[0].primes.clone();
@@ -2590,7 +2633,7 @@ fn solve_track_div(
                 }
                 let log_lam_map: BTreeMap<usize, f64> = lam_cur.iter().map(|(r, q)| (*r, q.log_abs_f64())).collect();
                 let a_next = step_shifts_pdd(
-                    n, max_j, &a_cur, &a_cap_full, shift_den, b_prior_rat.to_f64(), b_tgt_f - 0.0002, &pdd_logs, m_f, &log_lam_map, dmax_tab,
+                    n, max_j, &a_cur, &a_cap_full, shift_den, b_prior_rat.to_f64(), b_tgt_f - 0.0002, pd_tgt_f, &pdd_logs, m_f, &log_lam_map, dmax_tab,
                 );
                 if a_next == a_cur {
                     failed = true;
@@ -3115,6 +3158,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
     let mut schur_json_path: Option<String> = None;
     let mut relcaps_json_path: Option<String> = None;
     let mut shift_den_override: Option<usize> = None;
+    let mut probe_only = false;
+    let mut base_only = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -3136,6 +3181,8 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
             "--schur-json" => { schur_json_path = Some(args[i + 1].clone()); i += 2; }
             "--relcaps-json" => { relcaps_json_path = Some(args[i + 1].clone()); i += 2; }
             "--shift-den" => { shift_den_override = Some(args[i + 1].parse().unwrap()); i += 2; }
+            "--probe" => { probe_only = true; i += 1; }
+            "--base-only" => { base_only = true; i += 1; }
             other => panic!("Unknown arg: {}", other),
         }
     }
@@ -3447,6 +3494,107 @@ pub fn run_cli_build(args: &[String], low_mode: bool) {
                 track_order,
             },
         );
+    }
+
+    if base_only {
+        tasks.retain(|t| t.div_label == "baseLcm");
+    }
+
+    if probe_only {
+        for t in &tasks {
+            let is_legacy_s0 = (t.track_name == "B" || t.track_name == "BG") && t.n <= 14;
+            if is_legacy_s0 {
+                continue;
+            }
+            let ctx = &contexts[&t.n];
+            let (a_init, b0) = (ctx.a_init_sub.as_slice(), &ctx.b0_rat);
+            let facs = factorize_d(t.d_val);
+            let eh = EvalHelpers::new(t.n);
+            let m_f = ctx.mn_rat.to_f64();
+            let b0_f = b0.to_f64();
+            let mut pdd_logs = vec![0.0f64; t.n + 1];
+            for k in 2..=t.n {
+                let bon = pdd_bonus_list(&facs, k as u32);
+                pdd_logs[k] = (t.d_val as f64).ln() - bon.log_f64();
+            }
+            let base_items: Vec<(Q128, Q128, Vec<CellFloat>)> = ctx
+                .base_ints
+                .iter()
+                .map(|&(wl, wh)| {
+                    let sp = make_cells_for_interval(
+                        t.n,
+                        t.use_r0_only,
+                        wl,
+                        &ctx.dp_cells,
+                        &ctx.h_uncond,
+                        &ctx.schur_w_n,
+                        &ctx.sc_caps_n,
+                        t.gmap.as_ref(),
+                    );
+                    (wl, wh, to_cells_float(&sp))
+                })
+                .collect();
+            let mut b_rppw = -1e9f64;
+            let mut rppw_iv = (Q128::from_int(0), Q128::from_int(0));
+            let mut rppw_cell = (0usize, 0usize);
+            for (wl, wh, cf) in &base_items {
+                let (b, arg, _) = eval_cells_float(
+                    t.n, cf, &ctx.rpp_w_all_n[wh], shift_den, eh.k_f, &eh.cs_f, &eh.taus_f, &eh.w_pows,
+                );
+                if b > b_rppw {
+                    b_rppw = b;
+                    rppw_iv = (*wl, *wh);
+                    rppw_cell = arg;
+                }
+            }
+            let all_close = |btgt: f64| -> bool {
+                base_items.iter().all(|(_wl, wh, cf)| {
+                    solve_interval_stage2_sound(
+                        t.n, t.max_j, cf, a_init, &ctx.rpp_w_all_n[wh], shift_den, b0_f, btgt, btgt, &pdd_logs, m_f, &ctx.dmax_tab, 48, false, &eh,
+                    ) <= btgt
+                })
+            };
+            let b_plan = if all_close(b_rppw + 0.005) {
+                b_rppw
+            } else {
+                let mut lo = b_rppw;
+                let mut hi = b0_f;
+                for _ in 0..24 {
+                    let mid = 0.5 * (lo + hi);
+                    if all_close(mid) {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                hi
+            };
+            let mut worst_b = -1e9f64;
+            let mut worst_iv = (Q128::from_int(0), Q128::from_int(0));
+            for (wl, wh, cf) in &base_items {
+                let bv = solve_interval_stage2_sound(
+                    t.n, t.max_j, cf, a_init, &ctx.rpp_w_all_n[wh], shift_den, b0_f, b_plan - 0.001, b_plan - 0.001, &pdd_logs, m_f, &ctx.dmax_tab, 48, false, &eh,
+                );
+                if bv > worst_b {
+                    worst_b = bv;
+                    worst_iv = (*wl, *wh);
+                }
+            }
+            println!(
+                "PROBE n={:2} k={:2} {:7} {:7} rppW={:8.4} ({}/{}-{}/{} r={} a={}) plan={:8.4} gap={:+7.4} worst_iv={}/{}-{}/{}",
+                t.n,
+                t.n + 1,
+                t.track_name,
+                t.div_label,
+                b_rppw,
+                rppw_iv.0.num, rppw_iv.0.den, rppw_iv.1.num, rppw_iv.1.den,
+                rppw_cell.0, rppw_cell.1,
+                b_plan,
+                b_plan - b_rppw,
+                worst_iv.0.num, worst_iv.0.den, worst_iv.1.num, worst_iv.1.den,
+            );
+        }
+        return;
     }
 
     let w = workers.max(1).min(tasks.len().max(1));

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
-use crate::bigint::gcd_u128;
+use crate::bigint::{gcd_u128, BigUint};
 use crate::json::{write_json_compact, JsonValue};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
@@ -79,6 +79,7 @@ impl Q128 {
         }
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn div(self, o: Self) -> Self {
         assert!(o.num != 0);
@@ -90,6 +91,7 @@ impl Q128 {
         self.mul(Self { num: on, den: od })
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn le(self, o: Self) -> bool {
         self.num * o.den <= o.num * self.den
@@ -100,6 +102,7 @@ impl Q128 {
         self.num * o.den > o.num * self.den
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn min(self, o: Self) -> Self {
         if self.le(o) { self } else { o }
@@ -200,11 +203,13 @@ pub fn rq_with(n: usize, j: usize, a: usize, shift_den: usize) -> Q128 {
     Q128::new(d.den, d.num).sub(Q128::new(1, (n + 1) as i128))
 }
 
+#[allow(dead_code)]
 #[inline]
 pub fn speed_weight_q(t: Q128) -> Q128 {
     Q128::from_int(1).add(t.mul(Q128::from_int(2))).sub(t.mul(t))
 }
 
+#[allow(dead_code)]
 #[inline]
 pub fn rpp_gw_q(n: usize, k: usize, w_hi: Q128, t: Q128) -> Q128 {
     if w_hi.num <= 0 {
@@ -216,6 +221,7 @@ pub fn rpp_gw_q(n: usize, k: usize, w_hi: Q128, t: Q128) -> Q128 {
     wf.div(denom)
 }
 
+#[allow(dead_code)]
 #[inline]
 pub fn phi_cell_w_q(n: usize, j: usize, k: usize, rho: usize, m_grid: usize, w_hi: Q128, m: usize) -> Q128 {
     let a = Q128::new(m as i128, m_grid as i128);
@@ -230,6 +236,7 @@ pub fn phi_cell_w_q(n: usize, j: usize, k: usize, rho: usize, m_grid: usize, w_h
     Q128::from_int(k as i128).mul(speed_weight_q(b)).mul(term)
 }
 
+#[allow(dead_code)]
 pub fn phi_up_w_q(n: usize, j: usize, k: usize, rho: usize, m_grid: usize, w_hi: Q128) -> Q128 {
     if n <= k {
         return Q128::from_int((2 * k * rho.min(j)) as i128);
@@ -244,29 +251,229 @@ pub fn phi_up_w_q(n: usize, j: usize, k: usize, rho: usize, m_grid: usize, w_hi:
     best
 }
 
+#[allow(dead_code)]
 #[inline]
 pub fn rpp_rad_w_q(n: usize, j: usize, k: usize, rho: usize, m_grid: usize, w_hi: Q128) -> Q128 {
     let cap = Q128::from_int((2 * k * rho.min(j)) as i128);
     cap.min(phi_up_w_q(n, j, k, rho, m_grid, w_hi))
 }
 
-pub fn precompute_rpp_rad_w(n: usize, m_grid: usize, w_hi: Q128) -> HashMap<(usize, usize, usize), Q128> {
+#[inline]
+fn frac_gt_u128(n1: u128, d1: u128, n2: u128, d2: u128) -> bool {
+    if let (Some(lhs), Some(rhs)) = (n1.checked_mul(d2), n2.checked_mul(d1)) {
+        lhs > rhs
+    } else {
+        let lhs = BigUint::from_u128(n1).mul(&BigUint::from_u128(d2));
+        let rhs = BigUint::from_u128(n2).mul(&BigUint::from_u128(d1));
+        lhs.cmp_val(&rhs) == std::cmp::Ordering::Greater
+    }
+}
+
+#[inline]
+fn reduce_u128(n: u128, d: u128) -> (u128, u128) {
+    if n == 0 {
+        return (0, 1);
+    }
+    let g = gcd_u128(n, d);
+    (n / g, d / g)
+}
+
+#[derive(Clone, Copy)]
+struct CellPre {
+    qb: u128,
+    gw_num: u128,
+    gw_den: u128,
+    qb_f: f64,
+    gw_f: f64,
+}
+
+/// Fast, overflow-safe exact rational precomputation of `rppRadWQ(n, j, k, rho; M, w_hi)`
+/// returning reduced `(num, den)` pairs in `(u128, u128)`.
+pub fn precompute_rpp_rad_w_exact(
+    n: usize,
+    m_grid: usize,
+    w_hi: Q128,
+) -> HashMap<(usize, usize, usize), (u128, u128)> {
     let mut cache = HashMap::new();
-    if n < 3 {
+    if n < 3 || m_grid == 0 || w_hi.num <= 0 {
         return cache;
     }
-    for j in 1..(n - 1) {
-        for rho in 2..=(j + 1) {
-            for k in 1..=n {
-                if k + j + 2 <= n + rho || k + j >= n {
-                    cache.insert((j, k, rho), rpp_rad_w_q(n, j, k, rho, m_grid, w_hi));
+    let wp = w_hi.num as u128;
+    let wq = w_hi.den as u128;
+    let m_u = m_grid as u128;
+    let m2 = m_u * m_u;
+
+    // Precompute per-k feasible grid cells once (independent of j and rho).
+    // For k == n, rad = 2 * k * min(rho, j).
+    let mut phi_by_k_rho: Vec<Vec<(u128, u128)>> = vec![vec![(0, 1); n + 1]; n];
+    let mut last_qb_by_k: Vec<u128> = vec![0; n];
+
+    for k in 1..n {
+        let k_u = k as u128;
+        let nk_u = (n - k) as u128;
+        let mut pre: Vec<CellPre> = Vec::with_capacity(m_grid);
+        for m in 0..m_grid {
+            let mu = m as u128;
+            let qa = m2 + 2 * mu * m_u - mu * mu;
+            let km2 = k_u * mu * mu;
+            // k * (m/M)^2 > (wp/wq) * (qa/M^2) <=> k * m^2 * wq > wp * qa
+            // Strictly increasing in m, so all larger m are also infeasible.
+            if km2 * wq > wp * qa {
+                break;
+            }
+            let m1 = mu + 1;
+            let qb = m2 + 2 * m1 * m_u - m1 * m1;
+            let tail_num = 2 * km2 + nk_u * qa;
+            let (gw_num, gw_den) = if 2 * wp * qa <= wq * tail_num {
+                (km2 * wq, wp * qa)
+            } else {
+                (2 * km2, tail_num)
+            };
+            pre.push(CellPre {
+                qb,
+                gw_num,
+                gw_den,
+                qb_f: qb as f64,
+                gw_f: (gw_num as f64) / (gw_den as f64),
+            });
+        }
+        if pre.is_empty() {
+            continue;
+        }
+        last_qb_by_k[k] = pre.last().unwrap().qb;
+        for rho in 2..n {
+            let rho_u = rho as u128;
+            let rho_f = rho as f64;
+            let mut max_f = 0.0f64;
+            for c in &pre {
+                let v = c.qb_f * (rho_f - c.gw_f);
+                if v > max_f {
+                    max_f = v;
                 }
+            }
+            let thresh = max_f * (1.0 - 1e-9);
+            let mut best_n = 0u128;
+            let mut best_d = 1u128;
+            for c in &pre {
+                let v = c.qb_f * (rho_f - c.gw_f);
+                if v >= thresh {
+                    let cn = k_u * c.qb * (rho_u * c.gw_den - c.gw_num);
+                    let cd = m2 * c.gw_den;
+                    if frac_gt_u128(cn, cd, best_n, best_d) {
+                        best_n = cn;
+                        best_d = cd;
+                    }
+                }
+            }
+            phi_by_k_rho[k][rho] = reduce_u128(best_n, best_d);
+        }
+    }
+
+    for j in 1..(n - 1) {
+        let j_u = j as u128;
+        for rho in 2..=(j + 1) {
+            let cap_factor = 2 * (rho.min(j) as u128);
+            for k in 1..=n {
+                if !(k + j + 2 <= n + rho || k + j >= n) {
+                    continue;
+                }
+                let cap_n = (k as u128) * cap_factor;
+                let rad = if k == n {
+                    (cap_n, 1)
+                } else if rho == j + 1 {
+                    // For all feasible m, gw <= 1 so min(j + 1 - gw, j) = j,
+                    // and qb is strictly increasing in m.
+                    let (pn, pd) = reduce_u128((k as u128) * last_qb_by_k[k] * j_u, m2);
+                    if frac_gt_u128(pn, pd, cap_n, 1) {
+                        (cap_n, 1)
+                    } else {
+                        (pn, pd)
+                    }
+                } else {
+                    // rho <= j, so rho - gw <= j for all feasible m.
+                    let (pn, pd) = phi_by_k_rho[k][rho];
+                    if frac_gt_u128(pn, pd, cap_n, 1) {
+                        (cap_n, 1)
+                    } else {
+                        (pn, pd)
+                    }
+                };
+                cache.insert((j, k, rho), rad);
             }
         }
     }
     cache
 }
 
+#[allow(dead_code)]
+pub fn precompute_rpp_rad_w(n: usize, m_grid: usize, w_hi: Q128) -> HashMap<(usize, usize, usize), Q128> {
+    precompute_rpp_rad_w_exact(n, m_grid, w_hi)
+        .into_iter()
+        .map(|(k, (num, den))| (k, Q128 { num: num as i128, den: den as i128 }))
+        .collect()
+}
+
+pub fn rpp_all_ok_w_exact(
+    rho_min: usize,
+    n: usize,
+    j: usize,
+    s: usize,
+    a: usize,
+    m_grid: usize,
+    w_hi: Q128,
+    shift_den: usize,
+    rad_cache: &HashMap<(usize, usize, usize), (u128, u128)>,
+) -> bool {
+    let n1 = (n + 1) as u128;
+    let q_u = shift_den as u128;
+    let r_num = q_u * (j as u128) + (a as u128);
+    if m_grid == 0 || r_num + 2 * q_u >= q_u * n1 {
+        return false;
+    }
+    let d_num = q_u * n1 - r_num;
+    let four_r2 = 4u128 * r_num * r_num;
+    let d2 = d_num * d_num;
+    let _ = w_hi;
+
+    let check_kr = |k: usize, rho: usize| -> bool {
+        let rho_n1 = (rho as u128) * n1;
+        let two_k = 2u128 * (k as u128);
+        if two_k > rho_n1 {
+            return false;
+        }
+        let diff = rho_n1 - two_k;
+        let &(rad_n, rad_d) = rad_cache
+            .get(&(j, k, rho))
+            .unwrap_or_else(|| panic!("missing rad_cache ({}, {}, {})", j, k, rho));
+        // 4 * r_num^2 * rad_n <= diff^2 * d_num^2 * rad_d
+        let rhs_base = diff * diff * d2;
+        !frac_gt_u128(four_r2, rhs_base, rad_d, rad_n)
+    };
+
+    for rho in rho_min..=(j - s + 1) {
+        let k_hi = (n + rho).saturating_sub(j + 2);
+        for k in 1..=k_hi {
+            if !check_kr(k, rho) {
+                return false;
+            }
+        }
+    }
+    let rho_e = j - s + 1;
+    let k_e = n - s;
+    if !check_kr(k_e, rho_e) {
+        return false;
+    }
+    if s >= 1 {
+        // 8 * r_num^2 <= (n - 1)^2 * d_num^2
+        let nm1 = (n - 1) as u128;
+        if 8u128 * r_num * r_num > nm1 * nm1 * d2 {
+            return false;
+        }
+    }
+    true
+}
+
+#[allow(dead_code)]
 pub fn rpp_all_ok_w_with(
     rho_min: usize,
     n: usize,
@@ -335,7 +542,7 @@ pub fn compute_slice_with(
     w_hi: Q128,
     shift_den: usize,
 ) -> Vec<RppRow> {
-    let rad_cache = precompute_rpp_rad_w(n, m_grid, w_hi);
+    let rad_cache = precompute_rpp_rad_w_exact(n, m_grid, w_hi);
     let mut passing = Vec::new();
     for j in 1..(n - 1) {
         let a_max = shift_den * (n - j) - (shift_den + 1);
@@ -343,10 +550,10 @@ pub fn compute_slice_with(
         for s in 0..j {
             let hi = a_max.min(prev_best);
             let mut best: Option<usize> = None;
-            if rpp_all_ok_w_with(rho_min, n, j, s, hi, m_grid, w_hi, shift_den, Some(&rad_cache)) {
+            if rpp_all_ok_w_exact(rho_min, n, j, s, hi, m_grid, w_hi, shift_den, &rad_cache) {
                 let mut b = hi;
                 while b < a_max
-                    && rpp_all_ok_w_with(
+                    && rpp_all_ok_w_exact(
                         rho_min,
                         n,
                         j,
@@ -355,7 +562,7 @@ pub fn compute_slice_with(
                         m_grid,
                         w_hi,
                         shift_den,
-                        Some(&rad_cache),
+                        &rad_cache,
                     )
                 {
                     b += 1;
@@ -366,7 +573,7 @@ pub fn compute_slice_with(
                 let mut r: usize = hi - 1;
                 while lo <= r {
                     let mid = (lo + r) / 2;
-                    if rpp_all_ok_w_with(
+                    if rpp_all_ok_w_exact(
                         rho_min,
                         n,
                         j,
@@ -375,7 +582,7 @@ pub fn compute_slice_with(
                         m_grid,
                         w_hi,
                         shift_den,
-                        Some(&rad_cache),
+                        &rad_cache,
                     ) {
                         best = Some(mid);
                         lo = mid + 1;
@@ -510,7 +717,10 @@ pub fn emit_budget_tables_w_lean(
     } else {
         format!("RppAllOKW {}", rho_min)
     };
-    let fast_checker = if use_q {
+    let use_dyadic = use_q && m_grid >= 512;
+    let fast_checker = if use_dyadic {
+        "rppPassTableFastWQD"
+    } else if use_q {
         "rppPassTableFastWQ"
     } else {
         "rppPassTableFastW"
@@ -622,7 +832,12 @@ pub fn emit_budget_tables_w_lean(
                     "    ∀ e ∈ {}, {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} ({}) := by",
                     cname, pred_head, m_grid, rat_lit(wmax)
                 ));
-                if use_q {
+                if use_dyadic {
+                    out.push(format!(
+                        "  have h := rppPassTableFastWQD_sound {} {} {} {} {} (by norm_num) (by norm_num) (by norm_num) (by norm_num) {} (by decide +kernel)",
+                        shift_den, rho_min, m_grid, wp, wq, cname
+                    ));
+                } else if use_q {
                     out.push(format!(
                         "  have h := rppPassTableFastWQ_sound {} {} {} {} {} (by norm_num) (by norm_num) (by norm_num) (by norm_num) {} (by decide +kernel)",
                         shift_den, rho_min, m_grid, wp, wq, cname
@@ -1135,5 +1350,44 @@ pub fn run_cli(args: &[String]) {
         let mut bw = BufWriter::new(f);
         write_json_compact(&mut bw, &root).unwrap();
         eprintln!("[rpp-w] Wrote {}", json_path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_fast_exact_rpp_matches_naive() {
+        for &(n, m_grid, shift_den, wp, wq) in &[
+            (11usize, 64usize, 8usize, 3i128, 2i128),
+            (15, 64, 128, 45, 16),
+            (20, 64, 128, 49, 16),
+            (20, 64, 128, 10, 1),
+        ] {
+            let w_hi = Q128::new(wp, wq);
+            let fast = precompute_rpp_rad_w_exact(n, m_grid, w_hi);
+            for (&(j, k, rho), &(fn_num, fn_den)) in &fast {
+                let naive = rpp_rad_w_q(n, j, k, rho, m_grid, w_hi);
+                assert_eq!(
+                    (fn_num as i128, fn_den as i128),
+                    (naive.num, naive.den),
+                    "rad mismatch at n={} j={} k={} rho={} W={}/{}",
+                    n, j, k, rho, wp, wq
+                );
+            }
+            let fast_rows = compute_slice_with(n, 2, m_grid, w_hi, shift_den);
+            let mut naive_cache = HashMap::new();
+            for (&k, &(num, den)) in &fast {
+                naive_cache.insert(k, Q128 { num: num as i128, den: den as i128 });
+            }
+            for &(rn, j, s, a) in &fast_rows {
+                assert!(rpp_all_ok_w_with(2, rn, j, s, a, m_grid, w_hi, shift_den, Some(&naive_cache)));
+                let a_max = shift_den * (rn - j) - (shift_den + 1);
+                if a < a_max {
+                    assert!(!rpp_all_ok_w_with(2, rn, j, s, a + 1, m_grid, w_hi, shift_den, Some(&naive_cache)));
+                }
+            }
+        }
     }
 }
