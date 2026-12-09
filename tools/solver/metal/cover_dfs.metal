@@ -32,7 +32,9 @@ template<uint32_t NW>
 struct PackedWorkItem {
     uint32_t covered[NW];
     uint32_t forb[NW];
-    uint16_t acc[24];
+    uint16_t acc[22];
+    uint16_t tau;
+    uint16_t t2;
     uint16_t rem;
     uint16_t depth;
     uint16_t branch_t;
@@ -76,7 +78,11 @@ struct SgScratch {
     uint16_t rho;
     uint16_t sigma;
     uint16_t t1;
+    uint16_t tau;
+    uint16_t t2;
     uint16_t hw_m;
+    uint32_t sigma_less[NW];
+    uint32_t tau_less[NW];
     CountT cv[MAX_H + 4];
     CountT deg[MAX_H];
     uint16_t w[MAX_H];
@@ -260,14 +266,72 @@ inline uint32_t fold_mul_p(uint32_t a, uint32_t b, uint32_t p, uint32_t half_p, 
     return (x > half_p) ? (p - x) : x;
 }
 
-template<uint32_t NW, uint32_t MAX_H, typename CountT>
-inline bool apply_o4_cut_and_forb(
+template<uint32_t NW>
+inline void build_rank_less_mask(
+    device const uint16_t *coverers_flat,
+    device const uint32_t *coverers_off,
+    uint16_t time_idx,
+    uint16_t rank_lim,
+    uint32_t half_p,
+    uint lane,
+    threadgroup uint32_t *dst_mask
+) {
+    if (lane < NW) {
+        dst_mask[lane] = 0u;
+    }
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    if (rank_lim == 0u || rank_lim == 0xFFFFu || time_idx == 0xFFFFu) {
+        return;
+    }
+    uint32_t off0 = coverers_off[(uint32_t)time_idx];
+    uint32_t off1 = coverers_off[(uint32_t)time_idx + 1u];
+    uint32_t lim = min((uint32_t)rank_lim, off1 - off0);
+    for (uint32_t base = 0u; base < lim; base += 32u) {
+        uint32_t idx = base + lane;
+        uint32_t wv = (idx < lim) ? (uint32_t)coverers_flat[off0 + idx] : 0u;
+        uint32_t wb = (wv >= 1u && wv <= half_p) ? (wv >> 5) : 0xFFFFu;
+        uint32_t bb = (wb < NW) ? (1u << (wv & 31u)) : 0u;
+        #pragma unroll
+        for (uint32_t w = 0u; w < NW; w++) {
+            uint32_t gw = simd_or((wb == w) ? bb : 0u);
+            if (lane == 0u && gw != 0u) {
+                dst_mask[w] |= gw;
+            }
+        }
+    }
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+}
+
+template<uint32_t NW>
+inline void warp_or_forb_val(
+    uint32_t fv,
+    uint32_t half_p,
+    uint lane,
+    threadgroup uint32_t *dst_forb
+) {
+    bool valid = (fv >= 1u && fv <= half_p);
+    if (simd_or(valid ? 1u : 0u) == 0u) return;
+    uint32_t wb = valid ? (fv >> 5) : 0xFFFFu;
+    uint32_t bb = (wb < NW) ? (1u << (fv & 31u)) : 0u;
+    #pragma unroll
+    for (uint32_t w = 0u; w < NW; w++) {
+        uint32_t gw = simd_or((wb == w) ? bb : 0u);
+        if (lane == 0u && gw != 0u) {
+            dst_forb[w] |= gw;
+        }
+    }
+}
+
+template<uint32_t NW>
+__attribute__((noinline)) bool apply_o4_cut_and_forb_bm(
     constant GpuParams &params,
     device const uint16_t *coverers_flat,
     device const uint32_t *coverers_off,
     device const uint16_t *inv_mod_p,
-    device const uint16_t *rank1_flat,
-    const threadgroup SgScratch<NW, MAX_H, CountT> &sg,
+    const threadgroup uint16_t *acc,
+    uint16_t item_sigma,
+    uint16_t item_t1,
+    const threadgroup uint32_t *sigma_less,
     uint32_t new_depth,
     uint32_t new_v,
     uint lane,
@@ -275,26 +339,24 @@ inline bool apply_o4_cut_and_forb(
 ) {
     if ((params.gpu_flags & 128u) == 0u
         || params.p == 0u
-        || params.rank1_stride == 0u
-        || (uint32_t)sg.rho >= params.num_rho
-        || sg.sigma == 0xFFFFu
-        || sg.t1 == 0xFFFFu
+        || item_sigma == 0u
+        || item_sigma == 0xFFFFu
+        || item_t1 == 0xFFFFu
         || new_depth < 4u) {
         return false;
     }
     const uint32_t p = params.p;
     const uint32_t half_p = params.half_p;
     const uint32_t p_barrett = params.p_barrett;
-    const uint32_t r_rho = (uint32_t)sg.acc[1];
+    const uint32_t r_rho = (uint32_t)acc[1];
     if (r_rho == 0u || r_rho > half_p) return false;
     const uint32_t ir = (uint32_t)inv_mod_p[r_rho];
-    const uint32_t sigma = (uint32_t)sg.sigma;
-    device const uint16_t *rk1 = rank1_flat + (uint32_t)sg.rho * params.rank1_stride;
+    const uint32_t sigma = (uint32_t)item_sigma;
     const uint32_t lo = new_depth - 1u;
 
-    // 1. Incremental O4 cut (`o4_cut` with full=false)
+    // 1. Incremental O4 cut (`o4_cut` with full=false) using threadgroup `sigma_less` bitmask
     bool my_cut = false;
-    uint32_t my_s = (lane < new_depth) ? (uint32_t)sg.acc[lane] : 0u;
+    uint32_t my_s = (lane < new_depth) ? (uint32_t)acc[lane] : 0u;
     uint32_t my_inv_s = 0u;
     uint32_t my_b1 = 0u;
     bool my_b1_in_pre = false;
@@ -302,7 +364,7 @@ inline bool apply_o4_cut_and_forb(
         my_inv_s = (uint32_t)inv_mod_p[my_s];
         my_b1 = fold_mul_p(my_s, r_rho, p, half_p, p_barrett);
         for (uint32_t i = 0u; i < new_depth; i++) {
-            if ((uint32_t)sg.acc[i] == my_b1) {
+            if ((uint32_t)acc[i] == my_b1) {
                 my_b1_in_pre = true;
                 break;
             }
@@ -310,15 +372,15 @@ inline bool apply_o4_cut_and_forb(
         if (my_b1_in_pre) {
             if (lane >= lo || my_b1 == new_v) {
                 for (uint32_t ai = 0u; ai < new_depth; ai++) {
-                    uint32_t ratio = fold_mul_p((uint32_t)sg.acc[ai], my_inv_s, p, half_p, p_barrett);
-                    if ((uint32_t)rk1[ratio] < sigma) {
+                    uint32_t ratio = fold_mul_p((uint32_t)acc[ai], my_inv_s, p, half_p, p_barrett);
+                    if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
                         my_cut = true;
                         break;
                     }
                 }
             } else {
                 uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p, p_barrett);
-                if ((uint32_t)rk1[ratio] < sigma) {
+                if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
                     my_cut = true;
                 }
             }
@@ -328,39 +390,32 @@ inline bool apply_o4_cut_and_forb(
         return true;
     }
 
-    if (sigma == 0u) {
-        return false;
-    }
-
-    // 2. Incremental O4 forbid propagation (`collect_o4_forb_words` with full=false)
-    uint32_t f_words[NW];
-    #pragma unroll
-    for (uint32_t w = 0; w < NW; w++) {
-        f_words[w] = 0u;
-    }
+    // 2. Incremental O4 forbid propagation (zero-array register-light scatter)
+    bool any_written = false;
 
     // Case 2a & 2b: b1 not in pre
+    uint32_t fv_2 = 0u;
     if (lane < new_depth && my_s > 1u && my_s <= half_p && !my_b1_in_pre) {
         bool trig = false;
         if (lane >= lo) {
             for (uint32_t ai = 0u; ai < new_depth; ai++) {
-                uint32_t ratio = fold_mul_p((uint32_t)sg.acc[ai], my_inv_s, p, half_p, p_barrett);
-                if ((uint32_t)rk1[ratio] < sigma) {
+                uint32_t ratio = fold_mul_p((uint32_t)acc[ai], my_inv_s, p, half_p, p_barrett);
+                if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
                     trig = true;
                     break;
                 }
             }
         } else {
             uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p, p_barrett);
-            if ((uint32_t)rk1[ratio] < sigma) {
+            if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
                 trig = true;
             }
         }
-        if (trig && my_b1 >= 1u && my_b1 <= half_p) {
-            uint32_t wb = my_b1 >> 5;
-            uint32_t bb = 1u << (my_b1 & 31u);
-            if (wb < NW) f_words[wb] |= bb;
-        }
+        if (trig) fv_2 = my_b1;
+    }
+    if (simd_or((fv_2 >= 1u && fv_2 <= half_p) ? 1u : 0u) != 0u) {
+        warp_or_forb_val<NW>(fv_2, half_p, lane, dst_forb);
+        any_written = true;
     }
 
     // Case 3: x_new = fold(new_v / r_rho)
@@ -370,88 +425,234 @@ inline bool apply_o4_cut_and_forb(
             uint32_t inv_x = (uint32_t)inv_mod_p[x_new];
             bool hit_x = false;
             if (lane < new_depth) {
-                uint32_t ratio = fold_mul_p((uint32_t)sg.acc[lane], inv_x, p, half_p, p_barrett);
-                if ((uint32_t)rk1[ratio] < sigma) {
+                uint32_t ratio = fold_mul_p((uint32_t)acc[lane], inv_x, p, half_p, p_barrett);
+                if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
                     hit_x = true;
                 }
             }
             if (simd_or(hit_x ? 1u : 0u) != 0u) {
-                uint32_t wb = x_new >> 5;
-                uint32_t bb = 1u << (x_new & 31u);
-                if (lane == 0u && wb < NW) f_words[wb] |= bb;
+                if (lane == 0u) bit_set(dst_forb, x_new);
+                any_written = true;
             }
         }
     }
 
     // Case 4: prior acc[bi] / r_rho triggered by new_v
+    uint32_t fv_4 = 0u;
     if (lane < lo) {
-        uint32_t xb = fold_mul_p((uint32_t)sg.acc[lane], ir, p, half_p, p_barrett);
+        uint32_t xb = fold_mul_p((uint32_t)acc[lane], ir, p, half_p, p_barrett);
         if (xb > 1u && xb <= half_p) {
             uint32_t inv_xb = (uint32_t)inv_mod_p[xb];
             uint32_t ratio = fold_mul_p(new_v, inv_xb, p, half_p, p_barrett);
-            if ((uint32_t)rk1[ratio] < sigma) {
-                uint32_t wb = xb >> 5;
-                uint32_t bb = 1u << (xb & 31u);
-                if (wb < NW) f_words[wb] |= bb;
+            if (ratio >= 1u && ratio <= half_p && bit_test(sigma_less, ratio)) {
+                fv_4 = xb;
             }
         }
+    }
+    if (simd_or((fv_4 >= 1u && fv_4 <= half_p) ? 1u : 0u) != 0u) {
+        warp_or_forb_val<NW>(fv_4, half_p, lane, dst_forb);
+        any_written = true;
     }
 
     // Case 1: b1 in pre && (si == lo || b1 == new_v) -> forbid fold(s * coverers[t1][0..sigma])
-    // Notice only s == new_v and s == fold(new_v * r_rho) can match this incremental condition.
-    uint32_t s_cands[2] = {0u, 0u};
-    uint32_t n_cands = 0u;
-    if (new_v > 1u && new_v <= half_p) {
-        uint32_t b_nv = fold_mul_p(new_v, r_rho, p, half_p, p_barrett);
-        bool b_nv_in = false;
-        for (uint32_t i = 0u; i < new_depth; i++) {
-            if ((uint32_t)sg.acc[i] == b_nv) { b_nv_in = true; break; }
-        }
-        if (b_nv_in) {
-            s_cands[n_cands++] = new_v;
-        }
-    }
-    {
-        uint32_t s_alt = fold_mul_p(new_v, ir, p, half_p, p_barrett);
-        if (s_alt > 1u && s_alt != new_v && s_alt <= half_p) {
-            bool s_alt_in = false;
-            for (uint32_t i = 0u; i < new_depth; i++) {
-                if ((uint32_t)sg.acc[i] == s_alt) { s_alt_in = true; break; }
-            }
-            if (s_alt_in) {
-                s_cands[n_cands++] = s_alt;
-            }
-        }
-    }
-    if (n_cands > 0u) {
-        uint32_t off0 = coverers_off[(uint32_t)sg.t1];
-        uint32_t off1 = coverers_off[(uint32_t)sg.t1 + 1u];
+    uint32_t hit_mask = simd_or((lane < new_depth && my_s > 1u && my_b1_in_pre && (lane >= lo || my_b1 == new_v)) ? (1u << lane) : 0u);
+    if (hit_mask != 0u) {
+        uint32_t off0 = coverers_off[(uint32_t)item_t1];
+        uint32_t off1 = coverers_off[(uint32_t)item_t1 + 1u];
         uint32_t lim = min(sigma, off1 - off0);
-        for (uint32_t ci = 0u; ci < n_cands; ci++) {
-            uint32_t sc = s_cands[ci];
+        while (hit_mask != 0u) {
+            uint32_t si = ctz(hit_mask);
+            hit_mask &= (hit_mask - 1u);
+            uint32_t sc = (uint32_t)acc[si];
             for (uint32_t base = 0u; base < lim; base += 32u) {
                 uint32_t idx = base + lane;
+                uint32_t fv = 0u;
                 if (idx < lim) {
                     uint32_t wv = (uint32_t)coverers_flat[off0 + idx];
-                    uint32_t fv = fold_mul_p(sc, wv, p, half_p, p_barrett);
-                    if (fv >= 1u && fv <= half_p) {
-                        uint32_t wb = fv >> 5;
-                        uint32_t bb = 1u << (fv & 31u);
-                        if (wb < NW) f_words[wb] |= bb;
+                    fv = fold_mul_p(sc, wv, p, half_p, p_barrett);
+                }
+                warp_or_forb_val<NW>(fv, half_p, lane, dst_forb);
+            }
+            any_written = true;
+        }
+    }
+
+    if (any_written) {
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    return false;
+}
+
+template<uint32_t NW>
+__attribute__((noinline)) bool apply_o5_cut_and_forb_bm(
+    constant GpuParams &params,
+    device const uint16_t *coverers_flat,
+    device const uint32_t *coverers_off,
+    device const uint16_t *inv_mod_p,
+    const threadgroup uint16_t *acc,
+    uint16_t item_tau,
+    uint16_t item_t2,
+    const threadgroup uint32_t *tau_less,
+    uint32_t new_depth,
+    uint32_t new_v,
+    uint lane,
+    threadgroup uint32_t *dst_forb
+) {
+    if ((params.gpu_flags & 8388608u) == 0u
+        || params.p == 0u
+        || item_tau == 0u
+        || item_tau == 0xFFFFu
+        || item_t2 == 0xFFFFu
+        || new_depth < 5u) {
+        return false;
+    }
+    const uint32_t p = params.p;
+    const uint32_t half_p = params.half_p;
+    const uint32_t p_barrett = params.p_barrett;
+    const uint32_t r_rho = (uint32_t)acc[1];
+    const uint32_t s_sigma = (uint32_t)acc[2];
+    if (r_rho == 0u || r_rho > half_p || s_sigma == 0u || s_sigma > half_p) return false;
+    const uint32_t ir = (uint32_t)inv_mod_p[r_rho];
+    const uint32_t tau = (uint32_t)item_tau;
+    const uint32_t lo = new_depth - 1u;
+
+    // 1. Incremental O5 cut (`o5_cut` with full=false)
+    bool my_cut = false;
+    uint32_t my_s = (lane < new_depth) ? (uint32_t)acc[lane] : 0u;
+    uint32_t my_inv_s = 0u;
+    uint32_t my_b1 = 0u;
+    uint32_t my_b2 = 0u;
+    bool hb1 = false;
+    bool hb2 = false;
+    if (lane < new_depth && my_s > 1u && my_s <= half_p) {
+        my_inv_s = (uint32_t)inv_mod_p[my_s];
+        my_b1 = fold_mul_p(my_s, r_rho, p, half_p, p_barrett);
+        my_b2 = fold_mul_p(my_s, s_sigma, p, half_p, p_barrett);
+        for (uint32_t i = 0u; i < new_depth; i++) {
+            uint32_t ai = (uint32_t)acc[i];
+            if (ai == my_b1) hb1 = true;
+            if (ai == my_b2) hb2 = true;
+        }
+        if (hb1 && hb2) {
+            if (lane >= lo || my_b1 == new_v || my_b2 == new_v) {
+                for (uint32_t ai = 0u; ai < new_depth; ai++) {
+                    uint32_t ratio = fold_mul_p((uint32_t)acc[ai], my_inv_s, p, half_p, p_barrett);
+                    if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                        my_cut = true;
+                        break;
                     }
+                }
+            } else {
+                uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p, p_barrett);
+                if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                    my_cut = true;
                 }
             }
         }
     }
+    if (simd_or(my_cut ? 1u : 0u) != 0u) {
+        return true;
+    }
 
-    #pragma unroll
-    for (uint32_t w = 0; w < NW; w++) {
-        uint32_t gw = simd_or(f_words[w]);
-        if (lane == 0u && gw != 0u) {
-            dst_forb[w] |= gw;
+    // 2. Incremental O5 forbid propagation (zero-array register-light scatter)
+    bool any_written = false;
+
+    // Case A & B: hb1 ^ hb2
+    uint32_t fv_ab = 0u;
+    if (lane < new_depth && my_s > 1u && my_s <= half_p && (hb1 != hb2)) {
+        bool trig = false;
+        uint32_t target_b = hb1 ? my_b2 : my_b1;
+        bool b_is_new = hb1 ? (my_b1 == new_v) : (my_b2 == new_v);
+        if (lane >= lo || b_is_new) {
+            for (uint32_t ai = 0u; ai < new_depth; ai++) {
+                uint32_t ratio = fold_mul_p((uint32_t)acc[ai], my_inv_s, p, half_p, p_barrett);
+                if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                    trig = true;
+                    break;
+                }
+            }
+        } else {
+            uint32_t ratio = fold_mul_p(new_v, my_inv_s, p, half_p, p_barrett);
+            if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                trig = true;
+            }
+        }
+        if (trig) fv_ab = target_b;
+    }
+    if (simd_or((fv_ab >= 1u && fv_ab <= half_p) ? 1u : 0u) != 0u) {
+        warp_or_forb_val<NW>(fv_ab, half_p, lane, dst_forb);
+        any_written = true;
+    }
+
+    // Case C: bi loop (x = acc[bi] / r_rho, including bi == 0 where acc[0] == 1)
+    uint32_t fv_c = 0u;
+    if (lane < new_depth && my_s >= 1u && my_s <= half_p) {
+        uint32_t x = fold_mul_p(my_s, ir, p, half_p, p_barrett);
+        if (x > 1u && x <= half_p) {
+            uint32_t xb2 = fold_mul_p(x, s_sigma, p, half_p, p_barrett);
+            bool xhb2 = false;
+            for (uint32_t i = 0u; i < new_depth; i++) {
+                if ((uint32_t)acc[i] == xb2) {
+                    xhb2 = true;
+                    break;
+                }
+            }
+            if (xhb2) {
+                uint32_t inv_x = (uint32_t)inv_mod_p[x];
+                bool trig = false;
+                if (lane >= lo || xb2 == new_v) {
+                    for (uint32_t ai = 0u; ai < new_depth; ai++) {
+                        uint32_t ratio = fold_mul_p((uint32_t)acc[ai], inv_x, p, half_p, p_barrett);
+                        if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                            trig = true;
+                            break;
+                        }
+                    }
+                } else {
+                    uint32_t ratio = fold_mul_p(new_v, inv_x, p, half_p, p_barrett);
+                    if (ratio >= 1u && ratio <= half_p && bit_test(tau_less, ratio)) {
+                        trig = true;
+                    }
+                }
+                if (trig) fv_c = x;
+            }
         }
     }
-    simdgroup_barrier(mem_flags::mem_threadgroup);
+    if (simd_or((fv_c >= 1u && fv_c <= half_p) ? 1u : 0u) != 0u) {
+        warp_or_forb_val<NW>(fv_c, half_p, lane, dst_forb);
+        any_written = true;
+    }
+
+    // Case D: hb1 && hb2 && (si >= lo || b1 == new_v || b2 == new_v) -> forbid fold(s * coverers[t2][0..tau])
+    uint32_t hit_mask = simd_or(
+        (lane < new_depth && my_s > 1u && hb1 && hb2 && (lane >= lo || my_b1 == new_v || my_b2 == new_v))
+            ? (1u << lane)
+            : 0u
+    );
+    if (hit_mask != 0u) {
+        uint32_t off0 = coverers_off[(uint32_t)item_t2];
+        uint32_t off1 = coverers_off[(uint32_t)item_t2 + 1u];
+        uint32_t lim = min(tau, off1 - off0);
+        while (hit_mask != 0u) {
+            uint32_t si = ctz(hit_mask);
+            hit_mask &= (hit_mask - 1u);
+            uint32_t sc = (uint32_t)acc[si];
+            for (uint32_t base = 0u; base < lim; base += 32u) {
+                uint32_t idx = base + lane;
+                uint32_t fv = 0u;
+                if (idx < lim) {
+                    uint32_t wv = (uint32_t)coverers_flat[off0 + idx];
+                    fv = fold_mul_p(sc, wv, p, half_p, p_barrett);
+                }
+                warp_or_forb_val<NW>(fv, half_p, lane, dst_forb);
+            }
+            any_written = true;
+        }
+    }
+
+    if (any_written) {
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
     return false;
 }
 
@@ -603,14 +804,18 @@ inline void cover_dfs_impl(
             sg.stack[0].covered[lane] = (lane < nw32) ? items[item_idx].covered[lane] : 0u;
             sg.stack[0].forb[lane] = (lane < cov_nw32) ? items[item_idx].forb[lane] : 0u;
         }
-        if (lane < 24u) {
+        if (lane < 22u) {
             sg.acc[lane] = items[item_idx].acc[lane];
+        } else if (lane < 24u) {
+            sg.acc[lane] = 0u;
         }
         if (lane == 0u) {
             uint16_t raw_rho = items[item_idx].rho;
             sg.rho = ((uint32_t)raw_rho <= params.o3_len) ? raw_rho : (uint16_t)params.o3_len;
             sg.sigma = items[item_idx].sigma;
             sg.t1 = items[item_idx].t1;
+            sg.tau = items[item_idx].tau;
+            sg.t2 = items[item_idx].t2;
             sg.stack[0].rem = items[item_idx].rem;
             sg.stack[0].depth = items[item_idx].depth;
             sg.stack[0].branch_t = items[item_idx].branch_t;
@@ -622,6 +827,12 @@ inline void cover_dfs_impl(
             sg.stack[0].sib_slack = 0u;
         }
         simdgroup_barrier(mem_flags::mem_threadgroup);
+        if ((params.gpu_flags & 128u) != 0u) {
+            build_rank_less_mask<NW>(coverers_flat, coverers_off, sg.t1, sg.sigma, half_p, lane, sg.sigma_less);
+        }
+        if ((params.gpu_flags & 8388608u) != 0u) {
+            build_rank_less_mask<NW>(coverers_flat, coverers_off, sg.t2, sg.tau, half_p, lane, sg.tau_less);
+        }
 
         int sp = 0;
         uint32_t iters = 0u;
@@ -683,9 +894,11 @@ inline void cover_dfs_impl(
                                         overflow_out[dst].forb[w] = sg.stack[k].forb[w];
                                     }
                                     uint32_t kd = (uint32_t)sg.stack[k].depth;
-                                    for (uint32_t i = 0; i < 24u; i++) {
+                                    for (uint32_t i = 0; i < 22u; i++) {
                                         overflow_out[dst].acc[i] = (i < kd) ? sg.acc[i] : 0u;
                                     }
+                                    overflow_out[dst].tau = sg.tau;
+                                    overflow_out[dst].t2 = sg.t2;
                                     overflow_out[dst].rem = sg.stack[k].rem;
                                     overflow_out[dst].depth = sg.stack[k].depth;
                                     overflow_out[dst].branch_t = 0xFFFFu;
@@ -978,13 +1191,28 @@ inline void cover_dfs_impl(
                             forced_in_up = true;
                             simdgroup_barrier(mem_flags::mem_threadgroup);
                             apply_o3_forb<NW>(v_forced, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, F.forb);
-                            if (apply_o4_cut_and_forb<NW>(
+                            if (apply_o4_cut_and_forb_bm<NW>(
                                     params,
                                     coverers_flat,
                                     coverers_off,
                                     inv_mod_p,
-                                    rank1_flat,
-                                    sg,
+                                    sg.acc,
+                                    sg.sigma,
+                                    sg.t1,
+                                    sg.sigma_less,
+                                    (uint32_t)F.depth,
+                                    v_forced,
+                                    lane,
+                                    F.forb
+                                ) || apply_o5_cut_and_forb_bm<NW>(
+                                    params,
+                                    coverers_flat,
+                                    coverers_off,
+                                    inv_mod_p,
+                                    sg.acc,
+                                    sg.tau,
+                                    sg.t2,
+                                    sg.tau_less,
                                     (uint32_t)F.depth,
                                     v_forced,
                                     lane,
@@ -2165,13 +2393,28 @@ inline void cover_dfs_impl(
             }
             simdgroup_barrier(mem_flags::mem_threadgroup);
             apply_o3_forb<NW>(chosen_v, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, C.forb);
-            if (apply_o4_cut_and_forb<NW>(
+            if (apply_o4_cut_and_forb_bm<NW>(
                     params,
                     coverers_flat,
                     coverers_off,
                     inv_mod_p,
-                    rank1_flat,
-                    sg,
+                    sg.acc,
+                    sg.sigma,
+                    sg.t1,
+                    sg.sigma_less,
+                    (uint32_t)C.depth,
+                    chosen_v,
+                    lane,
+                    C.forb
+                ) || apply_o5_cut_and_forb_bm<NW>(
+                    params,
+                    coverers_flat,
+                    coverers_off,
+                    inv_mod_p,
+                    sg.acc,
+                    sg.tau,
+                    sg.t2,
+                    sg.tau_less,
                     (uint32_t)C.depth,
                     chosen_v,
                     lane,
@@ -2191,29 +2434,32 @@ inline void cover_dfs_impl(
 }
 
 struct FastFrameMeta {
-    uint16_t rem;
-    uint16_t depth;
+    uint8_t rem;
+    uint8_t depth;
+    uint8_t sib_len;
+    uint8_t _pad;
     uint16_t branch_t; // 0xFFFF = fresh, 0xFFFE = uncov==0
     uint16_t cand_pos;
-    uint16_t sib_len;
-    uint16_t _pad;
     uint32_t sib_slack;
 };
 
 template<uint32_t NW, uint32_t MAX_H>
 struct FastSgScratch {
+    static constant uint32_t CH_CAP = (MAX_H < 192u) ? MAX_H : 192u;
     FastFrameMeta meta[MAX_STACK];
     uint32_t cur_cov[NW];
     uint32_t cur_forb[NW];
+    uint32_t sigma_less[NW];
+    uint32_t tau_less[NW];
     uint16_t acc[24];
-    uint16_t top_v[16];
+    uint16_t top_v[12];
     uint16_t rho;
     uint16_t aux_cnt;
     uint16_t w[MAX_H];
     atomic_int g[MAX_H];
     union {
-        uint32_t ch_pack[MAX_H];
-        uint32_t ch_packed[MAX_H / 2];
+        uint32_t ch_pack[CH_CAP];
+        uint32_t ch_packed[64];
     } u;
 };
 
@@ -2325,6 +2571,21 @@ inline void sparse_add_coverers_soa(
     simdgroup_barrier(mem_flags::mem_threadgroup);
 }
 
+template<bool NEGATE, uint32_t MAX_H>
+__attribute__((noinline)) void flush_ch_pack_rare(
+    thread uint32_t &n_ch,
+    const threadgroup uint32_t *ch_pack,
+    device const uint16_t *coverers_soa,
+    uint32_t max_cov_deg,
+    uint32_t cov_uniform_deg,
+    uint lane,
+    threadgroup atomic_int *g_arr
+) {
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    sparse_add_coverers_soa<NEGATE, MAX_H>(n_ch, ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, g_arr);
+    n_ch = 0u;
+}
+
 template<uint32_t NW>
 inline uint32_t init_alive_w(
     const threadgroup uint32_t *cur_forb,
@@ -2406,14 +2667,14 @@ inline void extract_top_rem_sparse(
         uint32_t g_best = simd_max(b1);
         uint32_t g_val = g_best >> 10;
         if (g_val == 0u) {
-            if (write_top_v && lane == 0u && r < 16u) sg.top_v[r] = 0u;
+            if (write_top_v && lane == 0u && r < 12u) sg.top_v[r] = 0u;
             kth_g = 0u;
             break;
         }
         uint32_t best_v = g_best & 1023u;
         uint32_t best_k = best_v >> 5;
         uint32_t best_lane = best_v & 31u;
-        if (write_top_v && lane == 0u && r < 16u) {
+        if (write_top_v && lane == 0u && r < 12u) {
             sg.top_v[r] = (uint16_t)best_v;
         }
         tot_g += g_val;
@@ -2478,6 +2739,7 @@ inline void cover_dfs_fast_impl(
     device GpuSgStats *out_sg_stats,
     device const uint16_t *o3_rfwd,
     device const uint16_t *o3_rinv,
+    device const uint16_t *inv_mod_p,
     device const uint32_t *coverer_bits_soa,
     device const uint32_t *masks_soa,
     device const uint16_t *coverers_soa,
@@ -2526,11 +2788,15 @@ inline void cover_dfs_fast_impl(
             stk_cov_lane[0] = rc;
             stk_forb_lane[0] = rf;
         }
-        if (lane < 24u) {
+        if (lane < 22u) {
             sg.acc[lane] = items[item_idx].acc[lane];
+        } else if (lane < 24u) {
+            sg.acc[lane] = 0u;
         }
         uint16_t item_sigma = items[item_idx].sigma;
         uint16_t item_t1 = items[item_idx].t1;
+        uint16_t item_tau = items[item_idx].tau;
+        uint16_t item_t2 = items[item_idx].t2;
         if (lane == 0u) {
             uint16_t raw_rho = items[item_idx].rho;
             sg.rho = ((uint32_t)raw_rho <= params.o3_len) ? raw_rho : (uint16_t)params.o3_len;
@@ -2542,6 +2808,18 @@ inline void cover_dfs_fast_impl(
             sg.meta[0].sib_slack = 0u;
         }
         simdgroup_barrier(mem_flags::mem_threadgroup);
+        const bool use_o4 = ((params.gpu_flags & 128u) != 0u)
+            && (params.p != 0u)
+            && (item_sigma != 0u)
+            && (item_sigma != 0xFFFFu)
+            && (item_t1 != 0xFFFFu);
+        const bool use_o5 = ((params.gpu_flags & 8388608u) != 0u)
+            && (params.p != 0u)
+            && (item_tau != 0u)
+            && (item_tau != 0xFFFFu)
+            && (item_t2 != 0xFFFFu);
+        bool o4_mask_built = false;
+        bool o5_mask_built = false;
 
         int sp = 0;
         uint32_t iters = 0u;
@@ -2605,11 +2883,13 @@ inline void cover_dfs_fast_impl(
                                 overflow_out[dst].covered[lane] = (k == sp) ? sg.cur_cov[lane] : stk_get(stk_cov_lane, k);
                                 overflow_out[dst].forb[lane] = (k == sp) ? sg.cur_forb[lane] : stk_get(stk_forb_lane, k);
                             }
-                            if (lane < 24u) {
+                            if (lane < 22u) {
                                 uint32_t kd = (uint32_t)sg.meta[k].depth;
                                 overflow_out[dst].acc[lane] = (lane < kd) ? sg.acc[lane] : 0u;
                             }
                             if (lane == 0u) {
+                                overflow_out[dst].tau = item_tau;
+                                overflow_out[dst].t2 = item_t2;
                                 overflow_out[dst].rem = sg.meta[k].rem;
                                 overflow_out[dst].depth = sg.meta[k].depth;
                                 overflow_out[dst].branch_t = 0xFFFFu;
@@ -2712,10 +2992,14 @@ inline void cover_dfs_fast_impl(
                     uint32_t n_pre_ch = 0u;
                     #pragma unroll
                     for (uint32_t k = 0u; k < NW; k++) {
+                        atomic_store_explicit(&sg.g[lane + (k << 5)], 0, memory_order_relaxed);
+                    }
+                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                    #pragma unroll
+                    for (uint32_t k = 0u; k < NW; k++) {
                         uint32_t ukw = (k < nw32) ? (full_word(half_p, k) & ~cur_cov[k]) : 0u;
                         uc[k] = ukw;
                         uint32_t t = lane + (k << 5);
-                        atomic_store_explicit(&sg.g[t], 0, memory_order_relaxed);
                         bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
                         if (ukw != 0u) pre_any_uc = true;
                         uint32_t wt = is_uc ? max(1u, (uint32_t)sg.w[t]) : 0u;
@@ -2729,6 +3013,9 @@ inline void cover_dfs_fast_impl(
                             sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
                         }
                         n_pre_ch += cnt;
+                        if (MAX_H > 192u && n_pre_ch > 160u) {
+                            flush_ch_pack_rare<false, MAX_H>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                        }
                     }
                     simdgroup_barrier(mem_flags::mem_threadgroup);
                     if (pre_any_uc) {
@@ -2737,7 +3024,9 @@ inline void cover_dfs_fast_impl(
                         if (alive_na < (uint32_t)F.rem) {
                             pre_prune_node = true;
                         } else {
-                            sparse_add_coverers_soa<false, MAX_H>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                            if (n_pre_ch > 0u) {
+                                sparse_add_coverers_soa<false, MAX_H>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                            }
                             uint32_t pre_min_g = 0u;
                             extract_top_rem_sparse<NW, MAX_H>(
                                 alive_w, sg.g, (uint32_t)F.rem, pre_sum_w, true, lane, sg,
@@ -2910,7 +3199,52 @@ inline void cover_dfs_fast_impl(
                             }
                             forced_in_up = true;
                             simdgroup_barrier(mem_flags::mem_threadgroup);
-                            apply_o3_forb<NW>(v_forced, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, cur_forb);
+                            uint32_t rem_after_u = (uint32_t)F.rem;
+                            uint32_t dep_after_u = (uint32_t)F.depth;
+                            if (rem_after_u >= 1u) {
+                                apply_o3_forb<NW>(v_forced, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, cur_forb);
+                            }
+                            if (rem_after_u >= 5u && (use_o4 || use_o5)) {
+                                if (use_o4 && !o4_mask_built) {
+                                    build_rank_less_mask<NW>(coverers_flat, coverers_off, item_t1, item_sigma, half_p, lane, sg.sigma_less);
+                                    o4_mask_built = true;
+                                }
+                                if (use_o5 && !o5_mask_built) {
+                                    build_rank_less_mask<NW>(coverers_flat, coverers_off, item_t2, item_tau, half_p, lane, sg.tau_less);
+                                    o5_mask_built = true;
+                                }
+                                if ((use_o4 && dep_after_u >= 4u && apply_o4_cut_and_forb_bm<NW>(
+                                    params,
+                                    coverers_flat,
+                                    coverers_off,
+                                    inv_mod_p,
+                                    sg.acc,
+                                    item_sigma,
+                                    item_t1,
+                                    sg.sigma_less,
+                                    dep_after_u,
+                                    v_forced,
+                                    lane,
+                                    cur_forb
+                                )) || (use_o5 && dep_after_u >= 5u && apply_o5_cut_and_forb_bm<NW>(
+                                    params,
+                                    coverers_flat,
+                                    coverers_off,
+                                    inv_mod_p,
+                                    sg.acc,
+                                    item_tau,
+                                    item_t2,
+                                    sg.tau_less,
+                                    dep_after_u,
+                                    v_forced,
+                                    lane,
+                                    cur_forb
+                                ))) {
+                                    local_prunes += 1;
+                                    pruned_in_up = true;
+                                    break;
+                                }
+                            }
                             continue;
                         }
                         break;
@@ -3015,9 +3349,13 @@ inline void cover_dfs_fast_impl(
                                 } else {
                                     #pragma unroll
                                     for (uint32_t k = 0u; k < NW; k++) {
+                                        atomic_store_explicit(&sg.g[lane + (k << 5)], 0, memory_order_relaxed);
+                                    }
+                                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                                    #pragma unroll
+                                    for (uint32_t k = 0u; k < NW; k++) {
                                         uint32_t ukw = uc[k];
                                         uint32_t t = lane + (k << 5);
-                                        atomic_store_explicit(&sg.g[t], 0, memory_order_relaxed);
                                         bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
                                         uint32_t wt = is_uc ? max(1u, (uint32_t)sg.w[t]) : 0u;
                                         if (is_uc) {
@@ -3030,6 +3368,9 @@ inline void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
                                         }
                                         n_ch += cnt;
+                                        if (MAX_H > 192u && n_ch > 160u) {
+                                            flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                        }
                                     }
                                     did_warm_r0 = true;
                                 }
@@ -3040,7 +3381,7 @@ inline void cover_dfs_fast_impl(
                                 uint32_t my_multi = 0u;
                                 uint32_t my_ge3 = 0u;
                                 if (lane < NW) {
-                                    uint32_t ntop = min((uint32_t)F.rem, 16u);
+                                    uint32_t ntop = min((uint32_t)F.rem, 12u);
                                     for (uint32_t r = 0u; r < ntop; r++) {
                                         uint32_t tv = (uint32_t)sg.top_v[r];
                                         if (tv > 0u) {
@@ -3089,6 +3430,9 @@ inline void cover_dfs_fast_impl(
                                         sg.u.ch_pack[n_ch + off] = ((uint32_t)(uint16_t)(int16_t)dwt << 16) | t;
                                     }
                                     n_ch += cnt;
+                                    if (MAX_H > 192u && n_ch > 160u) {
+                                        flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                    }
                                 }
                                 uint32_t g_mw = simd_max(my_mw);
                                 if (g_mw > 1536u) {
@@ -3096,8 +3440,12 @@ inline void cover_dfs_fast_impl(
                                     n_ch = 0u;
                                     #pragma unroll
                                     for (uint32_t tw = 0u; tw < NW; tw++) {
+                                        atomic_store_explicit(&sg.g[lane + (tw << 5)], 0, memory_order_relaxed);
+                                    }
+                                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                                    #pragma unroll
+                                    for (uint32_t tw = 0u; tw < NW; tw++) {
                                         uint32_t t = lane + (tw << 5);
-                                        atomic_store_explicit(&sg.g[t], 0, memory_order_relaxed);
                                         bool is_uc = false;
                                         uint32_t wt = 0u;
                                         if (t < half_p) {
@@ -3114,6 +3462,9 @@ inline void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
                                         }
                                         n_ch += cnt;
+                                        if (MAX_H > 192u && n_ch > 160u) {
+                                            flush_ch_pack_rare<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                        }
                                     }
                                     sum_w = simd_sum(my_sum_w);
                                 } else {
@@ -3137,7 +3488,7 @@ inline void cover_dfs_fast_impl(
                                     atomic_store_explicit(&sg.g[v], (int32_t)(cnt << 6), memory_order_relaxed);
                                 }
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
-                            } else {
+                            } else if (n_ch > 0u) {
                                 sparse_add_coverers_soa<false, MAX_H>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
                             }
 
@@ -3304,9 +3655,14 @@ inline void cover_dfs_fast_impl(
                                             sg.u.ch_pack[n_dwm + off] = ((uint32_t)sg.w[t] << 16) | t;
                                         }
                                         n_dwm += cnt;
+                                        if (MAX_H > 192u && n_dwm > 160u) {
+                                            flush_ch_pack_rare<true, MAX_H>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                        }
                                     }
                                     simdgroup_barrier(mem_flags::mem_threadgroup);
-                                    sparse_add_coverers_soa<true, MAX_H>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                    if (n_dwm > 0u) {
+                                        sparse_add_coverers_soa<true, MAX_H>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g);
+                                    }
                                     uint32_t c_rem = (uint32_t)F.rem - 1u;
                                     uint32_t c_dummy_min = 0u;
                                     extract_top_rem_sparse<NW, MAX_H>(
@@ -3500,7 +3856,60 @@ inline void cover_dfs_fast_impl(
                 sg.meta[csp].sib_slack = 0u;
             }
             simdgroup_barrier(mem_flags::mem_threadgroup);
-            apply_o3_forb<NW>(chosen_v, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, cur_forb);
+            uint32_t child_rem = (uint32_t)sg.meta[csp].rem;
+            uint32_t child_dep = (uint32_t)sg.meta[csp].depth;
+            if (child_rem >= 1u) {
+                apply_o3_forb<NW>(chosen_v, rho_lim, params.p, half_p, params.p_barrett, o3_rfwd, o3_rinv, lane, cur_forb);
+            }
+            bool o45_cut = false;
+            if (child_rem >= 5u && (use_o4 || use_o5)) {
+                if (use_o4 && !o4_mask_built) {
+                    build_rank_less_mask<NW>(coverers_flat, coverers_off, item_t1, item_sigma, half_p, lane, sg.sigma_less);
+                    o4_mask_built = true;
+                }
+                if (use_o5 && !o5_mask_built) {
+                    build_rank_less_mask<NW>(coverers_flat, coverers_off, item_t2, item_tau, half_p, lane, sg.tau_less);
+                    o5_mask_built = true;
+                }
+                o45_cut = (use_o4 && child_dep >= 4u && apply_o4_cut_and_forb_bm<NW>(
+                    params,
+                    coverers_flat,
+                    coverers_off,
+                    inv_mod_p,
+                    sg.acc,
+                    item_sigma,
+                    item_t1,
+                    sg.sigma_less,
+                    child_dep,
+                    chosen_v,
+                    lane,
+                    cur_forb
+                )) || (use_o5 && child_dep >= 5u && apply_o5_cut_and_forb_bm<NW>(
+                    params,
+                    coverers_flat,
+                    coverers_off,
+                    inv_mod_p,
+                    sg.acc,
+                    item_tau,
+                    item_t2,
+                    sg.tau_less,
+                    child_dep,
+                    chosen_v,
+                    lane,
+                    cur_forb
+                ));
+            }
+            if (o45_cut) {
+                if (lane < NW) {
+                    cur_cov[lane] = old_cov_lane;
+                    cur_forb[lane] = par_forb_lane;
+                }
+                simdgroup_barrier(mem_flags::mem_threadgroup);
+                inh_ready = false;
+                inh_o3_dirty = false;
+                if (lane == 0u) local_prunes += 1;
+                continue;
+            }
             if (inh_ready) {
                 uint32_t o3_diff = (lane < NW) ? (cur_forb[lane] ^ old_forb_lane) : 0u;
                 inh_o3_dirty = (simd_or(o3_diff) != 0u);
@@ -3572,12 +3981,12 @@ kernel void NAME( \
     uint lane [[thread_index_in_simdgroup]], \
     uint sg_id [[simdgroup_index_in_threadgroup]] \
 ) { \
-    (void)inv4096; (void)inv_mod_p; (void)rank1_flat; \
+    (void)inv4096; (void)rank1_flat; \
     threadgroup FastSgScratch<NW_V, MAX_H_V> tg_mem[SGS_V]; \
     cover_dfs_fast_impl<NW_V, MAX_H_V, SGS_V>( \
         params, masks, coverer_bits, coverers_flat, coverers_off, \
         items, overflow_out, leaves_out, ctrl, out_sg_stats, \
-        o3_rfwd, o3_rinv, coverer_bits_soa, masks_soa, coverers_soa, \
+        o3_rfwd, o3_rinv, inv_mod_p, coverer_bits_soa, masks_soa, coverers_soa, \
         tg_mem[sg_id], tg_idx, lane, sg_id); \
 }
 
@@ -3603,17 +4012,17 @@ DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw10, 10u, 320u, 4u)
 #endif
 #if !defined(LR_SELECT_NW) || LR_SELECT_NW == 12
 DEFINE_COVER_KERNEL(cover_dfs_simd_nw12, 12u, 384u, uint8_t, 2u)
-DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw12, 12u, 384u, 2u)
+DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw12, 12u, 384u, 4u)
 #endif
 #if !defined(LR_SELECT_NW) || LR_SELECT_NW == 14
 DEFINE_COVER_KERNEL(cover_dfs_simd_nw14, 14u, 448u, uint8_t, 2u)
-DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw14, 14u, 448u, 2u)
+DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw14, 14u, 448u, 4u)
 #endif
 #if !defined(LR_SELECT_NW) || LR_SELECT_NW == 16
 DEFINE_COVER_KERNEL(cover_dfs_simd_nw16, 16u, 512u, uint8_t, 2u)
-DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw16, 16u, 512u, 2u)
+DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw16, 16u, 512u, 3u)
 #endif
 #if !defined(LR_SELECT_NW) || LR_SELECT_NW == 20
 DEFINE_COVER_KERNEL(cover_dfs_simd_nw20, 20u, 640u, uint16_t, 2u)
-DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw20, 20u, 640u, 2u)
+DEFINE_FAST_COVER_KERNEL(cover_dfs_fast_nw20, 20u, 640u, 3u)
 #endif

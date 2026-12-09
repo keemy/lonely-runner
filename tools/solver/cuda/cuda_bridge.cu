@@ -72,6 +72,7 @@ struct LrCudaCtx {
     uint32_t sgs_per_tg;
     uint32_t fast_sgs_per_tg;
     int use_fast_kernel;
+    int use_nw20_u8;
     uint32_t max_sgs;
     uint32_t kernel_nw;
     size_t item_bytes;
@@ -108,6 +109,7 @@ struct LrCudaCtx {
           sgs_per_tg(2),
           fast_sgs_per_tg(2),
           use_fast_kernel(1),
+          use_nw20_u8(0),
           max_sgs(2048),
           kernel_nw(20),
           item_bytes(0),
@@ -255,6 +257,7 @@ static void launch_selected_kernel(
         S->d_ctrl, \
         ctx->d_o3_rfwd, \
         ctx->d_o3_rinv, \
+        ctx->d_inv_mod_p, \
         ctx->d_coverer_bits_soa, \
         ctx->d_masks_soa, \
         ctx->d_coverers_soa \
@@ -302,7 +305,13 @@ static void launch_selected_kernel(
             case 12u: LR_LAUNCH_SIMD(nw12); break;
             case 14u: LR_LAUNCH_SIMD(nw14); break;
             case 16u: LR_LAUNCH_SIMD(nw16); break;
-            default:  LR_LAUNCH_SIMD(nw20); break;
+            default:
+                if (ctx->use_nw20_u8) {
+                    LR_LAUNCH_SIMD(nw20_u8);
+                } else {
+                    LR_LAUNCH_SIMD(nw20);
+                }
+                break;
         }
     }
 #undef LR_LAUNCH_FAST
@@ -496,16 +505,48 @@ void *lr_metal_init(
         max_simd_wpb = 2u;
     } else {
         ctx->kernel_nw = 20u;
-        ctx->simd_kernel_ptr = lr_fn_simd_nw20();
+        uint32_t max_cov_deg = 0u;
+        if (coverers_off != nullptr && coverers_off_len >= 2u) {
+            for (size_t t = 0u; t + 1u < coverers_off_len; t++) {
+                uint32_t d = coverers_off[t + 1u] - coverers_off[t];
+                if (d > max_cov_deg) max_cov_deg = d;
+            }
+        }
+        uint32_t max_mask_pop = 0u;
+        if (masks != nullptr && masks_len >= 20u) {
+            size_t n_runners = masks_len / 20u;
+            for (size_t r = 0u; r < n_runners; r++) {
+                uint32_t pop = 0u;
+                const uint32_t *row = masks + r * 20u;
+                for (size_t w = 0u; w < 20u; w++) {
+                    uint32_t x = row[w];
+                    x = x - ((x >> 1) & 0x55555555u);
+                    x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+                    pop += (((x + (x >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
+                }
+                if (pop > max_mask_pop) max_mask_pop = pop;
+            }
+        }
+        if (max_cov_deg < 256u && max_mask_pop < 256u) {
+            ctx->use_nw20_u8 = 1;
+            ctx->simd_kernel_ptr = lr_fn_simd_nw20_u8();
+            ctx->kernel_name = "cover_dfs_simd_nw20_u8";
+            ctx->simd_scratch_bytes = sizeof(SgScratch<20u, 640u, uint8_t>);
+            ctx->sgs_per_tg = 4u;
+            max_simd_wpb = 4u;
+        } else {
+            ctx->use_nw20_u8 = 0;
+            ctx->simd_kernel_ptr = lr_fn_simd_nw20();
+            ctx->kernel_name = "cover_dfs_simd_nw20";
+            ctx->simd_scratch_bytes = sizeof(SgScratch<20u, 640u, uint16_t>);
+            ctx->sgs_per_tg = 2u;
+            max_simd_wpb = 2u;
+        }
         ctx->fast_kernel_ptr = lr_fn_fast_nw20();
-        ctx->kernel_name = "cover_dfs_simd_nw20";
         ctx->fast_kernel_name = "cover_dfs_fast_nw20";
-        ctx->simd_scratch_bytes = sizeof(SgScratch<20u, 640u, uint16_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<20u, 640u>);
-        ctx->sgs_per_tg = 2u;
-        ctx->fast_sgs_per_tg = 2u;
-        max_simd_wpb = 2u;
-        max_fast_wpb = 2u;
+        ctx->fast_sgs_per_tg = 4u;
+        max_fast_wpb = 4u;
     }
 
     const char *wpb_env = getenv("LR_GPU_WARPS_PER_BLOCK");
@@ -524,10 +565,10 @@ void *lr_metal_init(
     }
 
     while (ctx->sgs_per_tg > 1u && ctx->sgs_per_tg * ctx->simd_scratch_bytes > (size_t)max_optin_smem) {
-        ctx->sgs_per_tg >>= 1;
+        ctx->sgs_per_tg -= 1u;
     }
     while (ctx->fast_sgs_per_tg > 1u && ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes > (size_t)max_optin_smem) {
-        ctx->fast_sgs_per_tg >>= 1;
+        ctx->fast_sgs_per_tg -= 1u;
     }
 
     err = configure_smem(ctx->simd_kernel_ptr, ctx->sgs_per_tg * ctx->simd_scratch_bytes);
@@ -734,7 +775,7 @@ int lr_metal_slot_commit(
         return 0;
     }
 
-    const uint32_t fast_forbid = 2u | 8u | 32u | 128u | 256u | 512u | 2048u | 262144u;
+    const uint32_t fast_forbid = 2u | 8u | 32u | 256u | 512u | 2048u | 262144u;
     const uint32_t fast_req = 1u | 4u | 64u | 1024u | 16384u | 32768u | 65536u | 131072u;
     int pick_fast = ctx->use_fast_kernel
         && ctx->fast_kernel_ptr != nullptr

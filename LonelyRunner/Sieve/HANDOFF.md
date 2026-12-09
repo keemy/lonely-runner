@@ -28,7 +28,7 @@ Verify with `lake build LonelyRunner.ThirteenRunners` (never `lake build LonelyR
 
 | Agent / chat | Claimed files or task | Status |
 |---|---|---|
-| `Solver-Speed-Improvements-Coder` | Stage 2: Solver speed improvements Tiers 1–3 (`tools/solver/*`, optional cascade in `tools/fleet/server.py`/`worker.py`, `ideas/RESULTS_solver_improvements*.md`). | in progress |
+| *(none — Wave 2 swarm launching)* | — | — |
 
 Protocol: add a row with a short agent name, exact files you will touch, and `in progress`. Remove the row once done.
 

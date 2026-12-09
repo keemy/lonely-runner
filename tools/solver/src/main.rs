@@ -84,7 +84,7 @@ fn print_usage() {
         "lr-solver — Multithreaded Lonely Runner sieve solver & Lean certificate generator
 
 USAGE:
-  lr-solver solve     <n> <p> <steps> [--no-ext] [--threads T] [--util-pct P] [--cpu-pct P] [--gpu-pct P] [--max-survivors M] [--timeout-ms MS]
+  lr-solver solve     <n> <p> <steps> [--no-ext] [--cascade [auto|c1;c2;...]] [--threads T] [--util-pct P] [--cpu-pct P] [--gpu-pct P] [--max-survivors M] [--timeout-ms MS]
   lr-solver crt       <n> <p> <steps1> <steps2> [--no-ext] [--threads T]
   lr-solver orbit-crt <n> <p> <steps1> <q2> [--no-ext] [--threads T] [--timeout-ms MS]
   lr-solver survey    <n> [--min-p P1] [--max-p P2] [--chains \"2,2,2;3,3;...\"] [--no-ext] [--timeout-ms MS] [--threads T]
@@ -110,9 +110,12 @@ ENV:
   LR_GPU_HW=0..2             LR_GPU_BRANCH4=0|1            LR_GPU_UNIT_PROP=0|1
   LR_GPU_FLAGS (def 259269: argmax|UP|casc-warm|O4|warm-stack|warm-first|skip-hw1|w0-64|skip-cap|step1|branch4-cpu)
   LR_U19_LIFT5=0|1 (default 0; x5 lift check on k=20 u* survivors)
-  LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for final prime lifts c in 5..=7)
-  LR_DOM_MID=0|1 (default 1; also use dom_dfs on intermediate prime lifts c in 5..=7; never c=3)
+  LR_DOM_LIFT=0|1 (default 1; exact witness-MRV dom_dfs for prime lifts c in 3..=7)
+  LR_DOM_MID=0|1 (default 1; also use dom_dfs on intermediate prime lifts)
+  LR_DOM3=0|1 (default 0/1; enable bit-parallel dom_dfs for c=3 prime lifts)
   LR_SAT_LIFT=0|1|2 (default 1; 1=dom(2e5)->SAT(1e6)->dom fallback on final prime step, 2=direct SAT)
+  LR_SAT_JOINT=0|1|2 (default 1; factored joint mod-ell CDCL SAT lift across multi-step composite chains)
+  LR_CASCADE=auto|c1;c2;... (default off; smallest-level-first lazy sub-level cascade per L1 cover)
   LR_DUALINH=R (default off; inherited LP dual + dual fixing from rem==R down, e.g. 10 for k=20/21)
   LR_DIBRANCH=0|1 (def 0)    LR_DIFIX=0|1|2 (def 1)        LR_DISG=K (opt subgrad, def 0)
   LR_DISGREM=8   LR_SGBETA=700   LR_SGDELTA=3   LR_SAMPLE=seed:D
@@ -141,6 +144,7 @@ fn cmd_solve(args: &[String]) {
     let mut cli_gpu_pct: Option<usize> = None;
     let mut max_survivors = 1usize;
     let mut timeout: Option<Duration> = None;
+    let mut cascade_spec: Option<String> = None;
 
     let mut i = 3;
     while i < args.len() {
@@ -174,6 +178,14 @@ fn cmd_solve(args: &[String]) {
                 i += 1;
                 timeout = Some(Duration::from_millis(args[i].parse().expect("invalid --timeout-ms")));
             }
+            "--cascade" => {
+                if i + 1 < args.len() && !args[i + 1].starts_with("--") {
+                    i += 1;
+                    cascade_spec = Some(args[i].clone());
+                } else {
+                    cascade_spec = Some("auto".to_string());
+                }
+            }
             other => panic!("unknown flag: {other}"),
         }
         i += 1;
@@ -194,7 +206,7 @@ fn cmd_solve(args: &[String]) {
     }
     let threads = threads_override.unwrap_or_else(default_threads);
 
-    let st = solve_prime(&SolveConfig {
+    let cfg = SolveConfig {
         n,
         p,
         steps: steps.clone(),
@@ -203,7 +215,19 @@ fn cmd_solve(args: &[String]) {
         max_survivors,
         timeout,
         split_depth: 2,
-    });
+    };
+    let st = if let Some(spec) = cascade_spec.as_deref() {
+        let stages = solver::parse_cascade_spec(spec, &steps);
+        solver::solve_prime_with_full_opts(
+            &cfg,
+            solver::SolverOpts {
+                cascade_stages: Some(stages),
+                ..solver::SolverOpts::default()
+            },
+        )
+    } else {
+        solve_prime(&cfg)
+    };
 
     let status = if st.empty {
         "EMPTY"
@@ -214,7 +238,7 @@ fn cmd_solve(args: &[String]) {
     };
     println!(
         "{status} n={n} (k={}) p={p} steps=[{}] ell={} ell_fix={} mode={} time={:.2}ms \
-         cover_nodes={} cap_prunes={} lift_prunes={} l1_covers={} lifts={} (fast={} full={} gcd={} few_ext={}) threads={threads}",
+         cover_nodes={} cap_prunes={} lift_prunes={} l1_covers={} l1_hash={:032x} lifts={} (fast={} full={} gcd={} few_ext={}) threads={threads}",
         n + 1,
         format_steps(&steps),
         st.ell,
@@ -225,6 +249,7 @@ fn cmd_solve(args: &[String]) {
         st.cap_prunes,
         st.lift_prunes,
         st.level1_covers,
+        st.l1_hash,
         st.lift_checks,
         st.fast_witness_hits,
         st.full_witness_hits,
@@ -284,6 +309,12 @@ fn cmd_solve(args: &[String]) {
             st.gpu_cpu_steal_items,
             st.gpu_cpu_steal_nodes,
             st.gpu_util,
+        );
+    }
+    if st.cascade_max_ell > 0 {
+        println!(
+            "CASCADESTATS max_ell={} escalations={}",
+            st.cascade_max_ell, st.cascade_escalations
         );
     }
     if st.lp_calls > 0 || solver::LPCUT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
@@ -1104,9 +1135,21 @@ fn main() {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    if let Ok(x) = env::var("LR_DOM3") {
+        solver::DOM3.store(
+            x.parse().expect("invalid LR_DOM3"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
     if let Ok(x) = env::var("LR_SAT_LIFT") {
         solver::SAT_LIFT.store(
             x.parse().expect("invalid LR_SAT_LIFT"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_SAT_JOINT") {
+        solver::SAT_JOINT.store(
+            x.parse().expect("invalid LR_SAT_JOINT"),
             std::sync::atomic::Ordering::Relaxed,
         );
     }
@@ -1722,8 +1765,8 @@ mod tests {
                     ),
                 ];
 
-                for &(label, opts) in configs {
-                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                for &(label, ref opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts.clone());
                     norm(&mut st.survivors);
                     assert_eq!(
                         st.empty, base.empty,
@@ -1930,8 +1973,8 @@ mod tests {
                     ),
                 ];
 
-                for &(label, opts) in configs {
-                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                for &(label, ref opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts.clone());
                     norm(&mut st.survivors);
                     assert_eq!(
                         st.empty, base.empty,
@@ -2103,8 +2146,8 @@ mod tests {
                     ),
                 ];
 
-                for &(label, opts) in configs {
-                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts);
+                for &(label, ref opts) in configs {
+                    let mut st = solver::solve_prime_with_full_opts(&cfg, opts.clone());
                     norm(&mut st.survivors);
                     assert_eq!(
                         st.empty, base.empty,
@@ -3025,6 +3068,107 @@ mod tests {
                     .map(|v| solver::canonical_orbit_key_pub(v, q_fin))
                     .collect();
                 assert_eq!(g_orbits, base_orbits, "warm/ovl orbits mismatch n={n} p={p} flags={flags} r={min_rem}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_l1_hash_cross_backend_and_sharding_invariance() {
+        for &(n, p, steps) in &[
+            (7usize, 47u32, &[2u32, 2, 2][..]),
+            (11usize, 79u32, &[2u32, 2, 3][..]),
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 64,
+                timeout: None,
+                split_depth: 2,
+            };
+            // Minimal scalar reference CPU (all advanced pruning & GPU disabled)
+            let ref_st = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wgain_mode: Some(0),
+                    hw_mode: Some(0),
+                    clique_mode: Some(0),
+                    branch_mode: Some(0),
+                    irred: Some(false),
+                    nogood: Some(false),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            assert!(ref_st.empty, "expected EMPTY n={n} p={p}");
+            assert!(ref_st.level1_covers > 0, "expected >0 l1_covers n={n} p={p}");
+            assert_ne!(ref_st.l1_hash, 0, "expected non-zero l1_hash n={n} p={p}");
+
+            // Full optimized CPU
+            let opt_st = solver::solve_prime_with_full_opts(
+                &cfg,
+                solver::SolverOpts {
+                    orderly_lvl: Some(4),
+                    orderly_leaf: Some(true),
+                    wgain_mode: Some(4),
+                    hw_mode: Some(2),
+                    clique_mode: Some(2),
+                    branch_mode: Some(4),
+                    gpu_mode: Some(0),
+                    ..solver::SolverOpts::default()
+                },
+            );
+            assert_eq!(opt_st.level1_covers, ref_st.level1_covers, "opt CPU l1_covers mismatch n={n} p={p}");
+            assert_eq!(opt_st.l1_hash, ref_st.l1_hash, "opt CPU l1_hash mismatch n={n} p={p}");
+
+            // Sharded run (4 shards, sum l1_hash mod 2^128)
+            let mut sh_l1 = 0u64;
+            let mut sh_hash = 0u128;
+            for shard_idx in 0..4usize {
+                let sst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wgain_mode: Some(4),
+                        hw_mode: Some(2),
+                        clique_mode: Some(2),
+                        branch_mode: Some(4),
+                        gpu_mode: Some(0),
+                        shard: Some((shard_idx, 4)),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert!(sst.empty);
+                sh_l1 += sst.level1_covers;
+                sh_hash = sh_hash.wrapping_add(sst.l1_hash);
+            }
+            assert_eq!(sh_l1, ref_st.level1_covers, "sharded l1_covers mismatch n={n} p={p}");
+            assert_eq!(sh_hash, ref_st.l1_hash, "sharded l1_hash mismatch n={n} p={p}");
+
+            // Metal GPU run (when available on macOS)
+            #[cfg(all(target_os = "macos", not(feature = "cuda")))]
+            {
+                let gst = solver::solve_prime_with_full_opts(
+                    &cfg,
+                    solver::SolverOpts {
+                        orderly_lvl: Some(4),
+                        orderly_leaf: Some(true),
+                        wgain_mode: Some(4),
+                        hw_mode: Some(2),
+                        clique_mode: Some(2),
+                        branch_mode: Some(4),
+                        gpu_mode: Some(1),
+                        gpu_rem: Some(5),
+                        ..solver::SolverOpts::default()
+                    },
+                );
+                assert_eq!(gst.level1_covers, ref_st.level1_covers, "GPU l1_covers mismatch n={n} p={p}");
+                assert_eq!(gst.l1_hash, ref_st.l1_hash, "GPU l1_hash mismatch n={n} p={p}");
             }
         }
     }

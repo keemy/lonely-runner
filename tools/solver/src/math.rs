@@ -270,6 +270,9 @@ pub struct LevelTables {
     pub good1: Vec<u64>,
     /// Fast 4-chunk hot table (`[u64; 4]` per residue `r`) covering 256 witness times in 4 registers!
     pub good4: Vec<[u64; 4]>,
+    /// Precomputed 256-bit evenly-spaced witness table (`k*p` + evenly spaced across `1..=half_q`)
+    /// for zero-allocation bit-parallel `dom_dfs_prime_lift`.
+    pub dom_good: Vec<[u64; 4]>,
     /// Prime divisors `d` of `ell * p` (Lean `isProper` / `isExtImproper` use primes of `ℓ·m`).
     pub ell_primes: Vec<u32>,
     /// For each `d` in `ell_primes`, max `e` for `fewExcept d` (Allikvere Lemma 4.6).
@@ -323,12 +326,40 @@ impl LevelTables {
         let mut good0 = vec![0u64; q_us];
         let mut good1 = vec![0u64; q_us];
         let mut good4 = vec![[0u64; 4]; q_us];
+        let mut dom_good = vec![[0u64; 4]; q_us];
+
+        // Build up to 256 evenly-spaced witness times for bit-parallel `dom_dfs_prime_lift`:
+        // all pure `k * p` grid times plus evenly spaced times across `1..=half_q`.
+        let mut dom_ts: Vec<u32> = Vec::with_capacity(256);
+        let max_kp = (ell / 2).min(256);
+        for k_idx in 1..=max_kp {
+            let t = k_idx * p;
+            if t >= 1 && t <= half_q {
+                dom_ts.push(t);
+            }
+        }
+        let rem_slots = 256usize.saturating_sub(dom_ts.len());
+        if rem_slots > 0 && half_q > 0 {
+            let step = (half_q / (rem_slots as u32)).max(1);
+            let mut t = 1u32;
+            while t <= half_q && dom_ts.len() < 256 {
+                if !t.is_multiple_of(p) || (t / p) > max_kp {
+                    dom_ts.push(t);
+                }
+                t += step;
+            }
+        }
 
         for r in 0..q_us {
             let base = r * n_chunks;
             for (idx, &t) in witness_times.iter().enumerate() {
                 if gap_holds(n as u32, t, q, r as u32) {
                     good_masks[base + (idx >> 6)] |= 1u64 << (idx & 63);
+                }
+            }
+            for (idx, &t) in dom_ts.iter().enumerate() {
+                if gap_holds(n as u32, t, q, r as u32) {
+                    dom_good[r][idx >> 6] |= 1u64 << (idx & 63);
                 }
             }
             if n_chunks >= 1 {
@@ -384,6 +415,7 @@ impl LevelTables {
             good0,
             good1,
             good4,
+            dom_good,
             ell_primes,
             ell_few_max,
             wshift_d,

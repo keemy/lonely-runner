@@ -1,0 +1,61 @@
+================================================================================
+LONELY RUNNER PROOF EVIDENCE ANCHOR — k14_w_track_g (k = 14, n = 13)
+================================================================================
+Schema Version     : lr-proof-bundle-v2
+Created (UTC)      : 2026-12-08T15:22:40Z
+Audit Verdict      : NO GAP
+Git Commit SHA     : 8adf19a00971e2ace480e61029ab5f61da93db9e
+Solver Binary SHA  : 7fd9bdd8c884750c0f30513dcf65b9ae5184f16dd4019cd7069fe66ad4bbe49d
+Manifest SHA-256   : b9513f7bce505959fd6cf9848ae9366ff3f311a4c4a304554549045272c1a514
+
+THEOREM & TRUST BOUNDARY
+------------------------
+Target Conjecture  : LonelyRunnerConjecture 14 (n = 13 moving runners)
+Geometry Track     : Track G
+Lean Module        : LonelyRunner.Sieve.StagedCellsWLowG
+Lean Theorem       : LonelyRunner.StagedCellsWLowG.tables_13_G_baseLcm_all_ok
+Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
+Lean Closure Files : 88 modules (hashes in inputs/lean_manifest.json)
+Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustEmptyLog_sound, GenumCaps.HasRelationCellCaps 13 GenumCapsLow.genumCaps13
+Tight-Lift Mode    : {"mode": "not_needed_empty"}
+
+DIVISOR CAPACITY & 90-DIGIT THRESHOLD
+-------------------------------------
+Base LCM           : 360360 (2^3 * 3^2 * 5 * 7 * 11 * 13)
+Prime-Power Gates  : []
+Effective Base D0  : 360360 (2^3 * 3^2 * 5 * 7 * 11 * 13)
+Sieve Primes       : 46 primes [131..401]
+Factored D         : 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(46 primes in [131..401])
+Geometry Bound B   : 265.3835
+ln(D) (90-digit)   : 265.6865294653914997376065450086676677187704444882459362255486205592252801706319742895769
+Margin (90-digit)  : 0.3030294653914997376065450086676677187704444882459362255486205592252801706319742895769
+
+SIEVE EXECUTION LEDGER
+----------------------
+Lift Chain         : [2,2,2,2,7] (ell = 112)
+Expectation        : EMPTY
+Shards Completed   : 91 across 46 primes
+Total L1 Covers    : 79,954,572
+Total L1 Hash128   : N/A
+Total Lifts        : 329,699,871
+Survivors Stored   : 0
+Ref-CPU Replays    : 3/3 PASS
+
+NON-SIEVE PROOF DEPENDENCIES (inputs/)
+--------------------------------------
+Genum Caps         : REQUIRED (18 cells, 11 nonzero, 0 surviving orbits, algo=lr-genum-v2.0.0)
+Relation Caps      : REQUIRED (scCap13, 7 ranks, 49 cells, decide +kernel)
+W-Bounds Scenario  : mode=staged_cells_w_sliced (inputs/wbounds_scenario.json)
+Input File Hashes  :
+  inputs/genum_caps.json         05839b13c676d8bc3a1cd87a777478c696b61bf81d7d85c05f71adef067fe0ca
+  inputs/lean_manifest.json      23caf89e1efc879381e56c954825ebe9090260375ff2ae50413b9ee801904904
+  inputs/prime_power_gates.json  d34a178069a483a1677cfa80d29610f79fcfd6b8fc788fb403635bea0a6f406c
+  inputs/relation_caps.json      a97d986304b818f2dd13746fc1dca5e2fe9935c3bb92b7c53223ec42515a2038
+  inputs/wbounds_scenario.json   3dc5dba1718571aec0d106aae8980b702394a41b9b71d313d4e1780c05d7c54c
+
+OFFLINE VERIFICATION COMMANDS
+-----------------------------
+  shasum -a 256 -c SHA256SUMS
+  python3 repro/verify_bundle.py
+  python3 repro/verify_bundle.py --replay 5 --ref-cpu --solver ../../tools/solver/target/release/lr-solver
+================================================================================

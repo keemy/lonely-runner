@@ -1,0 +1,65 @@
+{
+  "schema": "lr-prime-power-gates-v1",
+  "k": 13,
+  "n": 12,
+  "base_lcm": 360360,
+  "base_lcm_factored": [
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      7,
+      1
+    ],
+    [
+      11,
+      1
+    ],
+    [
+      13,
+      1
+    ]
+  ],
+  "base_lcm_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13",
+  "prime_power_gates": [],
+  "effective_base_d": 360360,
+  "effective_base_d_factored": [
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      2
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      7,
+      1
+    ],
+    [
+      11,
+      1
+    ],
+    [
+      13,
+      1
+    ]
+  ],
+  "effective_base_d_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13",
+  "pp_gate_lean_file": null,
+  "pp_gate_lean_sha256": null,
+  "pp_gate_lean_theorem": null
+}

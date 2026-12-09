@@ -1,0 +1,315 @@
+{
+  "schema": "lr-wbounds-scenario-v1",
+  "k": 12,
+  "n": 11,
+  "track": "P",
+  "divisor_key": "baseLcm",
+  "effective_base_d": 27720,
+  "bound_log_b": 183.0,
+  "lean_module": "LonelyRunner.TwelveRunnersStaged",
+  "lean_certs_file": "LonelyRunner/Sieve/TwelveWCerts.lean",
+  "lean_certs_sha256": "86049d24028153daa49ca4b73ea863cf8e63b3ef8cec395714f92de689636a82",
+  "mode": "pure_r0_w_sliced_rat",
+  "Mn": "49/31250",
+  "H0_base": 530,
+  "B_target": 183.0,
+  "pure_r0_intervals": [
+    {
+      "index": 0,
+      "W_lo": [
+        1,
+        2
+      ],
+      "W_hi": [
+        1,
+        1
+      ],
+      "H0": "530",
+      "stages": 6,
+      "B_prime_approx": 179.591
+    },
+    {
+      "index": 1,
+      "W_lo": [
+        1,
+        1
+      ],
+      "W_hi": [
+        7,
+        4
+      ],
+      "H0": "3508/5",
+      "stages": 6,
+      "B_prime_approx": 180.33
+    },
+    {
+      "index": 2,
+      "W_lo": [
+        7,
+        4
+      ],
+      "W_hi": [
+        11,
+        2
+      ],
+      "H0": "72577/50",
+      "stages": 5,
+      "B_prime_approx": 182.927
+    }
+  ],
+  "wbounds_reference": {
+    "source_json_path": "scripts/staged_cells_w_low_data.json",
+    "source_json_sha256": "05b5ae66ef8909869f0d31a855ce1e0c0f4f55a51fcff46a913fad2c09ad2953",
+    "metadata": {
+      "algo": "Stage1 -> Stage2 W-sliced PB->PD (RppAllOKW shift_den=128, PddWaste + Dmax, Rust lr-wbounds)",
+      "shift_den": 128,
+      "mit_attribution": "David H. Silver (github.com/silverdavi/lonely-runner, Zenodo 10.5281/zenodo.24822932)",
+      "total_elapsed_s": 7.65
+    },
+    "B_PB_strict_float": 204.6609,
+    "B_rppW_only_float": 177.3809,
+    "B0_PB_float": 204.6609,
+    "B_scen_float": 177.4342,
+    "B_target_float": 177.4459,
+    "num_intervals": 6,
+    "total_stages": 25,
+    "total_dmax_witnesses": 38,
+    "total_pd_witnesses": 172,
+    "worst_interval": {
+      "index": 4,
+      "W_lo": [
+        15,
+        8
+      ],
+      "W_hi": [
+        27,
+        8
+      ],
+      "B_scen_float": 177.4342
+    },
+    "intervals": [
+      {
+        "index": 0,
+        "W_lo": [
+          1,
+          2
+        ],
+        "W_hi": [
+          7,
+          8
+        ],
+        "S": 5,
+        "B_scen_float": 177.4115,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          141,
+          201,
+          223,
+          223,
+          203,
+          168,
+          122,
+          69,
+          12
+        ]
+      },
+      {
+        "index": 1,
+        "W_lo": [
+          7,
+          8
+        ],
+        "W_hi": [
+          1,
+          1
+        ],
+        "S": 5,
+        "B_scen_float": 177.124,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          141,
+          201,
+          220,
+          220,
+          200,
+          165,
+          119,
+          66,
+          9
+        ]
+      },
+      {
+        "index": 2,
+        "W_lo": [
+          1,
+          1
+        ],
+        "W_hi": [
+          19,
+          16
+        ],
+        "S": 5,
+        "B_scen_float": 177.2976,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          141,
+          201,
+          216,
+          216,
+          195,
+          160,
+          114,
+          61,
+          5
+        ]
+      },
+      {
+        "index": 3,
+        "W_lo": [
+          19,
+          16
+        ],
+        "W_hi": [
+          15,
+          8
+        ],
+        "S": 5,
+        "B_scen_float": 177.2907,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          141,
+          201,
+          209,
+          202,
+          181,
+          146,
+          101,
+          49,
+          19
+        ]
+      },
+      {
+        "index": 4,
+        "W_lo": [
+          15,
+          8
+        ],
+        "W_hi": [
+          27,
+          8
+        ],
+        "S": 3,
+        "B_scen_float": 177.4342,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          128,
+          201,
+          209,
+          195,
+          165,
+          127,
+          84,
+          34,
+          7
+        ]
+      },
+      {
+        "index": 5,
+        "W_lo": [
+          27,
+          8
+        ],
+        "W_hi": [
+          11,
+          2
+        ],
+        "S": 2,
+        "B_scen_float": 175.1262,
+        "cells_count": 1,
+        "a_init": [
+          128,
+          144,
+          128,
+          112,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_final": [
+          128,
+          153,
+          209,
+          195,
+          165,
+          125,
+          78,
+          19,
+          0
+        ]
+      }
+    ]
+  }
+}

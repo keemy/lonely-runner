@@ -8,6 +8,7 @@ counts, and reports results back atomically. Zero third-party dependencies (Pyth
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -199,6 +200,43 @@ def http_json(
         return e.code, body
 
 
+_BIN_SHA_CACHE: Dict[str, str] = {}
+_GIT_SHA_CACHE: Optional[str] = None
+
+
+def file_sha256(path: str) -> str:
+    ap = os.path.abspath(path)
+    if ap in _BIN_SHA_CACHE:
+        return _BIN_SHA_CACHE[ap]
+    h = hashlib.sha256()
+    try:
+        with open(ap, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        digest = h.hexdigest()
+    except OSError:
+        digest = "unknown"
+    _BIN_SHA_CACHE[ap] = digest
+    return digest
+
+
+def detect_git_sha() -> str:
+    global _GIT_SHA_CACHE
+    if _GIT_SHA_CACHE is not None:
+        return _GIT_SHA_CACHE
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        ).strip()
+        _GIT_SHA_CACHE = out or "unknown"
+    except Exception:
+        _GIT_SHA_CACHE = "unknown"
+    return _GIT_SHA_CACHE
+
+
 def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
     lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
     l0 = lines[0] if lines else ""
@@ -209,6 +247,8 @@ def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
         return int(m.group(1)) if m else None
 
     l1_covers = grab_int(r"l1_covers=(\d+)", stdout)
+    m_lh = re.search(r"l1_hash=([0-9a-fA-F]{32})", stdout)
+    l1_hash = m_lh.group(1).lower() if m_lh else None
     lifts = grab_int(r"lifts=(\d+)", stdout)
     cover_nodes = grab_int(r"cover_nodes=(\d+)", stdout)
     gpu_nodes = grab_int(r"GPUSTATS[^\n]*\bnodes=(\d+)", stdout)
@@ -240,6 +280,7 @@ def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
         "tight_only": tight_only,
         "non_tight": non_tight,
         "l1_covers": l1_covers,
+        "l1_hash": l1_hash,
         "lifts": lifts,
         "cover_nodes": cover_nodes,
         "gpu_nodes": gpu_nodes,
@@ -426,6 +467,8 @@ def run_task(
         "worker_id": worker_id,
         "ok": True,
         "wall_s": wall_s,
+        "binary_sha256": file_sha256(solver_bin),
+        "git_sha": detect_git_sha(),
     }
     result.update(parsed)
     return result

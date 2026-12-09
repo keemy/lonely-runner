@@ -200,7 +200,7 @@ void *lr_metal_init(
         const char *kernel_name = "cover_dfs_simd_nw20";
         const char *fast_kernel_name = "cover_dfs_fast_nw20";
         uint32_t sgs_per_tg = 2;
-        uint32_t fast_sgs_per_tg = 2;
+        uint32_t fast_sgs_per_tg = 3;
         if (kernel_nw <= 4) {
             kernel_nw = 4;
             kernel_name = "cover_dfs_simd_nw4";
@@ -236,21 +236,29 @@ void *lr_metal_init(
             kernel_name = "cover_dfs_simd_nw12";
             fast_kernel_name = "cover_dfs_fast_nw12";
             sgs_per_tg = 2;
-            fast_sgs_per_tg = 2;
+            fast_sgs_per_tg = 4;
         } else if (kernel_nw <= 14) {
             kernel_nw = 14;
             kernel_name = "cover_dfs_simd_nw14";
             fast_kernel_name = "cover_dfs_fast_nw14";
             sgs_per_tg = 2;
-            fast_sgs_per_tg = 2;
+            fast_sgs_per_tg = 4;
         } else if (kernel_nw <= 16) {
             kernel_nw = 16;
             kernel_name = "cover_dfs_simd_nw16";
             fast_kernel_name = "cover_dfs_fast_nw16";
             sgs_per_tg = 2;
-            fast_sgs_per_tg = 2;
+            fast_sgs_per_tg = 3;
         } else {
             kernel_nw = 20;
+            fast_sgs_per_tg = 3;
+        }
+        const char *fsgs_env = getenv("LR_GPU_FAST_SGS");
+        if (fsgs_env && fsgs_env[0] != '\0') {
+            int v = atoi(fsgs_env);
+            if (v >= 1 && (uint32_t)v <= fast_sgs_per_tg) {
+                fast_sgs_per_tg = (uint32_t)v;
+            }
         }
 
         NSString *src = [NSString stringWithUTF8String:msl_source];
@@ -490,7 +498,7 @@ int lr_metal_slot_commit(
             return 0;
         }
 
-        const uint32_t fast_forbid = 2u | 8u | 32u | 128u | 256u | 512u | 2048u | 262144u;
+        const uint32_t fast_forbid = 2u | 8u | 32u | 256u | 512u | 2048u | 262144u;
         const uint32_t fast_req = 1u | 4u | 64u | 1024u | 16384u | 32768u | 65536u | 131072u;
         int pick_fast = ctx->use_fast_kernel
             && ctx->fast_pipeline != nil
