@@ -10,15 +10,15 @@ public import LonelyRunner.Sieve.TwentyOneWCerts.TrackG
 
 Unified entry point re-exporting the parallel-compiled Track `P` (`TwentyOneWCerts.TrackP`)
 and Track `G` (`TwentyOneWCerts.TrackG`) unconditional `FlagDispatch.WIntervalChainRat`
-certificates (`M = 128`, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
+certificates (`M = 2048` dyadic, `r_hi = 11`, exact rational radii across all `0 ≤ s < j`,
 ZERO `hcell₁`/`hcell₂`/`hcoloop`).
 
 - **Prime-free unconditional bound:** `Real.log (speedProd v : ℝ) < 999`
 - **Track `P` (pure-kernel, zero `GenumCaps`):** `144` primes `[23..919]`,
-  `ln(D · ∏ Q) = 850.1464 > B_tgt = 850.1200` (`1` `W`-interval, `max_B = 850.0500`).
+  `ln(D · ∏ Q) = 850.1464 > B_tgt = 818.0000` (`12` `W`-intervals, `max_B = 817.6550`).
 - **Track `G` (`GenumCaps.HasRelationCellCaps 20 GenumCaps.genumCaps20`):**
-  `140` primes `[23..881]`, `ln(D · ∏ Q) = 822.9749 > B_tgt = 822.9500`
-  (`2` `W`-intervals, `max_B = 821.7700`).
+  `140` primes `[23..881]`, `ln(D · ∏ Q) = 822.9749 > B_tgt = 808.0000`
+  (`8` `W`-intervals, `max_B = 807.9900`).
 
 All proofs use strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`,
 zero `sorry`, zero `admit`, and zero `native_decide`.
@@ -49,7 +49,7 @@ abbrev modulus_twenty_W_P : ℕ := TrackP.modulus_twenty_W_P
 
 theorem primes_twenty_W_P_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_twenty_W_P primes_twenty_W_P
-      851 16 55 1000 modulus_twenty_W_P = true :=
+      818 0 0 1 modulus_twenty_W_P = true :=
   TrackP.primes_twenty_W_P_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `P` Endpoint for `n = 20` (`k = 21`):**
@@ -70,7 +70,7 @@ abbrev modulus_twenty_W_G : ℕ := TrackG.modulus_twenty_W_G
 
 theorem primes_twenty_W_G_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_twenty_W_G primes_twenty_W_G
-      823 1 5 100 modulus_twenty_W_G = true :=
+      808 0 0 1 modulus_twenty_W_G = true :=
   TrackG.primes_twenty_W_G_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` Endpoint for `n = 20` (`k = 21`):**

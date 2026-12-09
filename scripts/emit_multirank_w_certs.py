@@ -458,10 +458,12 @@ def sw_n(M: int, m: int) -> int:
 
 @functools.lru_cache(maxsize=None)
 def rpp_rad_w_nat(n: int, j: int, k: int, rho: int, M: int, wp: int, wq: int) -> Tuple[int, int]:
-    """Exact mirror of `RppWSlice.rppRadWNat`."""
+    """Exact mirror of `RppWSlice.rppRadWNat` with monotone cutoff early-exit."""
     old = 2 * k * min(rho, j)
     if n <= k:
         return (old, 1)
+    if rho == 0:
+        return (0, 1)
     best_n, best_d = 0, 1
     M2 = M * M
     nk = n - k
@@ -469,23 +471,21 @@ def rpp_rad_w_nat(n: int, j: int, k: int, rho: int, M: int, wp: int, wq: int) ->
         swA = M2 + 2 * M * m - m * m
         km2 = k * m * m
         if wp * swA < wq * km2:
-            cn, cd = 0, 1
-        elif rho == 0:
-            cn, cd = 0, 1
-        else:
-            m1 = m + 1
-            swB = M2 + 2 * M * m1 - m1 * m1
+            # w(t) is strictly increasing on [0, 1], so all larger m are also impossible!
+            break
+        m1 = m + 1
+        swB = M2 + 2 * M * m1 - m1 * m1
+        if rho <= j:
             denG = 2 * km2 + nk * swA
             if 2 * wp * swA <= wq * denG:
                 gN, gD = wq * km2, wp * swA
             else:
                 gN, gD = 2 * km2, denG
-            if rho <= j:
-                cn = k * swB * (rho * gD - gN)
-                cd = M2 * gD
-            else:
-                cn = k * swB * j
-                cd = M2
+            cn = k * swB * (rho * gD - gN)
+            cd = M2 * gD
+        else:
+            cn = k * swB * j
+            cd = M2
         if best_n * cd <= cn * best_d:
             best_n, best_d = cn, cd
     if old * best_d <= best_n:
@@ -493,13 +493,69 @@ def rpp_rad_w_nat(n: int, j: int, k: int, rho: int, M: int, wp: int, wq: int) ->
     return (best_n, best_d)
 
 
+def phi_block_w_num_den(n: int, j: int, k: int, rho: int, M: int, lo: int, hi: int, wp: int, wq: int) -> Tuple[int, int]:
+    """Exact mirror of `RppWSlice.phiBlockWNum` / `phiBlockWDen`."""
+    M2 = M * M
+    swA = M2 + 2 * M * lo - lo * lo
+    klo2 = k * lo * lo
+    if wp * swA < wq * klo2 or rho == 0:
+        return (0, 1)
+    swB = M2 + 2 * M * hi - hi * hi
+    if rho <= j:
+        denG = 2 * klo2 + (n - k) * swA
+        if 2 * wp * swA <= wq * denG:
+            gN, gD = wq * klo2, wp * swA
+        else:
+            gN, gD = 2 * klo2, denG
+        return (k * swB * (rho * gD - gN), M2 * gD)
+    return (k * swB * j, M2)
+
+
+def check_phi_block_dyadic(
+    n: int, j: int, k: int, rho: int, M: int, wp: int, wq: int,
+    lhs_coeff: int, rhs_base: int, fuel: int, lo: int, hi: int,
+) -> bool:
+    """Exact mirror of `RppWSlice.checkPhiBlockDyadic`."""
+    if hi <= lo:
+        return True
+    bn, bd = phi_block_w_num_den(n, j, k, rho, M, lo, hi, wp, wq)
+    if lhs_coeff * bn <= rhs_base * bd:
+        return True
+    if fuel == 0 or hi <= lo + 1:
+        return False
+    mid = (lo + hi) // 2
+    return (
+        check_phi_block_dyadic(n, j, k, rho, M, wp, wq, lhs_coeff, rhs_base, fuel - 1, lo, mid)
+        and check_phi_block_dyadic(n, j, k, rho, M, wp, wq, lhs_coeff, rhs_base, fuel - 1, mid, hi)
+    )
+
+
+def within_rpp_w_rat_nat_dyadic(n: int, j: int, rp: int, rq: int, k: int, rho: int, M: int, wp: int, wq: int) -> bool:
+    """Exact mirror of `FlagDispatch.withinRppWRatNatDyadic`."""
+    m1 = n + 1
+    if rho * m1 < 2 * k:
+        return False
+    lhs_coeff = 4 * rp * rp * m1 * m1
+    diff = rho * m1 - 2 * k
+    rhs_base = diff * diff * rq * rq
+    if lhs_coeff * (2 * k * min(rho, j)) <= rhs_base:
+        return True
+    if n <= k:
+        return False
+    return check_phi_block_dyadic(n, j, k, rho, M, wp, wq, lhs_coeff, rhs_base, 16, 0, M)
+
+
 def within_rpp_w_rat_nat(n: int, j: int, rp: int, rq: int, k: int, rho: int, M: int, wp: int, wq: int) -> bool:
     m1 = n + 1
     if 2 * k > rho * m1:
         return False
-    rad_n, rad_d = rpp_rad_w_nat(n, j, k, rho, M, wp, wq)
     diff = rho * m1 - 2 * k
-    return 4 * rp * rp * m1 * m1 * rad_n <= diff * diff * rq * rq * rad_d
+    lhs_base = 4 * rp * rp * m1 * m1
+    rhs_base = diff * diff * rq * rq
+    if lhs_base * (2 * k * min(rho, j)) <= rhs_base:
+        return True
+    rad_n, rad_d = rpp_rad_w_nat(n, j, k, rho, M, wp, wq)
+    return lhs_base * rad_n <= rhs_base * rad_d
 
 
 def check_rat_cap_at_j_nat(n: int, j: int, rp: int, rq: int, M: int, wp: int, wq: int) -> bool:
@@ -508,13 +564,12 @@ def check_rat_cap_at_j_nat(n: int, j: int, rp: int, rq: int, M: int, wp: int, wq
     if 8 * rp * rp * (n + 1) ** 2 > (n - 1) ** 2 * rq * rq:
         return False
     for s in range(j):
-        rmax = j - s + 1
-        if not within_rpp_w_rat_nat(n, j, rp, rq, n - s, rmax, M, wp, wq):
+        if not within_rpp_w_rat_nat_dyadic(n, j, rp, rq, n - s, j - s + 1, M, wp, wq):
             return False
-        for rho in range(2, rmax + 1):
-            for k in range(1, n - j - 2 + rho + 1):
-                if not within_rpp_w_rat_nat(n, j, rp, rq, k, rho, M, wp, wq):
-                    return False
+    for rho in range(2, j + 2):
+        for k in range(1, n - j - 2 + rho + 1):
+            if not within_rpp_w_rat_nat_dyadic(n, j, rp, rq, k, rho, M, wp, wq):
+                return False
     return True
 
 
@@ -528,40 +583,85 @@ def check_rat_caps_nat(n: int, M: int, wp: int, wq: int, caps: List[Tuple[int, i
     return True
 
 
+def rpp_rad_w_float(n: int, j: int, k: int, rho: int, M: int, W_hi_f: float) -> float:
+    """Fast floating-point estimate of `rppRadWQ n j k rho M W_hi` for initial cap bracketing."""
+    old = float(2 * k * min(rho, j))
+    if n <= k:
+        return old
+    if rho == 0:
+        return 0.0
+    invM = 1.0 / M
+    nk_half = 0.5 * (n - k)
+    best = 0.0
+    # Monotone cutoff: k * t^2 / (1 + 2t - t^2) <= W_hi_f
+    # Solve (k + W_hi_f) t^2 - 2 W_hi_f t - W_hi_f <= 0 => t_max = (W_hi_f + sqrt(W_hi_f^2 + W_hi_f*(k+W_hi_f))) / (k+W_hi_f)
+    disc = W_hi_f * (2.0 * W_hi_f + k)
+    t_max = (W_hi_f + math.sqrt(disc)) / (k + W_hi_f)
+    m_max = min(M, int(t_max * M) + 2)
+    if rho > j:
+        # k * sw(b) * j is increasing in m, so maximum is at the largest valid m!
+        for m in range(m_max - 1, -1, -1):
+            a = m * invM
+            swA = 1.0 + 2.0 * a - a * a
+            if k * a * a <= W_hi_f * swA:
+                b = (m + 1) * invM
+                swB = 1.0 + 2.0 * b - b * b
+                val = k * swB * j
+                return old if val >= old else val
+        return 0.0
+    for m in range(m_max):
+        a = m * invM
+        swA = 1.0 + 2.0 * a - a * a
+        ka2 = k * a * a
+        if ka2 > W_hi_f * swA:
+            break
+        wF = ka2 / swA
+        denG = wF + nk_half
+        g = wF / (W_hi_f if W_hi_f <= denG else denG)
+        b = (m + 1) * invM
+        swB = 1.0 + 2.0 * b - b * b
+        val = k * swB * (rho - g)
+        if val > best:
+            best = val
+    return old if best >= old else best
+
+
 def compute_rat_caps_nat(n: int, M: int, W_hi: Fraction, cap_den: int = 4000) -> List[Tuple[int, int]]:
-    """Compute tightest rational caps (rp, rq) with denominator dividing `cap_den` passing `checkRatCapsNat`."""
+    """Compute tightest rational caps (rp, rq) with denominator dividing `cap_den` passing `checkRatCapsNatDyadic`."""
     wp, wq = W_hi.numerator, W_hi.denominator
+    W_hi_f = float(W_hi)
     m1 = n + 1
     col_lim = (n - 1) / (2.0 * math.sqrt(2.0) * m1)
     caps: List[Tuple[int, int]] = []
     for j in range(1, n - 1):
-        # Compute upper bound in float first
+        # Compute upper bound in fast float first (edges for s < j, interior ONCE for rho in 2..j+1)
         rmax_f = col_lim
         for s in range(j):
             rmax = j - s + 1
-            # Edge (k = n - s, rho = rmax)
             k = n - s
             if 2 * k > rmax * m1:
                 rmax_f = 0.0
                 break
-            rn, rd = rpp_rad_w_nat(n, j, k, rmax, M, wp, wq)
-            if rn > 0:
-                val = ((rmax * m1 - 2 * k) / (2.0 * m1)) * math.sqrt(rd / rn)
+            rad_f = rpp_rad_w_float(n, j, k, rmax, M, W_hi_f)
+            if rad_f > 0.0:
+                val = ((rmax * m1 - 2 * k) / (2.0 * m1)) / math.sqrt(rad_f)
                 if val < rmax_f:
                     rmax_f = val
-            # Interior
-            for rho in range(2, rmax + 1):
+        if rmax_f > 0.0:
+            for rho in range(2, j + 2):
                 for kk in range(1, n - j - 2 + rho + 1):
                     if 2 * kk > rho * m1:
                         rmax_f = 0.0
                         break
-                    rn, rd = rpp_rad_w_nat(n, j, kk, rho, M, wp, wq)
-                    if rn > 0:
-                        val = ((rho * m1 - 2 * kk) / (2.0 * m1)) * math.sqrt(rd / rn)
+                    rad_f = rpp_rad_w_float(n, j, kk, rho, M, W_hi_f)
+                    if rad_f > 0.0:
+                        val = ((rho * m1 - 2 * kk) / (2.0 * m1)) / math.sqrt(rad_f)
                         if val < rmax_f:
                             rmax_f = val
+                if rmax_f == 0.0:
+                    break
         num = int(math.floor(rmax_f * cap_den))
-        # Adjust by exact integer test
+        # Adjust by exact dyadic integer test (exact bit-for-bit match with Lean's checkRatCapsNatDyadic)
         while num > 0 and not check_rat_cap_at_j_nat(n, j, num, cap_den, M, wp, wq):
             num -= 1
         while check_rat_cap_at_j_nat(n, j, num + 1, cap_den, M, wp, wq):
@@ -572,7 +672,7 @@ def compute_rat_caps_nat(n: int, M: int, W_hi: Fraction, cap_den: int = 4000) ->
             g = math.gcd(num, cap_den)
             caps.append((num // g, cap_den // g))
     caps.append((0, 1))  # j = n - 1 never shifts
-    assert check_rat_caps_nat(n, M, wp, wq, caps), f"checkRatCapsNat failed for n={n}, M={M}, W_hi={W_hi}"
+    assert check_rat_caps_nat(n, M, wp, wq, caps), f"checkRatCapsNatDyadic failed for n={n}, M={M}, W_hi={W_hi}"
     return caps
 
 
@@ -1551,47 +1651,103 @@ def build_bootstrap_ladder(
         ladder.append(LadderRung(kind="mr_global", B_mid=best_b, bundles=[best_iv]))
         B_cur = best_b
 
-    # Stage C: mixed 2-interval ([1/2, 2] r=0, [2, n/2] multi-rank) if still > B_tgt + 4
-    w_cut = Fraction(2, 1)
-    caps_2_nat = compute_rat_caps_nat(n, M, w_cut, cap_den=cap_den)
-    caps_2_q = [Fraction(p, q) for p, q in caps_2_nat]
-    for _ in range(4):
-        if B_cur is None or B_cur <= B_tgt + 4:
+    # Stage C: sliding mixed 2-interval ([1/2, w_cut] r=0, [w_cut, n/2] multi-rank) if still > B_tgt + 4
+    cand_cuts = [
+        w for w in [Fraction(3, 1), Fraction(2, 1)]
+        if Fraction(1, 2) < w < Fraction(n, 2)
+    ]
+    cut_caps_cache: Dict[Fraction, Tuple[List[Tuple[int, int]], List[Fraction]]] = {}
+    for _ in range(8):
+        if B_cur is None or B_cur <= B_tgt + 2:
             break
         lo_b = int(math.ceil(float(B_tgt)))
         hi_b = int(math.floor(float(B_cur))) - 1
         if hi_b < lo_b:
             break
-        best_b = None
-        best_ch0: Optional[WChain] = None
-        best_iv_r: Optional[IntervalBundle] = None
-        while lo_b <= hi_b:
-            mid = (lo_b + hi_b) // 2
-            ch_l = build_w_chain(
-                n, 0, 1, Fraction(1, 2), w_cut, sh0, caps_2_q,
-                Mn, dmax_tab, N_Q, facs, Fraction(mid), B_cur,
+        best_overall: Optional[Tuple[Fraction, Fraction, WChain, List[Tuple[int, int]], IntervalBundle]] = None
+        for w_cut in cand_cuts:
+            if w_cut not in cut_caps_cache:
+                c_nat = compute_rat_caps_nat(n, M, w_cut, cap_den=cap_den)
+                cut_caps_cache[w_cut] = (c_nat, [Fraction(p, q) for p, q in c_nat])
+            caps_c_nat, caps_c_q = cut_caps_cache[w_cut]
+            # Quick check at current upper bound `hi_b` before binary searching
+            cur_hi = hi_b if best_overall is None else int(best_overall[0]) - 1
+            if cur_hi < lo_b:
+                break
+            ch_l_hi = build_w_chain(
+                n, 0, 1, Fraction(1, 2), w_cut, sh0, caps_c_q,
+                Mn, dmax_tab, N_Q, facs, Fraction(cur_hi), B_cur,
                 allow_pdd=True, max_steps=25, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
             )
-            if ch_l.final_B > Fraction(mid):
-                lo_b = mid + 1
+            if ch_l_hi.final_B > Fraction(cur_hi):
                 continue
-            iv_r = solve_interval(
+            iv_r_hi = solve_interval(
                 n, M, w_cut, Fraction(n, 2), rank_cells, global_h, w_certs,
-                Mn, dmax_tab, N_Q, facs, Fraction(mid), B_cur, allow_pdd=True,
+                Mn, dmax_tab, N_Q, facs, Fraction(cur_hi), B_cur, allow_pdd=True,
                 cap_den=cap_den, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
             )
-            if iv_r.max_B <= Fraction(mid):
-                best_b, best_ch0, best_iv_r = Fraction(mid), ch_l, iv_r
-                hi_b = mid - 1
-            else:
-                lo_b = mid + 1
-        if best_b is None or best_ch0 is None or best_iv_r is None or best_b >= B_cur:
+            if iv_r_hi.max_B > Fraction(cur_hi):
+                continue
+            # Binary search tightest mid for this w_cut
+            best_b = Fraction(cur_hi)
+            best_ch0 = ch_l_hi
+            best_iv_r = iv_r_hi
+            lo_w, hi_w = lo_b, cur_hi - 1
+            while lo_w <= hi_w:
+                mid = (lo_w + hi_w) // 2
+                ch_l = build_w_chain(
+                    n, 0, 1, Fraction(1, 2), w_cut, sh0, caps_c_q,
+                    Mn, dmax_tab, N_Q, facs, Fraction(mid), B_cur,
+                    allow_pdd=True, max_steps=25, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
+                )
+                if ch_l.final_B > Fraction(mid):
+                    lo_w = mid + 1
+                    continue
+                iv_r = solve_interval(
+                    n, M, w_cut, Fraction(n, 2), rank_cells, global_h, w_certs,
+                    Mn, dmax_tab, N_Q, facs, Fraction(mid), B_cur, allow_pdd=True,
+                    cap_den=cap_den, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
+                )
+                if iv_r.max_B <= Fraction(mid):
+                    best_b, best_ch0, best_iv_r = Fraction(mid), ch_l, iv_r
+                    hi_w = mid - 1
+                else:
+                    lo_w = mid + 1
+            best_overall = (best_b, w_cut, best_ch0, caps_c_nat, best_iv_r)
+        if best_overall is None or best_overall[0] >= B_cur:
             break
+        best_b, best_wcut, best_ch0, best_caps_nat, best_iv_r = best_overall
         ladder.append(LadderRung(
-            kind="mixed_2iv", B_mid=best_b, r0_chain=best_ch0, r0_caps_nat=caps_2_nat,
-            bundles=[best_iv_r], w_cut=w_cut,
+            kind="mixed_2iv", B_mid=best_b, r0_chain=best_ch0, r0_caps_nat=best_caps_nat,
+            bundles=[best_iv_r], w_cut=best_wcut,
         ))
         B_cur = best_b
+        # Also re-check if mr_global now drops even further!
+        lo_m = int(math.ceil(float(B_tgt)))
+        hi_m = int(math.floor(float(B_cur))) - 1
+        if hi_m >= lo_m:
+            iv_m = solve_interval(
+                n, M, Fraction(1, 2), Fraction(n, 2), rank_cells, global_h, w_certs,
+                Mn, dmax_tab, N_Q, facs, Fraction(hi_m), B_cur, allow_pdd=True,
+                cap_den=cap_den, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
+            )
+            if iv_m.max_B <= Fraction(hi_m):
+                best_mb, best_miv = Fraction(hi_m), iv_m
+                lo_mm, hi_mm = lo_m, hi_m - 1
+                while lo_mm <= hi_mm:
+                    mid = (lo_mm + hi_mm) // 2
+                    iv_t = solve_interval(
+                        n, M, Fraction(1, 2), Fraction(n, 2), rank_cells, global_h, w_certs,
+                        Mn, dmax_tab, N_Q, facs, Fraction(mid), B_cur, allow_pdd=True,
+                        cap_den=cap_den, r_grid_den=r_grid_den, B_grid_den=B_grid_den,
+                    )
+                    if iv_t.max_B <= Fraction(mid):
+                        best_mb, best_miv = Fraction(mid), iv_t
+                        hi_mm = mid - 1
+                    else:
+                        lo_mm = mid + 1
+                ladder.append(LadderRung(kind="mr_global", B_mid=best_mb, bundles=[best_miv]))
+                B_cur = best_mb
 
     return ladder
 
@@ -1716,7 +1872,7 @@ def emit_shape_proof_lean(ch: WChain) -> List[str]:
             f"      (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)",
         ]
     elif sh.kind in ("schurW", "schurW_synth"):
-        w_hyp = "hW" if sh.W_lo == ch.W_lo else f"(le_trans (by norm_num : ({fmt_q(sh.W_lo)} : ℝ) ≤ ({fmt_q(ch.W_lo)} : ℝ)) hW)"
+        w_hyp = "hW" if sh.W_lo == ch.W_lo else f"(le_trans (by push_cast; norm_num : (({fmt_q(sh.W_lo)} : ℚ) : ℝ) ≤ (({fmt_q(ch.W_lo)} : ℚ) : ℝ)) hW)"
         return [
             f"exact MultiRankShapeCert.schurW (by omega) ({H_str}) (by norm_num) (by norm_num)",
             f"  (fun u' hu0 hu hW => by",
@@ -1726,7 +1882,7 @@ def emit_shape_proof_lean(ch: WChain) -> List[str]:
             f"      (Real.rpow_nonneg (Finset.prod_nonneg fun i _ => (hu i).1.le) _)) h)",
         ]
     else:  # directW
-        w_hyp = "hW" if sh.W_lo == ch.W_lo else f"(le_trans (by norm_num : ({fmt_q(sh.W_lo)} : ℝ) ≤ ({fmt_q(ch.W_lo)} : ℝ)) hW)"
+        w_hyp = "hW" if sh.W_lo == ch.W_lo else f"(le_trans (by push_cast; norm_num : (({fmt_q(sh.W_lo)} : ℚ) : ℝ) ≤ (({fmt_q(ch.W_lo)} : ℚ) : ℝ)) hW)"
         return [
             f"exact MultiRankShapeCert.directW (by omega) ({H_str}) (by norm_num) (by norm_num)",
             f"  (fun u' hu0 hu hW => by",
@@ -2143,7 +2299,7 @@ def emit_phase_block_lean(
             lines.append(f"  [{pairs_str}]")
             lines.append(f"def {cap_base} : List ℚ := ratCapsToList {cap_base}_pairs")
             lines.append(
-                f"theorem {cap_base}_ok : checkRatCapsNat {n} {M} {wp} {wq} {cap_base}_pairs = true := by"
+                f"theorem {cap_base}_ok : checkRatCapsNatDyadic {n} {M} {wp} {wq} {cap_base}_pairs = true := by"
             )
             lines.append("  decide +kernel")
             lines.append("")
@@ -2350,7 +2506,7 @@ def emit_multirank_subproofs(
         wp, wq = b.W_hi.numerator, b.W_hi.denominator
         cap_base = f"caps_{n}_w{wp}_{wq}"
         lines.append(
-            f"    · have h := rppAllOKWRat_of_checkRatCapsNat {cap_base}_ok j hj1 hjle R hR0"
+            f"    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic {cap_base}_ok j hj1 hjle R hR0"
         )
         lines.append(
             f"        (by simpa [capsOf_{prefix}, {cap_base}] using hRle) (by simpa [capsOf_{prefix}, {cap_base}] using hcap_ne) s hs"
@@ -2399,6 +2555,7 @@ def emit_h0_shape_lean(n: int) -> str:
         body,
         count=1,
     )
+    body = body.replace("native_decide", "decide +kernel")
     if "h0_shape_of_ellipsoid_certs" not in body or "hv.1 hv.2 k₀ hmax" not in body:
         raise RuntimeError(f"Failed to rewrite {thm_name} body into h0_shape_of_ellipsoid_certs")
     header = (
@@ -2432,7 +2589,7 @@ def ensure_cap_emitted(
         lines.append(f"  [{pairs_str}]")
         lines.append(f"def {cap_base} : List ℚ := ratCapsToList {cap_base}_pairs")
         lines.append(
-            f"theorem {cap_base}_ok : checkRatCapsNat {n} {M} {wp} {wq} {cap_base}_pairs = true := by"
+            f"theorem {cap_base}_ok : checkRatCapsNatDyadic {n} {M} {wp} {wq} {cap_base}_pairs = true := by"
         )
         lines.append("  decide +kernel")
         lines.append("")
@@ -2517,7 +2674,7 @@ def emit_ladder_rungs_lean(
             out.append(f"    rfl (by norm_num [{cname}]) rfl (by norm_num [{cname}])")
             out.append(f"    (fun k₀ hmax => {h0_thm} v hv k₀ hmax)")
             out.append(f"    (fun j hj1 hjle R hR0 hRle hcap_ne s hs => by")
-            out.append(f"      simpa [{cname}, {cap_base}] using rppAllOKWRat_of_checkRatCapsNat {cap_base}_ok j hj1 hjle R hR0")
+            out.append(f"      simpa [{cname}, {cap_base}] using rppAllOKWRat_of_checkRatCapsNatDyadic {cap_base}_ok j hj1 hjle R hR0")
             out.append(f"        (by simpa [{cap_base}] using hRle) (by simpa [{cap_base}] using hcap_ne) s hs)")
             out.append(f"    {cname}_ok")
             out.append("")
@@ -2706,9 +2863,9 @@ def emit_ladder_rungs_lean(
             out.append("  · intro iv _ j hj1 hjle R hR0 hRle hcap_ne s hs")
             out.append("    rcases iv with ⟨ivk, hiv⟩")
             out.append("    interval_cases ivk")
-            out.append(f"    · have h := rppAllOKWRat_of_checkRatCapsNat {cap_l}_ok j hj1 hjle R hR0 (by simpa [capsOf_{r_tag}, {cap_l}] using hRle) (by simpa [capsOf_{r_tag}, {cap_l}] using hcap_ne) s hs")
+            out.append(f"    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic {cap_l}_ok j hj1 hjle R hR0 (by simpa [capsOf_{r_tag}, {cap_l}] using hRle) (by simpa [capsOf_{r_tag}, {cap_l}] using hcap_ne) s hs")
             out.append(f"      simpa [Whi_{r_tag}] using h")
-            out.append(f"    · have h := rppAllOKWRat_of_checkRatCapsNat {cap_r}_ok j hj1 hjle R hR0 (by simpa [capsOf_{r_tag}, {cap_r}] using hRle) (by simpa [capsOf_{r_tag}, {cap_r}] using hcap_ne) s hs")
+            out.append(f"    · have h := rppAllOKWRat_of_checkRatCapsNatDyadic {cap_r}_ok j hj1 hjle R hR0 (by simpa [capsOf_{r_tag}, {cap_r}] using hRle) (by simpa [capsOf_{r_tag}, {cap_r}] using hcap_ne) s hs")
             out.append(f"      simpa [Whi_{r_tag}] using h")
             # 6) hchk
             out.append("  · intro iv _ c")
@@ -3131,7 +3288,7 @@ def main() -> int:
     )
     ap.add_argument("--n", type=int, required=True, choices=range(13, 21), help="Moving runners n (k = n + 1)")
     ap.add_argument("--tracks", type=str, default="P,G", help="Comma-separated tracks: P, G, or P,G")
-    ap.add_argument("--M", type=int, default=128, help="R++ grid resolution M (default: 128)")
+    ap.add_argument("--M", type=int, default=2048, help="R++ grid resolution M (default: 2048)")
     ap.add_argument("--cap-den", type=int, default=4000, help="Rational cap denominator (default: 4000)")
     ap.add_argument("--r-grid-den", type=int, default=2000, help="Stage radius search denominator (default: 2000)")
     ap.add_argument("--B-grid-den", type=int, default=200, help="Row B' rounding denominator (default: 200)")

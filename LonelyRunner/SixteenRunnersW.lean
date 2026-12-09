@@ -11,16 +11,16 @@ public import LonelyRunner.Sieve.CompositeTightBridge
 # Unconditional Multi-Rank `W`-Sliced `k = 16` (`n = 15`) Proofs
 
 Eliminates ALL external `hcell₁`/`hcell₂`/`hcoloop` parameters using sound `∀ s < j`
-rational-radius `RppAllOKWRat 2` caps (`M = 128`) and `SixteenWCerts`:
+rational-radius `RppAllOKWRat 2` caps (`M = 2048` dyadic) and `SixteenWCerts`:
 
 1. **Track `P` (`primesFifteenW_P`: `65` primes `[191..593] \ {563}`, ZERO `GenumCaps`):**
-   - `ln(720720 · ∏ Q) = 396.2686 > B_tgt = 396.2400` across `3` `W`-intervals (`max_B = 395.7200`).
+   - `ln(720720 · ∏ Q) = 396.2686 > B_tgt = 390.5000` across `10` `W`-intervals (`max_B = 390.3400`).
    - `posInt_fifteen_multirank_W_P_of_primeDivs` and `lonelyRunnerConjecture_sixteen_W_P_of_prev_and_primeDivs`
      depend strictly on `[propext, Classical.choice, Quot.sound]`.
 2. **Track `G` (`primesFifteenW_G`: `65` primes `[181..587] \ {563}`, drops `593`):**
    - Parameterized cleanly on `GenumCaps.HasRelationCellCaps 15 GenumCapsLow.genumCaps15`
      (Stage 1 `FastGenum` plugs in as a one-liner).
-   - `ln(720720 · ∏ Q) = 395.0819 > B_tgt = 395.0600` across `2` `W`-intervals (`max_B = 394.2250`).
+   - `ln(720720 · ∏ Q) = 395.0819 > B_tgt = 387.5000` across `8` `W`-intervals (`max_B = 387.4600`).
    - `posInt_fifteen_multirank_W_G_of_primeDivs` and `lonelyRunnerConjecture_sixteen_W_G_of_prev_and_primeDivs`
      depend strictly on `[propext, Classical.choice, Quot.sound]`.
 3. **Rust-log bridges (`lonelyRunnerConjecture_sixteen_W_{P,G}_of_rustLog`):**
@@ -136,7 +136,7 @@ theorem lonelyRunnerConjecture_sixteen_W_P_of_rustLog
     LonelyRunnerConjecture 16 := by
   have hprimes : ∀ q ∈ primesFifteenW_P.toFinset, Nat.Prime q := fun q hq =>
     ((StagedCells.checkPrimeCert_sound 720720 SixteenWCerts.B_tgt_fifteen_W_P primesFifteenW_P
-      397 16 47 1000 SixteenWCerts.modulus_fifteen_W_P SixteenWCerts.primes_fifteen_W_P_primeCert_ok).2.1 q hq).1
+      391 0 0 1 SixteenWCerts.modulus_fifteen_W_P SixteenWCerts.primes_fifteen_W_P_primeCert_ok).2.1 q hq).1
   refine lonelyRunnerConjecture_sixteen_W_P_of_prev_and_primeDivs hprev fun v hv _ q hq => ?_
   have hqp := hprimes q hq
   have hinj := injective_of_counterexample_of_prev_15 hprev hv
@@ -154,7 +154,7 @@ theorem lonelyRunnerConjecture_sixteen_W_G_of_rustLog
     LonelyRunnerConjecture 16 := by
   have hprimes : ∀ q ∈ primesFifteenW_G.toFinset, Nat.Prime q := fun q hq =>
     ((StagedCells.checkPrimeCert_sound 720720 SixteenWCerts.B_tgt_fifteen_W_G primesFifteenW_G
-      396 32 293 10000 SixteenWCerts.modulus_fifteen_W_G SixteenWCerts.primes_fifteen_W_G_primeCert_ok).2.1 q hq).1
+      388 0 0 1 SixteenWCerts.modulus_fifteen_W_G SixteenWCerts.primes_fifteen_W_G_primeCert_ok).2.1 q hq).1
   refine lonelyRunnerConjecture_sixteen_W_G_of_prev_and_primeDivs hprev hgenum fun v hv _ q hq => ?_
   have hqp := hprimes q hq
   have hinj := injective_of_counterexample_of_prev_15 hprev hv

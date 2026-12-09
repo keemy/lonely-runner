@@ -11,18 +11,18 @@ public import LonelyRunner.Sieve.NineteenWCerts.TrackGSetII
 
 Unified entry point re-exporting the parallel-compiled Track `P` (`NineteenWCerts.TrackP`),
 Track `G` `SetI` (`NineteenWCerts.TrackGSetI`), and Track `G` `SetII` (`NineteenWCerts.TrackGSetII`)
-unconditional `FlagDispatch.WIntervalChainRat` certificates (`M = 128`, `r_hi = 11`,
+unconditional `FlagDispatch.WIntervalChainRat` certificates (`M = 2048` dyadic, `r_hi = 11`,
 exact rational radii across all `0 ≤ s < j`, ZERO `hcell₁`/`hcell₂`/`hcoloop`).
 
 - **Prime-free unconditional bound:** `Real.log (speedProd v : ℝ) < 762`
 - **Track `P` (pure-kernel, zero `GenumCaps`):** `113` primes `[29..677]`,
-  `ln(D · ∏ Q) = 646.9991 > B_tgt = 646.9700` (`1` `W`-interval, `max_B = 646.4400`).
+  `ln(D · ∏ Q) = 646.9991 > B_tgt = 622.5000` (`11` `W`-intervals, `max_B = 621.9200`).
 - **Track `G` `SetI` (`GenumCaps.HasRelationCellCaps 18 GenumCaps.genumCaps18_SetI`):**
-  `109` primes `[23..659]`, `ln(D · ∏ Q) = 619.1368 > B_tgt = 619.1100`
-  (`3` `W`-intervals, `max_B = 618.9650`).
+  `109` primes `[23..659]`, `ln(D · ∏ Q) = 619.1368 > B_tgt = 612.5000`
+  (`10` `W`-intervals, `max_B = 612.4000`).
 - **Track `G` `SetII` (`GenumCaps.HasRelationCellCaps 18 GenumCaps.genumCaps18_SetII`):**
-  `109` primes `[23..661]`, `ln(D · ∏ Q) = 619.1676 > B_tgt = 619.1400`
-  (`3` `W`-intervals, `max_B = 618.9650`).
+  `109` primes `[23..661]`, `ln(D · ∏ Q) = 619.1676 > B_tgt = 612.5000`
+  (`10` `W`-intervals, `max_B = 612.4000`).
 
 All proofs use strictly standard Lean axioms `[propext, Classical.choice, Quot.sound]`,
 zero `sorry`, zero `admit`, and zero `native_decide`.
@@ -53,7 +53,7 @@ abbrev modulus_eighteen_W_P : ℕ := TrackP.modulus_eighteen_W_P
 
 theorem primes_eighteen_W_P_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_eighteen_W_P primes_eighteen_W_P
-      647 1 3 100 modulus_eighteen_W_P = true :=
+      623 0 0 1 modulus_eighteen_W_P = true :=
   TrackP.primes_eighteen_W_P_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `P` Endpoint for `n = 18` (`k = 19`):**
@@ -74,7 +74,7 @@ abbrev modulus_eighteen_W_G_SetI : ℕ := TrackGSetI.modulus_eighteen_W_G
 
 theorem primes_eighteen_W_G_SetI_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_eighteen_W_G_SetI primes_eighteen_W_G_SetI
-      620 16 556 10000 modulus_eighteen_W_G_SetI = true :=
+      613 0 0 1 modulus_eighteen_W_G_SetI = true :=
   TrackGSetI.primes_eighteen_W_G_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` (`SetI`) Endpoint for `n = 18` (`k = 19`):**
@@ -97,7 +97,7 @@ abbrev modulus_eighteen_W_G_SetII : ℕ := TrackGSetII.modulus_eighteen_W_G
 
 theorem primes_eighteen_W_G_SetII_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_eighteen_W_G_SetII primes_eighteen_W_G_SetII
-      620 16 537 10000 modulus_eighteen_W_G_SetII = true :=
+      613 0 0 1 modulus_eighteen_W_G_SetII = true :=
   TrackGSetII.primes_eighteen_W_G_primeCert_ok
 
 /-- **Unconditional Multi-Rank `W`-Sliced Track `G` (`SetII`) Endpoint for `n = 18` (`k = 19`):**
@@ -120,7 +120,7 @@ abbrev modulus_eighteen_W_G : ℕ := modulus_eighteen_W_G_SetII
 
 theorem primes_eighteen_W_G_primeCert_ok :
     StagedCells.checkPrimeCert 232792560 B_tgt_eighteen_W_G primes_eighteen_W_G
-      620 16 537 10000 modulus_eighteen_W_G = true :=
+      613 0 0 1 modulus_eighteen_W_G = true :=
   primes_eighteen_W_G_SetII_primeCert_ok
 
 /-- Canonical Track `G` alias for `n = 18` (`k = 19`, `SetII`). -/

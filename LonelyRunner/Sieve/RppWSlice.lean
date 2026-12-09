@@ -3339,6 +3339,38 @@ theorem rppPassTableFastWQD_sound (Q ρmin M wp wq : ℕ)
     ∀ e ∈ l, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M ((wp : ℚ) / (wq : ℚ)) :=
   rppPassTableFastWQD_sound_aux Q ρmin M wp wq hQ hM hwp hwq none l (fun _ hp => by cases hp) h
 
+/-- General soundness bridge from `checkPhiBlockDyadic` directly to `phiUpWQ`:
+if `checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase fuel 0 M = true` (with `k < n`,
+`0 < M`, `0 < wp`, `0 < wq`), then
+`(lhsCoeff : ℚ) * phiUpWQ n j k ρ M (wp / wq) ≤ (rhsBase : ℚ)`. -/
+theorem lhsCoeff_mul_phiUpWQ_le_of_checkPhiBlockDyadic
+    {n j k ρ M wp wq lhsCoeff rhsBase fuel : ℕ}
+    (hkn : k < n) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (hchk : checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase fuel 0 M = true) :
+    (lhsCoeff : ℚ) * phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ (rhsBase : ℚ) := by
+  by_cases hlhs0 : lhsCoeff = 0
+  · simp [hlhs0]
+  have hlhs_pos : (0 : ℚ) < (lhsCoeff : ℚ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hlhs0)
+  have hphi_le : phiUpWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) ≤ (rhsBase : ℚ) / (lhsCoeff : ℚ) := by
+    unfold phiUpWQ
+    simp only [not_le.mpr hkn, ↓reduceIte]
+    refine foldl_max_le_of_allW _ _ 0 _ (by positivity) fun m hm => ?_
+    have hm_lt : m < M := List.mem_range.mp hm
+    have hcell_nat := checkPhiBlockDyadic_sound hkn hM hwp hwq fuel 0 M le_rfl hchk m (Nat.zero_le m) hm_lt
+    have hcell := max_zero_phiCellWQ_eq (j := j) (ρ := ρ) hkn hM hm_lt hwp hwq
+    have hcd_pos : (0 : ℚ) < (phiCellWDen n j k ρ M m wp wq : ℚ) := Nat.cast_pos.mpr hcell.1
+    have hle_max : phiCellWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) m ≤
+        max (0 : ℚ) (phiCellWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) m) := le_max_right _ _
+    rw [hcell.2] at hle_max
+    refine hle_max.trans ?_
+    rw [div_le_div_iff₀ hcd_pos hlhs_pos]
+    have hnat_q : ((lhsCoeff * phiCellWNum n j k ρ M m wp wq : ℕ) : ℚ) ≤
+        ((rhsBase * phiCellWDen n j k ρ M m wp wq : ℕ) : ℚ) := Nat.cast_le.mpr hcell_nat
+    push_cast at hnat_q
+    linarith
+  have hmul := mul_le_mul_of_nonneg_left hphi_le hlhs_pos.le
+  rwa [mul_div_cancel₀ _ hlhs_pos.ne'] at hmul
+
 end DyadicFastQ
 
 end GeneralShiftQ
