@@ -388,10 +388,6 @@ class FleetStore:
                 use_gpu = 1 if p >= gpu_thresh else 0
                 task_env = dict(base_env)
                 task_env["LR_GPU"] = "1" if use_gpu else "0"
-                if mod_kind == "prime_power":
-                    # lr-solver requires LR_ORDERLY=0 for composite prime-power moduli q^e
-                    task_env["LR_ORDERLY"] = "0"
-                    task_env["LR_ORDERLY_LEAF"] = "0"
                 env_json = json.dumps(task_env, sort_keys=True)
                 if priority_mode == "lpt":
                     prio = p
@@ -939,6 +935,11 @@ def main() -> None:
         default=None,
         help='Smallest-level-first cascade spec (e.g. "auto" or "2,2,5;2,2,7;5,7;2,2,5,7")',
     )
+    p_enq.add_argument(
+        "--inb-prod",
+        action="store_true",
+        help="Enable LR_INB_PROD=1 product-nondivisible PrimePowerGate filter (sum v_q < e)",
+    )
     p_enq.add_argument("--env", action="append", default=[], help="Extra KEY=VAL solver env override")
     p_enq.add_argument("--notes", default="")
 
@@ -1028,6 +1029,8 @@ def main() -> None:
         env_overrides: Dict[str, str] = {}
         if args.cascade:
             env_overrides["LR_CASCADE"] = args.cascade
+        if args.inb_prod:
+            env_overrides["LR_INB_PROD"] = "1"
         for kv in args.env:
             key, val = kv.split("=", 1)
             env_overrides[key] = val

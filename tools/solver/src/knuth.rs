@@ -59,7 +59,9 @@ impl Ord {
         let mut rank1 = Vec::new(); let mut fr = Vec::new();
         if lvl >= 1 && t0 != usize::MAX {
             for (i, &v) in ct.coverers[t0].iter().enumerate() { root_rank[v as usize] = i as u16; }
-            for v in 1..=half as u64 { let (mut b, mut e, mut r) = (v, p - 2, 1u64); while e > 0 { if e & 1 == 1 { r = r * b % p; } b = b * b % p; e >>= 1; } inv[v as usize] = r as u32; }
+            for v in 1..=half {
+                inv[v] = crate::math::mod_inv(v as u32, ct.p).unwrap_or(0);
+            }
             let mut f = BitSet::ZERO;
             for (rho, &r16) in ct.coverers[t0].iter().enumerate() {
                 let r = r16 as usize;
@@ -72,7 +74,17 @@ impl Ord {
                 if lvl >= 3 {
                     let rs = &ct.coverers[t0][..rho];
                     let mut tab = vec![BitSet::ZERO; half + 1];
-                    for v in 1..=half { let mut b = BitSet::ZERO; for &q in rs { b.set(fold(v as u64 * q as u64, p)); b.set(fold(v as u64 * inv[q as usize] as u64, p)); } tab[v] = b; }
+                    for v in 1..=half {
+                        if inv[v] == 0 { continue; }
+                        let mut b = BitSet::ZERO;
+                        for &q in rs {
+                            b.set(fold(v as u64 * q as u64, p));
+                            if inv[q as usize] != 0 {
+                                b.set(fold(v as u64 * inv[q as usize] as u64, p));
+                            }
+                        }
+                        tab[v] = b;
+                    }
                     fr.push(tab);
                 }
                 f.set(r);
@@ -84,20 +96,29 @@ impl Ord {
     fn cut(&self, p: u64, acc: &[u32; MAX_N], depth: usize, lo: usize) -> bool {
         if self.lvl == 0 || depth < 2 { return false; }
         let rho = self.root_rank[acc[1] as usize];
-        for j in lo.max(1)..depth { let invn = self.inv[acc[j] as usize] as u64; for i in 0..j {
-            if self.root_rank[fold(acc[i] as u64 * invn, p)] < rho { return true; }
-            if self.root_rank[fold(acc[j] as u64 * self.inv[acc[i] as usize] as u64, p)] < rho { return true; } } }
+        for j in lo.max(1)..depth {
+            let invn = self.inv[acc[j] as usize] as u64;
+            for i in 0..j {
+                if invn != 0 && self.root_rank[fold(acc[i] as u64 * invn, p)] < rho { return true; }
+                let invi = self.inv[acc[i] as usize] as u64;
+                if invi != 0 && self.root_rank[fold(acc[j] as u64 * invi, p)] < rho { return true; }
+            }
+        }
         if self.lvl >= 4 && depth >= 3 {
             let rk = &self.rank1[rho as usize]; let sigma = rk[acc[2] as usize];
             if sigma != u16::MAX {
-                for si in 0..depth { let s = acc[si] as u64; if s == 1 { continue; }
+                for si in 0..depth {
+                    let s = acc[si] as u64;
+                    if s == 1 { continue; }
+                    let invs = self.inv[s as usize] as u64;
+                    if invs == 0 { continue; }
                     let b = fold(s * acc[1] as u64, p) as u32;
                     let mut has_b = false; let mut bnew = false;
                     for i in 0..depth { if acc[i] == b { has_b = true; if i >= lo { bnew = true; } } }
                     if !has_b { continue; }
-                    let invs = self.inv[s as usize] as u64;
                     let a_lo = if si >= lo || bnew { 0 } else { lo };
-                    for ai in a_lo..depth { if rk[fold(acc[ai] as u64 * invs, p)] < sigma { return true; } } }
+                    for ai in a_lo..depth { if rk[fold(acc[ai] as u64 * invs, p)] < sigma { return true; } }
+                }
             }
         }
         false

@@ -46,6 +46,62 @@ pub fn is_prime(d: u32) -> bool {
     true
 }
 
+/// If `p = q^e` for a prime `q` and `e >= 1`, returns `Some((q, e))`; otherwise `None`.
+pub fn prime_power_decomp(p: u32) -> Option<(u32, u32)> {
+    if p < 2 {
+        return None;
+    }
+    let pdivs = prime_divisors(p);
+    if pdivs.len() != 1 {
+        return None;
+    }
+    let q = pdivs[0];
+    let mut tmp = p;
+    let mut e = 0u32;
+    while tmp % q == 0 {
+        tmp /= q;
+        e += 1;
+    }
+    if tmp == 1 && e >= 1 {
+        Some((q, e))
+    } else {
+        None
+    }
+}
+
+/// Returns `true` iff `p = q^e` for an odd prime `q` and `e >= 1`.
+pub fn is_odd_prime_power(p: u32) -> bool {
+    p >= 3 && (p & 1) == 1 && prime_power_decomp(p).is_some()
+}
+
+/// Modular inverse `a^{-1} mod m` via extended Euclidean algorithm.
+/// Returns `Some(x)` with `1 <= x < m` if `gcd(a, m) == 1`, or `None` if `a` is not a unit mod `m`.
+pub fn mod_inv(a: u32, m: u32) -> Option<u32> {
+    if m <= 1 {
+        return None;
+    }
+    let mut t: i64 = 0;
+    let mut new_t: i64 = 1;
+    let mut r: i64 = m as i64;
+    let mut new_r: i64 = (a % m) as i64;
+    while new_r != 0 {
+        let q = r / new_r;
+        let tmp_t = t - q * new_t;
+        t = new_t;
+        new_t = tmp_t;
+        let tmp_r = r - q * new_r;
+        r = new_r;
+        new_r = tmp_r;
+    }
+    if r != 1 {
+        return None;
+    }
+    if t < 0 {
+        t += m as i64;
+    }
+    Some(t as u32)
+}
+
 /// Distinct prime divisors of `x` in ascending order.
 pub fn prime_divisors(mut x: u32) -> Vec<u32> {
     let mut out = Vec::new();
@@ -111,9 +167,9 @@ pub fn compute_fix0_schedule(p: u32, steps: &[u32]) -> (u32, u32, u32, u32, Vec<
     if steps.is_empty() {
         return (2, 0, 1, 1, fix_flags);
     }
-    // Check if first step is a power of some prime q != p
+    // Check if first step is a power of some prime q not dividing p
     let pdivs0 = prime_divisors(steps[0]);
-    if pdivs0.len() != 1 || pdivs0[0] == p {
+    if pdivs0.len() != 1 || p % pdivs0[0] == 0 {
         let ell_rem: u32 = steps.iter().product();
         return (2, 0, 1, ell_rem, fix_flags);
     }
