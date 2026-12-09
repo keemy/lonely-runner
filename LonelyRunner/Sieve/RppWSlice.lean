@@ -2786,6 +2786,561 @@ theorem checkSliceFromCert_soundQ {Q ρmin M : ℕ} {W_hi : ℚ} (hW : 0 < W_hi)
   have he_in : e ∈ p.2 := by simpa [List.contains_iff_mem] using hp_mem
   exact rppAllOKWQ_mono_W_hi hW hp_act.2 (hcerts p hp_act.1 e he_in)
 
+/-! ## §5  Dyadic Coarse-to-Fine Kernel Checker (`M ≤ 65536`) -/
+
+section DyadicFastQ
+
+/-- Coarse block rational upper bound on `[lo / M, hi / M]` for sliced Lemma R++ `Φ`. -/
+def phiBlockWQ (n j k ρ M : ℕ) (W_hi : ℚ) (lo hi : ℕ) : ℚ :=
+  let a : ℚ := (lo : ℚ) / (M : ℚ)
+  let b : ℚ := (hi : ℚ) / (M : ℚ)
+  if (k : ℚ) * a ^ 2 > W_hi * speedWeightQ a then 0
+  else (k : ℚ) * speedWeightQ b * min ((ρ : ℚ) - rppGWQ n k W_hi a) (j : ℚ)
+
+/-- Pure-`ℕ` numerator for `max 0 (phiBlockWQ n j k ρ M (wp / wq) lo hi)`. -/
+def phiBlockWNum (n j k ρ M lo hi wp wq : ℕ) : ℕ :=
+  let swA := swN M lo
+  if wp * swA < wq * k * lo ^ 2 then 0
+  else if ρ = 0 then 0
+  else if ρ ≤ j then
+    let denG := 2 * k * lo ^ 2 + (n - k) * swA
+    let gN := if 2 * wp * swA ≤ wq * denG then wq * k * lo ^ 2 else 2 * k * lo ^ 2
+    let gD := if 2 * wp * swA ≤ wq * denG then wp * swA else denG
+    k * swN M hi * (ρ * gD - gN)
+  else
+    k * swN M hi * j
+
+/-- Pure-`ℕ` denominator for `max 0 (phiBlockWQ n j k ρ M (wp / wq) lo hi)`. -/
+def phiBlockWDen (n j k ρ M lo wp wq : ℕ) : ℕ :=
+  let swA := swN M lo
+  if wp * swA < wq * k * lo ^ 2 then 1
+  else if ρ = 0 then 1
+  else if ρ ≤ j then
+    let denG := 2 * k * lo ^ 2 + (n - k) * swA
+    let gD := if 2 * wp * swA ≤ wq * denG then wp * swA else denG
+    M ^ 2 * gD
+  else
+    M ^ 2
+
+private theorem speedWeightQ_mono_on_Icc {a b : ℚ} (hb1 : b ≤ 1) (hab : a ≤ b) :
+    speedWeightQ a ≤ speedWeightQ b := by
+  unfold speedWeightQ
+  have h1 : 0 ≤ b - a := by linarith
+  have h2 : 0 ≤ 2 - a - b := by linarith
+  have hprod : 0 ≤ (b - a) * (2 - a - b) := mul_nonneg h1 h2
+  linarith
+
+private theorem phiCellWQ_le_phiBlockWQ {n j k ρ M lo hi m : ℕ} {W_hi : ℚ}
+    (hkn : k < n) (hM : 0 < M) (hlo_m : lo ≤ m) (hm_hi : m + 1 ≤ hi) (hhi_M : hi ≤ M) :
+    max (0 : ℚ) (phiCellWQ n j k ρ M W_hi m) ≤
+      max (0 : ℚ) (phiBlockWQ n j k ρ M W_hi lo hi) := by
+  have hM_q : (0 : ℚ) < (M : ℚ) := Nat.cast_pos.mpr hM
+  have hM_r : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.mpr hM
+  set aLo : ℚ := (lo : ℚ) / (M : ℚ)
+  set aM : ℚ := (m : ℚ) / (M : ℚ)
+  set bM : ℚ := ((m : ℚ) + 1) / (M : ℚ)
+  set bHi : ℚ := (hi : ℚ) / (M : ℚ)
+  have haLo0 : (0 : ℝ) ≤ (aLo : ℝ) := by dsimp only [aLo]; positivity
+  have haLo1 : (aLo : ℝ) ≤ 1 := by
+    dsimp only [aLo]; push_cast; rw [div_le_one hM_r]; exact_mod_cast (by omega : lo ≤ M)
+  have haM0 : (0 : ℝ) ≤ (aM : ℝ) := by dsimp only [aM]; positivity
+  have haM1 : (aM : ℝ) ≤ 1 := by
+    dsimp only [aM]; push_cast; rw [div_le_one hM_r]; exact_mod_cast (by omega : m ≤ M)
+  have haLo_le_aM : (aLo : ℝ) ≤ (aM : ℝ) := by
+    dsimp only [aLo, aM]; push_cast
+    exact div_le_div_of_nonneg_right (by exact_mod_cast hlo_m) hM_r.le
+  have hswLo_pos : (0 : ℚ) < speedWeightQ aLo := by
+    have hlo_M : lo ≤ M := by omega
+    rw [speedWeightQ_div_eqW hM hlo_M]
+    exact div_pos (Nat.cast_pos.mpr (swN_posW hM hlo_M).1) (by positivity)
+  have hswM_pos : (0 : ℚ) < speedWeightQ aM := by
+    have hm_M : m ≤ M := by omega
+    rw [speedWeightQ_div_eqW hM hm_M]
+    exact div_pos (Nat.cast_pos.mpr (swN_posW hM hm_M).1) (by positivity)
+  unfold phiCellWQ phiBlockWQ
+  dsimp only
+  change max (0 : ℚ) (if (k : ℚ) * aM ^ 2 > W_hi * speedWeightQ aM then 0
+      else (k : ℚ) * speedWeightQ bM * min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ)) ≤
+    max (0 : ℚ) (if (k : ℚ) * aLo ^ 2 > W_hi * speedWeightQ aLo then 0
+      else (k : ℚ) * speedWeightQ bHi * min ((ρ : ℚ) - rppGWQ n k W_hi aLo) (j : ℚ))
+  split_ifs with h1 h2 h2
+  · exact le_rfl
+  · exact le_max_left _ _
+  · exfalso
+    -- Impossible: lo/M ≤ m/M implies w(lo/M) ≤ w(m/M), so k * aLo^2 / sw(aLo) ≤ k * aM^2 / sw(aM).
+    have hw_mono := rppW_mono_on_Icc haLo0 haLo1 haM0 haM1 haLo_le_aM
+    have hswLo_r : (0 : ℝ) < speedWeight (aLo : ℝ) := by
+      rw [← speedWeightQ_cast_eq]; exact_mod_cast hswLo_pos
+    have hswM_r : (0 : ℝ) < speedWeight (aM : ℝ) := by
+      rw [← speedWeightQ_cast_eq]; exact_mod_cast hswM_pos
+    have h2_r : (W_hi : ℝ) * speedWeight (aLo : ℝ) < (k : ℝ) * (aLo : ℝ) ^ 2 := by
+      rw [← speedWeightQ_cast_eq]; exact_mod_cast h2
+    have h1_r : (k : ℝ) * (aM : ℝ) ^ 2 ≤ (W_hi : ℝ) * speedWeight (aM : ℝ) := by
+      rw [← speedWeightQ_cast_eq]; exact_mod_cast (le_of_not_gt h1)
+    have hlt_w : (W_hi : ℝ) < (k : ℝ) * rppW (aLo : ℝ) := by
+      unfold rppW
+      rw [mul_div_assoc', lt_div_iff₀ hswLo_r]
+      exact h2_r
+    have hle_w : (k : ℝ) * rppW (aM : ℝ) ≤ (W_hi : ℝ) := by
+      unfold rppW
+      rw [mul_div_assoc', div_le_iff₀ hswM_r]
+      exact h1_r
+    have hkm : (k : ℝ) * rppW (aLo : ℝ) ≤ (k : ℝ) * rppW (aM : ℝ) :=
+      mul_le_mul_of_nonneg_left hw_mono (Nat.cast_nonneg k)
+    linarith
+  · have hgw_r : rppGW n k (W_hi : ℝ) (aLo : ℝ) ≤ rppGW n k (W_hi : ℝ) (aM : ℝ) :=
+      rppGW_mono_on_Icc hkn (W_hi : ℝ) haLo0 haLo1 haM0 haM1 haLo_le_aM
+    have hgw_q : rppGWQ n k W_hi aLo ≤ rppGWQ n k W_hi aM := by
+      have : ((rppGWQ n k W_hi aLo : ℚ) : ℝ) ≤ ((rppGWQ n k W_hi aM : ℚ) : ℝ) := by
+        rw [rppGWQ_cast, rppGWQ_cast]; exact hgw_r
+      exact_mod_cast this
+    have hmin_le : min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ) ≤
+        min ((ρ : ℚ) - rppGWQ n k W_hi aLo) (j : ℚ) :=
+      min_le_min_right (j : ℚ) (by linarith)
+    have hbHi1 : bHi ≤ 1 := by
+      dsimp only [bHi]; rw [div_le_one hM_q]; exact_mod_cast hhi_M
+    have hb_le : bM ≤ bHi := by
+      dsimp only [bM, bHi]
+      exact div_le_div_of_nonneg_right (by exact_mod_cast hm_hi) hM_q.le
+    have hsw_le : speedWeightQ bM ≤ speedWeightQ bHi := speedWeightQ_mono_on_Icc hbHi1 hb_le
+    have hswM_nn : (0 : ℚ) ≤ speedWeightQ bM := by
+      have hm1_M : m + 1 ≤ M := by omega
+      have hbM_eq : bM = ((m + 1 : ℕ) : ℚ) / (M : ℚ) := by dsimp only [bM]; push_cast; rfl
+      rw [hbM_eq, speedWeightQ_div_eqW hM hm1_M]; positivity
+    have hswHi_nn : (0 : ℚ) ≤ speedWeightQ bHi := hswM_nn.trans hsw_le
+    rcases le_total (0 : ℚ) (min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ)) with hterm | hterm
+    · apply max_le_max_left (0 : ℚ)
+      calc
+        (k : ℚ) * speedWeightQ bM * min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ)
+            ≤ (k : ℚ) * speedWeightQ bHi * min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ) :=
+              mul_le_mul_of_nonneg_right
+                (mul_le_mul_of_nonneg_left hsw_le (Nat.cast_nonneg k)) hterm
+        _ ≤ (k : ℚ) * speedWeightQ bHi * min ((ρ : ℚ) - rppGWQ n k W_hi aLo) (j : ℚ) :=
+              mul_le_mul_of_nonneg_left hmin_le (mul_nonneg (Nat.cast_nonneg k) hswHi_nn)
+    · have hcell_le0 :
+          (k : ℚ) * speedWeightQ bM * min ((ρ : ℚ) - rppGWQ n k W_hi aM) (j : ℚ) ≤ 0 :=
+        mul_nonpos_of_nonneg_of_nonpos (mul_nonneg (Nat.cast_nonneg k) hswM_nn) hterm
+      rw [max_eq_left hcell_le0]
+      exact le_max_left _ _
+
+private theorem max_zero_phiBlockWQ_eq {n j k ρ M lo hi wp wq : ℕ}
+    (hkn : k < n) (hM : 0 < M) (hlo_M : lo ≤ M) (hhi_M : hi ≤ M) (hwp : 0 < wp) (hwq : 0 < wq) :
+    0 < phiBlockWDen n j k ρ M lo wp wq ∧
+      max (0 : ℚ) (phiBlockWQ n j k ρ M ((wp : ℚ) / (wq : ℚ)) lo hi) =
+        ((phiBlockWNum n j k ρ M lo hi wp wq : ℕ) : ℚ) /
+          ((phiBlockWDen n j k ρ M lo wp wq : ℕ) : ℚ) := by
+  set W_hi : ℚ := (wp : ℚ) / (wq : ℚ)
+  have hM_pos : (0 : ℚ) < (M : ℚ) := Nat.cast_pos.mpr hM
+  have hwp_pos : (0 : ℚ) < (wp : ℚ) := Nat.cast_pos.mpr hwp
+  have hwq_pos : (0 : ℚ) < (wq : ℚ) := Nat.cast_pos.mpr hwq
+  have hW_hi_pos : (0 : ℚ) < W_hi := div_pos hwp_pos hwq_pos
+  have hswA := swN_posW hM hlo_M
+  have hswA_pos : (0 : ℚ) < (swN M lo : ℚ) := Nat.cast_pos.mpr hswA.1
+  have hgt_iff :
+      ((k : ℚ) * ((lo : ℚ) / (M : ℚ)) ^ 2 > W_hi * speedWeightQ ((lo : ℚ) / (M : ℚ))) ↔
+        wp * swN M lo < wq * k * lo ^ 2 := by
+    rw [speedWeightQ_div_eqW hM hlo_M]
+    have h1 : (k : ℚ) * ((lo : ℚ) / (M : ℚ)) ^ 2 =
+        ((k * lo ^ 2 : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ) := by
+      push_cast; field_simp [hM_pos.ne']
+    have h2 : W_hi * (((swN M lo : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ)) =
+        ((wp * swN M lo : ℕ) : ℚ) / (((wq * M ^ 2 : ℕ) : ℚ)) := by
+      dsimp only [W_hi]; push_cast; field_simp [hwq_pos.ne', hM_pos.ne']
+    have h1' : ((k * lo ^ 2 : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ) =
+        ((wq * k * lo ^ 2 : ℕ) : ℚ) / ((wq * M ^ 2 : ℕ) : ℚ) := by
+      push_cast; field_simp [hwq_pos.ne', hM_pos.ne']
+    have hden_pos : (0 : ℚ) < ((wq * M ^ 2 : ℕ) : ℚ) := by positivity
+    change W_hi * (((swN M lo : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ)) <
+        (k : ℚ) * ((lo : ℚ) / (M : ℚ)) ^ 2 ↔ _
+    rw [h1, h1', h2, div_lt_div_iff_of_pos_right hden_pos]
+    exact Nat.cast_lt
+  by_cases himp : wp * swN M lo < wq * k * lo ^ 2
+  · have himp' : (k : ℚ) * ((lo : ℚ) / (M : ℚ)) ^ 2 > W_hi * speedWeightQ ((lo : ℚ) / (M : ℚ)) :=
+      hgt_iff.mpr himp
+    simp only [phiBlockWNum, phiBlockWDen, phiBlockWQ, himp, himp', ↓reduceIte, Nat.zero_lt_one,
+      Nat.cast_zero, Nat.cast_one, zero_div, max_self, and_self]
+  · have hnot_imp : ¬ ((k : ℚ) * ((lo : ℚ) / (M : ℚ)) ^ 2 >
+        W_hi * speedWeightQ ((lo : ℚ) / (M : ℚ))) :=
+      fun hc => himp (hgt_iff.mp hc)
+    have hkm2_le : wq * k * lo ^ 2 ≤ wp * swN M lo := Nat.le_of_not_lt himp
+    by_cases hρ0 : ρ = 0
+    · have hcell_le0 : phiBlockWQ n j k 0 M W_hi lo hi ≤ 0 := by
+        unfold phiBlockWQ
+        dsimp only
+        simp only [hnot_imp, ↓reduceIte]
+        have hmin_le0 : min ((0 : ℚ) - rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ))) (j : ℚ) ≤ 0 := by
+          have ha0 : (0 : ℝ) ≤ (((lo : ℚ) / (M : ℚ) : ℚ) : ℝ) := by positivity
+          have ha1 : (((lo : ℚ) / (M : ℚ) : ℚ) : ℝ) ≤ 1 := by
+            push_cast; rw [div_le_one (by exact_mod_cast hM_pos)]; exact_mod_cast hlo_M
+          have hr := rppGW_nonneg hkn (W_hi : ℝ) ha0 ha1
+          rw [← rppGWQ_cast] at hr
+          have hgw_nn : 0 ≤ rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) := by exact_mod_cast hr
+          exact (min_le_left _ _).trans (by linarith)
+        have hqb_nn : 0 ≤ speedWeightQ ((hi : ℚ) / (M : ℚ)) := by
+          rw [speedWeightQ_div_eqW hM hhi_M]; positivity
+        simpa using mul_nonpos_of_nonneg_of_nonpos (mul_nonneg (Nat.cast_nonneg k) hqb_nn) hmin_le0
+      simp only [phiBlockWNum, phiBlockWDen, himp, hρ0, ↓reduceIte, Nat.zero_lt_one, Nat.cast_zero,
+        Nat.cast_one, zero_div, true_and]
+      exact max_eq_left hcell_le0
+    · have hρ1 : 1 ≤ ρ := Nat.one_le_iff_ne_zero.mpr hρ0
+      set swA := swN M lo
+      set denG := 2 * k * lo ^ 2 + (n - k) * swA
+      have hnk : 0 < n - k := by omega
+      have hdenG_pos : 0 < denG := by
+        have : 0 < (n - k) * swA := Nat.mul_pos hnk hswA.1
+        dsimp only [denG]; omega
+      have hg_lt_denG : 2 * k * lo ^ 2 < denG := by
+        have : 0 < (n - k) * swA := Nat.mul_pos hnk hswA.1
+        dsimp only [denG]; omega
+      have hwF_eq :
+          (k : ℚ) * (((lo : ℚ) / (M : ℚ)) ^ 2 / speedWeightQ ((lo : ℚ) / (M : ℚ))) =
+            ((k * lo ^ 2 : ℕ) : ℚ) / (swA : ℚ) := by
+        rw [speedWeightQ_div_eqW hM hlo_M]
+        push_cast [swA]
+        field_simp [hM_pos.ne', hswA_pos.ne']
+      have hwFc_eq :
+          ((k * lo ^ 2 : ℕ) : ℚ) / (swA : ℚ) + ((n : ℚ) - (k : ℚ)) / 2 =
+            (denG : ℚ) / (2 * (swA : ℚ)) := by
+        have hnk_cast : (n : ℚ) - (k : ℚ) = ((n - k : ℕ) : ℚ) := (Nat.cast_sub hkn.le).symm
+        rw [hnk_cast]
+        dsimp only [denG]
+        push_cast
+        field_simp [hswA_pos.ne']
+      have hcmp_W :
+          (W_hi ≤ (denG : ℚ) / (2 * (swA : ℚ))) ↔ 2 * wp * swA ≤ wq * denG := by
+        dsimp only [W_hi]
+        rw [div_le_div_iff₀ hwq_pos (by positivity)]
+        norm_cast
+        constructor <;> intro h <;> linarith
+      set gN := if 2 * wp * swA ≤ wq * denG then wq * k * lo ^ 2 else 2 * k * lo ^ 2
+      set gD := if 2 * wp * swA ≤ wq * denG then wp * swA else denG
+      have hgD_pos : 0 < gD := by
+        dsimp only [gD]
+        split_ifs
+        · exact Nat.mul_pos hwp hswA.1
+        · exact hdenG_pos
+      have hgN_le_gD : gN ≤ gD := by
+        dsimp only [gN, gD]
+        split_ifs
+        · exact hkm2_le
+        · exact hg_lt_denG.le
+      have hgD_q_pos : (0 : ℚ) < (gD : ℚ) := Nat.cast_pos.mpr hgD_pos
+      have hrppGWQ_eq : rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) = (gN : ℚ) / (gD : ℚ) := by
+        unfold rppGWQ
+        simp only [not_le.mpr hW_hi_pos, ↓reduceIte]
+        rw [hwF_eq, hwFc_eq]
+        by_cases hle : 2 * wp * swA ≤ wq * denG
+        · have hle_q : W_hi ≤ (denG : ℚ) / (2 * (swA : ℚ)) := hcmp_W.mpr hle
+          rw [min_eq_left hle_q]
+          dsimp only [gN, gD]
+          simp only [hle, ↓reduceIte]
+          dsimp only [W_hi]
+          push_cast
+          field_simp [hswA_pos.ne', hwp_pos.ne', hwq_pos.ne']
+        · have hgt_q : (denG : ℚ) / (2 * (swA : ℚ)) < W_hi := lt_of_not_ge (mt hcmp_W.mp hle)
+          rw [min_eq_right hgt_q.le]
+          dsimp only [gN, gD]
+          simp only [hle, ↓reduceIte]
+          have hdenG_q_pos : (0 : ℚ) < (denG : ℚ) := Nat.cast_pos.mpr hdenG_pos
+          push_cast
+          field_simp [hswA_pos.ne', hdenG_q_pos.ne']
+      have hgw_le_one : rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) ≤ 1 := by
+        rw [hrppGWQ_eq, div_le_one hgD_q_pos]
+        exact Nat.cast_le.mpr hgN_le_gD
+      have hcell_rw :
+          phiBlockWQ n j k ρ M W_hi lo hi =
+            (k : ℚ) * (((swN M hi : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ)) *
+              min ((ρ : ℚ) - rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ))) (j : ℚ) := by
+        unfold phiBlockWQ
+        dsimp only
+        simp only [hnot_imp, ↓reduceIte]
+        rw [speedWeightQ_div_eqW hM hhi_M]
+      have himp_sw : ¬ (wp * swA < wq * k * lo ^ 2) := himp
+      by_cases hρj : ρ ≤ j
+      · have hsub_ge : gN ≤ ρ * gD := by
+          calc gN ≤ gD := hgN_le_gD
+            _ = 1 * gD := (one_mul _).symm
+            _ ≤ ρ * gD := Nat.mul_le_mul_right gD hρ1
+        have hsub_eq :
+            (ρ : ℚ) - rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) =
+              ((ρ * gD - gN : ℕ) : ℚ) / (gD : ℚ) := by
+          rw [hrppGWQ_eq, Nat.cast_sub hsub_ge]
+          push_cast
+          field_simp [hgD_q_pos.ne']
+        have hle_j : (ρ : ℚ) - rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) ≤ (j : ℚ) := by
+          have hρj_q : (ρ : ℚ) ≤ (j : ℚ) := Nat.cast_le.mpr hρj
+          have hgw_nn : 0 ≤ rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) := by
+            rw [hrppGWQ_eq]; positivity
+          linarith
+        have hnonneg :
+            0 ≤ (k : ℚ) * (((swN M hi : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ)) *
+              (((ρ * gD - gN : ℕ) : ℚ) / (gD : ℚ)) := by positivity
+        have hnum_eq : phiBlockWNum n j k ρ M lo hi wp wq = k * swN M hi * (ρ * gD - gN) := by
+          unfold phiBlockWNum
+          change (if wp * swA < wq * k * lo ^ 2 then 0 else if ρ = 0 then 0 else _) = _
+          simp only [himp_sw, hρ0, hρj, ↓reduceIte]
+          rfl
+        have hden_eq : phiBlockWDen n j k ρ M lo wp wq = M ^ 2 * gD := by
+          unfold phiBlockWDen
+          change (if wp * swA < wq * k * lo ^ 2 then 1 else if ρ = 0 then 1 else _) = _
+          simp only [himp_sw, hρ0, hρj, ↓reduceIte]
+          rfl
+        rw [hnum_eq, hden_eq]
+        refine ⟨mul_pos (pow_pos hM 2) hgD_pos, ?_⟩
+        rw [hcell_rw, min_eq_left hle_j, hsub_eq, max_eq_right hnonneg]
+        push_cast
+        ring
+      · have hj1 : j + 1 ≤ ρ := Nat.lt_of_not_le hρj
+        have hgt_j : (j : ℚ) ≤ (ρ : ℚ) - rppGWQ n k W_hi ((lo : ℚ) / (M : ℚ)) := by
+          have hj1_q : (j : ℚ) + 1 ≤ (ρ : ℚ) := by exact_mod_cast hj1
+          linarith
+        have hnonneg :
+            0 ≤ (k : ℚ) * (((swN M hi : ℕ) : ℚ) / ((M ^ 2 : ℕ) : ℚ)) * (j : ℚ) := by
+          positivity
+        have hnum_eq : phiBlockWNum n j k ρ M lo hi wp wq = k * swN M hi * j := by
+          unfold phiBlockWNum
+          change (if wp * swA < wq * k * lo ^ 2 then 0 else if ρ = 0 then 0 else _) = _
+          simp only [himp_sw, hρ0, hρj, ↓reduceIte]
+        have hden_eq : phiBlockWDen n j k ρ M lo wp wq = M ^ 2 := by
+          unfold phiBlockWDen
+          change (if wp * swA < wq * k * lo ^ 2 then 1 else if ρ = 0 then 1 else _) = _
+          simp only [himp_sw, hρ0, hρj, ↓reduceIte]
+        rw [hnum_eq, hden_eq]
+        refine ⟨pow_pos hM 2, ?_⟩
+        rw [hcell_rw, min_eq_right hgt_j, max_eq_right hnonneg]
+        push_cast
+        ring
+
+/-- Coarse-to-fine dyadic pure-`ℕ` block checker over `[lo, hi)`. Checks the coarse bound
+on `[lo/M, hi/M]` first; only subdivides into `[lo, mid)` and `[mid, hi)` when needed. -/
+def checkPhiBlockDyadic (n j k ρ M wp wq lhsCoeff rhsBase : ℕ) : ℕ → ℕ → ℕ → Bool
+  | 0, lo, hi =>
+    if hi ≤ lo then true
+    else decide (lhsCoeff * phiBlockWNum n j k ρ M lo hi wp wq ≤
+      rhsBase * phiBlockWDen n j k ρ M lo wp wq)
+  | fuel + 1, lo, hi =>
+    if hi ≤ lo then true
+    else if lhsCoeff * phiBlockWNum n j k ρ M lo hi wp wq ≤
+        rhsBase * phiBlockWDen n j k ρ M lo wp wq then true
+    else if hi ≤ lo + 1 then false
+    else
+      let mid := (lo + hi) / 2
+      checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase fuel lo mid &&
+      checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase fuel mid hi
+
+private theorem cell_le_of_block_le {n j k ρ M lo hi m wp wq lhsCoeff rhsBase : ℕ}
+    (hkn : k < n) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (hlo_m : lo ≤ m) (hm_hi : m + 1 ≤ hi) (hhi_M : hi ≤ M)
+    (hblk : lhsCoeff * phiBlockWNum n j k ρ M lo hi wp wq ≤
+      rhsBase * phiBlockWDen n j k ρ M lo wp wq) :
+    lhsCoeff * phiCellWNum n j k ρ M m wp wq ≤
+      rhsBase * phiCellWDen n j k ρ M m wp wq := by
+  by_cases hlhs0 : lhsCoeff = 0
+  · simp [hlhs0]
+  have hlhs_pos : (0 : ℚ) < (lhsCoeff : ℚ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hlhs0)
+  have hcell := max_zero_phiCellWQ_eq (j := j) (ρ := ρ) hkn hM (by omega : m < M) hwp hwq
+  have hblock := max_zero_phiBlockWQ_eq (j := j) (ρ := ρ) hkn hM (by omega : lo ≤ M) hhi_M hwp hwq
+  have hcd_pos : (0 : ℚ) < (phiCellWDen n j k ρ M m wp wq : ℚ) := Nat.cast_pos.mpr hcell.1
+  have hbd_pos : (0 : ℚ) < (phiBlockWDen n j k ρ M lo wp wq : ℚ) := Nat.cast_pos.mpr hblock.1
+  have hle_q := phiCellWQ_le_phiBlockWQ (j := j) (ρ := ρ) (W_hi := (wp : ℚ) / (wq : ℚ)) hkn hM hlo_m hm_hi hhi_M
+  rw [hcell.2, hblock.2] at hle_q
+  have hblk_q :
+      ((phiBlockWNum n j k ρ M lo hi wp wq : ℕ) : ℚ) /
+          ((phiBlockWDen n j k ρ M lo wp wq : ℕ) : ℚ) ≤
+        (rhsBase : ℚ) / (lhsCoeff : ℚ) := by
+    rw [div_le_div_iff₀ hbd_pos hlhs_pos]
+    have hblk' : ((lhsCoeff * phiBlockWNum n j k ρ M lo hi wp wq : ℕ) : ℚ) ≤
+        ((rhsBase * phiBlockWDen n j k ρ M lo wp wq : ℕ) : ℚ) := Nat.cast_le.mpr hblk
+    push_cast at hblk'
+    linarith
+  have htrans := hle_q.trans hblk_q
+  rw [div_le_div_iff₀ hcd_pos hlhs_pos] at htrans
+  have hcast : ((lhsCoeff * phiCellWNum n j k ρ M m wp wq : ℕ) : ℚ) ≤
+      ((rhsBase * phiCellWDen n j k ρ M m wp wq : ℕ) : ℚ) := by
+    push_cast; linarith
+  exact Nat.cast_le.mp hcast
+
+private theorem checkPhiBlockDyadic_sound {n j k ρ M wp wq lhsCoeff rhsBase : ℕ}
+    (hkn : k < n) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq) :
+    ∀ (fuel lo hi : ℕ), hi ≤ M →
+      checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase fuel lo hi = true →
+      ∀ m, lo ≤ m → m < hi →
+        lhsCoeff * phiCellWNum n j k ρ M m wp wq ≤
+          rhsBase * phiCellWDen n j k ρ M m wp wq := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro lo hi hhi_M hchk m hlo_m hm_hi
+    unfold checkPhiBlockDyadic at hchk
+    have hnot : ¬ hi ≤ lo := by omega
+    simp only [hnot, ↓reduceIte, decide_eq_true_eq] at hchk
+    exact cell_le_of_block_le hkn hM hwp hwq hlo_m (by omega) hhi_M hchk
+  | succ fuel ih =>
+    intro lo hi hhi_M hchk m hlo_m hm_hi
+    unfold checkPhiBlockDyadic at hchk
+    have hnot : ¬ hi ≤ lo := by omega
+    simp only [hnot, ↓reduceIte] at hchk
+    by_cases hblk : lhsCoeff * phiBlockWNum n j k ρ M lo hi wp wq ≤
+        rhsBase * phiBlockWDen n j k ρ M lo wp wq
+    · exact cell_le_of_block_le hkn hM hwp hwq hlo_m (by omega) hhi_M hblk
+    · simp only [hblk, ↓reduceIte] at hchk
+      by_cases hunit : hi ≤ lo + 1
+      · simp only [hunit, ↓reduceIte] at hchk
+        cases hchk
+      · simp only [hunit, ↓reduceIte, Bool.and_eq_true] at hchk
+        set mid : ℕ := (lo + hi) / 2
+        have hmid_le : mid ≤ M := by omega
+        by_cases hm_mid : m < mid
+        · exact ih lo mid hmid_le hchk.1 m hlo_m hm_mid
+        · exact ih mid hi hhi_M hchk.2 m (Nat.le_of_not_lt hm_mid) hm_hi
+
+/-- Dyadic coarse-to-fine pure-`ℕ` evaluator for `withinRppWQ` at arbitrary grid `M ≤ 65536`. -/
+def withinRppWNatQDyadic (Q n j a k ρ M wp wq : ℕ) : Bool :=
+  let n1 := n + 1
+  if ρ * n1 < 2 * k then false
+  else
+    let dQ := Q * n1 - (Q * j + a)
+    let rNum := Q * j + a
+    let lhsCoeff := 4 * rNum ^ 2
+    let rhsBase := (ρ * n1 - 2 * k) ^ 2 * dQ ^ 2
+    if lhsCoeff * (2 * k * min ρ j) ≤ rhsBase then true
+    else if n ≤ k then false
+    else checkPhiBlockDyadic n j k ρ M wp wq lhsCoeff rhsBase 16 0 M
+
+theorem withinRppWNatQ_of_dyadic {Q n j a k ρ M wp wq : ℕ}
+    (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (h : withinRppWNatQDyadic Q n j a k ρ M wp wq = true) :
+    withinRppWNatQ Q n j a k ρ M wp wq = true := by
+  unfold withinRppWNatQDyadic at h
+  unfold withinRppWNatQ
+  dsimp only at h ⊢
+  by_cases h1 : ρ * (n + 1) < 2 * k
+  · simp only [h1, ↓reduceIte] at h; cases h
+  · simp only [h1, ↓reduceIte] at h ⊢
+    by_cases h2 : 4 * (Q * j + a) ^ 2 * (2 * k * min ρ j) ≤
+        (ρ * (n + 1) - 2 * k) ^ 2 * (Q * (n + 1) - (Q * j + a)) ^ 2
+    · simp only [h2, ↓reduceIte]
+    · simp only [h2, ↓reduceIte] at h ⊢
+      by_cases h3 : n ≤ k
+      · simp only [h3, ↓reduceIte] at h; cases h
+      · simp only [h3, ↓reduceIte] at h ⊢
+        have hkn : k < n := Nat.lt_of_not_le h3
+        rw [natAllLt_eq_true]
+        intro m hm
+        rw [decide_eq_true_eq]
+        exact checkPhiBlockDyadic_sound hkn hM hwp hwq 16 0 M le_rfl h m (Nat.zero_le m) hm
+
+/-- Dyadic pure-`ℕ` evaluator for `RppAllOKWQ Q ρmin n j s a M (wp / wq)`. -/
+def rppAllOKWNatRatioQDyadic (Q ρmin n j s a M wp wq : ℕ) : Bool :=
+  let n1 := n + 1
+  if Q * n1 ≤ Q * j + a + 2 * Q then false
+  else
+    let dQ := Q * n1 - (Q * j + a)
+    decide (0 < M) &&
+    ((List.range (j - s + 2 - ρmin)).all fun i =>
+      let ρ := ρmin + i
+      (List.range (n - j - 2 + ρ)).all fun k0 =>
+        withinRppWNatQDyadic Q n j a (1 + k0) ρ M wp wq) &&
+    withinRppWNatQDyadic Q n j a (n - s) (j - s + 1) M wp wq &&
+    (s == 0 || decide (8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * dQ ^ 2))
+
+theorem rppAllOKWQ_of_dyadic (Q ρmin n j s a : ℕ) {M wp wq : ℕ}
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (h : rppAllOKWNatRatioQDyadic Q ρmin n j s a M wp wq = true) :
+    RppAllOKWQ Q ρmin n j s a M ((wp : ℚ) / (wq : ℚ)) := by
+  rw [rppAllOKWQ_iff_rppAllOKWNatRatioQ Q ρmin n j s a hQ hM hwp hwq]
+  unfold rppAllOKWNatRatioQDyadic at h
+  unfold rppAllOKWNatRatioQ
+  dsimp only at h ⊢
+  by_cases hlt : Q * (n + 1) ≤ Q * j + a + 2 * Q
+  · simp only [hlt, ↓reduceIte] at h; cases h
+  · simp only [hlt, ↓reduceIte, Bool.and_eq_true, List.all_eq_true] at h ⊢
+    refine ⟨⟨⟨h.1.1.1, fun i hi k0 hk0 =>
+      withinRppWNatQ_of_dyadic hM hwp hwq (h.1.1.2 i hi k0 hk0)⟩,
+      withinRppWNatQ_of_dyadic hM hwp hwq h.1.2⟩, h.2⟩
+
+/-- `(s, a)`-compressed dyadic coarse-to-fine pure-`ℕ` checker for `RppAllOKWQ Q` pass lists. -/
+def rppPassTableFastWQD (Q ρmin M wp wq : ℕ) :
+    Option (ℕ × ℕ × ℕ × ℕ) → List (ℕ × ℕ × ℕ × ℕ) → Bool
+  | _, [] => true
+  | none, (n, j, s, a) :: rest =>
+    rppAllOKWNatRatioQDyadic Q ρmin n j s a M wp wq &&
+      rppPassTableFastWQD Q ρmin M wp wq (some (n, j, s, a)) rest
+  | some (pn, pj, ps, pa), (n, j, s, a) :: rest =>
+    if n == pn && j == pj && ps ≤ s && a ≤ pa then
+      let n1 := n + 1
+      let dQ := Q * n1 - (Q * j + a)
+      withinRppWNatQDyadic Q n j a (n - s) (j - s + 1) M wp wq &&
+      (s == 0 || decide (8 * (Q * j + a) ^ 2 ≤ (n - 1) ^ 2 * dQ ^ 2)) &&
+      rppPassTableFastWQD Q ρmin M wp wq (some (pn, pj, ps, pa)) rest
+    else
+      rppAllOKWNatRatioQDyadic Q ρmin n j s a M wp wq &&
+        rppPassTableFastWQD Q ρmin M wp wq (some (n, j, s, a)) rest
+
+private theorem rppPassTableFastWQD_sound_aux (Q ρmin M wp wq : ℕ)
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq) :
+    ∀ (prev : Option (ℕ × ℕ × ℕ × ℕ)) (l : List (ℕ × ℕ × ℕ × ℕ)),
+      (∀ p, prev = some p → RppAllOKWQ Q ρmin p.1 p.2.1 p.2.2.1 p.2.2.2 M ((wp : ℚ) / (wq : ℚ))) →
+      rppPassTableFastWQD Q ρmin M wp wq prev l = true →
+      ∀ e ∈ l, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M ((wp : ℚ) / (wq : ℚ)) := by
+  intro prev l
+  induction l generalizing prev with
+  | nil =>
+    intro _ _ e he
+    cases he
+  | cons hd tl ih =>
+    rcases hd with ⟨n, j, s, a⟩
+    intro hprev hfast e he
+    rcases prev with _ | ⟨pn, pj, ps, pa⟩
+    · simp only [rppPassTableFastWQD, Bool.and_eq_true] at hfast
+      have hhd := rppAllOKWQ_of_dyadic Q ρmin n j s a hQ hM hwp hwq hfast.1
+      have htl := ih (some (n, j, s, a)) (fun p hp => by cases hp; exact hhd) hfast.2
+      rcases List.mem_cons.mp he with rfl | hmem
+      · exact hhd
+      · exact htl e hmem
+    · dsimp only [rppPassTableFastWQD] at hfast
+      split_ifs at hfast with hcond
+      · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond hfast
+        rcases hcond with ⟨⟨⟨rfl, rfl⟩, hps⟩, hpa⟩
+        have hprev_ok := hprev (n, j, ps, pa) rfl
+        have hgt : Q * j + a + 2 * Q < Q * (n + 1) := by
+          have hden_pa : Q * j + pa + 2 * Q < Q * (n + 1) :=
+            (denQ_gt_two_iff Q n j pa hQ).mp hprev_ok.2.1
+          omega
+        have hedge :
+            withinRppWQ n j (Budget.gq n) (Staged.RqQ Q n j a) (n - s) (j - s + 1) M
+              ((wp : ℚ) / (wq : ℚ)) = true := by
+          rw [withinRppWQ_eq_withinRppWNatQ hQ hgt hM hwp hwq]
+          exact withinRppWNatQ_of_dyadic hM hwp hwq hfast.1.1
+        have hcol : 1 ≤ s → 2 * (Staged.RqQ Q n j a) ^ 2 ≤ (1 / 2 - Budget.gq n) ^ 2 := by
+          intro hs
+          rw [coloop_iff_natWQ hQ hgt]
+          have h1 := hfast.1.2
+          simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h1
+          rcases h1 with rfl | hle
+          · omega
+          · exact hle
+        have hhd := rppAllOKWQ_mono_s_a hprev_ok hps hpa hedge hcol
+        have htl := ih (some (n, j, ps, pa)) hprev hfast.2
+        rcases List.mem_cons.mp he with rfl | hmem
+        · exact hhd
+        · exact htl e hmem
+      · simp only [Bool.and_eq_true] at hfast
+        have hhd := rppAllOKWQ_of_dyadic Q ρmin n j s a hQ hM hwp hwq hfast.1
+        have htl := ih (some (n, j, s, a)) (fun p hp => by cases hp; exact hhd) hfast.2
+        rcases List.mem_cons.mp he with rfl | hmem
+        · exact hhd
+        · exact htl e hmem
+
+theorem rppPassTableFastWQD_sound (Q ρmin M wp wq : ℕ)
+    (hQ : 0 < Q) (hM : 0 < M) (hwp : 0 < wp) (hwq : 0 < wq)
+    (l : List (ℕ × ℕ × ℕ × ℕ))
+    (h : rppPassTableFastWQD Q ρmin M wp wq none l = true) :
+    ∀ e ∈ l, RppAllOKWQ Q ρmin e.1 e.2.1 e.2.2.1 e.2.2.2 M ((wp : ℚ) / (wq : ℚ)) :=
+  rppPassTableFastWQD_sound_aux Q ρmin M wp wq hQ hM hwp hwq none l (fun _ hp => by cases hp) h
+
+end DyadicFastQ
+
 end GeneralShiftQ
 
 end LonelyRunner.RppWSlice
