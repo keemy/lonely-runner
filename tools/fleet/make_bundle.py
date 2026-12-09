@@ -600,9 +600,6 @@ def run_solver_shard(
         env["LR_SAT_JOINT"] = "0"
     else:
         env["LR_GPU"] = "1" if use_gpu else "0"
-    if not is_prime(p):
-        env["LR_ORDERLY"] = "0"
-        env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(split_depth)
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{shard_idx}/{shard_total}"
@@ -843,21 +840,34 @@ def write_bundle(
             pp = parse_prime_power(m)
             assert pp is not None
             q_base, q_exp = pp
+            inb_prod_used = any(
+                str((sh.get("env") or {}).get("LR_INB_PROD", "0")) not in ("", "0")
+                for sh in shards
+                if int(sh["p"]) == m
+            )
             gate_records.append({
                 "modulus": m,
                 "q": q_base,
                 "e": q_exp,
                 "chain": pr["chain"],
                 "ell": pr["ell"],
-                "gate_mode": "coordinatewise_isExtImproper",
+                "gate_mode": "product_nondivisible_isExtPrimePowImproper" if inb_prod_used else "coordinatewise_isExtImproper",
                 "verdict": pr["verdict"],
                 "shards": pr["shards"],
                 "l1_covers": pr["l1_covers"],
                 "l1_hash": pr["l1_hash"],
                 "wall_s": pr["wall_s"],
                 "ref_cpu_replays": replays_by_p.get(m, []),
-                "lean_theorem": pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
-                "core_gate_theorem": "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow",
+                "lean_theorem": pp_theorem or (
+                    "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper"
+                    if inb_prod_used
+                    else "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+                ),
+                "core_gate_theorem": (
+                    "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper"
+                    if inb_prod_used
+                    else "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
+                ),
             })
 
     pp_gates_doc = build_pp_gates_input(k, n, base_lcm, prime_power_gates, pp_theorem, gate_records=gate_records)
@@ -1162,14 +1172,16 @@ def cmd_run(args: argparse.Namespace) -> None:
     worker_id = args.worker_id or socket.gethostname()
 
     base_env = {
-        "LR_ORDERLY": "0" if bundle_kind == "prime_power_gate" else str(args.orderly),
-        "LR_ORDERLY_LEAF": "0" if bundle_kind == "prime_power_gate" else ("1" if args.orderly_leaf else "0"),
+        "LR_ORDERLY": str(args.orderly),
+        "LR_ORDERLY_LEAF": "1" if args.orderly_leaf else "0",
         "LR_WGAIN": str(args.wgain),
         "LR_HW": str(args.hw),
         "LR_CLIQUE": str(args.clique),
         "LR_BRANCH": str(args.branch),
         "LR_WSHIFT": "1" if args.wshift else "0",
     }
+    if getattr(args, "inb_prod", False):
+        base_env["LR_INB_PROD"] = "1"
 
     shards: List[Dict[str, Any]] = []
     survivors: List[Dict[str, Any]] = []
@@ -1570,6 +1582,7 @@ def main() -> None:
     p_run.add_argument("--clique", type=int, default=2)
     p_run.add_argument("--branch", type=int, default=4)
     p_run.add_argument("--wshift", type=int, default=1)
+    p_run.add_argument("--inb-prod", action="store_true", help="Enable LR_INB_PROD=1 product-nondivisible PrimePowerGate filter")
     p_run.add_argument("--ref-replays", type=int, default=5)
     p_run.add_argument("--seed", type=int, default=20261208)
     p_run.add_argument("--worker-id", default=None)

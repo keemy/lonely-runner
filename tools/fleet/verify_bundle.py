@@ -609,8 +609,11 @@ def verify_bundle(
                 ):
                     env[ek] = "0"
             if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
-                env["LR_ORDERLY"] = "0"
-                env["LR_ORDERLY_LEAF"] = "0"
+                sh_env = sh.get("env") or {}
+                if "LR_ORDERLY" not in sh_env:
+                    env["LR_ORDERLY"] = "0"
+                if "LR_ORDERLY_LEAF" not in sh_env:
+                    env["LR_ORDERLY_LEAF"] = "0"
             env["LR_SPLIT_DEPTH"] = str(sh["split_depth"])
             env["LR_SHARD_INFO"] = "1"
             env["LR_SHARD"] = f"{sh['shard_idx']}/{sh['shard_total']}"

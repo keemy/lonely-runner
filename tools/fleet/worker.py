@@ -320,10 +320,13 @@ def run_task(
     if resource_env:
         env.pop("LR_UTIL", None)
         env.update(resource_env)
-    # Prime-power moduli q^e require LR_ORDERLY=0 in lr-solver regardless of local env overrides
+    # Default prime-power moduli q^e to LR_ORDERLY=0 only if not explicitly configured in task env
     if task.get("modulus_kind") == "prime_power":
-        env["LR_ORDERLY"] = "0"
-        env["LR_ORDERLY_LEAF"] = "0"
+        task_env = task.get("env") or {}
+        if "LR_ORDERLY" not in task_env:
+            env["LR_ORDERLY"] = "0"
+        if "LR_ORDERLY_LEAF" not in task_env:
+            env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(task["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     if int(task["shard_total"]) > 1:

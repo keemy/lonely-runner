@@ -145,11 +145,13 @@ fn cmd_solve(args: &[String]) {
     let mut max_survivors = 1usize;
     let mut timeout: Option<Duration> = None;
     let mut cascade_spec: Option<String> = None;
+    let mut inb_prod_flag = false;
 
     let mut i = 3;
     while i < args.len() {
         match args[i].as_str() {
             "--no-ext" => use_ext = false,
+            "--inb-prod" => inb_prod_flag = true,
             "--threads" => {
                 i += 1;
                 let t: usize = args[i].parse().expect("invalid --threads");
@@ -216,6 +218,9 @@ fn cmd_solve(args: &[String]) {
         timeout,
         split_depth: 2,
     };
+    if inb_prod_flag {
+        solver::INB_PROD.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let st = if let Some(spec) = cascade_spec.as_deref() {
         let stages = solver::parse_cascade_spec(spec, &steps);
         solver::solve_prime_with_full_opts(
@@ -229,10 +234,10 @@ fn cmd_solve(args: &[String]) {
         solve_prime(&cfg)
     };
 
-    let status = if st.empty {
-        "EMPTY"
-    } else if st.timed_out {
+    let status = if st.timed_out {
         "TIMEOUT"
+    } else if st.empty {
+        "EMPTY"
     } else {
         "SURVIVOR"
     };
@@ -336,7 +341,12 @@ fn cmd_solve(args: &[String]) {
             st.lp_cg_prunes
         );
     }
-    if !st.survivors.is_empty() {
+    if !st.survivors.is_empty() && st.timed_out {
+        println!(
+            "  partial survivors collected before timeout: {} (search incomplete)",
+            st.survivors.len()
+        );
+    } else if !st.survivors.is_empty() {
         let non_tight = st
             .survivors
             .iter()
@@ -467,10 +477,10 @@ fn cmd_orbit_crt(args: &[String]) {
         i += 1;
     }
     let res = solver::solve_orbit_lift(n, p, &steps1, q2, use_ext, threads, timeout);
-    let status = if res.empty {
-        "EMPTY"
-    } else if res.timed_out {
+    let status = if res.timed_out {
         "TIMEOUT"
+    } else if res.empty {
+        "EMPTY"
     } else {
         "SURVIVOR"
     };
@@ -1235,6 +1245,12 @@ fn main() {
     if let Ok(x) = env::var("LR_FAST_REM2") {
         solver::FAST_REM2.store(
             x.parse().expect("invalid LR_FAST_REM2"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    if let Ok(x) = env::var("LR_INB_PROD") {
+        solver::INB_PROD.store(
+            x != "0" && !x.is_empty(),
             std::sync::atomic::Ordering::Relaxed,
         );
     }

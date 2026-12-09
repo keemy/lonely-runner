@@ -157,6 +157,8 @@ pub static WGAIN_FORCE: AtomicUsize = AtomicUsize::new(0);
 pub static DEFER_UP: AtomicUsize = AtomicUsize::new(0);
 /// Exact bitset-intersection `rem == 2` leaf solver bypassing `wgain` + recursion (`0=off, 1=on`; env `LR_FAST_REM2`).
 pub static FAST_REM2: AtomicUsize = AtomicUsize::new(0);
+/// Product-nondivisible `inBProd` filter (`∑ v_q(w_i) < e` for `p = q^e`, or `p ∤ ∏ w_i`; env `LR_INB_PROD` / `--inb-prod`).
+pub static INB_PROD: AtomicBool = AtomicBool::new(false);
 /// Print per-`rem` node histogram at end of `solve_prime` (`0=off, 1=on`; env `LR_DEPTH_HIST`).
 pub static DEPTH_HIST: AtomicBool = AtomicBool::new(false);
 
@@ -264,6 +266,8 @@ pub struct SolverOpts {
     /// Each level-1 cover is tested against cheap sub-levels `S_0..S_{m-2}` first and only
     /// escalated lazily to higher levels if it survives. Ignored in `generate_cert`.
     pub cascade_stages: Option<Vec<Vec<u32>>>,
+    /// Product-nondivisible `inBProd` filter (`∑ v_q < e` for `p = q^e`; `--inb-prod` / `LR_INB_PROD=1`).
+    pub inb_prod: Option<bool>,
 }
 
 /// Default smallest-level-first cascade schedule for composite lift chains (`--cascade auto`).
@@ -808,6 +812,12 @@ struct ChainContext {
     rank1: Vec<Vec<u16>>,
     ratio: Vec<u16>,
     hp1: usize,
+    // Product-nondivisible PrimePowerGate filter (`¬ p ∣ speedProd w`, i.e. `∑ v_q(w_i) < e` for `p = q^e`)
+    inb_prod: bool,
+    val_q: Vec<u8>,
+    pp_e: u8,
+    // Set to true whenever a deadline check aborts traversal (distinguishes partial timeout from max_survivors stop)
+    timed_out_hit: AtomicBool,
 }
 
 fn resolve_orderly_env(n: usize, p: u32, steps: &[u32], opts: &SolverOpts) -> (u32, bool) {
@@ -831,7 +841,7 @@ fn resolve_orderly_env(n: usize, p: u32, steps: &[u32], opts: &SolverOpts) -> (u
             .is_some_and(|s| s.eq_ignore_ascii_case("auto"));
     if is_auto {
         let ell: u32 = steps.iter().product();
-        if !crate::math::is_prime(p) || (ell > 1 && (p as usize) <= 8 * n) {
+        if !crate::math::is_odd_prime_power(p) || (ell > 1 && (p as usize) <= 8 * n) {
             return (0, false);
         }
         let leaf = opts.orderly_leaf.unwrap_or_else(|| {
@@ -1041,10 +1051,32 @@ impl ChainContext {
         let orderly = orderly_lvl >= 1;
         if orderly {
             assert!(
-                crate::math::is_prime(p),
-                "LR_ORDERLY requires prime modulus p (got composite p={p})"
+                crate::math::is_odd_prime_power(p),
+                "LR_ORDERLY requires odd prime or prime-power modulus p (got p={p})"
             );
         }
+        let inb_prod = opts
+            .inb_prod
+            .unwrap_or_else(|| INB_PROD.load(Ordering::Relaxed));
+        let (val_q, pp_e) = if inb_prod {
+            if let Some((q, e)) = crate::math::prime_power_decomp(p) {
+                let mut vq = vec![0u8; ct.half + 1];
+                for v in 1..=ct.half {
+                    let mut x = v as u32;
+                    let mut c = 0u8;
+                    while x % q == 0 {
+                        x /= q;
+                        c += 1;
+                    }
+                    vq[v] = c;
+                }
+                (vq, e.min(u8::MAX as u32) as u8)
+            } else {
+                (Vec::new(), 0u8)
+            }
+        } else {
+            (Vec::new(), 0u8)
+        };
         let (fin_q_fix, _fin_k, mut cascade_final_ell_fix, _, _) =
             compute_fix0_schedule(p, &final_steps_for_fix);
         if orderly {
@@ -1088,14 +1120,8 @@ impl ChainContext {
                     }
                 }
             }
-            for v in 1..=half as u64 {
-                let (mut b, mut e, mut r) = (v % p as u64, p as u64 - 2, 1u64);
-                while e > 0 {
-                    if e & 1 == 1 { r = r * b % p as u64; }
-                    b = b * b % p as u64;
-                    e >>= 1;
-                }
-                inv[v as usize] = r as u32;
+            for v in 1..=half {
+                inv[v] = crate::math::mod_inv(v as u32, p).unwrap_or(0);
             }
         }
         let mut tau1_time = Vec::new();
@@ -1141,8 +1167,9 @@ impl ChainContext {
             } else {
                 raw_rem.clamp(2, 9)
             };
+            let is_prime_p = crate::math::is_prime(p);
             let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
-                if orderly_lvl >= 3 && root_t0 != usize::MAX {
+                if is_prime_p && orderly_lvl >= 3 && root_t0 != usize::MAX {
                     let rf = ct.coverers[root_t0].clone();
                     let ri = rf.iter().map(|&r| inv[r as usize] as u16).collect();
                     let imp = inv.iter().map(|&x| x as u16).collect();
@@ -1150,7 +1177,7 @@ impl ChainContext {
                 } else {
                     (Vec::new(), Vec::new(), Vec::new())
                 };
-            let (rank1_flat, rank1_stride, num_rho) = if orderly_lvl >= 4 && !rank1.is_empty() {
+            let (rank1_flat, rank1_stride, num_rho) = if is_prime_p && orderly_lvl >= 4 && !rank1.is_empty() {
                 let mut flat = Vec::with_capacity(rank1.len() * hp1);
                 for rk in &rank1 {
                     flat.extend_from_slice(rk);
@@ -1209,6 +1236,10 @@ impl ChainContext {
             orderly,
             root_rank,
             inv,
+            inb_prod,
+            val_q,
+            pp_e,
+            timed_out_hit: AtomicBool::new(false),
             ct,
             allowed_full,
             steps: active_steps,
@@ -1240,7 +1271,7 @@ impl ChainContext {
             gpu_wgain,
             gpu_wgain_rounds,
             gpu_wgain_min_rem,
-            gpu_flags,
+            gpu_flags: if crate::math::is_prime(p) { gpu_flags } else { gpu_flags & !(128u32 | 8_388_608u32) },
             unit_prop,
             clique_mode,
             hw_mode,
@@ -1375,6 +1406,10 @@ impl ChainContext {
             rank1: Vec::new(),
             hp1: parent.hp1,
             ratio: Vec::new(),
+            inb_prod: parent.inb_prod,
+            val_q: Vec::new(),
+            pp_e: parent.pp_e,
+            timed_out_hit: AtomicBool::new(false),
         }
     }
 }
@@ -1465,9 +1500,11 @@ fn lift_step_search(
     let rem_steps = &ctx.steps[step_idx..];
     if ctx.sat_joint > 0 && rem_steps.len() >= 2 {
         let ell_rem: u32 = rem_steps.iter().copied().product();
+        let odd_steps = rem_steps.iter().filter(|&&c| c >= 3).count();
+        let pow2_part = ell_rem & ell_rem.wrapping_neg();
         let auto_worthy = ctx.sat_joint >= 2
-            || rem_steps.len() >= 3
-            || rem_steps.contains(&2);
+            || odd_steps >= 2
+            || (pow2_part <= 4 && rem_steps.len() >= 3);
         let can_joint = auto_worthy
             && ell_rem > 1
             && ell_rem <= 256
@@ -1531,6 +1568,10 @@ fn lift_step_search(
                     LiftStepOutcome::BudgetExceeded => {
                         stats.survivors.truncate(saved_surv);
                         use crate::sat_lift::SatLiftOutcome;
+                        // Bounded conflict budget in auto mode (`LR_SAT_JOINT=1`): Stage 1 kills in
+                        // <= 4k conflicts and productive Stage 2 closes in 5k-45k; capping at 60k
+                        // prevents multi-second Stage 2 stalls (e.g. k=20 p=113) and falls back
+                        // cleanly to unbudgeted step-by-step `dom_dfs_prime_lift`.
                         match run_sat_joint_lift(
                             ctx,
                             q_start,
@@ -1541,7 +1582,7 @@ fn lift_step_search(
                             stop,
                             max_surv,
                             deadline,
-                            1_000_000,
+                            60_000,
                         )
                         .0
                         {
@@ -1722,6 +1763,7 @@ fn lift_step_search_inner(
                     }
                     if let Some(dl) = deadline {
                         if Instant::now() >= dl {
+                            ctx.timed_out_hit.store(true, Ordering::Relaxed);
                             stop.store(true, Ordering::Relaxed);
                             return LiftStepOutcome::Stop;
                         }
@@ -1744,6 +1786,7 @@ fn lift_step_search_inner(
                 }
                 if let Some(dl) = deadline {
                     if Instant::now() >= dl {
+                        ctx.timed_out_hit.store(true, Ordering::Relaxed);
                         stop.store(true, Ordering::Relaxed);
                         return LiftStepOutcome::Stop;
                     }
@@ -1993,6 +2036,32 @@ fn l1_tuple_hash128(n: usize, p: u32, acc: &[u32; MAX_N]) -> u128 {
 }
 
 #[inline(always)]
+fn inb_prod_exceeded(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize) -> bool {
+    if ctx.pp_e > 0 {
+        let mut s = 0u32;
+        let lim = ctx.pp_e as u32;
+        let vq = &ctx.val_q;
+        for i in 0..depth {
+            s += vq[acc[i] as usize] as u32;
+            if s >= lim {
+                return true;
+            }
+        }
+        false
+    } else {
+        let mut prod = 1u64;
+        let p64 = ctx.ct.p as u64;
+        for i in 0..depth {
+            prod = (prod * (acc[i] as u64)) % p64;
+            if prod == 0 {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[inline(always)]
 fn check_level1_tuple_ex(
     ctx: &ChainContext,
     acc: &[u32; MAX_N],
@@ -2003,6 +2072,9 @@ fn check_level1_tuple_ex(
     deadline: Option<Instant>,
 ) -> bool {
     let n = ctx.ct.n;
+    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, n) {
+        return true;
+    }
     if !skip_leaf_dedupe && ctx.orderly_leaf && !leaf_is_canonical(ctx, acc, n, stats) {
         stats.leaf_dups += 1;
         return true;
@@ -2081,6 +2153,7 @@ fn check_level1_tuple_ex(
         }
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
@@ -2121,6 +2194,7 @@ fn check_level1_tuple_ex(
             }
             if let Some(dl) = deadline {
                 if Instant::now() >= dl {
+                    ctx.timed_out_hit.store(true, Ordering::Relaxed);
                     stop.store(true, Ordering::Relaxed);
                     return false;
                 }
@@ -2175,10 +2249,16 @@ fn ensure_of(ctx: &ChainContext, rho: u16, stats: &mut LocalStats) {
     of.clear();
     of.resize(ct.half + 1, BitSet::ZERO);
     for v in 1..=ct.half {
+        if ctx.inv[v] == 0 {
+            continue;
+        }
         let mut f = BitSet::ZERO;
         for &r16 in r {
             f.set(fold_mod(v as u64 * r16 as u64, p));
-            f.set(fold_mod(v as u64 * ctx.inv[r16 as usize] as u64, p));
+            let inv_r = ctx.inv[r16 as usize];
+            if inv_r != 0 {
+                f.set(fold_mod(v as u64 * inv_r as u64, p));
+            }
         }
         of[v] = f;
     }
@@ -2246,14 +2326,16 @@ fn o4_cut(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize, full: bool) -> b
     if sigma == u16::MAX { return false; }
     let hp1 = ctx.hp1;
     let ra = &ctx.ratio;
-    let ir = fold_mod(ctx.inv[acc[1] as usize] as u64, ctx.ct.p as u64);
+    let p64 = ctx.ct.p as u64;
+    let r_rho = acc[1] as usize;
+    let ir = fold_mod(ctx.inv[r_rho] as u64, p64);
     let lo = if full { 0 } else { depth - 1 };
     let mut pre = BitSet::ZERO;
     for i in 0..depth { pre.set(acc[i] as usize); }
     for si in 0..depth {
         let s = acc[si] as usize;
-        if s == 1 { continue; }
-        let b = ra[s * hp1 + ir] as usize; // fold(s * r_rho)
+        if s == 1 || ctx.inv[s] == 0 { continue; }
+        let b = if ir != 0 { ra[s * hp1 + ir] as usize } else { fold_mod(s as u64 * r_rho as u64, p64) }; // fold(s * r_rho)
         if !pre.test(b) { continue; }
         let mut bnew = false;
         if !full && si < lo { for i in lo..depth { if acc[i] as usize == b { bnew = true; } } }
@@ -2304,14 +2386,14 @@ fn o5_cut(
     }
     for si in 0..depth {
         let s = acc[si] as usize;
-        if s == 1 {
+        if s == 1 || ctx.inv[s] == 0 {
             continue;
         }
-        let b1 = ra[s * hp1 + ir] as usize;
+        let b1 = if ir != 0 { ra[s * hp1 + ir] as usize } else { fold_mod(s as u64 * acc[1] as u64, p64) };
         if !pre.test(b1) {
             continue;
         }
-        let b2 = ra[s * hp1 + is] as usize;
+        let b2 = if is != 0 { ra[s * hp1 + is] as usize } else { fold_mod(s as u64 * acc[2] as u64, p64) };
         if !pre.test(b2) {
             continue;
         }
@@ -2376,10 +2458,10 @@ fn collect_o4_forb_words(
     }
     for si in 0..depth {
         let s = acc[si] as usize;
-        if s == 1 {
+        if s == 1 || ctx.inv[s] == 0 {
             continue;
         }
-        let b1 = ra[s * hp1 + ir] as usize;
+        let b1 = if ir != 0 { ra[s * hp1 + ir] as usize } else { fold_mod(s as u64 * r_rho as u64, p64) };
         if pre.test(b1) {
             if full || si >= lo || b1 == new_v {
                 for &w16 in s_less {
@@ -2394,24 +2476,27 @@ fn collect_o4_forb_words(
             set_word_bit(out_w, b1);
         }
     }
-    if full {
-        for bi in 0..depth {
-            let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
-            if x != 1 && (0..depth).any(|ai| rk1[ra[acc[ai] as usize * hp1 + x] as usize] < sigma) {
-                set_word_bit(out_w, x);
+    if ctx.inv[r_rho] != 0 {
+        if full {
+            for bi in 0..depth {
+                let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
+                if x > 1 && ctx.inv[x] != 0 && (0..depth).any(|ai| rk1[ra[acc[ai] as usize * hp1 + x] as usize] < sigma) {
+                    set_word_bit(out_w, x);
+                }
             }
-        }
-    } else {
-        let x_new = ra[new_v * hp1 + r_rho] as usize;
-        if x_new != 1
-            && (0..depth).any(|ai| rk1[ra[acc[ai] as usize * hp1 + x_new] as usize] < sigma)
-        {
-            set_word_bit(out_w, x_new);
-        }
-        for bi in 0..lo {
-            let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
-            if x != 1 && rk1[ra[new_v * hp1 + x] as usize] < sigma {
-                set_word_bit(out_w, x);
+        } else {
+            let x_new = ra[new_v * hp1 + r_rho] as usize;
+            if x_new > 1
+                && ctx.inv[x_new] != 0
+                && (0..depth).any(|ai| rk1[ra[acc[ai] as usize * hp1 + x_new] as usize] < sigma)
+            {
+                set_word_bit(out_w, x_new);
+            }
+            for bi in 0..lo {
+                let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
+                if x > 1 && ctx.inv[x] != 0 && rk1[ra[new_v * hp1 + x] as usize] < sigma {
+                    set_word_bit(out_w, x);
+                }
             }
         }
     }
@@ -2478,11 +2563,11 @@ fn collect_o5_forb_words(
     }
     for si in 0..depth {
         let s = acc[si] as usize;
-        if s == 1 {
+        if s == 1 || ctx.inv[s] == 0 {
             continue;
         }
-        let b1 = ra[s * hp1 + ir] as usize;
-        let b2 = ra[s * hp1 + is] as usize;
+        let b1 = if ir != 0 { ra[s * hp1 + ir] as usize } else { fold_mod(s as u64 * r_rho as u64, p64) };
+        let b2 = if is != 0 { ra[s * hp1 + is] as usize } else { fold_mod(s as u64 * s_sigma as u64, p64) };
         let hb1 = pre.test(b1);
         let hb2 = pre.test(b2);
         if hb1 && hb2 {
@@ -2509,19 +2594,21 @@ fn collect_o5_forb_words(
             }
         }
     }
-    for bi in 0..depth {
-        let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
-        if x == 1 {
-            continue;
-        }
-        let b2 = ra[x * hp1 + is] as usize;
-        if pre.test(b2) {
-            if full || bi >= lo || b2 == new_v {
-                if (0..depth).any(|ai| rk2[ra[acc[ai] as usize * hp1 + x] as usize] < tau) {
+    if ctx.inv[r_rho] != 0 {
+        for bi in 0..depth {
+            let x = ra[acc[bi] as usize * hp1 + r_rho] as usize;
+            if x <= 1 || ctx.inv[x] == 0 {
+                continue;
+            }
+            let b2 = if is != 0 { ra[x * hp1 + is] as usize } else { fold_mod(x as u64 * s_sigma as u64, p64) };
+            if pre.test(b2) {
+                if full || bi >= lo || b2 == new_v {
+                    if (0..depth).any(|ai| rk2[ra[acc[ai] as usize * hp1 + x] as usize] < tau) {
+                        set_word_bit(out_w, x);
+                    }
+                } else if rk2[ra[new_v * hp1 + x] as usize] < tau {
                     set_word_bit(out_w, x);
                 }
-            } else if rk2[ra[new_v * hp1 + x] as usize] < tau {
-                set_word_bit(out_w, x);
             }
         }
     }
@@ -2598,6 +2685,7 @@ fn leaf_is_canonical(ctx: &ChainContext, acc: &[u32; MAX_N], n: usize, stats: &m
     for j in 1..n {
         if acc[j] == 1 { continue; }
         let s = acc[j] as usize;
+        if ctx.inv[s] == 0 { continue; }
         let mut u: [u32; MAX_N] = [0; MAX_N];
         let mut ru = u16::MAX;
         for i in 0..n {
@@ -4178,10 +4266,14 @@ fn cover_dfs_fast<const NW: usize>(
         }
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
         }
+    }
+    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, depth) {
+        return true;
     }
     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
         return true;
@@ -5188,10 +5280,14 @@ fn cover_dfs_fast_alg<const NW: usize>(
         }
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
         }
+    }
+    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, depth) {
+        return true;
     }
     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
         return true;
@@ -6212,10 +6308,14 @@ fn cover_dfs_fast_pattab<const NW: usize>(
         }
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
         }
+    }
+    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, depth) {
+        return true;
     }
     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
         return true;
@@ -7161,10 +7261,14 @@ fn cover_dfs(
         }
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
         }
+    }
+    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, depth) {
+        return true;
     }
     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
         return true;
@@ -8388,6 +8492,14 @@ fn check_gpu_leaves_slice(
         for i in 0..n {
             acc[i] = lf.acc[i] as u32;
         }
+        if ctx.orderly && !crate::math::is_prime(ctx.ct.p) {
+            if orderly_cut(ctx, &acc, n, true)
+                || (ctx.orderly_lvl >= 4 && o4_cut(ctx, &acc, n, true))
+                || (ctx.orderly_lvl >= 5 && o5_cut(ctx, &acc, n, true, stats))
+            {
+                continue;
+            }
+        }
         if !check_level1_tuple(ctx, &acc, stats, stop, max_surv, deadline) {
             return false;
         }
@@ -8413,6 +8525,7 @@ fn dispatch_gpu_items_list(
     while !pending.is_empty() && !stop.load(Ordering::Relaxed) {
         if let Some(dl) = deadline {
             if Instant::now() >= dl {
+                ctx.timed_out_hit.store(true, Ordering::Relaxed);
                 stop.store(true, Ordering::Relaxed);
                 return false;
             }
@@ -8424,6 +8537,7 @@ fn dispatch_gpu_items_list(
             }
             if let Some(dl) = deadline {
                 if Instant::now() >= dl {
+                    ctx.timed_out_hit.store(true, Ordering::Relaxed);
                     stop.store(true, Ordering::Relaxed);
                     break;
                 }
@@ -9466,6 +9580,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         }
                                         if let Some(dl) = deadline {
                                             if Instant::now() >= dl {
+                                                ctx_ref.timed_out_hit.store(true, Ordering::Relaxed);
                                                 stop_ref.store(true, Ordering::Relaxed);
                                                 cpu_hub.cv.notify_all();
                                                 break;
@@ -9580,6 +9695,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         }
                         if let Some(dl) = deadline {
                             if Instant::now() >= dl {
+                                ctx_ref.timed_out_hit.store(true, Ordering::Relaxed);
                                 stop_ref.store(true, Ordering::Relaxed);
                                 hub.cv.notify_all();
                                 break;
@@ -9801,8 +9917,12 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         }
         eprintln!();
     }
-    let timed_out =
-        survivors.is_empty() && deadline.is_some_and(|dl| Instant::now() >= dl) && stop.load(Ordering::Relaxed);
+    let timed_out = deadline.is_some_and(|dl| {
+        ctx.timed_out_hit.load(Ordering::Relaxed)
+            || (stop.load(Ordering::Relaxed)
+                && Instant::now() >= dl
+                && survivors.len() < cfg.max_survivors)
+    });
 
     SolveStats {
         empty: survivors.is_empty() && !timed_out,
@@ -10525,9 +10645,7 @@ pub fn solve_orbit_lift(
         final_survivors.extend(v);
     }
     let stage2_elapsed = t2.elapsed();
-    let timed_out = final_survivors.is_empty()
-        && deadline.is_some_and(|dl| Instant::now() >= dl)
-        && stop.load(Ordering::Relaxed);
+    let timed_out = deadline.is_some_and(|dl| Instant::now() >= dl) && stop.load(Ordering::Relaxed);
 
     OrbitLiftResult {
         empty: final_survivors.is_empty() && !timed_out,
@@ -11390,6 +11508,7 @@ fn dom_dfs_prime_lift(
                 }
                 if let Some(dl) = deadline {
                     if Instant::now() >= dl {
+                        ctx.timed_out_hit.store(true, Ordering::Relaxed);
                         stop.store(true, Ordering::Relaxed);
                         return Err(DomAbort::Stopped);
                     }
@@ -12158,6 +12277,7 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             nogood: Some(false),
             nogood_max_depth: Some(4),
             cascade_stages: Some(Vec::new()),
+            inb_prod: Some(false),
         },
     );
     let ct = &ctx.ct;
@@ -13774,5 +13894,230 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_inb_prod_and_composite_orderly_parity() {
+        let sum_vq = |v: &[u32], q: u32| -> u32 {
+            v.iter()
+                .map(|&x| {
+                    let mut t = x;
+                    let mut c = 0u32;
+                    while t > 0 && t % q == 0 {
+                        t /= q;
+                        c += 1;
+                    }
+                    c
+                })
+                .sum()
+        };
+
+        // 1. Cube gate k=12 (n=11), p=125=5^3, steps=[2,2,3]:
+        //    Coordinatewise (inb_prod=false) finds v_5 >= 3 survivors; inb_prod=true rejects
+        //    all v_5 >= 3 tuples so every survivor has sum v_5 < 3.
+        let cfg_125 = SolveConfig {
+            n: 11,
+            p: 125,
+            steps: vec![2, 2, 3],
+            use_ext: true,
+            threads: 4,
+            max_survivors: 5,
+            timeout: None,
+            split_depth: 2,
+        };
+        let st_coord = solve_prime_with_full_opts(
+            &cfg_125,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                inb_prod: Some(false),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        assert!(!st_coord.empty && !st_coord.survivors.is_empty());
+        assert!(
+            st_coord.survivors.iter().any(|s| sum_vq(s, 5) >= 3),
+            "k=12 p=125 without inb_prod should produce v_5>=3 survivors"
+        );
+
+        let st_inb = solve_prime_with_full_opts(
+            &cfg_125,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                inb_prod: Some(true),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        for s in &st_inb.survivors {
+            assert!(
+                sum_vq(s, 5) < 3,
+                "inb_prod=true must reject all tuples with sum v_5 >= 3 (got {:?})",
+                s
+            );
+        }
+
+        let ref_opts = |ord: u32, leaf: bool, inb: bool| SolverOpts {
+            orderly_lvl: Some(ord),
+            orderly_leaf: Some(leaf),
+            inb_prod: Some(inb),
+            wgain_mode: Some(0),
+            hw_mode: Some(0),
+            clique_mode: Some(0),
+            branch_mode: Some(0),
+            unit_prop: Some(false),
+            dualinh: Some(usize::MAX),
+            irred: Some(false),
+            nogood: Some(false),
+            dom3: Some(false),
+            sat_joint: Some(0),
+            gpu_mode: Some(0),
+            ..SolverOpts::default()
+        };
+        let fast_opts = |ord: u32, leaf: bool, inb: bool, gpu: usize| SolverOpts {
+            orderly_lvl: Some(ord),
+            orderly_leaf: Some(leaf),
+            inb_prod: Some(inb),
+            wgain_mode: Some(4),
+            hw_mode: Some(2),
+            clique_mode: Some(2),
+            branch_mode: Some(4),
+            gpu_mode: Some(gpu),
+            ..SolverOpts::default()
+        };
+
+        // 2. Bit-for-bit EMPTY parity on k=12 p=121=11^2 [2,2,3] across ref-cpu, fast-cpu,
+        //    ord=0/4/5, and inb_prod=false/true.
+        let cfg_121 = SolveConfig {
+            n: 11,
+            p: 121,
+            steps: vec![2, 2, 3],
+            use_ext: true,
+            threads: 4,
+            max_survivors: 1,
+            timeout: None,
+            split_depth: 2,
+        };
+        let st_ord0_ref = solve_prime_with_full_opts(&cfg_121, ref_opts(0, false, false));
+        assert!(st_ord0_ref.empty, "k=12 p=121 must close EMPTY");
+        for inb in [false, true] {
+            for ord in [4u32, 5u32] {
+                let r = solve_prime_with_full_opts(&cfg_121, ref_opts(ord, true, inb));
+                let f = solve_prime_with_full_opts(&cfg_121, fast_opts(ord, true, inb, 0));
+                assert!(r.empty, "k=12 p=121 ord={ord} inb={inb} must close EMPTY");
+                assert_eq!(r.level1_covers, f.level1_covers, "k=12 p=121 ord={ord} inb={inb} l1_covers mismatch");
+                assert_eq!(r.l1_hash, f.l1_hash, "k=12 p=121 ord={ord} inb={inb} l1_hash mismatch");
+                assert!(
+                    r.level1_covers * 5 < st_ord0_ref.level1_covers,
+                    "composite orderly ord={ord} should greatly reduce L1 covers vs ord=0"
+                );
+            }
+        }
+
+        // 3. Composite prime-power orderly unit-orbit parity on SURVIVOR & inb_prod cases:
+        //    p = 25 = 5^2 (n=6, steps=[2]) and p = 49 = 7^2 (n=7, steps=[2,2])
+        for &(n, p, steps_slice, inb) in &[
+            (6usize, 25u32, &[2u32][..], false),
+            (6usize, 25u32, &[2u32][..], true),
+            (7usize, 49u32, &[2u32, 2][..], true),
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps_slice.to_vec(),
+                use_ext: true,
+                threads: 2,
+                max_survivors: 5000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let base = solve_prime_with_full_opts(&cfg, ref_opts(0, false, inb));
+            for ord in [1u32, 3, 4, 5] {
+                for leaf in [false, true] {
+                    let r = solve_prime_with_full_opts(&cfg, ref_opts(ord, leaf, inb));
+                    let f = solve_prime_with_full_opts(&cfg, fast_opts(ord, leaf, inb, 0));
+                    assert_eq!(r.empty, base.empty, "empty mismatch n={n} p={p} inb={inb} ord={ord} leaf={leaf}");
+                    assert_eq!(r.empty, f.empty);
+                    if leaf {
+                        assert_eq!(r.level1_covers, f.level1_covers, "l1_covers mismatch n={n} p={p} inb={inb} ord={ord} leaf={leaf}");
+                        assert_eq!(r.l1_hash, f.l1_hash, "l1_hash mismatch n={n} p={p} inb={inb} ord={ord} leaf={leaf}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_sat_joint_auto_heuristic_parity() {
+        // Single odd prime with 2^3 prefix ([2,2,2,3]): SJ=1 must NOT escalate and must match SJ=0 exactly.
+        let cfg = SolveConfig {
+            n: 8,
+            p: 43,
+            steps: vec![2, 2, 2, 3],
+            use_ext: true,
+            threads: 2,
+            max_survivors: 500,
+            timeout: None,
+            split_depth: 2,
+        };
+        let s0 = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                sat_joint: Some(0),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        let s1 = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                sat_joint: Some(1),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        assert_eq!(s0.empty, s1.empty);
+        assert_eq!(s0.level1_covers, s1.level1_covers);
+        assert_eq!(s0.l1_hash, s1.l1_hash);
+        assert_eq!(s0.lift_checks, s1.lift_checks);
+    }
+
+    #[test]
+    fn test_timeout_reports_timeout_with_partial_survivors() {
+        // k=12 p=125 [2,2,3] without inb_prod has many v_5>=3 survivors; with max_survivors=100_000
+        // and a 15ms timeout, the tree cannot finish and MUST report timed_out=true (never SURVIVOR).
+        let cfg = SolveConfig {
+            n: 11,
+            p: 125,
+            steps: vec![2, 2, 3],
+            use_ext: true,
+            threads: 1,
+            max_survivors: 100_000,
+            timeout: Some(Duration::from_millis(15)),
+            split_depth: 2,
+        };
+        let st = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(0),
+                orderly_leaf: Some(false),
+                inb_prod: Some(false),
+                wgain_mode: Some(0),
+                gpu_mode: Some(0),
+                ..SolverOpts::default()
+            },
+        );
+        assert!(st.timed_out, "partial timed-out traversal must set timed_out=true");
+        assert!(!st.empty, "timed-out traversal must never set empty=true");
+        assert!(
+            !st.survivors.is_empty(),
+            "test setup expects >=1 partial survivor collected before timeout"
+        );
     }
 }

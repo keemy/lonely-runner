@@ -101,8 +101,10 @@ def replay_shard(
         env["LR_GPU"] = "1" if use_gpu else "0"
     mod_kind = row["modulus_kind"] if "modulus_kind" in row.keys() else "prime"
     if mod_kind == "prime_power" or not is_prime(int(row["p"])):
-        env["LR_ORDERLY"] = "0"
-        env["LR_ORDERLY_LEAF"] = "0"
+        if "LR_ORDERLY" not in task_env:
+            env["LR_ORDERLY"] = "0"
+        if "LR_ORDERLY_LEAF" not in task_env:
+            env["LR_ORDERLY_LEAF"] = "0"
     env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
