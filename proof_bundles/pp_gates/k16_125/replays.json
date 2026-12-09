@@ -1,0 +1,44 @@
+[
+  {
+    "p": 125,
+    "shard": "4/64",
+    "mode": "ref_cpu",
+    "prod_wall_s": 13.7886,
+    "ref_wall_s": 24.2741,
+    "verdict": "EMPTY",
+    "l1_covers": 1470323,
+    "prod_l1_hash": "4f9010214e4a0e298b590309decc820f",
+    "ref_l1_hash": "4f9010214e4a0e298b590309decc820f",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 125,
+    "shard": "21/64",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.4407,
+    "ref_wall_s": 0.3016,
+    "verdict": "EMPTY",
+    "l1_covers": 6139,
+    "prod_l1_hash": "353a4489f262a8c578bc50ad361b279b",
+    "ref_l1_hash": "353a4489f262a8c578bc50ad361b279b",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 125,
+    "shard": "46/64",
+    "mode": "ref_cpu",
+    "prod_wall_s": 0.2217,
+    "ref_wall_s": 0.1376,
+    "verdict": "EMPTY",
+    "l1_covers": 0,
+    "prod_l1_hash": "00000000000000000000000000000000",
+    "ref_l1_hash": "00000000000000000000000000000000",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  }
+]

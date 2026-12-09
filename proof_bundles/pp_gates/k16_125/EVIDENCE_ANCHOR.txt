@@ -1,0 +1,61 @@
+================================================================================
+LONELY RUNNER PROOF EVIDENCE ANCHOR — pp_gate_k16_125 (k = 16, n = 15)
+================================================================================
+Schema Version     : lr-proof-bundle-v2
+Created (UTC)      : 2026-12-09T21:12:26Z
+Audit Verdict      : NO GAP
+Git Commit SHA     : cecc69d761624365cc2a316b7d7227ee529cbf02
+Solver Binary SHA  : 097d24e8682cdaeb28f25e211553a4befa1d070be8bfa732eab9744ec66f5094
+Manifest SHA-256   : 67a9d038347a3e817f5ff356c971553ecba53ec4fcc53cc839bbfdbd0142efc2
+
+THEOREM & TRUST BOUNDARY
+------------------------
+Target Conjecture  : LonelyRunnerConjecture 16 (n = 15 moving runners)
+Geometry Track     : Track P
+Lean Module        : LonelyRunner.Sieve.PrimePowerGate
+Lean Theorem       : LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper
+Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
+Lean Closure Files : 9 modules (hashes in inputs/lean_manifest.json)
+Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustEmptyLog_sound
+Tight-Lift Mode    : {"mode": "not_needed_empty"}
+
+DIVISOR CAPACITY & 90-DIGIT THRESHOLD
+-------------------------------------
+Base LCM           : 720720 (2^4 * 3^2 * 5 * 7 * 11 * 13)
+Prime-Power Gates  : [125]
+Effective Base D0  : 18018000 (2^4 * 3^2 * 5^3 * 7 * 11 * 13)
+Sieve Primes       : 0 primes (prime-power gate bundle: [125])
+Factored D         : 2^4 * 3^2 * 5^3 * 7 * 11 * 13 (base_lcm=720720 + pp_gates=[125])
+Geometry Bound B   : 13.488006
+ln(D) (90-digit)   : 16.7068818161935223294824807223299482344378452441715585657870557494027181914286862503234
+Margin (90-digit)  : 3.2188758161935223294824807223299482344378452441715585657870557494027181914286862503234
+
+SIEVE EXECUTION LEDGER
+----------------------
+Lift Chain         : [2,2,2,2,5] (ell = 80)
+Expectation        : EMPTY
+Shards Completed   : 64 across 1 prime-power gates
+Total L1 Covers    : 46,926,138
+Total L1 Hash128   : 5d79f47d9b44d59028ae05e36da4da3f
+Total Lifts        : 2,065,706,909
+Survivors Stored   : 0
+Ref-CPU Replays    : 3/3 PASS
+
+NON-SIEVE PROOF DEPENDENCIES (inputs/)
+--------------------------------------
+Genum Caps         : NOT REQUIRED (Track P pure-kernel proof)
+Relation Caps      : NOT REQUIRED (Pure r = 0 W-sliced certificates (no rank r >= 3 RelationCaps required).)
+W-Bounds Scenario  : mode=prime_power_gate_only (inputs/wbounds_scenario.json)
+Input File Hashes  :
+  inputs/genum_caps.json         28c5a86ee16392e49bcad75f05541444067b9c341b3d78717506c74a5269617b
+  inputs/lean_manifest.json      160ea099eba0ca0f74640572668e22319c087cc1037a103acc41f74146054913
+  inputs/prime_power_gates.json  116b5d24af36fbc54554c5822474ea0a3d18228d8b65b39a6891ab92c92e6313
+  inputs/relation_caps.json      1ea5be42c7ca0b49bc03c5cec1f167cd81717c3cf03246594bb18337301c9444
+  inputs/wbounds_scenario.json   b54881674344b030ad8a846b71e4e014088bbeebd8d8af7f432990ac2e9e6cf7
+
+OFFLINE VERIFICATION COMMANDS
+-----------------------------
+  shasum -a 256 -c SHA256SUMS
+  python3 repro/verify_bundle.py
+  python3 repro/verify_bundle.py --replay 5 --ref-cpu --solver ../../tools/solver/target/release/lr-solver
+================================================================================

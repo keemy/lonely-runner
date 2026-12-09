@@ -1,0 +1,76 @@
+{
+  "schema": "lr-lean-manifest-v1",
+  "k": 16,
+  "track": "P",
+  "expect": "EMPTY",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "entry_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper",
+  "extra_modules": [],
+  "lean_files_count": 9,
+  "axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustEmptyLog_sound"
+  ],
+  "tight_lift_info": {
+    "mode": "not_needed_empty"
+  },
+  "lean_files": [
+    {
+      "module": "LonelyRunner.Basic",
+      "path": "LonelyRunner/Basic.lean",
+      "bytes": 19175,
+      "sha256": "7ae75188a4bc52cefd5641770b8969cc5e6aaaf096f8ce77c36b22785855ec76"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BaseDiv",
+      "path": "LonelyRunner/Sieve/BaseDiv.lean",
+      "bytes": 2874,
+      "sha256": "363a55bfb1208a04e721892d23addd368c019b8995e35deb7642a09bc7154d11"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Basic",
+      "path": "LonelyRunner/Sieve/Basic.lean",
+      "bytes": 8158,
+      "sha256": "a3cb7f36b39740cb8c26667b6a484f3573d444c1a591c524bc0d45a41854f3c0"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeElim",
+      "path": "LonelyRunner/Sieve/CompositeElim.lean",
+      "bytes": 31432,
+      "sha256": "d6576b14c48a27691a95857a3a7dd84f39345f6f79e4f3193d7ad8b6c426e5bd"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GcdShift",
+      "path": "LonelyRunner/Sieve/GcdShift.lean",
+      "bytes": 8949,
+      "sha256": "a4d078de7f82ada2b7ed79634fb4b92eae7a3fec1444323a4378c77545f23713"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Lifting",
+      "path": "LonelyRunner/Sieve/Lifting.lean",
+      "bytes": 5039,
+      "sha256": "0231dc8e89a09688fb655684465dfa7079455bf18d98761b46f875066271a67f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.PrimeGate",
+      "path": "LonelyRunner/Sieve/PrimeGate.lean",
+      "bytes": 8814,
+      "sha256": "40f27a0494da593e0e583b9599d8989a22b1d1c982bab652622f338b69cb7123"
+    },
+    {
+      "module": "LonelyRunner.Sieve.PrimePowerGate",
+      "path": "LonelyRunner/Sieve/PrimePowerGate.lean",
+      "bytes": 103392,
+      "sha256": "e170251dd5d0204409d455881ee6cb124fe17831833d7ee445ae71ef63e08e7e"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Symmetry",
+      "path": "LonelyRunner/Sieve/Symmetry.lean",
+      "bytes": 24220,
+      "sha256": "a627e0dddac1af224a3e57301869a7e3dbd4b180a173f58c40a37ea751d42f41"
+    }
+  ]
+}
