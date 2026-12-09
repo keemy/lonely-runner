@@ -181,14 +181,20 @@ pub struct CdclSolver {
     heap: VarHeap,
     cla_inc: f32,
 
-    // Scratch for 1-UIP conflict analysis
+    // Scratch for 1-UIP conflict analysis & recursive clause minimization
     seen: Vec<bool>,
     seen_list: Vec<usize>,
+    min_stack: Vec<usize>,
+    min_failed: Vec<bool>,
+    min_failed_list: Vec<usize>,
     lbd_mark: Vec<u32>,
     lbd_stamp: u32,
     learnt_buf: Vec<Lit>,
     num_learnts: usize,
     max_learnts: usize,
+    // Glucose LBD-EMA restart state
+    lbd_fast_ema: f64,
+    lbd_slow_ema: f64,
     pub conflicts: u64,
 }
 
@@ -199,11 +205,17 @@ impl CdclSolver {
 
     pub fn new_with_dec(nvars: usize, dec_limit: usize) -> Self {
         let dl = dec_limit.min(nvars);
+        let mut saved_phase = vec![false; nvars];
+        // For 1-hot decision variables (0..dl), branching TRUE immediately propagates
+        // all (d-1) competing residues to FALSE via binary AMO clauses.
+        for p in &mut saved_phase[..dl] {
+            *p = true;
+        }
         Self {
             clauses: Vec::with_capacity(2048),
             watches: vec![Vec::new(); nvars * 2],
             val: vec![0; nvars],
-            saved_phase: vec![false; nvars],
+            saved_phase,
             level: vec![0; nvars],
             reason: vec![NO_REASON; nvars],
             trail: Vec::with_capacity(nvars),
@@ -217,11 +229,16 @@ impl CdclSolver {
             cla_inc: 1.0,
             seen: vec![false; nvars],
             seen_list: Vec::with_capacity(64),
+            min_stack: Vec::with_capacity(64),
+            min_failed: vec![false; nvars],
+            min_failed_list: Vec::with_capacity(64),
             lbd_mark: vec![0; nvars + 2],
             lbd_stamp: 0,
             learnt_buf: Vec::with_capacity(64),
             num_learnts: 0,
             max_learnts: 2000,
+            lbd_fast_ema: 0.0,
+            lbd_slow_ema: 0.0,
             conflicts: 0,
         }
     }
@@ -459,6 +476,82 @@ impl CdclSolver {
         }
     }
 
+    #[inline]
+    fn compute_lbd(&mut self, lits: &[Lit]) -> u32 {
+        self.lbd_stamp = self.lbd_stamp.wrapping_add(1);
+        if self.lbd_stamp == 0 {
+            self.lbd_mark.fill(0);
+            self.lbd_stamp = 1;
+        }
+        let mut lbd = 0u32;
+        for &l in lits {
+            let lv = self.level[lit_var(l)] as usize;
+            if lv < self.lbd_mark.len() && self.lbd_mark[lv] != self.lbd_stamp {
+                self.lbd_mark[lv] = self.lbd_stamp;
+                lbd += 1;
+            }
+        }
+        lbd
+    }
+
+    /// Recursive MiniSat/Glucose clause minimization (`litRedundant`).
+    /// Returns `true` iff variable `qv` is implied by the current `seen` set and level-0 units.
+    fn lit_redundant(&mut self, qv: usize, abstract_levels: u64) -> bool {
+        self.min_stack.clear();
+        self.min_stack.push(qv);
+        let top_seen = self.seen_list.len();
+        while let Some(v) = self.min_stack.pop() {
+            let r = self.reason[v];
+            if r == NO_REASON {
+                for &u in &self.seen_list[top_seen..] {
+                    self.seen[u] = false;
+                    if !self.min_failed[u] {
+                        self.min_failed[u] = true;
+                        self.min_failed_list.push(u);
+                    }
+                }
+                self.seen_list.truncate(top_seen);
+                if !self.min_failed[qv] {
+                    self.min_failed[qv] = true;
+                    self.min_failed_list.push(qv);
+                }
+                return false;
+            }
+            let len = self.clauses[r as usize].lits.len();
+            let start = if len == 2 { 0 } else { 1 };
+            for k in start..len {
+                let l = self.clauses[r as usize].lits[k];
+                let u = lit_var(l);
+                if u == v || self.level[u] == 0 || self.seen[u] {
+                    continue;
+                }
+                let lv = self.level[u];
+                if self.reason[u] == NO_REASON
+                    || self.min_failed[u]
+                    || ((abstract_levels & (1u64 << (lv & 63))) == 0)
+                {
+                    for &w in &self.seen_list[top_seen..] {
+                        self.seen[w] = false;
+                        if !self.min_failed[w] {
+                            self.min_failed[w] = true;
+                            self.min_failed_list.push(w);
+                        }
+                    }
+                    self.seen_list.truncate(top_seen);
+                    if !self.min_failed[qv] {
+                        self.min_failed[qv] = true;
+                        self.min_failed_list.push(qv);
+                    }
+                    return false;
+                }
+                self.seen[u] = true;
+                self.seen_list.push(u);
+                self.min_stack.push(u);
+            }
+        }
+        true
+    }
+
     fn analyze(&mut self, mut confl: u32) -> (u32, u32) {
         let dl = self.decision_level();
         self.learnt_buf.clear();
@@ -471,6 +564,25 @@ impl CdclSolver {
         loop {
             if self.clauses[confl as usize].learnt {
                 self.bump_clause(confl);
+                if self.clauses[confl as usize].lbd > 2 {
+                    // On-the-fly LBD recomputation (Glucose glue promotion)
+                    self.lbd_stamp = self.lbd_stamp.wrapping_add(1);
+                    if self.lbd_stamp == 0 {
+                        self.lbd_mark.fill(0);
+                        self.lbd_stamp = 1;
+                    }
+                    let mut new_lbd = 0u32;
+                    for &l in &self.clauses[confl as usize].lits {
+                        let lv = self.level[lit_var(l)] as usize;
+                        if lv < self.lbd_mark.len() && self.lbd_mark[lv] != self.lbd_stamp {
+                            self.lbd_mark[lv] = self.lbd_stamp;
+                            new_lbd += 1;
+                        }
+                    }
+                    if new_lbd < self.clauses[confl as usize].lbd {
+                        self.clauses[confl as usize].lbd = new_lbd;
+                    }
+                }
             }
             let len = self.clauses[confl as usize].lits.len();
             let start = if p == INVALID_LIT || len == 2 { 0 } else { 1 };
@@ -509,22 +621,16 @@ impl CdclSolver {
         }
         self.learnt_buf[0] = lit_neg(p);
 
-        // Local 1-step clause minimization (self-subsumption against immediate reason)
+        // Recursive clause minimization (MiniSat/Glucose litRedundant)
+        let mut abstract_levels = 0u64;
+        for i in 1..self.learnt_buf.len() {
+            abstract_levels |= 1u64 << (self.level[lit_var(self.learnt_buf[i])] & 63);
+        }
         let mut j = 1usize;
         for i in 1..self.learnt_buf.len() {
             let q = self.learnt_buf[i];
             let qv = lit_var(q);
-            let r = self.reason[qv];
-            let redundant = if r == NO_REASON {
-                false
-            } else {
-                let rl = &self.clauses[r as usize].lits;
-                rl.iter().all(|&l| {
-                    let v = lit_var(l);
-                    v == qv || self.level[v] == 0 || self.seen[v]
-                })
-            };
-            if !redundant {
+            if self.reason[qv] == NO_REASON || !self.lit_redundant(qv, abstract_levels) {
                 self.learnt_buf[j] = q;
                 j += 1;
             }
@@ -535,6 +641,10 @@ impl CdclSolver {
             self.seen[v] = false;
         }
         self.seen_list.clear();
+        for &v in &self.min_failed_list {
+            self.min_failed[v] = false;
+        }
+        self.min_failed_list.clear();
 
         // Find backtrack level and move its literal to slot 1
         let bt_level = if self.learnt_buf.len() == 1 {
@@ -554,19 +664,13 @@ impl CdclSolver {
         };
 
         // Compute LBD
-        self.lbd_stamp = self.lbd_stamp.wrapping_add(1);
-        if self.lbd_stamp == 0 {
-            self.lbd_mark.fill(0);
-            self.lbd_stamp = 1;
-        }
-        let mut lbd = 0u32;
-        for &l in &self.learnt_buf {
-            let lv = self.level[lit_var(l)] as usize;
-            if lv < self.lbd_mark.len() && self.lbd_mark[lv] != self.lbd_stamp {
-                self.lbd_mark[lv] = self.lbd_stamp;
-                lbd += 1;
-            }
-        }
+        let lbd = {
+            let lits_copy = self.learnt_buf.as_ptr();
+            let lits_len = self.learnt_buf.len();
+            // SAFETY: compute_lbd only touches lbd_stamp/lbd_mark/level, not learnt_buf
+            let slice = unsafe { std::slice::from_raw_parts(lits_copy, lits_len) };
+            self.compute_lbd(slice)
+        };
 
         self.var_inc *= 1.0 / 0.95;
         self.cla_inc *= 1.0 / 0.999;
@@ -619,13 +723,15 @@ impl CdclSolver {
             return CdclResult::Unsat;
         }
         let start_conflicts = self.conflicts;
-        let mut luby_i = 1u64;
-        let mut next_restart = start_conflicts + luby(luby_i) * 100;
+        let mut confl_since_restart = 0u64;
+        let mut next_rephase = start_conflicts + 1000;
+        let mut rephase_cnt = 0u32;
 
         loop {
             let confl = self.propagate();
             if confl != NO_REASON {
                 self.conflicts += 1;
+                confl_since_restart += 1;
                 if self.decision_level() == 0 {
                     self.unsat = true;
                     return CdclResult::Unsat;
@@ -648,6 +754,15 @@ impl CdclSolver {
                     }
                 }
                 let (bt_lvl, lbd) = self.analyze(confl);
+                // Update Glucose fast/slow LBD EMAs
+                let lbd_f = lbd as f64;
+                if self.conflicts == 1 {
+                    self.lbd_fast_ema = lbd_f;
+                    self.lbd_slow_ema = lbd_f;
+                } else {
+                    self.lbd_fast_ema += (lbd_f - self.lbd_fast_ema) * (1.0 / 32.0);
+                    self.lbd_slow_ema += (lbd_f - self.lbd_slow_ema) * (1.0 / 10000.0);
+                }
                 self.backtrack(bt_lvl);
                 if self.learnt_buf.len() == 1 {
                     let u = self.learnt_buf[0];
@@ -673,12 +788,21 @@ impl CdclSolver {
                     self.num_learnts += 1;
                     self.enqueue(w0, cref);
                 }
-                if self.conflicts >= next_restart {
-                    luby_i += 1;
-                    next_restart = self.conflicts + luby(luby_i) * 100;
+                // Glucose LBD-EMA dynamic restart (min 50 conflicts between restarts)
+                if confl_since_restart >= 50 && self.lbd_fast_ema * 0.80 > self.lbd_slow_ema {
+                    confl_since_restart = 0;
                     self.backtrack(0);
                     if self.num_learnts > self.max_learnts {
                         self.reduce_db();
+                    }
+                    if self.conflicts >= next_rephase {
+                        rephase_cnt = rephase_cnt.wrapping_add(1);
+                        next_rephase = self.conflicts + 1000 + (rephase_cnt as u64) * 500;
+                        // Alternate positive (1-hot friendly) and inverted rephasing on decision vars
+                        let set_true = (rephase_cnt & 1) == 1;
+                        for p in &mut self.saved_phase[..self.dec_limit] {
+                            *p = set_true;
+                        }
                     }
                 }
             } else {
@@ -698,24 +822,6 @@ impl CdclSolver {
     pub fn model_val(&self, var: usize) -> bool {
         self.val[var] > 0
     }
-}
-
-/// Luby restart sequence (1-indexed): 1, 1, 2, 1, 1, 2, 4, ...
-fn luby(mut i: u64) -> u64 {
-    let mut size = 1u64;
-    let mut seq = 0u32;
-    while size < i + 1 {
-        seq += 1;
-        size = 2 * size + 1;
-    }
-    while size - 1 != i {
-        size = (size - 1) >> 1;
-        seq -= 1;
-        if i >= size {
-            i -= size;
-        }
-    }
-    1u64 << seq
 }
 
 /// Bitmask of all `k in 0..c` satisfying `||(c * t - k * Q) / (c * Q)|| < 1 / N`.
@@ -1648,7 +1754,13 @@ where
             continue;
         }
         let fix0_p = ell_fix_factor == m_r || (ell_fix_factor > 1 && ell_fix_factor % p_r == 0);
-        let stg1_budget = if p_r <= 3 { 4_000 } else { 1_500 };
+        let stg1_budget = if p_r <= 3 {
+            4_000
+        } else if p_r <= 5 {
+            6_000
+        } else {
+            4_000
+        };
         let (res, confl) = prefilter_single_prime(
             n,
             &vp,
