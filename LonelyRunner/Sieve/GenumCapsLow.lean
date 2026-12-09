@@ -600,4 +600,154 @@ def survivingOrbits16 : List OrbitBasisEntry :=
 theorem genumCaps16_r4_ge6_zero :
     (List.range 11).all (fun i => cellMaxg? genumCaps16 4 (6 + i) == some 0) = true := rfl
 
+
+/-! ## Clean Relation-Cell Caps (`thmk_cert_n_eq_a` Bug Cells Removed, `n = 11..16`) -/
+
+/-- Clean relation-cell caps for `n = 11` (`k = 12`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (15 cells). -/
+def genumCaps11_clean : List CellCapEntry :=
+[
+  { r := 3, a := 4, maxg := 0 },
+  { r := 4, a := 7, maxg := 600 },
+  { r := 2, a := 5, maxg := 0 },
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 6, maxg := 15 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 3, a := 7, maxg := 97 },
+  { r := 3, a := 8, maxg := 105 },
+  { r := 3, a := 9, maxg := 127 },
+  { r := 3, a := 10, maxg := 135 },
+  { r := 3, a := 11, maxg := 157 },
+  { r := 4, a := 8, maxg := 1029 }
+]
+
+/-- Clean relation-cell caps for `n = 12` (`k = 13`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (21 cells). -/
+def genumCaps12_clean : List CellCapEntry :=
+[
+  { r := 2, a := 4, maxg := 0 },
+  { r := 3, a := 4, maxg := 0 },
+  { r := 4, a := 7, maxg := 470 },
+  { r := 2, a := 5, maxg := 0 },
+  { r := 2, a := 6, maxg := 0 },
+  { r := 5, a := 7, maxg := 2399 },
+  { r := 4, a := 8, maxg := 525 },
+  { r := 2, a := 7, maxg := 0 },
+  { r := 2, a := 8, maxg := 0 },
+  { r := 2, a := 9, maxg := 0 },
+  { r := 2, a := 10, maxg := 0 },
+  { r := 2, a := 11, maxg := 0 },
+  { r := 2, a := 12, maxg := 0 },
+  { r := 3, a := 7, maxg := 60 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 75 },
+  { r := 3, a := 10, maxg := 81 },
+  { r := 3, a := 11, maxg := 93 },
+  { r := 3, a := 12, maxg := 99 },
+  { r := 4, a := 9, maxg := 620 },
+  { r := 5, a := 6, maxg := 1785 }
+]
+
+/-- Clean relation-cell caps for `n = 13` (`k = 14`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (16 cells). -/
+def genumCaps13_clean : List CellCapEntry :=
+[
+  { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 6, maxg := 0 },
+  { r := 4, a := 5, maxg := 55 },
+  { r := 4, a := 7, maxg := 308 },
+  { r := 4, a := 8, maxg := 441 },
+  { r := 3, a := 7, maxg := 57 },
+  { r := 5, a := 7, maxg := 2208 },
+  { r := 3, a := 8, maxg := 63 },
+  { r := 3, a := 9, maxg := 60 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 63 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 4, a := 9, maxg := 516 },
+  { r := 4, a := 10, maxg := 729 },
+  { r := 5, a := 6, maxg := 1345 }
+]
+
+/-- Clean relation-cell caps for `n = 14` (`k = 15`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (21 cells). -/
+def genumCaps14_clean : List CellCapEntry :=
+[
+  { r := 3, a := 4, maxg := 0 },
+  { r := 3, a := 5, maxg := 0 },
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 8, maxg := 315 },
+  { r := 3, a := 7, maxg := 0 },
+  { r := 5, a := 7, maxg := 1491 },
+  { r := 4, a := 9, maxg := 366 },
+  { r := 3, a := 8, maxg := 0 },
+  { r := 3, a := 9, maxg := 0 },
+  { r := 3, a := 10, maxg := 0 },
+  { r := 3, a := 11, maxg := 0 },
+  { r := 3, a := 12, maxg := 0 },
+  { r := 3, a := 13, maxg := 0 },
+  { r := 3, a := 14, maxg := 0 },
+  { r := 4, a := 10, maxg := 405 },
+  { r := 4, a := 11, maxg := 456 },
+  { r := 4, a := 12, maxg := 495 },
+  { r := 4, a := 13, maxg := 546 },
+  { r := 4, a := 14, maxg := 585 },
+  { r := 5, a := 6, maxg := 945 },
+  { r := 5, a := 8, maxg := 2142 }
+]
+
+/-- Clean relation-cell caps for `n = 15` (`k = 16`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (18 cells). -/
+def genumCaps15_clean : List CellCapEntry :=
+[
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 8, maxg := 225 },
+  { r := 4, a := 9, maxg := 135 },
+  { r := 4, a := 10, maxg := 0 },
+  { r := 4, a := 11, maxg := 0 },
+  { r := 4, a := 12, maxg := 0 },
+  { r := 4, a := 13, maxg := 0 },
+  { r := 4, a := 14, maxg := 0 },
+  { r := 4, a := 15, maxg := 0 },
+  { r := 5, a := 7, maxg := 899 },
+  { r := 5, a := 8, maxg := 1530 },
+  { r := 5, a := 9, maxg := 1785 },
+  { r := 5, a := 10, maxg := 2599 },
+  { r := 5, a := 11, maxg := 2799 },
+  { r := 5, a := 12, maxg := 2799 },
+  { r := 5, a := 13, maxg := 2799 },
+  { r := 6, a := 7, maxg := 7499 },
+  { r := 6, a := 8, maxg := 13048 }
+]
+
+/-- Clean relation-cell caps for `n = 16` (`k = 17`), with all `thmk_cert_n_eq_a` (`a < n`) bug cells removed (26 cells). -/
+def genumCaps16_clean : List CellCapEntry :=
+[
+  { r := 4, a := 5, maxg := 0 },
+  { r := 4, a := 7, maxg := 0 },
+  { r := 4, a := 8, maxg := 0 },
+  { r := 4, a := 9, maxg := 0 },
+  { r := 4, a := 10, maxg := 0 },
+  { r := 4, a := 11, maxg := 0 },
+  { r := 4, a := 12, maxg := 0 },
+  { r := 4, a := 13, maxg := 0 },
+  { r := 4, a := 14, maxg := 0 },
+  { r := 4, a := 15, maxg := 0 },
+  { r := 4, a := 16, maxg := 0 },
+  { r := 5, a := 6, maxg := 179 },
+  { r := 5, a := 7, maxg := 548 },
+  { r := 5, a := 8, maxg := 1162 },
+  { r := 5, a := 9, maxg := 1399 },
+  { r := 5, a := 10, maxg := 1799 },
+  { r := 5, a := 11, maxg := 1999 },
+  { r := 5, a := 12, maxg := 1999 },
+  { r := 5, a := 13, maxg := 1999 },
+  { r := 5, a := 14, maxg := 1999 },
+  { r := 5, a := 15, maxg := 1999 },
+  { r := 5, a := 16, maxg := 1999 },
+  { r := 6, a := 7, maxg := 5914 },
+  { r := 6, a := 8, maxg := 10999 },
+  { r := 6, a := 9, maxg := 27999 },
+  { r := 7, a := 9, maxg := 299999 }
+]
+
 end LonelyRunner.GenumCapsLow
