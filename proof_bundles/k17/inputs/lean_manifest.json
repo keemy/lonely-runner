@@ -1,0 +1,808 @@
+{
+  "schema": "lr-lean-manifest-v1",
+  "k": 17,
+  "track": "G",
+  "expect": "TIGHT",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "entry_module": "LonelyRunner.SeventeenRunnersW",
+  "lean_theorem": "LonelyRunner.lonelyRunnerConjecture_seventeen_W_G_v2_of_prev_pp289_and_primeDivs",
+  "extra_modules": [
+    "LonelyRunner.Sieve.HybridRoute"
+  ],
+  "lean_files_count": 130,
+  "axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustTightLiftLog_sound",
+    "LonelyRunner.rustEmptyLog_sound",
+    "GenumCaps.HasRelationCellCaps 16 GenumCapsLow.genumCaps16_clean"
+  ],
+  "tight_lift_info": {
+    "mode": "prime_k_tight_orbit_mod_p",
+    "k_is_prime": true,
+    "lean_module": "LonelyRunner.Sieve.TightOrbit"
+  },
+  "lean_files": [
+    {
+      "module": "LonelyRunner.Basic",
+      "path": "LonelyRunner/Basic.lean",
+      "bytes": 19175,
+      "sha256": "7ae75188a4bc52cefd5641770b8969cc5e6aaaf096f8ce77c36b22785855ec76"
+    },
+    {
+      "module": "LonelyRunner.Kronecker",
+      "path": "LonelyRunner/Kronecker.lean",
+      "bytes": 30707,
+      "sha256": "8d7358f041ea118c0ce878b57be153777b3f42ee369382ac153c16df9d49f001"
+    },
+    {
+      "module": "LonelyRunner.Reductions",
+      "path": "LonelyRunner/Reductions.lean",
+      "bytes": 27280,
+      "sha256": "b8f17888880233df46a7511f4c8c9678c81d36c85b389da4a443d7cf65d22fc6"
+    },
+    {
+      "module": "LonelyRunner.SeventeenRunnersW",
+      "path": "LonelyRunner/SeventeenRunnersW.lean",
+      "bytes": 28729,
+      "sha256": "4e1ee84e0beac50b5e7e5753c342043d2c24d82b4b5a5eae6e3268aa2052bfb2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BaseDiv",
+      "path": "LonelyRunner/Sieve/BaseDiv.lean",
+      "bytes": 2874,
+      "sha256": "363a55bfb1208a04e721892d23addd368c019b8995e35deb7642a09bc7154d11"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Basic",
+      "path": "LonelyRunner/Sieve/Basic.lean",
+      "bytes": 8158,
+      "sha256": "a3cb7f36b39740cb8c26667b6a484f3573d444c1a591c524bc0d45a41854f3c0"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Bounds20_21",
+      "path": "LonelyRunner/Sieve/Bounds20_21.lean",
+      "bytes": 37980,
+      "sha256": "be0065db4cc5e3fca105b785d2a11ae6cf1e56bc9fb566cf26397aa65fea5df6"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BudgetTablesExt",
+      "path": "LonelyRunner/Sieve/BudgetTablesExt.lean",
+      "bytes": 160623,
+      "sha256": "a4c6b9ff24cfb493b4e658c1629bb1dacfedcc22c24ed166d9fd57f8d1eb34ae"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BudgetTablesW15",
+      "path": "LonelyRunner/Sieve/BudgetTablesW15.lean",
+      "bytes": 196690,
+      "sha256": "e717f3f12baa66af14fbf0d6c292dc700e72540e3ca3fd5dcf0f2f33c4219af8"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BudgetTablesWLow",
+      "path": "LonelyRunner/Sieve/BudgetTablesWLow.lean",
+      "bytes": 2924,
+      "sha256": "45b089014dc7c34832cd321a1058ace43145b8e78e50cfdc0f116a7a6b2203b6"
+    },
+    {
+      "module": "LonelyRunner.Sieve.BudgetTablesWLow1",
+      "path": "LonelyRunner/Sieve/BudgetTablesWLow1.lean",
+      "bytes": 467222,
+      "sha256": "831e583189bde134ba5951e0962ead2a33e8190c22fb564aac8e40bc379b4f9a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeElim",
+      "path": "LonelyRunner/Sieve/CompositeElim.lean",
+      "bytes": 31432,
+      "sha256": "d6576b14c48a27691a95857a3a7dd84f39345f6f79e4f3193d7ad8b6c426e5bd"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightBase",
+      "path": "LonelyRunner/Sieve/CompositeTightBase.lean",
+      "bytes": 113175,
+      "sha256": "97f5f0a4c46cbaedbb7da16aadafd5f220668acb2926130e4bc14c1b640c16af"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightBridge",
+      "path": "LonelyRunner/Sieve/CompositeTightBridge.lean",
+      "bytes": 12033,
+      "sha256": "3982bac3894ef57476fd259ebd6df7f1041d68ebebbb5a104432b804e19f4bae"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14",
+      "path": "LonelyRunner/Sieve/CompositeTightK14.lean",
+      "bytes": 4315,
+      "sha256": "b56e5dde949d9635c1b42169cf0448ccddbab2b2725469be219d4a42df153a70"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C00",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C00.lean",
+      "bytes": 238995,
+      "sha256": "cc26823e133c6a3320286e6e351d83a3a6b32727f8c0263ea0519e625576d2b2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C01",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C01.lean",
+      "bytes": 232965,
+      "sha256": "30309db3c9d9fdf9b759e69bac8fecf0f58b7ea44e4c92c692bf39aa3540ea77"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C02",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C02.lean",
+      "bytes": 253622,
+      "sha256": "9fa5f76819fc0a79a95d9bb811b7107042590808d50b67bc961f5410d01a1dd3"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C03",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C03.lean",
+      "bytes": 256704,
+      "sha256": "992f8b8f6bc4e5267850800cbe520646ecc4961450449e70d3d9c52770607805"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C04",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C04.lean",
+      "bytes": 254633,
+      "sha256": "02eedb0b84d36eb44434f40704b467468a39d03341d79bd414902bc06ed4fed1"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C05",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C05.lean",
+      "bytes": 246595,
+      "sha256": "ce0ae69881ff7c41b30db268448f1b24f4deb24f6d591098989b93d36e6046ed"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C06",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C06.lean",
+      "bytes": 239142,
+      "sha256": "b30ca53e7bc95a4b684264fce218c4dee45081bde18e036b7274d13e610b73df"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.C07",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/C07.lean",
+      "bytes": 254863,
+      "sha256": "0812acb2403ccd75e5af68e84f2cfd521dbde64f3e55fb5e2ddcbd3d1e2bf334"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D0",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D0.lean",
+      "bytes": 558313,
+      "sha256": "43dfbdfa84f43b37bb0ec1c025640df8684e6ab7925d3f2b544cb6ebda68e3ef"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D1",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D1.lean",
+      "bytes": 557663,
+      "sha256": "bd55ca41348a08cb15e3da6ad735da7da06a67f6e62b8a81521676e9c81213fd"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D2",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D2.lean",
+      "bytes": 559557,
+      "sha256": "7ff3602ac0e8248fb9814a8fd64d34401cecae7e6ddcf513b4d4d128f3b13894"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D3",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D3.lean",
+      "bytes": 560404,
+      "sha256": "4e597cf07ace6148b4cb59f943d68fe62c239ea7053d2f0df9fdbd791fbe8bd9"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D4",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D4.lean",
+      "bytes": 558934,
+      "sha256": "bad83f2fe57304d4ffac2ffe9d619fb087be25b27cc68a8b399cdd27a44ca762"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D5",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D5.lean",
+      "bytes": 559562,
+      "sha256": "f3627a0f652202a609efd329f5bc8bef6be024eceb541bb6295bde08cbb07a15"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D6",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D6.lean",
+      "bytes": 558427,
+      "sha256": "083a0bde58fd3480bfe49a8a59d60e0edadc800272ca3d9e155349c8dc38704b"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.D7",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/D7.lean",
+      "bytes": 560434,
+      "sha256": "4605129050e69c045cc6c23b08af8118a52cd54c179c82321cbd57a54a8af33d"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK14.DB",
+      "path": "LonelyRunner/Sieve/CompositeTightK14/DB.lean",
+      "bytes": 9793,
+      "sha256": "db21a975b2979059af8efe0071ce360aee18c9e97350d91c6e38deac77c8a909"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK15",
+      "path": "LonelyRunner/Sieve/CompositeTightK15.lean",
+      "bytes": 117661,
+      "sha256": "442589f807ba199bc3ce1debf39f51f722e16b02f55e201348c012db58013d6a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK18",
+      "path": "LonelyRunner/Sieve/CompositeTightK18.lean",
+      "bytes": 30144,
+      "sha256": "df347b42a75cf88a5fd0665eec5ff0678ba40439c7900db0cab261d521d093ca"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK20",
+      "path": "LonelyRunner/Sieve/CompositeTightK20.lean",
+      "bytes": 562696,
+      "sha256": "13c80302f5f926868037ce1eba5f8bd16abe9ec72202b5375f66025a7347078d"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21",
+      "path": "LonelyRunner/Sieve/CompositeTightK21.lean",
+      "bytes": 4886,
+      "sha256": "0d57853dbdce60577a14d9d7e0d88f1ec9bb4ffa8904cc5de966dab59c6ab7ab"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C00",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C00.lean",
+      "bytes": 414222,
+      "sha256": "c39d298ec8ad94ec19b560b5ab8e7ee4f013a64b6b400be378e02f8535c69346"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C01",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C01.lean",
+      "bytes": 502915,
+      "sha256": "e90541a961e847200c968a6a1f363cc85f4a7e1a4378cca012a5e9b9f91e9d17"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C02",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C02.lean",
+      "bytes": 578273,
+      "sha256": "292a8b41d88a91b391bd3b0e03f8549522d6d44c204eacf4daf7066315eda681"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C03",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C03.lean",
+      "bytes": 443716,
+      "sha256": "4503238000588a129414abc800718383120e7fce09091f3fec309c3a02c8ab4c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C04",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C04.lean",
+      "bytes": 509159,
+      "sha256": "bf4311fbb8ff3f56b6e5ea74db0e72024246048b298ccf00a7cd789994ac6371"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C05",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C05.lean",
+      "bytes": 550438,
+      "sha256": "6fa73ba7b9086dd2a77014a88ed5e052527dee53065cec9fb6a40cb62cab4342"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C06",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C06.lean",
+      "bytes": 592390,
+      "sha256": "d7123e54cf227a546cc7ca32a0b2f46a64feadd489942a1d91ebff79974c6d1d"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C07",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C07.lean",
+      "bytes": 556807,
+      "sha256": "62fac19efd6c55159fb30f411494062aeaa69d5d778772818e6e64b899a6bb49"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C08",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C08.lean",
+      "bytes": 460900,
+      "sha256": "d393f3ac390620bd7965c376b4aafaa676291fae79d299b4aea75e3e3b05b153"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C09",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C09.lean",
+      "bytes": 500759,
+      "sha256": "5415a1b6c15c803ce7eec0604f8ad7416c34a13e1f41ce007b08f30efaef257a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C10",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C10.lean",
+      "bytes": 575867,
+      "sha256": "2c9866dba6c08e137dadeb4f9339b22cb2841f350909d1a539b1f2247c1cb42a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C11",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C11.lean",
+      "bytes": 571088,
+      "sha256": "e7c968faf2a96e585604605a56d974ead5f2f95e5b2da6963705913ed1bf4762"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C12",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C12.lean",
+      "bytes": 500974,
+      "sha256": "9e5aa86aa6e1a006fdb137d62a1ecb8129e6d207aa2a380a53727f293778457a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C13",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C13.lean",
+      "bytes": 396124,
+      "sha256": "ba6c2faf5b2fa0b2e8fbe1841b7d08d45c263bcd76ec06c096936fa4e8d9f648"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C14",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C14.lean",
+      "bytes": 490469,
+      "sha256": "20f61142df43fa5f5641a187c9dcf540166f3eb9daf7bb9c2573433cdeb9fac1"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.C15",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/C15.lean",
+      "bytes": 539372,
+      "sha256": "0c7f706c8edec549ea395bbae1759c77ac107d11365ae796cdb1bde673c31d91"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D0",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D0.lean",
+      "bytes": 1172119,
+      "sha256": "32abef5cd5f12c7894adb153ece2f0f5dd51a1e586e2e5808055a90aeafac894"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D1",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D1.lean",
+      "bytes": 1171614,
+      "sha256": "b0ca608db034b90f4c8937661ba767886eb61175821722ae34bee5f8abb08f85"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D2",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D2.lean",
+      "bytes": 1171973,
+      "sha256": "ca178f46e7e1c1354495fff461a3ee40eb17555ee903e364c07408a6b7a2120a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D3",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D3.lean",
+      "bytes": 1173359,
+      "sha256": "1fa712433aaf5cd25bd63e8b7256e74a3a108c50de32fd42cb95c5795fb7946e"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D4",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D4.lean",
+      "bytes": 1173336,
+      "sha256": "4b588c6b6b6d5232757ceed755d9c031a886ea7afb910c6b02380f947c6eec39"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D5",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D5.lean",
+      "bytes": 1173077,
+      "sha256": "26dd2353c31ff50140af246a4048c250135e978cc9274edc74c4aeead538942f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D6",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D6.lean",
+      "bytes": 1171326,
+      "sha256": "54ea1c9cfdc11e4d4ec4626b1a96e1220a7b3150b226fd8849fe84e96ba3c6d8"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.D7",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/D7.lean",
+      "bytes": 1173986,
+      "sha256": "1edcc9fd49c563cdcc92d002e69b723daefd52befc52ec75a4bb5dc17aa2e7eb"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightK21.DB",
+      "path": "LonelyRunner/Sieve/CompositeTightK21/DB.lean",
+      "bytes": 29330,
+      "sha256": "04267ec80762164c52a7d0296a547c9b6fc069f4d7ea7703839ab8ff975db9bd"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightLow",
+      "path": "LonelyRunner/Sieve/CompositeTightLow.lean",
+      "bytes": 680452,
+      "sha256": "d0a116a61791ef52dc44288fe47ba5891191fc2e69ed52cc1b5aaf0a237070fa"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightOrbit",
+      "path": "LonelyRunner/Sieve/CompositeTightOrbit.lean",
+      "bytes": 315994,
+      "sha256": "f5b6b795ec1f0f7ae655d4080696bc97978284afaff5f3e7a230758dedf3c302"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightQ0",
+      "path": "LonelyRunner/Sieve/CompositeTightQ0.lean",
+      "bytes": 59756,
+      "sha256": "7edaa86e2c91ba6018eb0839e233b91ddbfa80b6b50d3efe59d42919e90689d6"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CompositeTightRUP",
+      "path": "LonelyRunner/Sieve/CompositeTightRUP.lean",
+      "bytes": 47170,
+      "sha256": "6f47c875a97bb543fbdc71af693ec3b81e1b1581decf04a5083731b67a9f83fe"
+    },
+    {
+      "module": "LonelyRunner.Sieve.CoverChecker",
+      "path": "LonelyRunner/Sieve/CoverChecker.lean",
+      "bytes": 63719,
+      "sha256": "fcd1d2eb665d385133847cbb423214f5e79961bcead63b44bf6ac5b9c1ec7164"
+    },
+    {
+      "module": "LonelyRunner.Sieve.DualCap",
+      "path": "LonelyRunner/Sieve/DualCap.lean",
+      "bytes": 6935,
+      "sha256": "34049fb05ab4537eb5fb986c95f2366a38a78b6d689a9aa6d04bffa1ba3314f5"
+    },
+    {
+      "module": "LonelyRunner.Sieve.DyadicHorn",
+      "path": "LonelyRunner/Sieve/DyadicHorn.lean",
+      "bytes": 154696,
+      "sha256": "9fa04eca5a7c8d6ddf97f4881b296bdc5d5a96c428080c7e799257f13d482b86"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ExtAssembly",
+      "path": "LonelyRunner/Sieve/ExtAssembly.lean",
+      "bytes": 13255,
+      "sha256": "e15226aa67a11e970fec4f3be619cc178ae788a80972d04bdb513487ef9d2eff"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ExtAssemblyHigh",
+      "path": "LonelyRunner/Sieve/ExtAssemblyHigh.lean",
+      "bytes": 21069,
+      "sha256": "8701cec078a891ce6f3fca5d84c9f2e40952ad96d8b6e7bd57a04dbabc1a0ea2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.FlagDispatch",
+      "path": "LonelyRunner/Sieve/FlagDispatch.lean",
+      "bytes": 419965,
+      "sha256": "d4a194c7b6991df4f7c782c63fd0f13a8d2ffc88db834aef7b290b7bc77b1266"
+    },
+    {
+      "module": "LonelyRunner.Sieve.FlagGeometry",
+      "path": "LonelyRunner/Sieve/FlagGeometry.lean",
+      "bytes": 355311,
+      "sha256": "f1bc057207e188f0c8f8f00123ff4ca239763653bc09aeb27db699ae0ff27d04"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ForcedPrimePowers",
+      "path": "LonelyRunner/Sieve/ForcedPrimePowers.lean",
+      "bytes": 171211,
+      "sha256": "496445863b84433c00b7191d0cfe7e74cc30b8de2fb70175a96328addeed5a97"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GcdShift",
+      "path": "LonelyRunner/Sieve/GcdShift.lean",
+      "bytes": 8949,
+      "sha256": "a4d078de7f82ada2b7ed79634fb4b92eae7a3fec1444323a4378c77545f23713"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GcdShiftGen",
+      "path": "LonelyRunner/Sieve/GcdShiftGen.lean",
+      "bytes": 70600,
+      "sha256": "7d842bdddc552e9770f31f372cd2f89833641644c44b4fb5baf7c2b820b8a580"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GenumCaps",
+      "path": "LonelyRunner/Sieve/GenumCaps.lean",
+      "bytes": 70005,
+      "sha256": "19aee2d50cd77263c585596db0591becb3d1af25edee8182965ced0aacff47a2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GenumCapsLow",
+      "path": "LonelyRunner/Sieve/GenumCapsLow.lean",
+      "bytes": 87257,
+      "sha256": "1465bdd17a706e0b37818bca16a04348a473c721987c0ce9a8564d83fbf81825"
+    },
+    {
+      "module": "LonelyRunner.Sieve.HybridRoute",
+      "path": "LonelyRunner/Sieve/HybridRoute.lean",
+      "bytes": 27160,
+      "sha256": "ade98444c8303ea6dbcd7ebe4daca1082ca3e1c16cd680455d18cf2fef468b22"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LemmaWPlus",
+      "path": "LonelyRunner/Sieve/LemmaWPlus.lean",
+      "bytes": 78330,
+      "sha256": "395aab54eda204f76a39ce91911b020b4c777a3b7641329712b3645d63337f7c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Lifting",
+      "path": "LonelyRunner/Sieve/Lifting.lean",
+      "bytes": 5039,
+      "sha256": "0231dc8e89a09688fb655684465dfa7079455bf18d98761b46f875066271a67f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LinPatterns",
+      "path": "LonelyRunner/Sieve/LinPatterns.lean",
+      "bytes": 734,
+      "sha256": "e3de61ed703595aef4fefbbeb5911e35705047d6e576b85a87ffa8d355d93524"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LinPatterns.P331",
+      "path": "LonelyRunner/Sieve/LinPatterns/P331.lean",
+      "bytes": 302,
+      "sha256": "e85eacf2519b6acba62e961ae1dc9cf9ca682667268092b1c6887033b4e6e9fe"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LinPatterns.P337",
+      "path": "LonelyRunner/Sieve/LinPatterns/P337.lean",
+      "bytes": 302,
+      "sha256": "32d86d3badaf169782daf35e7642f7c3159d63a1ce75f10e8f1cacfaf265ab2e"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LinPatternsBound",
+      "path": "LonelyRunner/Sieve/LinPatternsBound.lean",
+      "bytes": 7817,
+      "sha256": "37561490741987c986917710746bbb8e66b3cb80729f26a1d5563d3973617d8c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.LinPatternsNineteen",
+      "path": "LonelyRunner/Sieve/LinPatternsNineteen.lean",
+      "bytes": 782,
+      "sha256": "01e3e33a122f47b0a483ea3af8de889e0764351cf3968af4164b0edabb9e21b2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.PddWaste",
+      "path": "LonelyRunner/Sieve/PddWaste.lean",
+      "bytes": 61134,
+      "sha256": "11665f6d34329c144c186f414089764834b994a9c902b2fb268acb270b9006ba"
+    },
+    {
+      "module": "LonelyRunner.Sieve.PrimeGate",
+      "path": "LonelyRunner/Sieve/PrimeGate.lean",
+      "bytes": 8814,
+      "sha256": "40f27a0494da593e0e583b9599d8989a22b1d1c982bab652622f338b69cb7123"
+    },
+    {
+      "module": "LonelyRunner.Sieve.PrimePowerGate",
+      "path": "LonelyRunner/Sieve/PrimePowerGate.lean",
+      "bytes": 103392,
+      "sha256": "e170251dd5d0204409d455881ee6cb124fe17831833d7ee445ae71ef63e08e7e"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ProductBound",
+      "path": "LonelyRunner/Sieve/ProductBound.lean",
+      "bytes": 280459,
+      "sha256": "ee99decbfe3381a84687293b6b7aaa40af2d0ea6b5f985a77aa6b31619ace566"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ProductBoundExt",
+      "path": "LonelyRunner/Sieve/ProductBoundExt.lean",
+      "bytes": 57397,
+      "sha256": "c531c0506ed22c3a21aeda618731013398fea0aef4d94bc77f7a63b291c8cab3"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ProductBoundExtHigh",
+      "path": "LonelyRunner/Sieve/ProductBoundExtHigh.lean",
+      "bytes": 49600,
+      "sha256": "5aebe213bfd30aa196d6bfb78d4151d23d670efe1b22fa5ba604c1bacc16561b"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCaps",
+      "path": "LonelyRunner/Sieve/RelationCaps.lean",
+      "bytes": 388,
+      "sha256": "9b8b484083e583b740d4f0d3186cce8c034eeb1052ad4902be6e21b20b11eb8f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCaps17",
+      "path": "LonelyRunner/Sieve/RelationCaps17.lean",
+      "bytes": 3845,
+      "sha256": "ab1e5f6536af460336dbef64907d2f8911c5b6e33e7bb9569be8892412c60e85"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCaps18",
+      "path": "LonelyRunner/Sieve/RelationCaps18.lean",
+      "bytes": 3844,
+      "sha256": "e65b965b77469bf6340d99a93053a8f2db327bda2ccfc35cd92d3c587a578c8c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCaps19",
+      "path": "LonelyRunner/Sieve/RelationCaps19.lean",
+      "bytes": 3853,
+      "sha256": "4fe93a40289b7ffa8a150689680b81f5286d959b6b873ca77397b4191482e85f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCaps20",
+      "path": "LonelyRunner/Sieve/RelationCaps20.lean",
+      "bytes": 3851,
+      "sha256": "03897de826159b79cfcb62162705cfcebe11de7295bcb1a5810b00024c769d89"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCapsCore",
+      "path": "LonelyRunner/Sieve/RelationCapsCore.lean",
+      "bytes": 679259,
+      "sha256": "79408347d6423a2088cf6c49ab4c51684664bc4d36352881d852d066872db828"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationCapsLow",
+      "path": "LonelyRunner/Sieve/RelationCapsLow.lean",
+      "bytes": 17498,
+      "sha256": "8f7700fb5fa9048514920cf795acfd28e07f619cec964972cfed211b2295a4aa"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationRank",
+      "path": "LonelyRunner/Sieve/RelationRank.lean",
+      "bytes": 681771,
+      "sha256": "2a7b9eacc5c232582af04dd4b595176870200a37efcff3cbeb0820f77295f441"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationRankLow",
+      "path": "LonelyRunner/Sieve/RelationRankLow.lean",
+      "bytes": 233763,
+      "sha256": "352cf4ed5524c3361d29e4e806b6a516a418d2f45b835bb49c0af892cd4aa4e1"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationRankSchur",
+      "path": "LonelyRunner/Sieve/RelationRankSchur.lean",
+      "bytes": 775530,
+      "sha256": "57df76e56c3cad4aea52a2bb591f5c9654fbb6439af8d98507effd5d40070e61"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RelationRankTierB",
+      "path": "LonelyRunner/Sieve/RelationRankTierB.lean",
+      "bytes": 2993283,
+      "sha256": "417b93c8e350dae30ffd856088c1eb40129dec61fef91023cbf31bbd3b30632c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RppWSlice",
+      "path": "LonelyRunner/Sieve/RppWSlice.lean",
+      "bytes": 168050,
+      "sha256": "0f789326c6c022d3a5ce058aefa8530daee066bad6ee7405a094de2537587e49"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RustTightLiftLog",
+      "path": "LonelyRunner/Sieve/RustTightLiftLog.lean",
+      "bytes": 485,
+      "sha256": "7afb2409f597b15a6fff31645afa8eae9e576db8621cdb6421b2e2de932c343c"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RustTightLog",
+      "path": "LonelyRunner/Sieve/RustTightLog.lean",
+      "bytes": 1321,
+      "sha256": "a6561819038457f31de4a27a5ea1163b1ae995f240ca968e9adc6ccfbf8c55b1"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RustTrust",
+      "path": "LonelyRunner/Sieve/RustTrust.lean",
+      "bytes": 2277,
+      "sha256": "193533bee93b379bcb976eb501afa6222dee526094fa6ef9867afd9b73b8fa3e"
+    },
+    {
+      "module": "LonelyRunner.Sieve.RustTrustLog",
+      "path": "LonelyRunner/Sieve/RustTrustLog.lean",
+      "bytes": 2262,
+      "sha256": "8cfb4948791f03214610ad3627b89bbb431c8c6cf51b101f45d9d898fa48c8cf"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeW",
+      "path": "LonelyRunner/Sieve/SchurShapeW.lean",
+      "bytes": 102803,
+      "sha256": "e3c8aa492d91d01c3d210f4e6691af195b6f254aaf688e3815f11a4e61a431dd"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow.lean",
+      "bytes": 1146,
+      "sha256": "85bc1c33e2685ae19e639427fd0e561a052c8c68cdfd85ad78485de7d61abf88"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow1",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow1.lean",
+      "bytes": 253175,
+      "sha256": "a8837f3968e5ebc88aa9e3b7c583683dfb7f9f16e42ab895be8b530fd48183fe"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow11",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow11.lean",
+      "bytes": 232794,
+      "sha256": "b417c573b23e72d9a7377e3c567b4ef4c73036c43b2b84bf52335bda188b6bd8"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow12",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow12.lean",
+      "bytes": 264742,
+      "sha256": "16620773cf6c1e916513cd052c2873f0c9908a806640eb52afc718ffe35c9586"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow13",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow13.lean",
+      "bytes": 170225,
+      "sha256": "8f9c6f8e5dc9e357d53eec8f8919b8b5e1aca77372cb9a12789cd69d75e5b897"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow14",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow14.lean",
+      "bytes": 192770,
+      "sha256": "f141c7faddb46b60803f2548bbff426fe22611ffb06a15c62e536803888acbd4"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow15",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow15.lean",
+      "bytes": 234796,
+      "sha256": "4a27397ff67a7c5fcc2c61a9073bf82b3229458330373009016a04bfec28971a"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow16",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow16.lean",
+      "bytes": 243391,
+      "sha256": "ac44784f6494c943158212ad602c06e988b1bf7b2f64692f36dfe3db09b8ade6"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SchurShapeWCertsLowBase",
+      "path": "LonelyRunner/Sieve/SchurShapeWCertsLowBase.lean",
+      "bytes": 366,
+      "sha256": "f3b5f899db2feca0306b02b9a4ef84c6698be9ccc167d06ec4c2e9bda76aeec3"
+    },
+    {
+      "module": "LonelyRunner.Sieve.SeventeenWCerts",
+      "path": "LonelyRunner/Sieve/SeventeenWCerts.lean",
+      "bytes": 781916,
+      "sha256": "a71c984d3ebae68318433cb8d57b89a1b603a71341c2fe5ba8d7d3a012ba8fe3"
+    },
+    {
+      "module": "LonelyRunner.Sieve.StagedCells",
+      "path": "LonelyRunner/Sieve/StagedCells.lean",
+      "bytes": 4175895,
+      "sha256": "7694dcf3d3e1652cf0c21e26a28be1a7408493449942920a2e25746719adfa73"
+    },
+    {
+      "module": "LonelyRunner.Sieve.StagedCellsW17",
+      "path": "LonelyRunner/Sieve/StagedCellsW17.lean",
+      "bytes": 1555415,
+      "sha256": "3d1ef67fcef71505fc339b17d732484bb453fd5fab3dab9acdccff5d5c21083f"
+    },
+    {
+      "module": "LonelyRunner.Sieve.StagedClosure",
+      "path": "LonelyRunner/Sieve/StagedClosure.lean",
+      "bytes": 118033,
+      "sha256": "14ba962258e26b2ee8a4f1bf46a637f40895f81ccc0a2df169a77c3149f5697d"
+    },
+    {
+      "module": "LonelyRunner.Sieve.Symmetry",
+      "path": "LonelyRunner/Sieve/Symmetry.lean",
+      "bytes": 24220,
+      "sha256": "a627e0dddac1af224a3e57301869a7e3dbd4b180a173f58c40a37ea751d42f41"
+    },
+    {
+      "module": "LonelyRunner.Sieve.TightOrbit",
+      "path": "LonelyRunner/Sieve/TightOrbit.lean",
+      "bytes": 41545,
+      "sha256": "6834ac68a1402e0921e1fb5e3db4d9a995e1e85d41eb57fa82d9254a26795887"
+    },
+    {
+      "module": "LonelyRunner.Sieve.TightOrbitAssembly",
+      "path": "LonelyRunner/Sieve/TightOrbitAssembly.lean",
+      "bytes": 13758,
+      "sha256": "ded1a31a2e55c6f4c59f29f57668e252ca69eb57e93e1edc6c4cbc513a548915"
+    },
+    {
+      "module": "LonelyRunner.Sieve.TorusRppClosure",
+      "path": "LonelyRunner/Sieve/TorusRppClosure.lean",
+      "bytes": 219770,
+      "sha256": "09944c5d4de17c303222651602c13764eb00584ad9a15794e55d9752b9bbdc91"
+    },
+    {
+      "module": "LonelyRunner.Sieve.WeightedGain",
+      "path": "LonelyRunner/Sieve/WeightedGain.lean",
+      "bytes": 18180,
+      "sha256": "f6d82e5d4f189b8c7a8973879a0f354b26f2f984e7fc18e078fb3ac19b408d34"
+    },
+    {
+      "module": "LonelyRunner.Sieve.WeightedRounding",
+      "path": "LonelyRunner/Sieve/WeightedRounding.lean",
+      "bytes": 98029,
+      "sha256": "a0b841932329acc69ea89ff384776cd1789ce8eea2b9db0873559fb12e4546ca"
+    },
+    {
+      "module": "LonelyRunner.Sieve.WeightedShiftC2",
+      "path": "LonelyRunner/Sieve/WeightedShiftC2.lean",
+      "bytes": 73288,
+      "sha256": "1d5dcabafdfc1708ea0fcbee065e34d98260b57ab048cc58cbc00f22deb397f6"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ZonotopeAssembly",
+      "path": "LonelyRunner/Sieve/ZonotopeAssembly.lean",
+      "bytes": 890104,
+      "sha256": "b119dd8036e398667d4c394d101821b17929bfbe260d5aedc34dc5524ea92631"
+    },
+    {
+      "module": "LonelyRunner.Sieve.ZonotopeL4",
+      "path": "LonelyRunner/Sieve/ZonotopeL4.lean",
+      "bytes": 464145,
+      "sha256": "21dd66f748b9a78d925228eba316f3ff784e26c881ce7c4314d1ffb596e1a1f8"
+    }
+  ]
+}

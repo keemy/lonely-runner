@@ -1,0 +1,62 @@
+{
+  "schema_version": "lr-proof-bundle-v2",
+  "bundle_id": "pp_gate_k17_289",
+  "created_utc": "2026-12-10T13:53:17Z",
+  "k": 17,
+  "n": 16,
+  "track": "P",
+  "bound_log_b": 16.3212,
+  "bound_log_b_str": "16.3212",
+  "lean_theorem": "LonelyRunner.dvd_speedProd_of_no_extPrimePowImproper",
+  "lean_module": "LonelyRunner.Sieve.PrimePowerGate",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "lean_files_count": 9,
+  "lean_axiom_footprint": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "LonelyRunner.rustEmptyLog_sound"
+  ],
+  "base_lcm": 12252240,
+  "prime_power_gates": [
+    289
+  ],
+  "effective_base_d": 208288080,
+  "effective_base_d_factored": "2^4 * 3^2 * 5 * 7 * 11 * 13 * 17^2",
+  "d_factored": "2^4 * 3^2 * 5 * 7 * 11 * 13 * 17^2 (base_lcm=12252240 + pp_gates=[289])",
+  "exact_modulus_d": "208288080",
+  "primes_count": 0,
+  "primes": [],
+  "ln_d": 19.154433,
+  "margin": 2.833233,
+  "ln_d_exact_90": "19.1544326794377537407800312916238260265630485608060126965562354422189453676152332828873",
+  "margin_exact_90": "2.8332326794377537407800312916238260265630485608060126965562354422189453676152332828873",
+  "chain": "2,2",
+  "ell": 4,
+  "expect": "EMPTY",
+  "tight_lift_info": {
+    "mode": "not_needed_empty"
+  },
+  "genum_required": false,
+  "relation_caps_required": false,
+  "inputs_included": [
+    "inputs/genum_caps.json",
+    "inputs/lean_manifest.json",
+    "inputs/prime_power_gates.json",
+    "inputs/relation_caps.json",
+    "inputs/wbounds_scenario.json"
+  ],
+  "audit_verdict": "NO GAP",
+  "git_sha": "4681ed69d715f02dd3edda75145942bb696efe42",
+  "solver_binary_sha256": "b915eecc91ff56a7a553573b75652fe0b074ecb01b7ec6048f91f7f05b0d0ee7",
+  "total_shards": 32,
+  "total_l1_covers": 17758160,
+  "total_l1_hash": "3a1dd35bdff092e069ab72ca6f2738be",
+  "total_lifts": 3265588,
+  "total_wall_s": 78.1167,
+  "survivors_count": 0,
+  "ref_replays_total": 3,
+  "ref_replays_passed": 3,
+  "bundle_kind": "prime_power_gate",
+  "pp_gates_count": 1
+}

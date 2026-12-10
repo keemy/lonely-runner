@@ -1,0 +1,10 @@
+{
+  "schema": "lr-wbounds-scenario-v1",
+  "k": 17,
+  "n": 16,
+  "track": "G",
+  "divisor_key": "baseLcm",
+  "effective_base_d": 208288080,
+  "bound_log_b": 441.167,
+  "lean_module": "LonelyRunner.SeventeenRunnersW"
+}
