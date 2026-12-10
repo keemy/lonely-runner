@@ -233,3 +233,37 @@ python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000
 | `top` | `k=19 p=701` (`2,2`, `1k/1M`) | `TIMEOUT` 12.01s (n=5.51M, l1=0) | **`TIMEOUT` 12.02s (n=127.43M, l1=0)** | - | - | `23.1×` GPU/CPU n/s (`1.16×–1.18×` at `nw20`) |
 
 Details: [`ideas/RESULTS_bt1_concrete_q0.md`](RESULTS_bt1_concrete_q0.md), [`ideas/RESULTS_bt2_linear_metric.md`](RESULTS_bt2_linear_metric.md), [`ideas/RESULTS_bt3_hkz3_pooling.md`](RESULTS_bt3_hkz3_pooling.md), [`ideas/RESULTS_bt_code_logcdfs.md`](RESULTS_bt_code_logcdfs.md).
+
+---
+
+## 9. Wave 7 Integrated Head-to-Head Results (`83b26af` + `b359975` + `a427f91` + `d41b542`)
+
+After landing all four Wave 7 workers on `main` (`83b26af` `w7-stack-bounds-k18-k21`, `b359975` `w7-concrete-q-wire`, `a427f91` `w7-b5-gpu-hybrid`, `d41b542` `w7-b3-gpu-intgap` — **`94/94`** `cargo test --release` PASS across all 3 solver binaries + **`14/14`** `lr-wbounds` tests PASS, `0` warnings, `x86-64-v3` & CUDA C++17 `0` warnings, all Lean theorems strictly `[propext, Classical.choice, Quot.sound]`), we re-ran:
+```bash
+python3 scripts/bench_vs_silver.py --threads 4 --timeout-ms 12000
+```
+
+| Regime | Case (`k, p, steps, slice`) | `lr-solver` CPU (4T) | `lr-solver` GPU (4T+Metal, `LogCDFS`) | `lr_tree_pure` (4T) | `lr_hybrid` CPU (4T) | Highlight |
+|---|---|---|---|---|---|---|
+| `tree-pure` | `k=19 p=31` (`2^6`, `full`) | `TIMEOUT` 12.00s (n=3, l1=1) | `TIMEOUT` 12.00s (n=151, l1=1) | **`TIMEOUT` 12.01s (n=35.88M, l1=740.7k)** | - | `35.9M` nodes in 12s |
+| `tree-pure` | **`k=19 p=37`** (`2^4`, `full`) | `TIMEOUT` 12.00s (n=1, l1=1) | `TIMEOUT` 12.00s (n=1, l1=1) | **`TIGHT` 465.4ms** (n=1.84M, l1=905) | - | **Exact Silver trace in `0.47s`** |
+| `tree-pure` | `k=19 p=53` (`2^4`, `full`) | `SURVIVOR` 1.32s (n=27, l1=1) | `SURVIVOR` 2.73s (n=10.2k, l1=4) | **`TIMEOUT` 12.07s (n=59.71M, l1=60)** | - | `59.7M` canonical-tree nodes (`+16%` vs §8) |
+| `tree-pure` | `k=19 p=71` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=570, l1=1.6k) | `TIMEOUT` 12.00s (n=93.3k, l1=1.2k) | `TIMEOUT` 12.03s (n=45.98M, l1=15.8k) | - | `46.0M` canonical-tree nodes |
+| `tree-pure` | `k=19 p=73` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=634, l1=2.0k) | `TIMEOUT` 12.00s (n=73.6k, l1=2.1k) | `TIMEOUT` 12.02s (n=30.26M, l1=20.8k) | - | `30.3M` canonical-tree nodes |
+| `hybrid` | `k=18 p=127` (`2^4`, `full`) | `SURVIVOR` 1.32s (n=1.1k, l1=23.1k) | `SURVIVOR` 8.47s (n=4.26M, l1=832) | - | `TIMEOUT` 12.01s (n=1.08M, l1=2.59M) | **`lr_hybrid --gpu`: `3.10M` cens/s (`36.8×`)** |
+| `hybrid` | `k=19 p=127` (`2^4`, `full`) | `SURVIVOR` 1.16s (n=2.0k, l1=9.1k) | `TIMEOUT` 12.26s (n=4.22M, l1=43.5k) | - | `TIMEOUT` 12.01s (n=577.6k, l1=1.60M) | **`lr_hybrid --gpu`: `2.04M` cens/s (`27.4×`)** |
+| `hybrid` | `k=19 p=151` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=474.4k, l1=1.57M) | `TIMEOUT` 18.06s (lp=0, l1=0) | - | `TIMEOUT` 12.00s (n=2.07M, l1=7.08M) | **`lr_hybrid --gpu`: `7.61M` cens/s (`20.3×`)** |
+| `hybrid` | `k=19 p=173` (`2^4`, `full`) | `TIMEOUT` 12.00s (n=289.9k, l1=1.35M) | `TIMEOUT` 14.85s (n=5.13M, l1=1.15M) | - | `TIMEOUT` 12.01s (n=774.1k, l1=5.74M) | **`lr_hybrid --gpu`: `6.83M` cens/s (`31.2×`)** |
+| `hybrid` | **`k=19 p=211`** (`2^4`, `full`) | `TIMEOUT` 12.00s (n=2.11M, l1=5.28M) | `TIMEOUT` 18.07s (lp=0, l1=0) | - | `TIMEOUT` 12.00s (n=2.64M, l1=16.05M) | **`lr_hybrid --gpu`: `8.91M` cens/s (`10.5×`)** |
+| `gate-block` | `k=19 p=313` (`2,2`, `0/4096`) | `TIMEOUT` 12.00s (n=12.61M, l1=1.22M) | **`TIMEOUT` 14.83s (n=138.64M, l1=10.35M)** | - | - | `8.9×` GPU/CPU n/s |
+| `gate-block` | `k=19 p=331` (`2,2`, `0/4096`) | `TIMEOUT` 12.00s (n=12.50M, l1=846.5k) | **`TIMEOUT` 12.00s (n=164.50M, l1=5.36M)** | - | - | `13.2×` GPU/CPU n/s |
+| `gate-block` | `k=19 p=373` (`2,2`, `0/2048`) | `TIMEOUT` 12.00s (n=20.56M, l1=45.7k) | **`TIMEOUT` 12.22s (n=245.19M, l1=436.2k)** | - | - | `11.7×` GPU/CPU n/s |
+| `gate-block` | `k=19 p=461` (`2,2`, `0/2048`) | `TIMEOUT` 12.01s (n=32.19M, l1=101.0k) | **`TIMEOUT` 12.01s (n=221.68M, l1=304.9k)** | - | - | `6.9×` GPU/CPU n/s (`304.9k` L1!) |
+| `top` | `k=17 p=449` (`2,2`, `0/128`) | `TIMEOUT` 12.01s (n=30.73M, l1=364) | **`TIMEOUT` 12.14s (n=219.14M, l1=191)** | - | - | `7.1×` GPU/CPU n/s |
+| `top` | `k=17 p=571` (`2,2`, `100/8192`) | `TIMEOUT` 12.01s (n=18.31M, l1=0) | **`TIMEOUT` 12.07s (n=161.77M, l1=0)** | - | - | `8.8×` GPU/CPU n/s (`+5.2%` vs §8) |
+| `top` | `k=18 p=557` (`2,2`, `100/16384`) | `TIMEOUT` 12.01s (n=7.35M, l1=0) | **`TIMEOUT` 12.56s (n=189.34M, l1=0)** | - | - | `24.6×` GPU/CPU n/s |
+| `top` | **`k=18 p=661`** (`2,2`, `50k/1M`) | `TIMEOUT` 12.01s (n=6.04M, l1=0) | **`EMPTY` 3.29s (n=38.78M, l1=0)** | - | - | **`2.69×` vs baseline (`23.5×` GPU/CPU)** |
+| `top` | `k=19 p=661` (`2,2`, `1k/1M`) | `TIMEOUT` 12.01s (n=4.51M, l1=0) | **`TIMEOUT` 12.06s (n=128.58M, l1=0)** | - | - | `28.4×` GPU/CPU n/s |
+| `top` | `k=19 p=701` (`2,2`, `1k/1M`) | `TIMEOUT` 12.01s (n=5.36M, l1=0) | **`TIMEOUT` 12.16s (n=129.20M, l1=0)** | - | - | `23.8×` GPU/CPU n/s |
+
+Details: [`ideas/RESULTS_w7_stack_bounds.md`](RESULTS_w7_stack_bounds.md), [`ideas/RESULTS_w7_concrete_q_wire.md`](RESULTS_w7_concrete_q_wire.md), [`ideas/RESULTS_w7_b5_gpu_hybrid.md`](RESULTS_w7_b5_gpu_hybrid.md), [`ideas/RESULTS_w7_b3_gpu_intgap.md`](RESULTS_w7_b3_gpu_intgap.md).
