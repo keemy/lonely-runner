@@ -121,6 +121,8 @@ pub fn threads_for_cpu_util(logical_cores: usize, cpu_util_pct: usize) -> usize 
 }
 /// Targeted x5 follow-up lift check on `n == 19` `u* = (1..17, 19, 36)` survivors when `5 ∤ ell` (`env LR_U19_LIFT5`, default `0`).
 pub static U19_LIFT5: AtomicUsize = AtomicUsize::new(0);
+/// Opt-in tight-orbit `Q₀` / concrete-`Q` pruning threshold (`0=off` by default, `1=auto table`, `>=2=explicit Q₀`; env `LR_Q0`).
+pub static TIGHT_Q0: AtomicUsize = AtomicUsize::new(0);
 /// Exact witness-MRV domain partitioning (`dom_dfs`) for final prime-step lifts `5 <= c <= 7` (`env LR_DOM_LIFT`, default `1`).
 pub static DOM_LIFT: AtomicUsize = AtomicUsize::new(1);
 /// Also use `dom_dfs_prime_lift` on intermediate prime steps `5 <= c <= 7` (`env LR_DOM_MID`, default `1`).
@@ -268,6 +270,10 @@ pub struct SolverOpts {
     pub cascade_stages: Option<Vec<Vec<u32>>>,
     /// Product-nondivisible `inBProd` filter (`∑ v_q < e` for `p = q^e`; `--inb-prod` / `LR_INB_PROD=1`).
     pub inb_prod: Option<bool>,
+    /// Opt-in tight-orbit `Q₀` / concrete-`Q` pruning (`None` = inherit `LR_Q0` / `TIGHT_Q0`, `Some(false)` = off, `Some(true)` = on).
+    pub tight_kill: Option<bool>,
+    /// Optional explicit tight-orbit `Q₀` override when `tight_kill` is active (`None` = use built-in `Q₀` + `k = 20` concrete-`Q` table).
+    pub tight_q0: Option<u32>,
 }
 
 /// Default smallest-level-first cascade schedule for composite lift chains (`--cascade auto`).
@@ -780,6 +786,8 @@ struct ChainContext {
     u19_lift5: bool,
     u19_lvl5_cache: OnceLock<LevelTables>,
     u19_lift5_closed: OnceLock<bool>,
+    tight_kill: bool,
+    tight_q0_override: Option<u32>,
     dom_lift: bool,
     dom_mid: bool,
     dom3: bool,
@@ -974,6 +982,7 @@ impl ChainContext {
             && use_ext
             && !steps.iter().product::<u32>().is_multiple_of(5)
             && opts.u19_lift5.unwrap_or_else(|| U19_LIFT5.load(Ordering::Relaxed) > 0);
+        let (tight_kill, tight_q0_override) = resolve_tight_q0_env(&opts);
         let dom_lift = opts.dom_lift.unwrap_or_else(|| DOM_LIFT.load(Ordering::Relaxed) > 0);
         let dom_mid = opts.dom_mid.unwrap_or_else(|| DOM_MID.load(Ordering::Relaxed) > 0);
         let dom3 = opts.dom3.unwrap_or_else(|| DOM3.load(Ordering::Relaxed) > 0);
@@ -1291,6 +1300,8 @@ impl ChainContext {
             u19_lift5,
             u19_lvl5_cache: OnceLock::new(),
             u19_lift5_closed: OnceLock::new(),
+            tight_kill,
+            tight_q0_override,
             dom_lift,
             dom_mid,
             dom3,
@@ -1382,6 +1393,8 @@ impl ChainContext {
             u19_lift5,
             u19_lvl5_cache: OnceLock::new(),
             u19_lift5_closed: OnceLock::new(),
+            tight_kill: parent.tight_kill,
+            tight_q0_override: parent.tight_q0_override,
             dom_lift: parent.dom_lift,
             dom_mid: parent.dom_mid,
             dom3: parent.dom3,
@@ -1833,6 +1846,9 @@ fn lift_step_search_inner(
                     continue;
                 }
                 // Survived this level!
+                if tight_orbit_closed_at_q(ctx, &u_buf[..n], lvl.q) {
+                    continue;
+                }
                 if is_last_step {
                     if ctx.u19_lift5
                         && n == 19
@@ -2109,6 +2125,11 @@ fn check_level1_tuple_ex(
             return (true, false);
         }
         if record_survivor
+            && tight_orbit_closed_at_q(stage_ctx, &acc[..n], lvl.q)
+        {
+            return (true, false);
+        }
+        if record_survivor
             && stage_ctx.u19_lift5
             && n == 19
             && is_tight_variant_u19_mod_q(&acc[..19], lvl.q as u64)
@@ -2128,6 +2149,9 @@ fn check_level1_tuple_ex(
 
     stats.level1_covers += 1;
     stats.l1_hash = stats.l1_hash.wrapping_add(l1_tuple_hash128(n, ctx.ct.p, acc));
+    if !ctx.steps.is_empty() && tight_orbit_closed_at_q(ctx, &acc[..n], ctx.ct.p) {
+        return true;
+    }
     let mut u_buf = [0u32; MAX_N];
     if ctx.cascade_next.is_empty() {
         if ctx.steps.is_empty() {
@@ -11127,6 +11151,156 @@ pub fn is_tight_variant_u13_mod_q(v: &[u32], q: u64) -> bool {
     v.len() == 13 && is_lift_of_base_mod_q(v, q, &U13_TIGHT_BASE)
 }
 
+/// Default unconditional asymptotic tight-orbit threshold `Q₀(n)` (where `k = n + 1`):
+/// - `n = 17` (`k = 18`): `336` (Silver `Tight_17(336)`).
+/// - `n = 18` (`k = 19`, prime `N = 19`): `325` (`18² + 1`, sharp, `CompositeTightQ0.hypTightH_18_ge325`).
+/// - `n = 19` (`k = 20`, `N = 20 = 2²·5`): `1901` (asymptotic sharp; concrete-`Q` table closes smaller `Q = L·p`).
+/// - `n = 20` (`k = 21`, `N = 21 = 3·7`): `2311` (sharp, `CompositeTightQ0.hypTightH_20_of_d7_ge2311`).
+/// - Other prime `N = n + 1`: `n² + 1`; other composite `N = n + 1`: `n·(n + 1) + 1`.
+pub fn default_tight_q0(n: usize) -> u32 {
+    let n32 = n as u32;
+    match n {
+        17 => 336,
+        18 => 325,
+        19 => 1901,
+        20 => 2311,
+        _ if crate::math::is_prime(n32 + 1) => n32 * n32 + 1,
+        _ => n32 * (n32 + 1) + 1,
+    }
+}
+
+/// Verified pure-dyadic concrete-`Q` threshold `Q₀ = 2^e · q` for `k = 20` (`n = 19`, std `[1..19]`),
+/// mirroring `lr_tree_pure.rs` / `lr_hybrid.rs` across all 283 primes in `[23, 1901]` (both `d = 4` & `d = 5`
+/// verified UNSAT). All primes `q ≥ 337` close at `L = 1` (`Q = q`).
+#[inline]
+pub fn k20_concrete_q0(q: u32) -> u32 {
+    if q >= 337 && crate::math::is_prime(q) {
+        return q;
+    }
+    match q {
+        23 => 736, // 32 * 23 (pure dyadic; ConcreteQCertsK20 also closes 24 * 23 = 552)
+        29 => 464, // 16 * 29 (pure dyadic; ConcreteQCertsK20 also closes 24 * 29 = 696)
+        31 => 248, //  8 * 31 (pure dyadic; ConcreteQCertsK20 also closes 12 * 31 = 372)
+        41 => 656, // 16 * 41 (pure dyadic; ConcreteQCertsK20 also closes 12 * 41 = 492)
+        43 => 688, // 16 * 43 (pure dyadic; ConcreteQCertsK20 also closes 12 * 43 = 516)
+        37 | 47 | 53 | 59 | 61 | 67 | 71 => 8 * q,
+        73 | 79 | 83 | 89 | 97 | 101 | 103 | 107 | 109 | 113 | 131 | 151 => 4 * q,
+        127 | 137 | 139 | 149 | 157 | 163 | 167 | 173 | 179 | 181 | 191 | 193 | 197 | 199
+        | 211 | 223 | 227 | 229 | 233 | 239 | 241 | 251 | 263 | 271 | 277 | 281 | 283 | 293
+        | 311 | 313 | 331 => 2 * q,
+        257 | 269 | 307 | 317 => q,
+        _ => 1901,
+    }
+}
+
+/// Additional `3 | L` concrete-`Q` moduli (`ConcreteQCertsK20.lean`, `v₂(L) ≤ 3`) for the 5 primes `{23, 29, 31, 41, 43}`,
+/// allowing non-dyadic `lr-solver` step chains (e.g., `2,2,3` or `2,2,2,3`) to close at `Q = L · p`.
+#[inline]
+pub fn k20_concrete_q_non_dyadic(p: u32) -> Option<u32> {
+    match p {
+        23 => Some(552), // 24 * 23
+        29 => Some(696), // 24 * 29
+        31 => Some(372), // 12 * 31
+        41 => Some(492), // 12 * 41
+        43 => Some(516), // 12 * 43
+        _ => None,
+    }
+}
+
+/// Effective tight-orbit closing threshold for `(n, p)` (`q0_override` takes precedence; otherwise
+/// `k = 20` uses `k20_concrete_q0(p)` and other `n` use `default_tight_q0(n)`).
+#[inline]
+#[allow(dead_code)]
+pub fn tight_q_for_prime(n: usize, p: u32, q0_override: Option<u32>) -> u32 {
+    if let Some(q0) = q0_override {
+        return q0;
+    }
+    if n == 19 {
+        return k20_concrete_q0(p);
+    }
+    default_tight_q0(n)
+}
+
+/// True iff standard tight lifts modulo `q` (for prime base `p`) are closed by `Q₀` or `k = 20` concrete-`Q`
+/// divisibility lifting (`isTightLift_of_dvd`: `Q₁ ∣ q`).
+#[inline]
+pub fn is_tight_orbit_closed_mod_q(n: usize, p: u32, q: u32, q0_override: Option<u32>) -> bool {
+    if let Some(q0) = q0_override {
+        return q >= q0;
+    }
+    if q >= default_tight_q0(n) {
+        return true;
+    }
+    if n == 19 {
+        let qc = k20_concrete_q0(p);
+        if qc < 1901 && q.is_multiple_of(qc) {
+            return true;
+        }
+        if let Some(qnd) = k20_concrete_q_non_dyadic(p) {
+            if q.is_multiple_of(qnd) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// True iff `k = 20` `u19Base` tight lifts modulo `q` are closed (`Q ≥ 2081` asymptotic or `743 ∣ q` concrete).
+#[inline]
+pub fn is_u19_tight_closed_mod_q(q: u32, q0_override: Option<u32>) -> bool {
+    if let Some(q0) = q0_override {
+        return q >= q0;
+    }
+    q >= 2081 || q.is_multiple_of(743)
+}
+
+fn resolve_tight_q0_env(opts: &SolverOpts) -> (bool, Option<u32>) {
+    if let Some(kill) = opts.tight_kill {
+        return (kill, opts.tight_q0);
+    }
+    if let Some(q0) = opts.tight_q0 {
+        return (true, if q0 <= 1 { None } else { Some(q0) });
+    }
+    if let Ok(raw) = std::env::var("LR_Q0") {
+        let s = raw.trim();
+        if s.is_empty() || s == "0" || s.eq_ignore_ascii_case("off") {
+            return (false, None);
+        }
+        if s.eq_ignore_ascii_case("auto") || s == "1" {
+            return (true, None);
+        }
+        if let Ok(v) = s.parse::<u32>() {
+            return (v > 0, if v <= 1 { None } else { Some(v) });
+        }
+    }
+    let st = TIGHT_Q0.load(Ordering::Relaxed);
+    if st > 0 {
+        return (true, if st <= 1 { None } else { Some(st as u32) });
+    }
+    (false, None)
+}
+
+#[inline]
+fn tight_orbit_closed_at_q(ctx: &ChainContext, u: &[u32], q: u32) -> bool {
+    if !ctx.tight_kill {
+        return false;
+    }
+    let n = ctx.ct.n;
+    let p = ctx.ct.p;
+    if is_tight_orbit_closed_mod_q(n, p, q, ctx.tight_q0_override)
+        && is_tight_lift_mod_q(u, q as u64)
+    {
+        return true;
+    }
+    if n == 19
+        && is_u19_tight_closed_mod_q(q, ctx.tight_q0_override)
+        && is_tight_variant_u19_mod_q(u, q as u64)
+    {
+        return true;
+    }
+    false
+}
+
 /// General exact witness-MRV domain partitioning (`LR_DOM_LIFT=1`, default) for prime step `c` (`5 <= c <= 7`,
 /// `c ∤ q_old`). Uses canonical `first_nz` mod-`c` unit symmetry and `few_except_max_e(n, c)` (or `1` when
 /// `--no-ext`). Returns `Ok(true)` iff all `c^n` lifts of `v_parent` are closed, `Ok(false)` if a survivor
@@ -11163,6 +11337,9 @@ fn run_sat_final_lift(
         stop,
         deadline,
         |u, _models| {
+            if tight_orbit_closed_at_q(ctx, &u[..n], lvl.q) {
+                return Ok(true);
+            }
             if ctx.u19_lift5
                 && n == 19
                 && is_tight_variant_u19_mod_q(&u[..19], lvl.q as u64)
@@ -11210,6 +11387,9 @@ fn run_sat_joint_lift(
         stop,
         deadline,
         |u, _models| {
+            if tight_orbit_closed_at_q(ctx, &u[..n], lvl_fin.q) {
+                return Ok(true);
+            }
             if ctx.u19_lift5
                 && n == 19
                 && is_tight_variant_u19_mod_q(&u[..19], lvl_fin.q as u64)
@@ -11626,6 +11806,9 @@ fn dom_dfs_prime_lift(
                 }
                 if lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u[..n], 4).is_some() {
                     stats.full_witness_hits += 1;
+                    return Ok(true);
+                }
+                if tight_orbit_closed_at_q(ctx, &u[..n], lvl.q) {
                     return Ok(true);
                 }
                 if !is_last_step {
@@ -12283,6 +12466,8 @@ pub fn generate_cert(cfg: &CertGenConfig) -> Option<(u32, u32, CoverCert)> {
             nogood_max_depth: Some(4),
             cascade_stages: Some(Vec::new()),
             inb_prod: Some(false),
+            tight_kill: Some(false),
+            tight_q0: None,
         },
     );
     let ct = &ctx.ct;
@@ -14123,6 +14308,112 @@ mod tests {
         assert!(
             !st.survivors.is_empty(),
             "test setup expects >=1 partial survivor collected before timeout"
+        );
+    }
+
+    #[test]
+    fn test_tight_q0_and_k20_concrete_q_tables() {
+        // k = 18..21 exact thresholds matching CompositeTightQ0.lean & ConcreteQCertsK20.lean
+        assert_eq!(default_tight_q0(17), 336);
+        assert_eq!(default_tight_q0(18), 325);
+        assert_eq!(default_tight_q0(19), 1901);
+        assert_eq!(default_tight_q0(20), 2311);
+
+        // k = 19 (n = 18): sharp threshold Q0 = 325 (324 open, 325/331/337 closed)
+        assert!(!is_tight_orbit_closed_mod_q(18, 163, 163, None));
+        assert!(!is_tight_orbit_closed_mod_q(18, 163, 324, None));
+        assert!(is_tight_orbit_closed_mod_q(18, 163, 326, None));
+        assert!(is_tight_orbit_closed_mod_q(18, 331, 331, None));
+        assert!(is_tight_orbit_closed_mod_q(18, 337, 337, None));
+
+        // k = 21 (n = 20): sharp threshold Q0 = 2311
+        assert!(!is_tight_orbit_closed_mod_q(20, 41, 2310, None));
+        assert!(is_tight_orbit_closed_mod_q(20, 41, 2311, None));
+        assert!(is_tight_orbit_closed_mod_q(20, 41, 2624, None));
+
+        // k = 20 (n = 19): pure-dyadic concrete-Q table + non-dyadic 3|L moduli + u19Base gate
+        assert_eq!(k20_concrete_q0(23), 736);
+        assert_eq!(k20_concrete_q0(29), 464);
+        assert_eq!(k20_concrete_q0(31), 248);
+        assert_eq!(k20_concrete_q0(41), 656);
+        assert_eq!(k20_concrete_q0(43), 688);
+        assert_eq!(k20_concrete_q0(127), 254);
+        assert_eq!(k20_concrete_q0(257), 257);
+        assert_eq!(k20_concrete_q0(331), 662);
+        assert_eq!(k20_concrete_q0(337), 337);
+        assert_eq!(k20_concrete_q0(743), 743);
+        assert_eq!(k20_concrete_q0(1889), 1889);
+        assert_eq!(tight_q_for_prime(19, 127, None), 254);
+        assert_eq!(tight_q_for_prime(19, 127, Some(1901)), 1901);
+
+        // Divisibility lifting closes both pure-dyadic and ConcreteQCertsK20 3|L multiples
+        assert!(is_tight_orbit_closed_mod_q(19, 127, 254, None));
+        assert!(is_tight_orbit_closed_mod_q(19, 127, 508, None));
+        assert!(!is_tight_orbit_closed_mod_q(19, 127, 127, None));
+        assert!(is_tight_orbit_closed_mod_q(19, 29, 464, None));
+        assert!(is_tight_orbit_closed_mod_q(19, 29, 696, None));
+        assert!(is_tight_orbit_closed_mod_q(19, 337, 337, None));
+
+        // u19Base must stay gated strictly at 743 | q or q >= 2081
+        assert!(!is_u19_tight_closed_mod_q(307, None));
+        assert!(!is_u19_tight_closed_mod_q(1901, None));
+        assert!(!is_u19_tight_closed_mod_q(2080, None));
+        assert!(is_u19_tight_closed_mod_q(743, None));
+        assert!(is_u19_tight_closed_mod_q(1486, None));
+        assert!(is_u19_tight_closed_mod_q(2081, None));
+
+        // Explicit q0 override works and default tight_kill=false preserves existing behavior
+        let cfg = SolveConfig {
+            n: 11,
+            p: 163,
+            steps: vec![2],
+            use_ext: true,
+            threads: 2,
+            max_survivors: 1_000_000,
+            timeout: None,
+            split_depth: 2,
+        };
+        let st_default = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                wgain_mode: Some(4),
+                gpu_mode: Some(0),
+                tight_kill: Some(false),
+                ..SolverOpts::default()
+            },
+        );
+        let st_kill = solve_prime_with_full_opts(
+            &cfg,
+            SolverOpts {
+                orderly_lvl: Some(4),
+                orderly_leaf: Some(true),
+                wgain_mode: Some(4),
+                gpu_mode: Some(0),
+                tight_kill: Some(true),
+                tight_q0: None, // n=11 -> Q0 = 11*12+1 = 133 <= 163, so tight orbit closes immediately
+                ..SolverOpts::default()
+            },
+        );
+        assert_eq!(st_default.level1_covers, st_kill.level1_covers);
+        assert_eq!(st_default.l1_hash, st_kill.l1_hash);
+        let q_final = 2 * 163u64;
+        let def_tight = st_default
+            .survivors
+            .iter()
+            .filter(|v| is_tight_lift_mod_q(v, q_final))
+            .count();
+        let kill_tight = st_kill
+            .survivors
+            .iter()
+            .filter(|v| is_tight_lift_mod_q(v, q_final))
+            .count();
+        assert!(def_tight > 0, "default mode must retain tight-orbit survivors on k=12 p=163 [2]");
+        assert_eq!(kill_tight, 0, "tight_kill=true must eliminate all tight-orbit survivors at p=163 >= Q0(11)=133");
+        assert!(
+            st_kill.survivors.len() + def_tight <= st_default.survivors.len(),
+            "tight_kill=true must preserve non-tight behavior while dropping tight lifts"
         );
     }
 }
