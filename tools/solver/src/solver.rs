@@ -823,6 +823,7 @@ struct ChainContext {
     // Product-nondivisible PrimePowerGate filter (`¬ p ∣ speedProd w`, i.e. `∑ v_q(w_i) < e` for `p = q^e`)
     inb_prod: bool,
     val_q: Vec<u8>,
+    val_q_forb: Vec<BitSet>,
     pp_e: u8,
     // Set to true whenever a deadline check aborts traversal (distinguishes partial timeout from max_survivors stop)
     timed_out_hit: AtomicBool,
@@ -849,7 +850,7 @@ fn resolve_orderly_env(n: usize, p: u32, steps: &[u32], opts: &SolverOpts) -> (u
             .is_some_and(|s| s.eq_ignore_ascii_case("auto"));
     if is_auto {
         let ell: u32 = steps.iter().product();
-        if !crate::math::is_odd_prime_power(p) || (ell > 1 && (p as usize) <= 8 * n) {
+        if !crate::math::is_prime_power(p) || (ell > 1 && (p as usize) <= 8 * n) {
             return (0, false);
         }
         let leaf = opts.orderly_leaf.unwrap_or_else(|| {
@@ -990,20 +991,24 @@ impl ChainContext {
         let sat_joint = opts.sat_joint.unwrap_or_else(|| SAT_JOINT.load(Ordering::Relaxed));
         let dualinh = opts.dualinh.unwrap_or_else(|| DUALINH.load(Ordering::Relaxed));
         let hybrid_di_gpu = gpu_wgain >= 3 && dualinh != usize::MAX;
-        let gpu_hw = match opts.gpu_hw {
-            Some(v) => v.min(2) as u32,
-            None => match GPU_HW.load(Ordering::Relaxed) {
-                usize::MAX => {
-                    if hw_mode > 0 {
-                        hw_mode.min(2) as u32
-                    } else if hybrid_di_gpu {
-                        2
-                    } else {
-                        0
+        let gpu_hw = if !crate::math::is_prime(p) {
+            0
+        } else {
+            match opts.gpu_hw {
+                Some(v) => v.min(2) as u32,
+                None => match GPU_HW.load(Ordering::Relaxed) {
+                    usize::MAX => {
+                        if hw_mode > 0 {
+                            hw_mode.min(2) as u32
+                        } else if hybrid_di_gpu {
+                            2
+                        } else {
+                            0
+                        }
                     }
-                }
-                v => v.min(2) as u32,
-            },
+                    v => v.min(2) as u32,
+                },
+            }
         };
         let gpu_branch4 = opts.gpu_branch4.unwrap_or_else(|| {
             match GPU_BRANCH4.load(Ordering::Relaxed) {
@@ -1065,14 +1070,14 @@ impl ChainContext {
         let orderly = orderly_lvl >= 1;
         if orderly {
             assert!(
-                crate::math::is_odd_prime_power(p),
-                "LR_ORDERLY requires odd prime or prime-power modulus p (got p={p})"
+                crate::math::is_prime_power(p),
+                "LR_ORDERLY requires prime or prime-power modulus p >= 3 (got p={p})"
             );
         }
         let inb_prod = opts
             .inb_prod
             .unwrap_or_else(|| INB_PROD.load(Ordering::Relaxed));
-        let (val_q, pp_e) = if inb_prod {
+        let (val_q, val_q_forb, pp_e) = if inb_prod {
             if let Some((q, e)) = crate::math::prime_power_decomp(p) {
                 let mut vq = vec![0u8; ct.half + 1];
                 for v in 1..=ct.half {
@@ -1084,12 +1089,21 @@ impl ChainContext {
                     }
                     vq[v] = c;
                 }
-                (vq, e.min(u8::MAX as u32) as u8)
+                let e_u8 = e.min(u8::MAX as u32) as u8;
+                let mut vq_forb = vec![BitSet::ZERO; e_u8 as usize];
+                for rem_vq in 0..(e_u8 as usize) {
+                    for v in 1..=ct.half {
+                        if (vq[v] as usize) > rem_vq {
+                            vq_forb[rem_vq].set(v);
+                        }
+                    }
+                }
+                (vq, vq_forb, e_u8)
             } else {
-                (Vec::new(), 0u8)
+                (Vec::new(), Vec::new(), 0u8)
             }
         } else {
-            (Vec::new(), 0u8)
+            (Vec::new(), Vec::new(), 0u8)
         };
         let (fin_q_fix, _fin_k, mut cascade_final_ell_fix, _, _) =
             compute_fix0_schedule(p, &final_steps_for_fix);
@@ -1252,6 +1266,7 @@ impl ChainContext {
             inv,
             inb_prod,
             val_q,
+            val_q_forb,
             pp_e,
             timed_out_hit: AtomicBool::new(false),
             ct,
@@ -1425,7 +1440,8 @@ impl ChainContext {
             hp1: parent.hp1,
             ratio: Vec::new(),
             inb_prod: parent.inb_prod,
-            val_q: Vec::new(),
+            val_q: parent.val_q.clone(),
+            val_q_forb: Vec::new(),
             pp_e: parent.pp_e,
             timed_out_hit: AtomicBool::new(false),
         }
@@ -2079,6 +2095,70 @@ fn inb_prod_exceeded(ctx: &ChainContext, acc: &[u32; MAX_N], depth: usize) -> bo
             }
         }
         false
+    }
+}
+
+/// Checks `inb_prod` valuation budget for `acc[0..depth]`. Returns `true` to prune if
+/// `∑ v_q(acc[i]) >= e`; otherwise, once `depth >= min_prop_depth`, forbids every speed
+/// `v` with `v_q(v) > (e - 1) - ∑ v_q` since no valid `inBProd` completion can contain it.
+#[inline(always)]
+fn inb_prod_check_and_forb_small<const NW: usize>(
+    ctx: &ChainContext,
+    acc: &[u32; MAX_N],
+    depth: usize,
+    forb: &mut SmallBitSet<NW>,
+) -> bool {
+    if !ctx.inb_prod {
+        return false;
+    }
+    if ctx.pp_e > 0 {
+        let mut s = 0u32;
+        let lim = ctx.pp_e as u32;
+        let vq = &ctx.val_q;
+        for i in 0..depth {
+            s += vq[acc[i] as usize] as u32;
+            if s >= lim {
+                return true;
+            }
+        }
+        if s > 0 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+            let rem_vq = (lim - 1 - s) as usize;
+            let add = SmallBitSet::<NW>::from_bitset(&ctx.val_q_forb[rem_vq]);
+            *forb = forb.or(&add);
+        }
+        false
+    } else {
+        inb_prod_exceeded(ctx, acc, depth)
+    }
+}
+
+#[inline(always)]
+fn inb_prod_check_and_forb_bitset(
+    ctx: &ChainContext,
+    acc: &[u32; MAX_N],
+    depth: usize,
+    forb: &mut BitSet,
+) -> bool {
+    if !ctx.inb_prod {
+        return false;
+    }
+    if ctx.pp_e > 0 {
+        let mut s = 0u32;
+        let lim = ctx.pp_e as u32;
+        let vq = &ctx.val_q;
+        for i in 0..depth {
+            s += vq[acc[i] as usize] as u32;
+            if s >= lim {
+                return true;
+            }
+        }
+        if s > 0 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+            let rem_vq = (lim - 1 - s) as usize;
+            *forb = forb.or(&ctx.val_q_forb[rem_vq], ctx.ct.cov_nw);
+        }
+        false
+    } else {
+        inb_prod_exceeded(ctx, acc, depth)
     }
 }
 
@@ -3187,10 +3267,10 @@ fn eval_hw_unweighted(
         return false;
     }
     let slack = tot - need;
-    if slack > top[0] {
+    if slack > top[0] || slack >= top[rem - 1] {
         return false;
     }
-    let min_c = top[rem - 1].saturating_sub(slack);
+    let min_c = top[rem - 1] - slack;
     let mut cand = [(0u16, 0u16); 49];
     let mut m = 0usize;
     for w in 0..ct.cov_nw {
@@ -4280,7 +4360,7 @@ fn cover_dfs_fast<const NW: usize>(
     ctx: &ChainContext,
     rem: usize,
     covered: SmallBitSet<NW>,
-    forb: SmallBitSet<NW>,
+    mut forb: SmallBitSet<NW>,
     acc: &mut [u32; MAX_N],
     depth: usize,
     stats: &mut LocalStats,
@@ -4301,7 +4381,7 @@ fn cover_dfs_fast<const NW: usize>(
             }
         }
     }
-    if ctx.inb_prod && inb_prod_exceeded(ctx, acc, depth) {
+    if inb_prod_check_and_forb_small(ctx, acc, depth, &mut forb) {
         return true;
     }
     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
@@ -5092,10 +5172,10 @@ fn eval_hw_unweighted_small<const NW: usize>(
         return false;
     }
     let slack = tot - need;
-    if slack > top[0] {
+    if slack > top[0] || slack >= top[rem - 1] {
         return false;
     }
-    let min_c = top[rem - 1].saturating_sub(slack);
+    let min_c = top[rem - 1] - slack;
     let mut cand = [(0u16, 0u16); 49];
     let mut m = 0usize;
     let mut w = 0;
@@ -6270,6 +6350,9 @@ fn unit_propagate_stateless_small<const NW: usize>(
         *covered = covered.or_bitset(&ct.masks[chosen_v]);
         *uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, covered);
 
+        if inb_prod_check_and_forb_small(ctx, acc, *depth, forb) {
+            return Err(true);
+        }
         if ctx.orderly && orderly_cut(ctx, acc, *depth, false) {
             return Err(true);
         }
@@ -6682,6 +6765,9 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                     forb.set(fv);
                     covered = covered.or_bitset(&ct.masks[fv]);
                     uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
+                    if inb_prod_check_and_forb_small(ctx, acc, depth, &mut forb) {
+                        return true;
+                    }
                     if ctx.orderly && orderly_cut(ctx, acc, depth, false) {
                         return true;
                     }
@@ -7165,6 +7251,10 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                                 }
                             }
                         }
+                        if inb_prod_check_and_forb_small(ctx, &s_acc, depth + 1, &mut s_forb) {
+                            cur_forb.set(sv);
+                            continue;
+                        }
                         batch.push(CpuStealItem {
                             rem: rem - 1,
                             depth: depth + 1,
@@ -7199,6 +7289,10 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                     stats.o4_events += 1;
                 }
             }
+        }
+        if inb_prod_check_and_forb_small(ctx, acc, depth + 1, &mut child_forb) {
+            cur_forb.set(v);
+            continue;
         }
         let mut child_pre_r0: Option<crate::wgain::WarmR0State> = None;
         let mut pruned_by_delta = false;
@@ -8874,13 +8968,21 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         let rset = &ctx.ct.coverers[ctx.root_t0][..rho.min(ctx.ct.coverers[ctx.root_t0].len())];
                         'o: for i in 0..cur.depth {
                             let sv = cur.acc[i] as u64;
+                            if ctx.inv[sv as usize] == 0 {
+                                continue;
+                            }
                             for &r16 in rset {
                                 let a = fold_mod(sv * r16 as u64, p);
-                                let b = fold_mod(sv * ctx.inv[r16 as usize] as u64, p);
+                                let inv_r = ctx.inv[r16 as usize];
+                                let b = if inv_r != 0 {
+                                    fold_mod(sv * inv_r as u64, p)
+                                } else {
+                                    0
+                                };
                                 for j in 0..cur.depth {
                                     if j != i {
                                         let x = cur.acc[j] as usize;
-                                        if x == a || x == b {
+                                        if x == a || (b != 0 && x == b) {
                                             o3cut = true;
                                             break 'o;
                                         }
@@ -9570,6 +9672,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         if ctx_ref.orderly_lvl >= 5 && item.depth >= 4 {
                             collect_o5_forb(ctx_ref, &item.acc, item.depth, true, &mut ls, &mut item.forb);
                         }
+                    }
+                    if inb_prod_check_and_forb_bitset(ctx_ref, &item.acc, item.depth, &mut item.forb) {
+                        continue;
                     }
                     run_cpu_subproblem!(item.rem, item.covered, item.forb, &mut item.acc, item.depth);
                 }
@@ -14289,7 +14394,7 @@ mod tests {
             use_ext: true,
             threads: 1,
             max_survivors: 100_000,
-            timeout: Some(Duration::from_millis(15)),
+            timeout: Some(Duration::from_millis(60)),
             split_depth: 2,
         };
         let st = solve_prime_with_full_opts(
@@ -14415,5 +14520,204 @@ mod tests {
             st_kill.survivors.len() + def_tight <= st_default.survivors.len(),
             "tight_kill=true must preserve non-tight behavior while dropping tight lifts"
         );
+    }
+
+    #[test]
+    fn test_even_pow2_cover_tables_orderly_and_gpu_parity() {
+        use std::collections::BTreeSet;
+
+        // 1. CoverTables geometry for even 2^e (including nw < cov_nw boundaries at 128, 256, 512):
+        //    half = p/2, midpoint time t = p/2 (index half - 1) covered iff v is even (including v = p/2),
+        //    and v = p/2 is self-conjugate & fixed by every odd unit u in (Z/2^e Z)^*.
+        for &(p, exp_half, exp_nw, exp_cov_nw) in &[
+            (32u32, 16usize, 1usize, 1usize),
+            (64, 32, 1, 1),
+            (128, 64, 1, 2),
+            (256, 128, 2, 3),
+            (512, 256, 4, 5),
+        ] {
+            let ct = CoverTables::new(11, p);
+            assert_eq!(ct.half, exp_half);
+            assert_eq!(ct.nw, exp_nw);
+            assert_eq!(ct.cov_nw, exp_cov_nw);
+            let mid_t = exp_half - 1;
+            let expected_mid_cov: Vec<u16> = (2..=exp_half).step_by(2).map(|v| v as u16).collect();
+            assert_eq!(
+                ct.coverers[mid_t], expected_mid_cov,
+                "midpoint t=p/2 for p={p} must be covered iff v is even"
+            );
+            for v in 1..=exp_half {
+                assert_eq!(
+                    ct.masks[v].test(mid_t),
+                    v % 2 == 0,
+                    "masks[{v}] midpoint bit wrong for p={p}"
+                );
+            }
+            for u in (1..p).step_by(2) {
+                assert_eq!(
+                    fold_mod(u as u64 * exp_half as u64, p as u64),
+                    exp_half,
+                    "self-conjugate v=p/2 must be fixed by odd unit u={u} mod {p}"
+                );
+            }
+        }
+
+        let sum_v2 = |v: &[u32]| -> u32 {
+            v.iter().map(|&x| x.trailing_zeros()).sum()
+        };
+
+        let ref_opts = |ord: u32, leaf: bool, inb: bool| SolverOpts {
+            orderly_lvl: Some(ord),
+            orderly_leaf: Some(leaf),
+            inb_prod: Some(inb),
+            wgain_mode: Some(0),
+            hw_mode: Some(0),
+            clique_mode: Some(0),
+            branch_mode: Some(0),
+            unit_prop: Some(false),
+            dualinh: Some(usize::MAX),
+            irred: Some(false),
+            nogood: Some(false),
+            dom3: Some(false),
+            sat_joint: Some(0),
+            gpu_mode: Some(0),
+            ..SolverOpts::default()
+        };
+        let fast_opts = |ord: u32, leaf: bool, inb: bool, gpu: usize, gpu_rem: Option<usize>| SolverOpts {
+            orderly_lvl: Some(ord),
+            orderly_leaf: Some(leaf),
+            inb_prod: Some(inb),
+            wgain_mode: Some(4),
+            hw_mode: Some(2),
+            clique_mode: Some(2),
+            branch_mode: Some(4),
+            gpu_mode: Some(gpu),
+            gpu_rem,
+            ..SolverOpts::default()
+        };
+
+        // 2. Full-tree survivor orbit-set + verdict + bit-exact l1_hash parity (ref-cpu, fast-cpu, GPU)
+        //    across p = 32 (2^5), p = 64 (2^6), p = 128 (2^7) for ord=0 vs ord=5.
+        for &(n, p, e, steps_slice, inb, g_rem) in &[
+            (6usize, 32u32, 5u32, &[2u32][..], false, 3usize),
+            (6, 32, 5, &[2][..], true, 3),
+            (8, 64, 6, &[2, 2][..], true, 4),
+            (9, 128, 7, &[2][..], true, 4),
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps_slice.to_vec(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: 20_000,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin: u32 = p * steps_slice.iter().copied().product::<u32>();
+
+            // ord=0: ref-cpu vs fast-cpu vs GPU bit-exact l1_hash & l1_covers
+            let r0 = solve_prime_with_full_opts(&cfg, ref_opts(0, false, inb));
+            let f0 = solve_prime_with_full_opts(&cfg, fast_opts(0, false, inb, 0, None));
+            assert_eq!(r0.empty, f0.empty, "ord=0 empty mismatch n={n} p={p} inb={inb}");
+            assert_eq!(r0.level1_covers, f0.level1_covers, "ord=0 l1_covers mismatch n={n} p={p} inb={inb}");
+            assert_eq!(r0.l1_hash, f0.l1_hash, "ord=0 l1_hash mismatch n={n} p={p} inb={inb}");
+            #[cfg(any(target_os = "macos", feature = "cuda"))]
+            {
+                let g0 = solve_prime_with_full_opts(&cfg, fast_opts(0, false, inb, 1, Some(g_rem)));
+                assert_eq!(r0.empty, g0.empty, "ord=0 GPU empty mismatch n={n} p={p} inb={inb}");
+                assert_eq!(r0.level1_covers, g0.level1_covers, "ord=0 GPU l1_covers mismatch n={n} p={p} inb={inb}");
+                assert_eq!(r0.l1_hash, g0.l1_hash, "ord=0 GPU l1_hash mismatch n={n} p={p} inb={inb}");
+            }
+
+            // ord=5: ref-cpu vs fast-cpu vs GPU bit-exact l1_hash & l1_covers
+            let r5 = solve_prime_with_full_opts(&cfg, ref_opts(5, true, inb));
+            let f5 = solve_prime_with_full_opts(&cfg, fast_opts(5, true, inb, 0, None));
+            assert_eq!(r5.empty, r0.empty, "ord=5 vs ord=0 empty mismatch n={n} p={p} inb={inb}");
+            assert_eq!(r5.empty, f5.empty, "ord=5 fast empty mismatch n={n} p={p} inb={inb}");
+            assert_eq!(r5.level1_covers, f5.level1_covers, "ord=5 fast l1_covers mismatch n={n} p={p} inb={inb}");
+            assert_eq!(r5.l1_hash, f5.l1_hash, "ord=5 fast l1_hash mismatch n={n} p={p} inb={inb}");
+            #[cfg(any(target_os = "macos", feature = "cuda"))]
+            {
+                let g5 = solve_prime_with_full_opts(&cfg, fast_opts(5, true, inb, 1, Some(g_rem)));
+                assert_eq!(r5.empty, g5.empty, "ord=5 GPU empty mismatch n={n} p={p} inb={inb}");
+                assert_eq!(r5.level1_covers, g5.level1_covers, "ord=5 GPU l1_covers mismatch n={n} p={p} inb={inb}");
+                assert_eq!(r5.l1_hash, g5.l1_hash, "ord=5 GPU l1_hash mismatch n={n} p={p} inb={inb}");
+                assert!(g5.gpu_items > 0, "expected GPU dispatch on n={n} p={p} gpu_rem={g_rem}");
+            }
+
+            if inb {
+                for s in &r5.survivors {
+                    assert!(
+                        sum_v2(s) < e,
+                        "inb_prod=true must reject sum v_2 >= {e} for p={p}, got {:?}",
+                        s
+                    );
+                }
+            }
+
+            // Exact survivor orbit-set equality between ord=0 and ord=5 (when neither hit max_survivors)
+            if r0.survivors.len() < cfg.max_survivors && r5.survivors.len() < cfg.max_survivors {
+                let orbs0: BTreeSet<Vec<u32>> = r0
+                    .survivors
+                    .iter()
+                    .map(|s| canonical_orbit_key(s, q_fin))
+                    .collect();
+                let orbs5: BTreeSet<Vec<u32>> = r5
+                    .survivors
+                    .iter()
+                    .map(|s| canonical_orbit_key(s, q_fin))
+                    .collect();
+                assert_eq!(
+                    orbs0, orbs5,
+                    "survivor orbit-set mismatch between ord=0 and ord=5 for n={n} p={p} inb={inb}"
+                );
+            }
+        }
+
+        // 3. EMPTY closure + bit-exact CPU/GPU parity on p = 128 (2^7) and p = 256 (2^8) at k = 12 (n = 11):
+        for &(p, g_rem) in &[(128u32, 5usize), (256u32, 5usize)] {
+            let cfg = SolveConfig {
+                n: 11,
+                p,
+                steps: vec![2, 2, 3],
+                use_ext: true,
+                threads: 4,
+                max_survivors: 1,
+                timeout: None,
+                split_depth: 2,
+            };
+            let f5 = solve_prime_with_full_opts(&cfg, fast_opts(5, true, true, 0, None));
+            assert!(f5.empty, "k=12 p={p} [2,2,3] --inb-prod must close EMPTY");
+            // Verify ord=4 agrees on l1_covers and EMPTY
+            let f4 = solve_prime_with_full_opts(&cfg, fast_opts(4, true, true, 0, None));
+            assert!(f4.empty, "k=12 p={p} ord=4 must close EMPTY");
+            assert_eq!(f4.level1_covers, f5.level1_covers, "k=12 p={p} ord=4 vs ord=5 l1_covers mismatch");
+            // Verify ref-cpu matches fast-cpu bit-exactly on p=128 (and on a shard of p=256)
+            if p == 128 {
+                let r5 = solve_prime_with_full_opts(&cfg, ref_opts(5, true, true));
+                assert!(r5.empty);
+                assert_eq!(r5.level1_covers, f5.level1_covers, "k=12 p=128 ref vs fast l1_covers mismatch");
+                assert_eq!(r5.l1_hash, f5.l1_hash, "k=12 p=128 ref vs fast l1_hash mismatch");
+            } else {
+                let mut ref_sh = ref_opts(5, true, true);
+                ref_sh.shard = Some((0, 32));
+                let mut fast_sh = fast_opts(5, true, true, 0, None);
+                fast_sh.shard = Some((0, 32));
+                let rs = solve_prime_with_full_opts(&cfg, ref_sh);
+                let fs = solve_prime_with_full_opts(&cfg, fast_sh);
+                assert_eq!(rs.empty, fs.empty);
+                assert_eq!(rs.level1_covers, fs.level1_covers, "k=12 p=256 shard 0/32 ref vs fast l1_covers mismatch");
+                assert_eq!(rs.l1_hash, fs.l1_hash, "k=12 p=256 shard 0/32 ref vs fast l1_hash mismatch");
+            }
+            #[cfg(any(target_os = "macos", feature = "cuda"))]
+            {
+                let g5 = solve_prime_with_full_opts(&cfg, fast_opts(5, true, true, 1, Some(g_rem)));
+                assert!(g5.empty, "k=12 p={p} GPU must close EMPTY");
+                assert_eq!(f5.level1_covers, g5.level1_covers, "k=12 p={p} CPU vs GPU l1_covers mismatch");
+                assert_eq!(f5.l1_hash, g5.l1_hash, "k=12 p={p} CPU vs GPU l1_hash mismatch");
+                assert!(g5.gpu_items > 0, "expected GPU dispatch on k=12 p={p}");
+            }
+        }
     }
 }
