@@ -1,8 +1,12 @@
 fn main() {
     println!("cargo:rerun-if-changed=metal/metal_bridge.m");
     println!("cargo:rerun-if-changed=metal/cover_dfs.metal");
+    println!("cargo:rerun-if-changed=metal/hybrid_bridge.m");
+    println!("cargo:rerun-if-changed=metal/hybrid_dfs.metal");
     println!("cargo:rerun-if-changed=cuda/cuda_bridge.cu");
     println!("cargo:rerun-if-changed=cuda/cover_dfs.cu");
+    println!("cargo:rerun-if-changed=cuda/hybrid_cuda_bridge.cu");
+    println!("cargo:rerun-if-changed=cuda/hybrid_dfs.cu");
     println!("cargo:rerun-if-env-changed=LR_CUDA_ARCH");
     println!("cargo:rerun-if-env-changed=LR_CUDA_JOBS");
     println!("cargo:rerun-if-env-changed=LR_CUDA_PTXAS_V");
@@ -123,6 +127,12 @@ fn main() {
             src: cuda_dir.join("cuda_bridge.cu"),
             obj: tu_dir.join(format!("cuda_bridge.{obj_ext}")),
             defines: vec!["-DLR_CUDA_BRIDGE_ONLY=1".to_string()],
+        });
+        jobs.push(CompileJob {
+            name: "hybrid_cuda_bridge".to_string(),
+            src: cuda_dir.join("hybrid_cuda_bridge.cu"),
+            obj: tu_dir.join(format!("hybrid_cuda_bridge.{obj_ext}")),
+            defines: Vec::new(),
         });
 
         let max_jobs: usize = std::env::var("LR_CUDA_JOBS")
@@ -310,8 +320,36 @@ fn main() {
             .expect("failed to execute ar");
         assert!(ar_status.success(), "ar failed creating liblr_metal.a");
 
+        let hybrid_obj_path = format!("{out_dir}/hybrid_bridge.o");
+        let hybrid_lib_path = format!("{out_dir}/liblr_hybrid_metal.a");
+        let mut hcmd = std::process::Command::new("clang");
+        if target_arch == "x86_64" {
+            hcmd.args(["-arch", "x86_64"]);
+        }
+        let hstatus = hcmd
+            .args([
+                "-O3",
+                "-fobjc-arc",
+                "-Wall",
+                "-Wextra",
+                "-c",
+                "metal/hybrid_bridge.m",
+                "-o",
+                &hybrid_obj_path,
+            ])
+            .status()
+            .expect("failed to execute clang for metal/hybrid_bridge.m");
+        assert!(hstatus.success(), "clang failed compiling metal/hybrid_bridge.m");
+
+        let har_status = std::process::Command::new("ar")
+            .args(["rcs", &hybrid_lib_path, &hybrid_obj_path])
+            .status()
+            .expect("failed to execute ar for liblr_hybrid_metal.a");
+        assert!(har_status.success(), "ar failed creating liblr_hybrid_metal.a");
+
         println!("cargo:rustc-link-search=native={out_dir}");
         println!("cargo:rustc-link-lib=static=lr_metal");
+        println!("cargo:rustc-link-lib=static=lr_hybrid_metal");
         println!("cargo:rustc-link-lib=framework=Metal");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }

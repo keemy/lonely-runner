@@ -135,6 +135,156 @@ fn is_prime(d: u32) -> bool {
     true
 }
 
+/// Concrete-`Q` entry for `k = 20` (`n = 19`) from `LonelyRunner/Sieve/ConcreteQCertsK20.lean`
+/// (`ideas/RESULTS_bt1_concrete_q0.md` §4): all 124 primes `p ∈ [23, 743]` close both `d = 4`
+/// and `d = 5` at `Q = L * p` with `v_2(L) <= 3`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ConcreteQEntry {
+    p: u32,
+    l_mult: u32,
+    v2_l: u32,
+    q: u32,
+}
+
+/// Complete `k = 20` (`n = 19`) concrete-`Q` floor + transition table (`p ∈ [23, 331]`).
+/// Every prime `p ∈ [337, 743]` (all 65 consecutive primes) closes at `L = 1, v_2(L) = 0, Q = p`.
+const K20_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (23, 24),
+    (29, 24),
+    (31, 12),
+    (37, 8),
+    (41, 12),
+    (43, 12),
+    (47, 8),
+    (53, 8),
+    (59, 8),
+    (61, 8),
+    (67, 8),
+    (71, 8),
+    (73, 4),
+    (79, 4),
+    (83, 4),
+    (89, 4),
+    (97, 4),
+    (101, 4),
+    (103, 4),
+    (107, 4),
+    (109, 4),
+    (113, 4),
+    (127, 2),
+    (131, 4),
+    (137, 2),
+    (139, 2),
+    (149, 2),
+    (151, 4),
+    (157, 2),
+    (163, 2),
+    (167, 2),
+    (173, 2),
+    (179, 2),
+    (181, 2),
+    (191, 2),
+    (193, 2),
+    (197, 2),
+    (199, 2),
+    (211, 2),
+    (223, 2),
+    (227, 2),
+    (229, 2),
+    (233, 2),
+    (239, 2),
+    (241, 2),
+    (251, 2),
+    (257, 1),
+    (263, 2),
+    (269, 1),
+    (271, 2),
+    (277, 2),
+    (281, 2),
+    (283, 2),
+    (293, 2),
+    (307, 1),
+    (311, 2),
+    (313, 2),
+    (317, 1),
+    (331, 2),
+];
+
+/// Looks up the verified `k = 20` (`n = 19`) concrete-`Q` schedule entry (`v_2(L) <= 3`)
+/// for any prime `p ∈ [23, 743]`.
+fn k20_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 23 || p > 743 {
+        return None;
+    }
+    if p >= 337 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K20_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K20_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
+/// Default unconditional tight-orbit threshold `Q0(n, p)`:
+/// - `k = 19` (`n = 18`, prime `k`): `Q0 = 325` (`18^2 + 1`).
+/// - `k = 20` (`n = 19`): concrete-`Q` (`Q = L * p`, `v_2(L) <= 3`) for all pure-dyadic primes
+///   `p ∈ [37, 743] \ {41, 43}`, plus verified pure-dyadic `2^e * p` thresholds for the five
+///   `3 | L` floor primes (`23 -> 736`, `29 -> 464`, `31 -> 248`, `41 -> 656`, `43 -> 688`),
+///   falling back to asymptotic `Q0 = 1901` otherwise (mirroring `lr_tree_pure.rs`).
+/// - `k = 21` (`n = 20`): `Q0 = 2311`.
+/// - `k = 18` (`n = 17`): Silver's `Tight_17(336) = 336`.
+/// - Other prime `k = n + 1`: `n^2 + 1`.
+/// - Other composite `k = n + 1`: `n * (n + 1) + 1`.
+fn default_q0(n: usize, p: u32) -> u32 {
+    let n32 = n as u32;
+    match n {
+        17 => 336,
+        18 => 325, // k = 19: n^2 + 1 = 325
+        19 => {
+            // k = 20: pure-dyadic concrete-Q schedule matching ConcreteQCertsK20 + lr_tree_pure
+            if p >= 337 && is_prime(p) {
+                return p;
+            }
+            match p {
+                23 => 736, // 32 * 23 (ConcreteQCertsK20 uses 24 * 23 = 552)
+                29 => 464, // 16 * 29 (ConcreteQCertsK20 uses 24 * 29 = 696)
+                31 => 248, //  8 * 31 (ConcreteQCertsK20 uses 12 * 31 = 372)
+                41 => 656, // 16 * 41 (ConcreteQCertsK20 uses 12 * 41 = 492)
+                43 => 688, // 16 * 43 (ConcreteQCertsK20 uses 12 * 43 = 516)
+                _ => {
+                    if let Some(entry) = k20_concrete_q_entry(p) {
+                        if entry.l_mult == (1u32 << entry.v2_l) {
+                            return entry.q;
+                        }
+                    }
+                    1901
+                }
+            }
+        }
+        20 => 2311, // k = 21: Q0 = 2311
+        _ => {
+            if is_prime(n32 + 1) {
+                n32 * n32 + 1
+            } else {
+                n32 * (n32 + 1) + 1
+            }
+        }
+    }
+}
+
 /// Compact fixed-width bitmask trait, monomorphized to `u128` for `h <= 128` (`p <= 257`)
 /// and `[u64; 4]` for `128 < h <= 256` (`p <= 513`).
 trait BitMask: Copy + Eq + Default + Send + Sync {
@@ -3997,6 +4147,1001 @@ fn run_tree_half(
 }
 
 // ============================================================================
+// Breakthrough B5: Purpose-Built GPU cov2 Minimal-Cover DFS + Streaming Census Lift
+// ============================================================================
+
+#[cfg(any(target_os = "macos", feature = "cuda"))]
+mod gpu_b5 {
+    use super::*;
+    use std::collections::HashMap;
+    use std::ffi::{CStr, CString};
+    use std::os::raw::{c_char, c_int, c_void};
+
+    #[cfg(all(target_os = "macos", not(feature = "cuda")))]
+    const HYBRID_MSL_SOURCE: &str = include_str!("../../metal/hybrid_dfs.metal");
+    #[cfg(feature = "cuda")]
+    const HYBRID_MSL_SOURCE: &str = "";
+
+    const CTRL_CENSUS_CNT: usize = 1;
+    const CTRL_TREE_CNT: usize = 2;
+    const CTRL_OV_CNT: usize = 3;
+    const CTRL_FALLBACK_CNT: usize = 4;
+    const CTRL_TRUNCATED: usize = 5;
+    const CTRL_LIFT_CLOSED: usize = 7;
+    const CTRL_LIFT_E1_KILLED: usize = 8;
+    const CTRL_LIFT_E2_KILLED: usize = 9;
+    const CTRL_LIFT_E3_KILLED: usize = 10;
+
+    const HARD_MAX_BUF: u32 = 4_194_304;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    pub struct HybridGpuParams {
+        pub n: u32,
+        pub p: u32,
+        pub m: u32,
+        pub nw: u32,
+        pub l_len: u32,
+        pub s0: u32,
+        pub max_e: u32,
+        pub q0: u32,
+        pub strict_parity: u32,
+        pub use_wgain: u32,
+        pub num_rho: u32,
+        pub max_l_stride: u32,
+        pub max_cov_deg: u32,
+        pub num_items: u32,
+        pub step_budget: u32,
+        pub max_census: u32,
+        pub max_tree: u32,
+        pub max_overflow: u32,
+        pub max_fallback: u32,
+        pub tail_mask: u32,
+        pub last_w: u32,
+        pub _pad0: u32,
+        pub _pad1: u32,
+        pub _pad2: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    pub struct HybridWorkItem {
+        pub cov: [u32; 8],
+        pub cov2: [u32; 8],
+        pub cand: [u32; 8],
+        pub chosen_log: [u8; 24],
+        pub rho: u16,
+        pub sigma: u16,
+        pub o5_id: u16,
+        pub depth: u16,
+        pub branch_t: u16,
+        pub _pad: u16,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    pub struct HybridLeaf {
+        pub vals: [u16; 24],
+        pub len: u16,
+        pub flags: u16,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct HybridSgStats {
+        pub cover_nodes: u64,
+        pub l1_covers: u64,
+        pub census_covers: u64,
+        pub census_e1_fast_killed: u64,
+        pub tree_covers: u64,
+        pub l1_hash_lo: u64,
+        pub l1_hash_hi: u64,
+        pub size_hist: [u64; 25],
+    }
+
+    unsafe extern "C" {
+        fn lr_hybrid_gpu_init(
+            msl_source: *const c_char,
+            nw: u32,
+            hankel_win: *const u32,
+            hankel_win_len: usize,
+            exp_tbl: *const u16,
+            exp_tbl_len: usize,
+            l_list: *const u16,
+            l_list_len: usize,
+            r_less_log: *const u16,
+            r_less_log_len: usize,
+            root_rank_log: *const u16,
+            root_rank_log_len: usize,
+            rank1_log: *const u8,
+            rank1_log_len: usize,
+            s_less_log: *const u16,
+            s_less_log_len: usize,
+            rank2_log: *const u8,
+            rank2_log_len: usize,
+            t_less_log: *const u16,
+            t_less_log_len: usize,
+            e1_cov0_log: *const u32,
+            e1_cov0_len: usize,
+            e1_cov1_log: *const u32,
+            e1_cov1_len: usize,
+            inv_deg_u16: *const u16,
+            inv_deg_len: usize,
+            wshift_cost: *const u32,
+            wshift_cost_len: usize,
+            err_buf: *mut c_char,
+            err_len: usize,
+            dev_name_out: *mut c_char,
+            dev_name_len: usize,
+        ) -> *mut c_void;
+
+        fn lr_hybrid_gpu_run_batch(
+            ctx: *mut c_void,
+            params: *const HybridGpuParams,
+            items: *const HybridWorkItem,
+            num_items: u32,
+            stats_out: *mut HybridSgStats,
+            ctrl_out: *mut u32,
+            tree_ptr_out: *mut *const HybridLeaf,
+            fallback_ptr_out: *mut *const HybridLeaf,
+            ov_ptr_out: *mut *const HybridWorkItem,
+            gpu_ms_out: *mut f64,
+            err_buf: *mut c_char,
+            err_len: usize,
+        ) -> c_int;
+
+        fn lr_hybrid_gpu_free(ctx: *mut c_void);
+    }
+
+    /// Discrete-log Hankel tables (`<= 8 KB` hot tables) verified exhaustively against `PrimeTables`.
+    pub(super) struct HybridLogcTables {
+        pub m: usize,
+        pub nw: usize,
+        pub exp_tbl: Vec<u16>,
+        pub log_tbl: Vec<u16>,
+        pub l_list: Vec<u16>,
+        pub hankel_win: Vec<u32>,
+        pub r_less_log: Vec<u16>,
+        pub root_rank_log: Vec<u16>,
+        pub rank1_log: Vec<u8>,
+        pub s_less_log: Vec<u16>,
+        pub rank2_log: Vec<u8>,
+        pub t_less_log: Vec<u16>,
+        pub o5_map: HashMap<(u16, u16), u16>,
+        pub e1_cov0_log: Vec<u32>,
+        pub e1_cov1_log: Vec<u32>,
+        pub wshift_cost: Vec<u32>,
+        pub num_rho: usize,
+        pub max_l_stride: usize,
+        pub tail_mask: u32,
+        pub last_w: u32,
+    }
+
+    fn mod_pow(mut base: u64, mut exp: u64, modulus: u64) -> u64 {
+        let mut res = 1u64;
+        base %= modulus;
+        while exp > 0 {
+            if (exp & 1) != 0 {
+                res = (res * base) % modulus;
+            }
+            base = (base * base) % modulus;
+            exp >>= 1;
+        }
+        res
+    }
+
+    fn primitive_root_prime(p: u32) -> u32 {
+        if p == 3 {
+            return 2;
+        }
+        let phi = p - 1;
+        let mut factors = Vec::new();
+        let mut rem = phi;
+        let mut d = 2u32;
+        while d * d <= rem {
+            if rem % d == 0 {
+                factors.push(d);
+                while rem % d == 0 {
+                    rem /= d;
+                }
+            }
+            d += 1;
+        }
+        if rem > 1 {
+            factors.push(rem);
+        }
+        for g in 2..p {
+            let mut ok = true;
+            for &q in &factors {
+                if mod_pow(g as u64, (phi / q) as u64, p as u64) == 1 {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                return g;
+            }
+        }
+        unreachable!("prime p={p} always has a primitive root");
+    }
+
+    pub(super) fn build_logc_tables<M: BitMask>(
+        tbl: &PrimeTables<M>,
+        tasks: &[CoverTask<M>],
+    ) -> Result<HybridLogcTables, String> {
+        let p = tbl.p;
+        let m = tbl.h;
+        if m == 0 || m > 256 {
+            return Err(format!("m={m} out of GPU range 1..=256"));
+        }
+        let nw: usize = if m <= 128 { 4 } else { 8 };
+        let g = primitive_root_prime(p) as u64;
+        let p64 = p as u64;
+
+        let mut exp_tbl = vec![0u16; m];
+        let mut log_tbl = vec![u16::MAX; m + 1];
+        let mut cur = 1u64;
+        for i in 0..m {
+            let v = fold_mod(cur, p64) as usize;
+            if v == 0 || v > m || log_tbl[v] != u16::MAX {
+                return Err(format!("discrete-log bijection failed for p={p}"));
+            }
+            exp_tbl[i] = v as u16;
+            log_tbl[v] = i as u16;
+            cur = (cur * g) % p64;
+        }
+        assert_eq!(exp_tbl[0], 1);
+        assert_eq!(log_tbl[1], 0);
+
+        // L = { log[x] : x in coverers[0] (i.e. x covers t = 1) }
+        let mut l_list: Vec<u16> = tbl.coverers[0]
+            .iter()
+            .map(|&v| log_tbl[v as usize])
+            .collect();
+        l_list.sort_unstable();
+        let l_len = l_list.len();
+        if l_len >= 255 {
+            return Err(format!("|L|={l_len} exceeds u8 rank sentinel"));
+        }
+
+        // Build periodic bit-row R[0 .. m + 32*nw + 32) and 32-bit Hankel window table
+        let mut in_l = vec![false; m];
+        for &l in &l_list {
+            in_l[l as usize] = true;
+        }
+        let win_len = m + 32 * nw;
+        let mut hankel_win = vec![0u32; win_len];
+        for o in 0..win_len {
+            let mut w = 0u32;
+            for b in 0..32 {
+                if in_l[(o + b) % m] {
+                    w |= 1u32 << b;
+                }
+            }
+            hankel_win[o] = w;
+        }
+
+        let last_w = ((m - 1) >> 5) as u32;
+        let tail_rem = m & 31;
+        let tail_mask: u32 = if tail_rem == 0 {
+            u32::MAX
+        } else {
+            (1u32 << tail_rem) - 1
+        };
+
+        // Exhaustive verification of Hankel identity against PrimeTables::cov & time_cands!
+        for i in 0..m {
+            let raw_v = (exp_tbl[i] - 1) as usize;
+            for j in 0..m {
+                let raw_t = (exp_tbl[j] - 1) as usize;
+                let w = j >> 5;
+                let mut word = hankel_win[i + (w << 5)];
+                if (w as u32) == last_w {
+                    word &= tail_mask;
+                }
+                let got = ((word >> (j & 31)) & 1) != 0;
+                if got != tbl.cov[raw_v].get_bit(raw_t) || got != tbl.time_cands[raw_t].get_bit(raw_v)
+                {
+                    return Err(format!("Hankel verification failed at p={p} i={i} j={j}"));
+                }
+            }
+        }
+
+        // O3/O4 tables in log coordinates
+        let num_rho = if tbl.root_t0 != usize::MAX {
+            tbl.coverers[tbl.root_t0].len()
+        } else {
+            0
+        };
+        let mut r_less_log = Vec::with_capacity(num_rho);
+        if tbl.root_t0 != usize::MAX {
+            for &v16 in &tbl.coverers[tbl.root_t0] {
+                r_less_log.push(log_tbl[v16 as usize]);
+            }
+        }
+        let mut root_rank_log = vec![u16::MAX; m];
+        for li in 0..m {
+            root_rank_log[li] = tbl.root_rank[(exp_tbl[li] - 1) as usize];
+        }
+
+        let max_l_stride = l_len.max(1);
+        let mut rank1_log = vec![0xFFu8; num_rho.max(1) * m];
+        let mut s_less_log = vec![0u16; num_rho.max(1) * max_l_stride];
+        for rho in 0..num_rho {
+            let rk1 = &tbl.rank1[rho];
+            for li in 0..m {
+                let r = rk1[(exp_tbl[li] - 1) as usize];
+                rank1_log[rho * m + li] = if r == u16::MAX { 0xFFu8 } else { r as u8 };
+            }
+            let t1 = tbl.tau1_time[rho];
+            if t1 != usize::MAX {
+                for (k, &v16) in tbl.coverers[t1].iter().enumerate() {
+                    s_less_log[rho * max_l_stride + k] = log_tbl[v16 as usize];
+                }
+            }
+        }
+
+        // O5 rank2_log / t_less_log indexed by sequential o5_id for every distinct (rho, sigma) in tasks
+        let mut o5_map: HashMap<(u16, u16), u16> = HashMap::new();
+        let mut o5_pairs: Vec<(u16, u16)> = Vec::new();
+        for t in tasks {
+            if t.rho != u16::MAX && t.sigma != u16::MAX {
+                let key = (t.rho, t.sigma);
+                if !o5_map.contains_key(&key) {
+                    let id = o5_pairs.len() as u16;
+                    o5_map.insert(key, id);
+                    o5_pairs.push(key);
+                }
+            }
+        }
+        let num_o5 = o5_pairs.len().max(1);
+        let mut rank2_log = vec![0xFFu8; num_o5 * m];
+        let mut t_less_log = vec![0u16; num_o5 * max_l_stride];
+        let mut o5_tmp = O5Cache::new(m);
+        for (id, &(rho, sigma)) in o5_pairs.iter().enumerate() {
+            o5_tmp.ensure_o5(tbl, rho, sigma);
+            for li in 0..m {
+                let r = o5_tmp.o5_rank2[(exp_tbl[li] - 1) as usize];
+                rank2_log[id * m + li] = if r == u16::MAX { 0xFFu8 } else { r as u8 };
+            }
+            if o5_tmp.o5_t2 != usize::MAX {
+                for (k, &v16) in tbl.coverers[o5_tmp.o5_t2].iter().enumerate() {
+                    t_less_log[id * max_l_stride + k] = log_tbl[v16 as usize];
+                }
+            }
+        }
+
+        // e = 1 odd-time coverage bitmasks indexed by log-speed `li` (raw odd-time bits 0..m)
+        let mut e1_cov0_log = vec![0u32; m * nw];
+        let mut e1_cov1_log = vec![0u32; m * nw];
+        for li in 0..m {
+            let raw_xi = (exp_tbl[li] - 1) as usize;
+            let m0 = tbl.e1_cov0[raw_xi];
+            let m1 = tbl.e1_cov1[raw_xi];
+            for ti in 0..m {
+                let w = ti >> 5;
+                let bit = 1u32 << (ti & 31);
+                if m0.get_bit(ti) {
+                    e1_cov0_log[li * nw + w] |= bit;
+                }
+                if m1.get_bit(ti) {
+                    e1_cov1_log[li * nw + w] |= bit;
+                }
+            }
+        }
+
+        let mut wshift_cost = Vec::with_capacity(121);
+        for a in 0..11 {
+            for tz in 0..11 {
+                wshift_cost.push(tbl.wshift.cost[a][tz]);
+            }
+        }
+
+        Ok(HybridLogcTables {
+            m,
+            nw,
+            exp_tbl,
+            log_tbl,
+            l_list,
+            hankel_win,
+            r_less_log,
+            root_rank_log,
+            rank1_log,
+            s_less_log,
+            rank2_log,
+            t_less_log,
+            o5_map,
+            e1_cov0_log,
+            e1_cov1_log,
+            wshift_cost,
+            num_rho,
+            max_l_stride,
+            tail_mask,
+            last_w,
+        })
+    }
+
+    fn permute_raw_mask_to_log<M: BitMask>(raw_mask: M, log_tbl: &[u16]) -> [u32; 8] {
+        let mut out = [0u32; 8];
+        raw_mask.for_each_bit(|raw_i| {
+            let li = log_tbl[raw_i + 1] as usize;
+            out[li >> 5] |= 1u32 << (li & 31);
+        });
+        out
+    }
+
+    pub(super) struct HybridGpuCtx {
+        raw: *mut c_void,
+        pub dev_name: String,
+    }
+
+    impl HybridGpuCtx {
+        pub(super) fn new<M: BitMask>(
+            tbl: &PrimeTables<M>,
+            lt: &HybridLogcTables,
+        ) -> Result<Self, String> {
+            let msl_c = CString::new(HYBRID_MSL_SOURCE).map_err(|e| e.to_string())?;
+            let mut err_buf = vec![0u8; 2048];
+            let mut dev_buf = vec![0u8; 128];
+            let ptr = unsafe {
+                lr_hybrid_gpu_init(
+                    msl_c.as_ptr(),
+                    lt.nw as u32,
+                    lt.hankel_win.as_ptr(),
+                    lt.hankel_win.len(),
+                    lt.exp_tbl.as_ptr(),
+                    lt.exp_tbl.len(),
+                    lt.l_list.as_ptr(),
+                    lt.l_list.len(),
+                    lt.r_less_log.as_ptr(),
+                    lt.r_less_log.len(),
+                    lt.root_rank_log.as_ptr(),
+                    lt.root_rank_log.len(),
+                    lt.rank1_log.as_ptr(),
+                    lt.rank1_log.len(),
+                    lt.s_less_log.as_ptr(),
+                    lt.s_less_log.len(),
+                    lt.rank2_log.as_ptr(),
+                    lt.rank2_log.len(),
+                    lt.t_less_log.as_ptr(),
+                    lt.t_less_log.len(),
+                    lt.e1_cov0_log.as_ptr(),
+                    lt.e1_cov0_log.len(),
+                    lt.e1_cov1_log.as_ptr(),
+                    lt.e1_cov1_log.len(),
+                    tbl.inv_deg_u16.as_ptr(),
+                    tbl.inv_deg_u16.len(),
+                    lt.wshift_cost.as_ptr(),
+                    lt.wshift_cost.len(),
+                    err_buf.as_mut_ptr() as *mut c_char,
+                    err_buf.len(),
+                    dev_buf.as_mut_ptr() as *mut c_char,
+                    dev_buf.len(),
+                )
+            };
+            if ptr.is_null() {
+                let msg = unsafe { CStr::from_ptr(err_buf.as_ptr() as *const c_char) }
+                    .to_string_lossy()
+                    .into_owned();
+                return Err(msg);
+            }
+            let dev_name = unsafe { CStr::from_ptr(dev_buf.as_ptr() as *const c_char) }
+                .to_string_lossy()
+                .into_owned();
+            Ok(Self { raw: ptr, dev_name })
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn run_batch_zero_drop<M: BitMask>(
+            &self,
+            base_params: HybridGpuParams,
+            items: &[HybridWorkItem],
+            tbl: &PrimeTables<M>,
+            cfg: &LiftCfg,
+            threads: usize,
+            deadline: Option<Instant>,
+            timed_out: &AtomicBool,
+            found_survivor: &AtomicBool,
+            agg_stats: &mut HybridSgStats,
+            total_gpu_ms: &mut f64,
+            total_lift_closed: &mut u64,
+            total_lift_e1: &mut u64,
+            total_lift_e2: &mut u64,
+            total_lift_e3: &mut u64,
+            total_fallback: &mut u64,
+            saw_tight: &mut bool,
+            example_survivor: &mut Option<Vec<u32>>,
+            tree_roots: &mut Vec<NodeKey>,
+            next_queue: &mut Vec<HybridWorkItem>,
+        ) -> Result<(), String> {
+            if items.is_empty()
+                || found_survivor.load(Ordering::Relaxed)
+                || timed_out.load(Ordering::Relaxed)
+            {
+                return Ok(());
+            }
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    timed_out.store(true, Ordering::Relaxed);
+                    return Ok(());
+                }
+            }
+
+            let mut params = base_params;
+            params.num_items = items.len() as u32;
+            let mut stats = HybridSgStats::default();
+            let mut ctrl = [0u32; 16];
+            let mut tree_ptr: *const HybridLeaf = std::ptr::null();
+            let mut fb_ptr: *const HybridLeaf = std::ptr::null();
+            let mut ov_ptr: *const HybridWorkItem = std::ptr::null();
+            let mut gpu_ms = 0.0f64;
+            let mut err_buf = vec![0u8; 1024];
+
+            let rc = unsafe {
+                lr_hybrid_gpu_run_batch(
+                    self.raw,
+                    &params,
+                    items.as_ptr(),
+                    items.len() as u32,
+                    &mut stats,
+                    ctrl.as_mut_ptr(),
+                    &mut tree_ptr,
+                    &mut fb_ptr,
+                    &mut ov_ptr,
+                    &mut gpu_ms,
+                    err_buf.as_mut_ptr() as *mut c_char,
+                    err_buf.len(),
+                )
+            };
+            if rc != 0 {
+                let msg = unsafe { CStr::from_ptr(err_buf.as_ptr() as *const c_char) }
+                    .to_string_lossy()
+                    .into_owned();
+                return Err(msg);
+            }
+            *total_gpu_ms += gpu_ms;
+
+            // Zero-drop truncation recovery: discard partial stats and halve batch (or double caps)
+            if ctrl[CTRL_TRUNCATED] != 0
+                || ctrl[CTRL_CENSUS_CNT] > params.max_census
+                || ctrl[CTRL_TREE_CNT] > params.max_tree
+                || ctrl[CTRL_OV_CNT] > params.max_overflow
+                || ctrl[CTRL_FALLBACK_CNT] > params.max_fallback
+            {
+                if items.len() >= 2 {
+                    let mid = items.len() / 2;
+                    self.run_batch_zero_drop(
+                        base_params,
+                        &items[..mid],
+                        tbl,
+                        cfg,
+                        threads,
+                        deadline,
+                        timed_out,
+                        found_survivor,
+                        agg_stats,
+                        total_gpu_ms,
+                        total_lift_closed,
+                        total_lift_e1,
+                        total_lift_e2,
+                        total_lift_e3,
+                        total_fallback,
+                        saw_tight,
+                        example_survivor,
+                        tree_roots,
+                        next_queue,
+                    )?;
+                    self.run_batch_zero_drop(
+                        base_params,
+                        &items[mid..],
+                        tbl,
+                        cfg,
+                        threads,
+                        deadline,
+                        timed_out,
+                        found_survivor,
+                        agg_stats,
+                        total_gpu_ms,
+                        total_lift_closed,
+                        total_lift_e1,
+                        total_lift_e2,
+                        total_lift_e3,
+                        total_fallback,
+                        saw_tight,
+                        example_survivor,
+                        tree_roots,
+                        next_queue,
+                    )?;
+                    return Ok(());
+                } else {
+                    let mut grown = base_params;
+                    grown.max_census = (grown.max_census.saturating_mul(2)).min(HARD_MAX_BUF);
+                    grown.max_tree = (grown.max_tree.saturating_mul(2)).min(HARD_MAX_BUF);
+                    grown.max_overflow = (grown.max_overflow.saturating_mul(2)).min(HARD_MAX_BUF);
+                    grown.max_fallback = (grown.max_fallback.saturating_mul(2)).min(HARD_MAX_BUF);
+                    grown.step_budget = (grown.step_budget / 2).max(16);
+                    if grown.max_census == base_params.max_census
+                        && grown.max_tree == base_params.max_tree
+                        && grown.step_budget == base_params.step_budget
+                    {
+                        return Err(format!(
+                            "GPU batch exceeded HARD_MAX_BUF ({HARD_MAX_BUF}): ctrl={ctrl:?}"
+                        ));
+                    }
+                    return self.run_batch_zero_drop(
+                        grown,
+                        items,
+                        tbl,
+                        cfg,
+                        threads,
+                        deadline,
+                        timed_out,
+                        found_survivor,
+                        agg_stats,
+                        total_gpu_ms,
+                        total_lift_closed,
+                        total_lift_e1,
+                        total_lift_e2,
+                        total_lift_e3,
+                        total_fallback,
+                        saw_tight,
+                        example_survivor,
+                        tree_roots,
+                        next_queue,
+                    );
+                }
+            }
+
+            // Batch succeeded losslessly: merge stats!
+            agg_stats.cover_nodes += stats.cover_nodes;
+            agg_stats.l1_covers += stats.l1_covers;
+            agg_stats.census_covers += stats.census_covers;
+            agg_stats.census_e1_fast_killed += stats.census_e1_fast_killed;
+            agg_stats.tree_covers += stats.tree_covers;
+            let cur_h = ((agg_stats.l1_hash_hi as u128) << 64) | (agg_stats.l1_hash_lo as u128);
+            let add_h = ((stats.l1_hash_hi as u128) << 64) | (stats.l1_hash_lo as u128);
+            let new_h = cur_h.wrapping_add(add_h);
+            agg_stats.l1_hash_lo = new_h as u64;
+            agg_stats.l1_hash_hi = (new_h >> 64) as u64;
+            for k in 0..25 {
+                agg_stats.size_hist[k] += stats.size_hist[k];
+            }
+            *total_lift_closed += ctrl[CTRL_LIFT_CLOSED] as u64;
+            *total_lift_e1 += ctrl[CTRL_LIFT_E1_KILLED] as u64;
+            *total_lift_e2 += ctrl[CTRL_LIFT_E2_KILLED] as u64;
+            *total_lift_e3 += ctrl[CTRL_LIFT_E3_KILLED] as u64;
+
+            // Collect tree-half covers (|C| <= s0)
+            let tree_cnt = ctrl[CTRL_TREE_CNT] as usize;
+            if tree_cnt > 0 && !tree_ptr.is_null() {
+                let slice = unsafe { std::slice::from_raw_parts(tree_ptr, tree_cnt) };
+                tree_roots.reserve(tree_cnt);
+                for lf in slice {
+                    let len = lf.len as usize;
+                    let mut vals = [0u32; MAX_N];
+                    for i in 0..len {
+                        vals[i] = lf.vals[i] as u32;
+                    }
+                    tree_roots.push(NodeKey {
+                        len: len as u8,
+                        vals,
+                    });
+                }
+            }
+
+            // Collect overflow work items
+            let ov_cnt = ctrl[CTRL_OV_CNT] as usize;
+            if ov_cnt > 0 && !ov_ptr.is_null() {
+                let slice = unsafe { std::slice::from_raw_parts(ov_ptr, ov_cnt) };
+                next_queue.extend_from_slice(slice);
+            }
+
+            // Resolve CPU fallback census covers (tight orbits + deep e >= 3 survivors)
+            let fb_cnt = ctrl[CTRL_FALLBACK_CNT] as usize;
+            *total_fallback += fb_cnt as u64;
+            if fb_cnt > 0 && !fb_ptr.is_null() {
+                let fb_slice = unsafe { std::slice::from_raw_parts(fb_ptr, fb_cnt) };
+                if fb_cnt <= 32 || threads <= 1 {
+                    let mut clauses_e1 = Vec::with_capacity(tbl.h);
+                    let mut clauses_stack = vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1];
+                    let mut pos_arr = [0u32; 256];
+                    let mut neg_arr = [0u32; 256];
+                    let mut c_buf = [0u32; MAX_N];
+                    for lf in fb_slice {
+                        if found_survivor.load(Ordering::Relaxed)
+                            || timed_out.load(Ordering::Relaxed)
+                        {
+                            break;
+                        }
+                        let len = lf.len as usize;
+                        for i in 0..len {
+                            c_buf[i] = lf.vals[i] as u32;
+                        }
+                        let out = close_census_cover(
+                            tbl,
+                            cfg,
+                            &c_buf[..len],
+                            &mut clauses_e1,
+                            &mut clauses_stack,
+                            &mut pos_arr,
+                            &mut neg_arr,
+                            saw_tight,
+                            example_survivor,
+                            deadline,
+                            timed_out,
+                        );
+                        if out == LiftOutcome::NonTightSurvivor {
+                            found_survivor.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
+                } else {
+                    let next_fb = AtomicUsize::new(0);
+                    let any_tight = AtomicBool::new(false);
+                    let surv_mtx: Mutex<Option<Vec<u32>>> = Mutex::new(None);
+                    let n_w = threads.min(fb_cnt).max(1);
+                    thread::scope(|sc| {
+                        for _ in 0..n_w {
+                            let next_ref = &next_fb;
+                            let tight_ref = &any_tight;
+                            let surv_ref = &surv_mtx;
+                            sc.spawn(move || {
+                                let mut clauses_e1 = Vec::with_capacity(tbl.h);
+                                let mut clauses_stack =
+                                    vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1];
+                                let mut pos_arr = [0u32; 256];
+                                let mut neg_arr = [0u32; 256];
+                                let mut c_buf = [0u32; MAX_N];
+                                let mut local_tight = false;
+                                let mut local_surv: Option<Vec<u32>> = None;
+                                loop {
+                                    if found_survivor.load(Ordering::Relaxed)
+                                        || timed_out.load(Ordering::Relaxed)
+                                    {
+                                        break;
+                                    }
+                                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                                    if idx >= fb_cnt {
+                                        break;
+                                    }
+                                    let lf = &fb_slice[idx];
+                                    let len = lf.len as usize;
+                                    for i in 0..len {
+                                        c_buf[i] = lf.vals[i] as u32;
+                                    }
+                                    let out = close_census_cover(
+                                        tbl,
+                                        cfg,
+                                        &c_buf[..len],
+                                        &mut clauses_e1,
+                                        &mut clauses_stack,
+                                        &mut pos_arr,
+                                        &mut neg_arr,
+                                        &mut local_tight,
+                                        &mut local_surv,
+                                        deadline,
+                                        timed_out,
+                                    );
+                                    if out == LiftOutcome::NonTightSurvivor {
+                                        found_survivor.store(true, Ordering::Relaxed);
+                                        break;
+                                    }
+                                }
+                                if local_tight {
+                                    tight_ref.store(true, Ordering::Relaxed);
+                                }
+                                if let Some(sv) = local_surv {
+                                    let mut g = surv_ref.lock().unwrap();
+                                    if g.is_none() {
+                                        *g = Some(sv);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                    if any_tight.load(Ordering::Relaxed) {
+                        *saw_tight = true;
+                    }
+                    if example_survivor.is_none() {
+                        *example_survivor = surv_mtx.into_inner().unwrap();
+                    }
+                }
+            }
+
+            Ok(())
+        }
+    }
+
+    impl Drop for HybridGpuCtx {
+        fn drop(&mut self) {
+            if !self.raw.is_null() {
+                unsafe { lr_hybrid_gpu_free(self.raw) };
+                self.raw = std::ptr::null_mut();
+            }
+        }
+    }
+
+    pub(super) struct GpuPhase1Out {
+        pub stats: HybridSgStats,
+        pub saw_tight: bool,
+        pub example_survivor: Option<Vec<u32>>,
+        pub tree_roots: Vec<NodeKey>,
+        pub gpu_ms: f64,
+        pub dev_name: String,
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn run_phase1_gpu<M: BitMask>(
+        tbl: &PrimeTables<M>,
+        cfg: &LiftCfg,
+        tasks: &[CoverTask<M>],
+        s0: usize,
+        use_wgain: bool,
+        threads: usize,
+        deadline: Option<Instant>,
+        timed_out: &AtomicBool,
+        found_survivor: &AtomicBool,
+    ) -> Result<GpuPhase1Out, String> {
+        let lt = build_logc_tables(tbl, tasks)?;
+        let ctx = HybridGpuCtx::new(tbl, &lt)?;
+
+        // Convert CoverTask<M> into log-coordinate HybridWorkItems
+        let mut queue: Vec<HybridWorkItem> = Vec::with_capacity(tasks.len());
+        for t in tasks {
+            let mut chosen_log = [0u8; 24];
+            for (i, &v) in t.chosen.iter().enumerate() {
+                chosen_log[i] = lt.log_tbl[v as usize] as u8;
+            }
+            let o5_id = if t.rho != u16::MAX && t.sigma != u16::MAX {
+                *lt.o5_map.get(&(t.rho, t.sigma)).unwrap_or(&u16::MAX)
+            } else {
+                u16::MAX
+            };
+            queue.push(HybridWorkItem {
+                cov: permute_raw_mask_to_log(t.cov, &lt.log_tbl),
+                cov2: permute_raw_mask_to_log(t.cov2, &lt.log_tbl),
+                cand: permute_raw_mask_to_log(t.cand, &lt.log_tbl),
+                chosen_log,
+                rho: t.rho,
+                sigma: t.sigma,
+                o5_id,
+                depth: t.chosen.len() as u16,
+                branch_t: u16::MAX,
+                _pad: 0,
+            });
+        }
+
+        let default_batch_items: usize = env::var("LR_HYBRID_GPU_BATCH")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(8192)
+            .clamp(256, 65536);
+        let default_step_budget: u32 = env::var("LR_HYBRID_GPU_BUDGET")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(512)
+            .clamp(32, 65536);
+
+        let base_params = HybridGpuParams {
+            n: cfg.n as u32,
+            p: cfg.p,
+            m: lt.m as u32,
+            nw: lt.nw as u32,
+            l_len: lt.l_list.len() as u32,
+            s0: s0 as u32,
+            max_e: cfg.max_e,
+            q0: cfg.q0,
+            strict_parity: if cfg.strict_parity { 1 } else { 0 },
+            use_wgain: if use_wgain { 1 } else { 0 },
+            num_rho: lt.num_rho as u32,
+            max_l_stride: lt.max_l_stride as u32,
+            max_cov_deg: tbl.max_cov_deg as u32,
+            num_items: 0,
+            step_budget: default_step_budget,
+            max_census: 2_097_152,
+            max_tree: 1_048_576,
+            max_overflow: 262_144,
+            max_fallback: 131_072,
+            tail_mask: lt.tail_mask,
+            last_w: lt.last_w,
+            _pad0: 0,
+            _pad1: 0,
+            _pad2: 0,
+        };
+
+        let mut agg_stats = HybridSgStats::default();
+        let mut total_gpu_ms = 0.0f64;
+        let mut total_lift_closed = 0u64;
+        let mut total_lift_e1 = 0u64;
+        let mut total_lift_e2 = 0u64;
+        let mut total_lift_e3 = 0u64;
+        let mut total_fallback = 0u64;
+        let mut saw_tight = false;
+        let mut example_survivor: Option<Vec<u32>> = None;
+        let mut tree_roots: Vec<NodeKey> = Vec::new();
+        let mut next_queue: Vec<HybridWorkItem> = Vec::new();
+        let mut batches = 0u32;
+
+        while !queue.is_empty()
+            && !found_survivor.load(Ordering::Relaxed)
+            && !timed_out.load(Ordering::Relaxed)
+        {
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    timed_out.store(true, Ordering::Relaxed);
+                    break;
+                }
+            }
+            // Adaptive step budget: small fan-out budget while queue < 2048 so all GPU cores saturate quickly
+            let mut batch_params = base_params;
+            if queue.len() < 1024 && batches < 3 {
+                batch_params.step_budget = 64.min(default_step_budget);
+            } else if queue.len() < 2048 && batches < 4 {
+                batch_params.step_budget = 256.min(default_step_budget);
+            }
+
+            let take = queue.len().min(default_batch_items);
+            // Pop from the back (LIFO) to keep work-item queue bounded in memory
+            let start = queue.len() - take;
+            let batch: Vec<HybridWorkItem> = queue.drain(start..).collect();
+            next_queue.clear();
+
+            ctx.run_batch_zero_drop(
+                batch_params,
+                &batch,
+                tbl,
+                cfg,
+                threads,
+                deadline,
+                timed_out,
+                found_survivor,
+                &mut agg_stats,
+                &mut total_gpu_ms,
+                &mut total_lift_closed,
+                &mut total_lift_e1,
+                &mut total_lift_e2,
+                &mut total_lift_e3,
+                &mut total_fallback,
+                &mut saw_tight,
+                &mut example_survivor,
+                &mut tree_roots,
+                &mut next_queue,
+            )?;
+            queue.append(&mut next_queue);
+            batches += 1;
+        }
+
+        if env::var("LR_GPU_DEBUG").is_ok() {
+            eprintln!(
+                "HYBRID_GPUTOTAL dev={} batches={} gpu_ms={:.2} nodes={} l1={} cens={} (e1_fast={} k2_closed={} [e1={} e2={} e3={}] cpu_fb={}) tree={}",
+                ctx.dev_name,
+                batches,
+                total_gpu_ms,
+                agg_stats.cover_nodes,
+                agg_stats.l1_covers,
+                agg_stats.census_covers,
+                agg_stats.census_e1_fast_killed,
+                total_lift_closed,
+                total_lift_e1,
+                total_lift_e2,
+                total_lift_e3,
+                total_fallback,
+                agg_stats.tree_covers,
+            );
+        }
+
+        Ok(GpuPhase1Out {
+            stats: agg_stats,
+            saw_tight,
+            example_survivor,
+            tree_roots,
+            gpu_ms: total_gpu_ms,
+            dev_name: ctx.dev_name.clone(),
+        })
+    }
+}
+
+// ============================================================================
 // Top-level Hybrid Solver Driver
 // ============================================================================
 
@@ -4005,6 +5150,8 @@ struct HybridResult {
     wall_ms: f64,
     phase1_ms: f64,
     phase2_ms: f64,
+    gpu_ms: f64,
+    used_gpu: bool,
     cover_nodes: u64,
     l1_covers: u64,
     l1_hash: u128,
@@ -4017,6 +5164,7 @@ struct HybridResult {
     example_survivor: Option<Vec<u32>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn solve_hybrid_with_mask<M: BitMask>(
     cfg: LiftCfg,
     s0: usize,
@@ -4024,6 +5172,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
     timeout_ms: Option<u64>,
     shard: (usize, usize),
     use_wgain: bool,
+    use_gpu: bool,
 ) -> HybridResult {
     let t0 = Instant::now();
     let deadline = timeout_ms.map(|ms| t0 + Duration::from_millis(ms));
@@ -4048,64 +5197,6 @@ fn solve_hybrid_with_mask<M: BitMask>(
         eprintln!("SHARD {shard_idx}/{shard_total}: {work_items} of {total_work_items} work items");
     }
 
-    let next_task = AtomicUsize::new(0);
-    let n_tasks = tasks.len();
-    let worker_results: Mutex<Vec<WorkerStats>> = Mutex::new(Vec::new());
-
-    let n_workers = threads.min(n_tasks.max(1)).max(1);
-    thread::scope(|sc| {
-        for _ in 0..n_workers {
-            let tbl_ref = &tbl;
-            let tasks_ref = &tasks;
-            let next_ref = &next_task;
-            let out_ref = &worker_results;
-            let to_ref = &timed_out;
-            let fs_ref = &found_survivor;
-            sc.spawn(move || {
-                let mut stats = WorkerStats::new();
-                let mut ctx = DfsCtx {
-                    tbl: tbl_ref,
-                    cfg: &cfg,
-                    s0,
-                    use_wgain,
-                    o5: O5Cache::new(tbl_ref.h),
-                    wgain: WGainSimdScratch::new(),
-                    stats: &mut stats,
-                    clauses_e1: Vec::with_capacity(tbl_ref.h),
-                    clauses_stack: vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1],
-                    pos_arr: [0u32; 256],
-                    neg_arr: [0u32; 256],
-                    deadline,
-                    timed_out: to_ref,
-                    found_survivor: fs_ref,
-                };
-                let mut chosen = Vec::with_capacity(cfg.n);
-                loop {
-                    if fs_ref.load(Ordering::Relaxed) || to_ref.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if idx >= n_tasks {
-                        break;
-                    }
-                    let task = &tasks_ref[idx];
-                    if task.rho != u16::MAX {
-                        ctx.o5.ensure_o3(tbl_ref, task.rho);
-                        if task.sigma != u16::MAX {
-                            ctx.o5.ensure_o5(tbl_ref, task.rho, task.sigma);
-                        }
-                    }
-                    chosen.clear();
-                    chosen.extend_from_slice(&task.chosen);
-                    ctx.dfs(&mut chosen, task.cov, task.cov2, task.cand);
-                }
-                out_ref.lock().unwrap().push(stats);
-            });
-        }
-    });
-
-    let phase1_ms = t0.elapsed().as_secs_f64() * 1000.0;
-
     let mut cover_nodes = 0u64;
     let mut l1_covers = 0u64;
     let mut l1_hash = 0u128;
@@ -4115,22 +5206,123 @@ fn solve_hybrid_with_mask<M: BitMask>(
     let mut saw_tight = false;
     let mut example_survivor: Option<Vec<u32>> = None;
     let mut tree_roots: Vec<NodeKey> = Vec::new();
+    let mut gpu_ms = 0.0f64;
+    let mut used_gpu = false;
 
-    for st in worker_results.into_inner().unwrap() {
-        cover_nodes += st.cover_nodes;
-        l1_covers += st.l1_covers;
-        l1_hash = l1_hash.wrapping_add(st.l1_hash);
-        census_covers += st.census_covers;
-        tree_covers += st.tree_covers;
-        for i in 0..=MAX_N {
-            size_hist[i] += st.size_hist[i];
+    #[cfg(any(target_os = "macos", feature = "cuda"))]
+    if use_gpu && !tasks.is_empty() {
+        match gpu_b5::run_phase1_gpu(
+            &tbl,
+            &cfg,
+            &tasks,
+            s0,
+            use_wgain,
+            threads,
+            deadline,
+            &timed_out,
+            &found_survivor,
+        ) {
+            Ok(out) => {
+                used_gpu = true;
+                gpu_ms = out.gpu_ms;
+                cover_nodes = out.stats.cover_nodes;
+                l1_covers = out.stats.l1_covers;
+                l1_hash = ((out.stats.l1_hash_hi as u128) << 64) | (out.stats.l1_hash_lo as u128);
+                census_covers = out.stats.census_covers;
+                tree_covers = out.stats.tree_covers;
+                for i in 0..=MAX_N {
+                    size_hist[i] = out.stats.size_hist[i];
+                }
+                saw_tight = out.saw_tight;
+                example_survivor = out.example_survivor;
+                tree_roots = out.tree_roots;
+                let _ = out.dev_name;
+            }
+            Err(err) => {
+                eprintln!("WARNING: lr_hybrid GPU init/run failed ({err}); falling back to CPU");
+            }
         }
-        saw_tight |= st.saw_tight;
-        if example_survivor.is_none() {
-            example_survivor = st.non_tight_survivor;
-        }
-        tree_roots.extend(st.tree_roots);
     }
+    #[cfg(not(any(target_os = "macos", feature = "cuda")))]
+    if use_gpu {
+        eprintln!("WARNING: lr_hybrid built without Metal/CUDA GPU backend; running on CPU");
+    }
+
+    if !used_gpu {
+        let next_task = AtomicUsize::new(0);
+        let n_tasks = tasks.len();
+        let worker_results: Mutex<Vec<WorkerStats>> = Mutex::new(Vec::new());
+
+        let n_workers = threads.min(n_tasks.max(1)).max(1);
+        thread::scope(|sc| {
+            for _ in 0..n_workers {
+                let tbl_ref = &tbl;
+                let tasks_ref = &tasks;
+                let next_ref = &next_task;
+                let out_ref = &worker_results;
+                let to_ref = &timed_out;
+                let fs_ref = &found_survivor;
+                sc.spawn(move || {
+                    let mut stats = WorkerStats::new();
+                    let mut ctx = DfsCtx {
+                        tbl: tbl_ref,
+                        cfg: &cfg,
+                        s0,
+                        use_wgain,
+                        o5: O5Cache::new(tbl_ref.h),
+                        wgain: WGainSimdScratch::new(),
+                        stats: &mut stats,
+                        clauses_e1: Vec::with_capacity(tbl_ref.h),
+                        clauses_stack: vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1],
+                        pos_arr: [0u32; 256],
+                        neg_arr: [0u32; 256],
+                        deadline,
+                        timed_out: to_ref,
+                        found_survivor: fs_ref,
+                    };
+                    let mut chosen = Vec::with_capacity(cfg.n);
+                    loop {
+                        if fs_ref.load(Ordering::Relaxed) || to_ref.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                        if idx >= n_tasks {
+                            break;
+                        }
+                        let task = &tasks_ref[idx];
+                        if task.rho != u16::MAX {
+                            ctx.o5.ensure_o3(tbl_ref, task.rho);
+                            if task.sigma != u16::MAX {
+                                ctx.o5.ensure_o5(tbl_ref, task.rho, task.sigma);
+                            }
+                        }
+                        chosen.clear();
+                        chosen.extend_from_slice(&task.chosen);
+                        ctx.dfs(&mut chosen, task.cov, task.cov2, task.cand);
+                    }
+                    out_ref.lock().unwrap().push(stats);
+                });
+            }
+        });
+
+        for st in worker_results.into_inner().unwrap() {
+            cover_nodes += st.cover_nodes;
+            l1_covers += st.l1_covers;
+            l1_hash = l1_hash.wrapping_add(st.l1_hash);
+            census_covers += st.census_covers;
+            tree_covers += st.tree_covers;
+            for i in 0..=MAX_N {
+                size_hist[i] += st.size_hist[i];
+            }
+            saw_tight |= st.saw_tight;
+            if example_survivor.is_none() {
+                example_survivor = st.non_tight_survivor;
+            }
+            tree_roots.extend(st.tree_roots);
+        }
+    }
+
+    let phase1_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let mut tree_levels = Vec::new();
     let t_p2 = Instant::now();
@@ -4173,6 +5365,8 @@ fn solve_hybrid_with_mask<M: BitMask>(
         wall_ms,
         phase1_ms,
         phase2_ms,
+        gpu_ms,
+        used_gpu,
         cover_nodes,
         l1_covers,
         l1_hash,
@@ -4187,7 +5381,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn solve_hybrid_full(
+fn solve_hybrid_full_opts(
     n: usize,
     p: u32,
     max_e: u32,
@@ -4198,6 +5392,7 @@ fn solve_hybrid_full(
     timeout_ms: Option<u64>,
     shard: (usize, usize),
     use_wgain: bool,
+    use_gpu: bool,
 ) -> HybridResult {
     assert!(n >= 2 && n <= MAX_N, "n={n} out of range 2..={MAX_N}");
     assert!(p >= 3 && (p & 1) == 1 && is_prime(p), "p={p} must be an odd prime");
@@ -4210,12 +5405,41 @@ fn solve_hybrid_full(
     };
     let h = ((p - 1) / 2) as usize;
     if h <= 128 {
-        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms, shard, use_wgain)
+        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu)
     } else if h <= 256 {
-        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms, shard, use_wgain)
+        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu)
     } else {
         panic!("p={p} exceeds supported max prime 513 (h={h} > 256)");
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn solve_hybrid_full(
+    n: usize,
+    p: u32,
+    max_e: u32,
+    s0: usize,
+    q0: u32,
+    strict_parity: bool,
+    threads: usize,
+    timeout_ms: Option<u64>,
+    shard: (usize, usize),
+    use_wgain: bool,
+) -> HybridResult {
+    solve_hybrid_full_opts(
+        n,
+        p,
+        max_e,
+        s0,
+        q0,
+        strict_parity,
+        threads,
+        timeout_ms,
+        shard,
+        use_wgain,
+        false,
+    )
 }
 
 #[cfg(test)]
@@ -4237,7 +5461,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--shard i/N] [--no-wgain] [--strict-parity] [--verbose]"
+            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--shard i/N] [--gpu | --no-gpu] [--no-wgain] [--strict-parity] [--verbose]"
         );
         std::process::exit(2);
     }
@@ -4248,9 +5472,12 @@ fn main() {
     let mut timeout_ms: Option<u64> = None;
     let mut max_e: u32 = if p <= 256 { 6 } else { 5 };
     let mut s0: usize = n - 1;
-    let mut q0: u32 = (n as u32) * ((n as u32) + 1) + 1;
+    let mut q0: u32 = default_q0(n, p);
     let mut strict_parity = false;
     let mut use_wgain = true;
+    let mut use_gpu: bool = env::var("LR_GPU")
+        .ok()
+        .is_some_and(|v| !v.is_empty() && v != "0");
     let mut shard: (usize, usize) = env::var("LR_SHARD")
         .ok()
         .map(|s| parse_shard_spec(&s))
@@ -4284,6 +5511,12 @@ fn main() {
                 i += 1;
                 shard = parse_shard_spec(&args[i]);
             }
+            "--gpu" => {
+                use_gpu = true;
+            }
+            "--no-gpu" => {
+                use_gpu = false;
+            }
             "--no-wgain" => {
                 use_wgain = false;
             }
@@ -4301,7 +5534,7 @@ fn main() {
         i += 1;
     }
 
-    let res = solve_hybrid_full(
+    let res = solve_hybrid_full_opts(
         n,
         p,
         max_e,
@@ -4312,15 +5545,24 @@ fn main() {
         timeout_ms,
         shard,
         use_wgain,
+        use_gpu,
     );
 
     if verbose {
+        if n == 19 {
+            if let Some(cq) = k20_concrete_q_entry(p) {
+                eprintln!(
+                    "  k=20 concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
+                    cq.p, cq.l_mult, cq.v2_l, cq.q, q0
+                );
+            }
+        }
         let hist_str: Vec<String> = (1..=n)
             .filter(|&s| res.size_hist[s] > 0)
             .map(|s| format!("s{s}:{}", res.size_hist[s]))
             .collect();
         eprintln!(
-            "HYBRID n={} (k={}) p={} s0={} max_e={} q0={} shard={}/{} verdict={} time={:.2}ms (p1={:.2}ms p2={:.2}ms) nodes={} l1={} l1_hash={:032x} (cens={} tree={}) hist=[{}] tree_levels={:?}",
+            "HYBRID n={} (k={}) p={} s0={} max_e={} q0={} shard={}/{} gpu={} verdict={} time={:.2}ms (p1={:.2}ms p2={:.2}ms gpu_ms={:.2}ms) nodes={} l1={} l1_hash={:032x} (cens={} tree={}) hist=[{}] tree_levels={:?}",
             n,
             n + 1,
             p,
@@ -4329,10 +5571,12 @@ fn main() {
             q0,
             shard.0,
             shard.1,
+            if res.used_gpu { 1 } else { 0 },
             res.verdict,
             res.wall_ms,
             res.phase1_ms,
             res.phase2_ms,
+            res.gpu_ms,
             res.cover_nodes,
             res.l1_covers,
             res.l1_hash,
@@ -4348,7 +5592,7 @@ fn main() {
 
     // Machine-readable JSON line parsed by scripts/bench_vs_silver.py and tools/fleet/*.py
     println!(
-        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"cover_nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"census_covers\":{},\"tree_covers\":{},\"work_items\":{},\"total_work_items\":{},\"phase1_ms\":{:.2},\"phase2_ms\":{:.2},\"survivors\":{}}}",
+        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"cover_nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"census_covers\":{},\"tree_covers\":{},\"work_items\":{},\"total_work_items\":{},\"phase1_ms\":{:.2},\"phase2_ms\":{:.2},\"gpu_ms\":{:.2},\"gpu\":{},\"survivors\":{}}}",
         res.verdict,
         res.wall_ms,
         res.cover_nodes,
@@ -4360,6 +5604,8 @@ fn main() {
         res.total_work_items,
         res.phase1_ms,
         res.phase2_ms,
+        res.gpu_ms,
+        if res.used_gpu { 1 } else { 0 },
         if res.verdict == "SURVIVOR" { 1 } else { 0 }
     );
 }
@@ -4499,5 +5745,121 @@ mod tests {
         assert_eq!(s_items, full97.total_work_items);
         assert_eq!(s_l1, full97.l1_covers);
         assert_eq!(s_hash, full97.l1_hash);
+    }
+
+    #[test]
+    fn test_k19_k20_concrete_q_and_k21_defaults() {
+        // k = 19 (n = 18): Q0 = 325
+        assert_eq!(default_q0(18, 127), 325);
+        assert_eq!(default_q0(18, 211), 325);
+        // k = 21 (n = 20): Q0 = 2311
+        assert_eq!(default_q0(20, 127), 2311);
+        assert_eq!(default_q0(20, 211), 2311);
+        // k = 18 (n = 17): Q0 = 336
+        assert_eq!(default_q0(17, 127), 336);
+        // k = 20 (n = 19): concrete-Q table across all 124 primes in [23, 743]
+        let mut count = 0usize;
+        for p in 23u32..=743 {
+            if is_prime(p) {
+                let e = k20_concrete_q_entry(p)
+                    .unwrap_or_else(|| panic!("missing k=20 concrete-Q entry for prime p={p}"));
+                assert_eq!(e.p, p);
+                assert_eq!(e.q, e.l_mult * p);
+                assert!(e.v2_l <= 3, "p={p} has v2(L)={} > 3", e.v2_l);
+                if e.l_mult == (1u32 << e.v2_l) {
+                    assert_eq!(default_q0(19, p), e.q, "pure dyadic p={p}");
+                } else {
+                    // Five 3|L primes use exact verified pure-dyadic 2^e * p thresholds matching lr_tree_pure
+                    let want = match p {
+                        23 => 736,
+                        29 => 464,
+                        31 => 248,
+                        41 => 656,
+                        43 => 688,
+                        _ => 1901,
+                    };
+                    assert_eq!(default_q0(19, p), want, "non-dyadic p={p}");
+                }
+                count += 1;
+            }
+        }
+        assert_eq!(count, 124, "expected 124 primes in [23, 743]");
+        // Spot check flagship k=20 floor primes
+        assert_eq!(default_q0(19, 127), 254); // L = 2, v2 = 1
+        assert_eq!(default_q0(19, 151), 604); // L = 4, v2 = 2
+        assert_eq!(default_q0(19, 211), 422); // L = 2, v2 = 1
+        assert_eq!(default_q0(19, 257), 257); // L = 1, v2 = 0
+        assert_eq!(default_q0(19, 331), 662); // L = 2, v2 = 1
+        assert_eq!(default_q0(19, 337), 337); // L = 1, v2 = 0
+    }
+
+    #[cfg(any(target_os = "macos", feature = "cuda"))]
+    #[test]
+    fn test_hybrid_logc_hankel_tables_nw4_and_nw8() {
+        for &(n, p) in &[(11usize, 47u32), (18, 127), (18, 211), (19, 257)] {
+            let tbl = PrimeTables::<u128>::new(n, p);
+            let tasks = build_cover_tasks(&tbl, n);
+            let lt = gpu_b5::build_logc_tables(&tbl, &tasks).expect("NW=4 LogCDFS table build");
+            assert_eq!(lt.nw, 4);
+            assert!(lt.hankel_win.len() * 4 <= 2048, "NW=4 window table <= 2 KB");
+        }
+        for &(n, p) in &[(11usize, 263u32), (18, 313), (19, 331), (20, 509)] {
+            let tbl = PrimeTables::<Mask256>::new(n, p);
+            let tasks = build_cover_tasks(&tbl, n);
+            let lt = gpu_b5::build_logc_tables(&tbl, &tasks).expect("NW=8 LogCDFS table build");
+            assert_eq!(lt.nw, 8);
+            assert!(lt.hankel_win.len() * 4 <= 4096, "NW=8 window table <= 4 KB");
+        }
+    }
+
+    #[cfg(any(target_os = "macos", feature = "cuda"))]
+    #[test]
+    fn test_gpu_cpu_exact_parity_nw4_and_nw8() {
+        // Exact bit-for-bit l1_covers, l1_hash, census_covers, tree_covers & verdict parity
+        // across NW=4 full closures, SURVIVOR cases, 4-way sharding, and NW=8 (p=263 > 257).
+        for &(n, p, max_e, strict) in &[
+            (11usize, 47u32, 4u32, true),
+            (11, 101, 4, true),
+            (11, 131, 4, true),
+            (11, 163, 4, true),
+            (12, 97, 4, true),
+            (13, 151, 4, true),
+            (14, 29, 2, true),
+            (14, 151, 2, true),
+            (11, 263, 4, false), // exercises NW = 8 kernel!
+        ] {
+            let q0 = if strict { u32::MAX } else { default_q0(n, p) };
+            let cpu = solve_hybrid_full_opts(
+                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, false,
+            );
+            let gpu = solve_hybrid_full_opts(
+                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, true,
+            );
+            assert!(gpu.used_gpu, "expected GPU execution for n={n} p={p}");
+            assert_eq!(gpu.verdict, cpu.verdict, "verdict mismatch n={n} p={p}");
+            if cpu.verdict != "SURVIVOR" {
+                assert_eq!(gpu.l1_covers, cpu.l1_covers, "l1_covers mismatch n={n} p={p}");
+                assert_eq!(gpu.l1_hash, cpu.l1_hash, "l1_hash mismatch n={n} p={p}");
+                assert_eq!(gpu.census_covers, cpu.census_covers, "census mismatch n={n} p={p}");
+                assert_eq!(gpu.tree_covers, cpu.tree_covers, "tree mismatch n={n} p={p}");
+                assert_eq!(gpu.size_hist, cpu.size_hist, "size_hist mismatch n={n} p={p}");
+            }
+        }
+        // Also verify 4-way deterministic shard parity between CPU and GPU on k=12 p=163
+        let full_cpu = solve_hybrid_full_opts(
+            11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (0, 1), true, false,
+        );
+        let mut sum_l1 = 0u64;
+        let mut sum_hash = 0u128;
+        for si in 0..4 {
+            let sh = solve_hybrid_full_opts(
+                11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (si, 4), true, true,
+            );
+            assert!(sh.used_gpu);
+            sum_l1 += sh.l1_covers;
+            sum_hash = sum_hash.wrapping_add(sh.l1_hash);
+        }
+        assert_eq!(sum_l1, full_cpu.l1_covers);
+        assert_eq!(sum_hash, full_cpu.l1_hash);
     }
 }
