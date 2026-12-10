@@ -480,8 +480,8 @@ pub fn gamma_from_pool_big(n: usize, ds: &[BigRat]) -> BigRat {
 
 const EL_NUM_RED: u64 = 679_570_457;
 const EL_DEN_RED: u64 = 250_000_000;
-const EH_NUM_RED: u64 = 13_591_409_143;
-const EH_DEN_RED: u64 = 5_000_000_000;
+pub(crate) const EH_NUM_RED: u64 = 13_591_409_143;
+pub(crate) const EH_DEN_RED: u64 = 5_000_000_000;
 
 fn taylor_num_den(r_num: &BigUint, r_den: &BigUint, t: u32) -> (BigUint, BigUint) {
     if t == 0 {
@@ -1753,7 +1753,7 @@ fn step_shifts_pdd(
 // 6. Tier-B / RelationRank Cell Specs for n = 6..20
 // ==============================================================================
 
-fn max_surviving_prod_dp(n: usize, r: usize, a_supp: usize) -> usize {
+pub(crate) fn max_surviving_prod_dp(n: usize, r: usize, a_supp: usize) -> usize {
     let mut odds = Vec::new();
     let lim = a_supp.min(n);
     let mut w = 3usize;
@@ -2226,7 +2226,7 @@ fn to_cells_float(specs: &[CellSpec]) -> Vec<CellFloat> {
         .collect()
 }
 
-fn pmin_lists_for_n(n: usize, is_low_mode: bool) -> Vec<(String, u64)> {
+pub(crate) fn pmin_lists_for_n(n: usize, is_low_mode: bool) -> Vec<(String, u64)> {
     if !is_low_mode {
         return match n {
             17 => vec![("p_gt_18".into(), 19), ("p_ge_163".into(), 163), ("p_ge_211".into(), 211), ("p_ge_257".into(), 257)],
@@ -3125,6 +3125,13 @@ struct NContext {
 }
 
 pub fn run_cli_build(args: &[String], low_mode: bool) {
+    // Dispatch to generalized metric Stage-2 builder if `--metric` is non-Allikvere.
+    for w in args.windows(2) {
+        if w[0] == "--metric" && crate::metric::Metric::parse(&w[1]) != crate::metric::Metric::Allikvere {
+            crate::staged_lin::run_cli_build_metric(args);
+            return;
+        }
+    }
     let mut ns: Vec<usize> = Vec::new();
     let mut workers = 6usize;
     let mut out_path = if low_mode {

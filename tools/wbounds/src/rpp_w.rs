@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use crate::bigint::{gcd_u128, BigUint};
 use crate::json::{write_json_compact, JsonValue};
+use crate::metric::{isqrt_u128, Metric};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
 pub struct Q128 {
@@ -1152,6 +1153,700 @@ fn load_used_w_filter(path: &str) -> BTreeSet<(usize, Q128)> {
     out
 }
 
+/// Fast, overflow-safe exact rational precomputation of `rppRadWLinQ(n, j, k, rho; M, w_lo, w_hi)`
+/// for `Mix70_100` (`q(u) = 1 + (3/7)u`, `Q_max = 10/7`, `w_max = 7/10`) and `Mix70_50`
+/// (`q(u) = 1 + (3/7)sqrt(u)`, rigorously integer-bracketed) with the `W_lo`/`u_0 = 1` split.
+/// Returns reduced `(num, den)` pairs in `(u128, u128)`.
+pub fn precompute_rpp_rad_w_metric(
+    metric: Metric,
+    n: usize,
+    m_grid: usize,
+    w_lo: Q128,
+    w_hi: Q128,
+    use_wlo_u0: bool,
+) -> HashMap<(usize, usize, usize), (u128, u128)> {
+    if metric == Metric::Allikvere && !use_wlo_u0 {
+        return precompute_rpp_rad_w_exact(n, m_grid, w_hi);
+    }
+    let mut cache = HashMap::new();
+    if n < 3 || m_grid == 0 || w_hi.num <= 0 {
+        return cache;
+    }
+    let lp = w_lo.num.max(0) as u128;
+    let lq = w_lo.den as u128;
+    let hp = w_hi.num as u128;
+    let hq = w_hi.den as u128;
+    let m_u = m_grid as u128;
+    let q_max = metric.q_max_q128();
+    let qm_n = q_max.num as u128;
+    let qm_d = q_max.den as u128;
+    let wm_n = qm_d; // w_max = 1 / Q_max
+    let wm_d = qm_n;
+
+    // For each grid endpoint m in 0..=M, precompute sound rational brackets:
+    //   q_hi[m] = (qhn, qhd) >= q(m/M)
+    //   w_lo_pt[m] = (wln, wld) <= w(m/M)
+    //   w_hi_pt[m] = (whn, whd) >= w(m/M)
+    // For Mix70_100 and Allikvere these are exact (lo == hi).
+    // For Mix70_50 we use exact integer sqrt at scale S = 1_000_000.
+    let mut q_hi_pts: Vec<(u128, u128)> = Vec::with_capacity(m_grid + 1);
+    let mut w_lo_pts: Vec<(u128, u128)> = Vec::with_capacity(m_grid + 1);
+    let mut w_hi_pts: Vec<(u128, u128)> = Vec::with_capacity(m_grid + 1);
+    match metric {
+        Metric::Allikvere => {
+            let m2 = m_u * m_u;
+            for m in 0..=m_grid {
+                let mu = m as u128;
+                let qn = m2 + 2 * mu * m_u - mu * mu;
+                q_hi_pts.push(reduce_u128(qn, m2));
+                let wr = reduce_u128(mu * mu, qn);
+                w_lo_pts.push(wr);
+                w_hi_pts.push(wr);
+            }
+        }
+        Metric::Mix70_100 => {
+            for m in 0..=m_grid {
+                let mu = m as u128;
+                let qn = 7 * m_u + 3 * mu;
+                let qd = 7 * m_u;
+                q_hi_pts.push(reduce_u128(qn, qd));
+                // w(m/M) = (m^2 / M^2) / ((7M + 3m) / (7M)) = 7 * m^2 / (M * (7M + 3m))
+                let wr = reduce_u128(7 * mu * mu, m_u * qn);
+                w_lo_pts.push(wr);
+                w_hi_pts.push(wr);
+            }
+        }
+        Metric::Mix70_50 => {
+            const S: u128 = 1_000_000;
+            let s2 = S * S;
+            let m2 = m_u * m_u;
+            for m in 0..=m_grid {
+                let mu = m as u128;
+                let num_s2 = mu * s2;
+                let quot = num_s2 / m_u;
+                let rem = num_s2 % m_u;
+                let s_lo = isqrt_u128(quot);
+                let s_hi = if rem == 0 && s_lo * s_lo == quot {
+                    s_lo
+                } else {
+                    s_lo + 1
+                };
+                // q_lo = (7S + 3 s_lo) / (7S), q_hi = (7S + 3 s_hi) / (7S)
+                let qlo_n = 7 * S + 3 * s_lo;
+                let qhi_n = 7 * S + 3 * s_hi;
+                let qd = 7 * S;
+                q_hi_pts.push(reduce_u128(qhi_n, qd));
+                // w_lo = (m^2 / M^2) / (qhi_n / qd) = m^2 * qd / (M^2 * qhi_n)
+                w_lo_pts.push(reduce_u128(mu * mu * qd, m2 * qhi_n));
+                // w_hi = m^2 * qd / (M^2 * qlo_n)
+                w_hi_pts.push(reduce_u128(mu * mu * qd, m2 * qlo_n));
+            }
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    struct CellPreGen {
+        qf_n: u128,
+        qf_d: u128,
+        gw_n: u128,
+        gw_d: u128,
+        qf_f: f64,
+        gw_f: f64,
+    }
+
+    // Helper: add two reduced fractions (n1/d1) + (n2/d2) -> reduced (u128, u128)
+    #[inline]
+    fn add_frac(n1: u128, d1: u128, n2: u128, d2: u128) -> (u128, u128) {
+        let g = gcd_u128(d1, d2);
+        let d1g = d1 / g;
+        let d2g = d2 / g;
+        reduce_u128(n1 * d2g + n2 * d1g, d1g * d2)
+    }
+
+    // Helper: compute gw = wF / min(hp/hq, wF + nk * wm_n/wm_d) for reduced wF = (wn, wd)
+    #[inline]
+    fn compute_gw(wn: u128, wd: u128, nk_u: u128, wm_n: u128, wm_d: u128, hp: u128, hq: u128) -> (u128, u128) {
+        let (tn, td) = add_frac(wn, wd, nk_u * wm_n, wm_d);
+        // Compare hp/hq vs tn/td
+        if !frac_gt_u128(hp, hq, tn, td) {
+            // hp/hq <= tn/td => denom = hp/hq => gw = (wn/wd) / (hp/hq) = (wn*hq) / (wd*hp)
+            reduce_u128(wn * hq, wd * hp)
+        } else {
+            // denom = tn/td => gw = (wn/wd) / (tn/td) = (wn*td) / (wd*tn)
+            reduce_u128(wn * td, wd * tn)
+        }
+    }
+
+    let mut phi_by_k_rho: Vec<Vec<(u128, u128)>> = vec![vec![(0, 1); n + 1]; n];
+    let mut phi_jplus1_by_k: Vec<(u128, u128)> = vec![(0, 1); n];
+
+    for k in 1..n {
+        let k_u = k as u128;
+        let nk_u = (n - k) as u128;
+        let mut pre: Vec<CellPreGen> = Vec::with_capacity(if use_wlo_u0 { 2 * m_grid + 1 } else { m_grid });
+
+        if !use_wlo_u0 {
+            for m in 0..m_grid {
+                let (wla_n, wla_d) = reduce_u128(k_u * w_lo_pts[m].0, w_lo_pts[m].1);
+                if frac_gt_u128(wla_n, wla_d, hp, hq) {
+                    break;
+                }
+                let (gw_n, gw_d) = compute_gw(wla_n, wla_d, nk_u, wm_n, wm_d, hp, hq);
+                let (qf_n, qf_d) = reduce_u128(k_u * q_hi_pts[m + 1].0, q_hi_pts[m + 1].1);
+                pre.push(CellPreGen {
+                    qf_n,
+                    qf_d,
+                    gw_n,
+                    gw_d,
+                    qf_f: qf_n as f64 / qf_d as f64,
+                    gw_f: gw_n as f64 / gw_d as f64,
+                });
+            }
+        } else {
+            // Case A: k0 in F (w(u_{k0}) = wm_n/wm_d, q(u_{k0}) = qm_n/qm_d)
+            if k == 1 {
+                // Single point wF = w_max, qF = Q_max
+                let (tail_n, tail_d) = reduce_u128((n as u128) * wm_n, wm_d);
+                if !frac_gt_u128(wm_n, wm_d, hp, hq) && !frac_gt_u128(lp, lq, tail_n, tail_d) {
+                    let (gw_n, gw_d) = compute_gw(wm_n, wm_d, nk_u, wm_n, wm_d, hp, hq);
+                    pre.push(CellPreGen {
+                        qf_n: qm_n,
+                        qf_d: qm_d,
+                        gw_n,
+                        gw_d,
+                        qf_f: qm_n as f64 / qm_d as f64,
+                        gw_f: gw_n as f64 / gw_d as f64,
+                    });
+                }
+            } else {
+                let k1_u = (k - 1) as u128;
+                for m in 0..m_grid {
+                    let (wfa_n, wfa_d) = add_frac(wm_n, wm_d, k1_u * w_lo_pts[m].0, w_lo_pts[m].1);
+                    if frac_gt_u128(wfa_n, wfa_d, hp, hq) {
+                        break;
+                    }
+                    let (wfb_n, wfb_d) = add_frac(wm_n, wm_d, k1_u * w_hi_pts[m + 1].0, w_hi_pts[m + 1].1);
+                    let (tb_n, tb_d) = add_frac(wfb_n, wfb_d, nk_u * wm_n, wm_d);
+                    if frac_gt_u128(lp, lq, tb_n, tb_d) {
+                        continue;
+                    }
+                    let (gw_n, gw_d) = compute_gw(wfa_n, wfa_d, nk_u, wm_n, wm_d, hp, hq);
+                    let (qf_n, qf_d) = add_frac(qm_n, qm_d, k1_u * q_hi_pts[m + 1].0, q_hi_pts[m + 1].1);
+                    pre.push(CellPreGen {
+                        qf_n,
+                        qf_d,
+                        gw_n,
+                        gw_d,
+                        qf_f: qf_n as f64 / qf_d as f64,
+                        gw_f: gw_n as f64 / gw_d as f64,
+                    });
+                }
+            }
+            // Case B: k0 not in F (w_F <= W_hi - w_max, w_F + (n-k)*w_max >= W_lo)
+            for m in 0..m_grid {
+                let (wfa_n, wfa_d) = reduce_u128(k_u * w_lo_pts[m].0, w_lo_pts[m].1);
+                let (wfa_plus_w0_n, wfa_plus_w0_d) = add_frac(wfa_n, wfa_d, wm_n, wm_d);
+                if frac_gt_u128(wfa_plus_w0_n, wfa_plus_w0_d, hp, hq) {
+                    break;
+                }
+                let (wfb_n, wfb_d) = reduce_u128(k_u * w_hi_pts[m + 1].0, w_hi_pts[m + 1].1);
+                let (tb_n, tb_d) = add_frac(wfb_n, wfb_d, nk_u * wm_n, wm_d);
+                if frac_gt_u128(lp, lq, tb_n, tb_d) {
+                    continue;
+                }
+                let (gw_n, gw_d) = compute_gw(wfa_n, wfa_d, nk_u, wm_n, wm_d, hp, hq);
+                let (qf_n, qf_d) = reduce_u128(k_u * q_hi_pts[m + 1].0, q_hi_pts[m + 1].1);
+                pre.push(CellPreGen {
+                    qf_n,
+                    qf_d,
+                    gw_n,
+                    gw_d,
+                    qf_f: qf_n as f64 / qf_d as f64,
+                    gw_f: gw_n as f64 / gw_d as f64,
+                });
+            }
+        }
+
+        if pre.is_empty() {
+            continue;
+        }
+        // Max qf across all feasible cells (for rho == j + 1 where min(j + 1 - gw, j) = j)
+        let mut max_qf_n = 0u128;
+        let mut max_qf_d = 1u128;
+        for c in &pre {
+            if frac_gt_u128(c.qf_n, c.qf_d, max_qf_n, max_qf_d) {
+                max_qf_n = c.qf_n;
+                max_qf_d = c.qf_d;
+            }
+        }
+        phi_jplus1_by_k[k] = (max_qf_n, max_qf_d);
+
+        for rho in 2..n {
+            let rho_u = rho as u128;
+            let rho_f = rho as f64;
+            let mut max_f = 0.0f64;
+            for c in &pre {
+                let v = c.qf_f * (rho_f - c.gw_f);
+                if v > max_f {
+                    max_f = v;
+                }
+            }
+            let thresh = max_f * (1.0 - 1e-9);
+            let mut best_n = 0u128;
+            let mut best_d = 1u128;
+            for c in &pre {
+                let v = c.qf_f * (rho_f - c.gw_f);
+                if v >= thresh {
+                    let diff_n = rho_u * c.gw_d - c.gw_n;
+                    let g1 = gcd_u128(c.qf_n, c.gw_d);
+                    let g2 = gcd_u128(diff_n, c.qf_d);
+                    let cn = (c.qf_n / g1) * (diff_n / g2);
+                    let cd = (c.qf_d / g2) * (c.gw_d / g1);
+                    if frac_gt_u128(cn, cd, best_n, best_d) {
+                        best_n = cn;
+                        best_d = cd;
+                    }
+                }
+            }
+            phi_by_k_rho[k][rho] = reduce_u128(best_n, best_d);
+        }
+    }
+
+    for j in 1..(n - 1) {
+        let j_u = j as u128;
+        for rho in 2..=(j + 1) {
+            let rmin = rho.min(j) as u128;
+            for k in 1..=n {
+                if !(k + j + 2 <= n + rho || k + j >= n) {
+                    continue;
+                }
+                let (cap_n, cap_d) = reduce_u128(qm_n * (k as u128) * rmin, qm_d);
+                let rad = if k == n {
+                    (cap_n, cap_d)
+                } else if rho == j + 1 {
+                    let (qfn, qfd) = phi_jplus1_by_k[k];
+                    let (pn, pd) = reduce_u128(qfn * j_u, qfd);
+                    if frac_gt_u128(pn, pd, cap_n, cap_d) {
+                        (cap_n, cap_d)
+                    } else {
+                        (pn, pd)
+                    }
+                } else {
+                    let (pn, pd) = phi_by_k_rho[k][rho];
+                    if frac_gt_u128(pn, pd, cap_n, cap_d) {
+                        (cap_n, cap_d)
+                    } else {
+                        (pn, pd)
+                    }
+                };
+                cache.insert((j, k, rho), rad);
+            }
+        }
+    }
+    cache
+}
+
+pub fn rpp_all_ok_w_metric(
+    metric: Metric,
+    rho_min: usize,
+    n: usize,
+    j: usize,
+    s: usize,
+    a: usize,
+    m_grid: usize,
+    shift_den: usize,
+    rad_cache: &HashMap<(usize, usize, usize), (u128, u128)>,
+) -> bool {
+    let n1 = (n + 1) as u128;
+    let q_u = shift_den as u128;
+    let r_num = q_u * (j as u128) + (a as u128);
+    if m_grid == 0 || r_num + 2 * q_u >= q_u * n1 {
+        return false;
+    }
+    let d_num = q_u * n1 - r_num;
+    let four_r2 = 4u128 * r_num * r_num;
+    let d2 = d_num * d_num;
+
+    let check_kr = |k: usize, rho: usize| -> bool {
+        let rho_n1 = (rho as u128) * n1;
+        let two_k = 2u128 * (k as u128);
+        if two_k > rho_n1 {
+            return false;
+        }
+        let diff = rho_n1 - two_k;
+        let &(rad_n, rad_d) = rad_cache
+            .get(&(j, k, rho))
+            .unwrap_or_else(|| panic!("missing rad_cache ({}, {}, {})", j, k, rho));
+        let rhs_base = diff * diff * d2;
+        !frac_gt_u128(four_r2, rhs_base, rad_d, rad_n)
+    };
+
+    for rho in rho_min..=(j - s + 1) {
+        let k_hi = (n + rho).saturating_sub(j + 2);
+        for k in 1..=k_hi {
+            if !check_kr(k, rho) {
+                return false;
+            }
+        }
+    }
+    let rho_e = j - s + 1;
+    let k_e = n - s;
+    if !check_kr(k_e, rho_e) {
+        return false;
+    }
+    if s >= 1 {
+        // Q_max * R^2 <= (1/2 - 1/(n+1))^2 = (n-1)^2 / (4*(n+1)^2)
+        // <=> 4 * qm_n * r_num^2 <= qm_d * (n-1)^2 * d_num^2
+        let qm = metric.q_max_q128();
+        let nm1 = (n - 1) as u128;
+        if 4u128 * (qm.num as u128) * r_num * r_num > (qm.den as u128) * nm1 * nm1 * d2 {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn compute_slice_metric(
+    metric: Metric,
+    n: usize,
+    rho_min: usize,
+    m_grid: usize,
+    w_lo: Q128,
+    w_hi: Q128,
+    shift_den: usize,
+    use_wlo_u0: bool,
+) -> Vec<RppRow> {
+    if metric == Metric::Allikvere && !use_wlo_u0 {
+        return compute_slice_with(n, rho_min, m_grid, w_hi, shift_den);
+    }
+    let rad_cache = precompute_rpp_rad_w_metric(metric, n, m_grid, w_lo, w_hi, use_wlo_u0);
+    let mut passing = Vec::new();
+    for j in 1..(n - 1) {
+        let a_max = shift_den * (n - j) - (shift_den + 1);
+        let mut prev_best = a_max;
+        for s in 0..j {
+            let hi = a_max.min(prev_best);
+            let mut best: Option<usize> = None;
+            if rpp_all_ok_w_metric(metric, rho_min, n, j, s, hi, m_grid, shift_den, &rad_cache) {
+                let mut b = hi;
+                while b < a_max
+                    && rpp_all_ok_w_metric(
+                        metric,
+                        rho_min,
+                        n,
+                        j,
+                        s,
+                        b + 1,
+                        m_grid,
+                        shift_den,
+                        &rad_cache,
+                    )
+                {
+                    b += 1;
+                }
+                best = Some(b);
+            } else if hi > 0 {
+                let mut lo: usize = 0;
+                let mut r: usize = hi - 1;
+                while lo <= r {
+                    let mid = (lo + r) / 2;
+                    if rpp_all_ok_w_metric(
+                        metric,
+                        rho_min,
+                        n,
+                        j,
+                        s,
+                        mid,
+                        m_grid,
+                        shift_den,
+                        &rad_cache,
+                    ) {
+                        best = Some(mid);
+                        lo = mid + 1;
+                    } else if mid == 0 {
+                        break;
+                    } else {
+                        r = mid - 1;
+                    }
+                }
+            }
+            if let Some(b) = best {
+                passing.push((n, j, s, b));
+                prev_best = b;
+            } else {
+                break;
+            }
+        }
+    }
+    passing
+}
+
+/// Compute consecutive `(W_lo, W_hi)` interval slices for a general `Metric`.
+pub fn compute_interval_slices_metric(
+    metric: Metric,
+    ns: &[usize],
+    rho_min: usize,
+    m_grid: usize,
+    shift_den: usize,
+    fine_w: bool,
+    use_wlo_u0: bool,
+    workers: usize,
+) -> Vec<(usize, Q128, Q128, Vec<RppRow>)> {
+    let mut tasks = Vec::new();
+    for &n in ns {
+        let grid = metric.w_grid_for_n(n, fine_w);
+        for pair in grid.windows(2) {
+            tasks.push((n, pair[0], pair[1]));
+        }
+    }
+    let w = workers.max(1).min(tasks.len().max(1));
+    let mut results: Vec<Option<(usize, Q128, Q128, Vec<RppRow>)>> = vec![None; tasks.len()];
+    let next_idx = std::sync::atomic::AtomicUsize::new(0);
+    let results_mutex = std::sync::Mutex::new(&mut results);
+    thread::scope(|s| {
+        for _ in 0..w {
+            s.spawn(|| loop {
+                let idx = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if idx >= tasks.len() {
+                    break;
+                }
+                let (n, w_lo, w_hi) = tasks[idx];
+                let rows = compute_slice_metric(
+                    metric, n, rho_min, m_grid, w_lo, w_hi, shift_den, use_wlo_u0,
+                );
+                let mut guard = results_mutex.lock().unwrap();
+                guard[idx] = Some((n, w_lo, w_hi, rows));
+            });
+        }
+    });
+    results.into_iter().map(|x| x.unwrap()).collect()
+}
+
+pub fn emit_budget_tables_wlin_lean(
+    slices: &[(usize, Q128, Q128, Vec<RppRow>)],
+    m_grid: usize,
+    rho_min: usize,
+    shift_den: usize,
+    module_name: &str,
+    ns_desc: &str,
+) -> String {
+    let mut out = Vec::new();
+    out.push("module".to_string());
+    out.push(String::new());
+    out.push("public import LonelyRunner.Sieve.LinearMetricW".to_string());
+    out.push(String::new());
+    out.push("@[expose] public section".to_string());
+    out.push(String::new());
+    out.push("/-!".to_string());
+    out.push(format!(
+        "# Kernel-Verified Linear-Metric `Mix(.70, 1.0)` W-Sliced Lemma R++ Budget Tables (`{}`, `Q = {}`, `ρmin = {}`, `M = {}`)",
+        ns_desc, shift_den, rho_min, m_grid
+    ));
+    out.push(String::new());
+    out.push("Generated deterministically by `tools/wbounds` (`lr-wbounds rpp-w --metric mix70_100`).".to_string());
+    out.push("Certifies `RppAllOKWLinQ` (with `W_lo` / `u₀ = 1` split for `q_lin(u) = 1 + (3/7)u`, `Q_max = 10/7`)".to_string());
+    out.push("purely in the Lean kernel (`decide +kernel`, zero `sorry`, zero `native_decide`,".to_string());
+    out.push("strictly `[propext, Classical.choice, Quot.sound]`).".to_string());
+    out.push("-/".to_string());
+    out.push(String::new());
+    out.push(format!("namespace {}", module_name));
+    out.push(String::new());
+    out.push("open LonelyRunner.LinearMetricW".to_string());
+    out.push(String::new());
+
+    let mut slice_names: Vec<(usize, Q128, Q128, String, String)> = Vec::new();
+    for (sidx, (n, w_lo, w_hi, rows)) in slices.iter().enumerate() {
+        let lp = w_lo.num;
+        let lq = w_lo.den;
+        let hp = w_hi.num;
+        let hq = w_hi.den;
+        let tbl_name = format!("tableRppWLin_{}_s{}", n, sidx);
+        let thm_name = format!("{}_pass", tbl_name);
+        slice_names.push((*n, *w_lo, *w_hi, tbl_name.clone(), thm_name.clone()));
+
+        // Split rows by `j` (at most 12 rows per chunk) so each `decide +kernel` stays tiny & fast
+        let mut by_j: BTreeMap<usize, Vec<RppRow>> = BTreeMap::new();
+        for &row in rows {
+            by_j.entry(row.1).or_default().push(row);
+        }
+        let mut chunks: Vec<Vec<RppRow>> = Vec::new();
+        for (_j, jrows) in by_j {
+            for sub in jrows.chunks(12) {
+                chunks.push(sub.to_vec());
+            }
+        }
+
+        let mut chunk_names = Vec::new();
+        let mut chunk_thms = Vec::new();
+        for (cidx, chunk) in chunks.iter().enumerate() {
+            let cname = format!("{}_c{}", tbl_name, cidx);
+            let cthm = format!("{}_pass", cname);
+            chunk_names.push(cname.clone());
+            chunk_thms.push(cthm.clone());
+            out.push(format!("def {} : List (ℕ × ℕ × ℕ × ℕ) :=", cname));
+            out.push(format_tuples(chunk, "  "));
+            out.push(String::new());
+            out.push("set_option maxRecDepth 400000 in".to_string());
+            out.push("set_option maxHeartbeats 1600000 in".to_string());
+            out.push(format!("theorem {} :", cthm));
+            out.push(format!(
+                "    ∀ e ∈ {}, RppAllOKWLinQ {} {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} ({}) ({}) := by",
+                cname, shift_den, rho_min, m_grid, rat_lit(*w_lo), rat_lit(*w_hi)
+            ));
+            out.push(format!(
+                "  have h := rppPassTableFastWLinQ_sound {} {} {} {} {} {} {} (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) {} (by decide +kernel)",
+                shift_den, rho_min, m_grid, lp, lq, hp, hq, cname
+            ));
+            out.push(format!(
+                "  rwa [show ((({} : ℕ) : ℚ) / (({} : ℕ) : ℚ)) = ({}) by norm_num, show ((({} : ℕ) : ℚ) / (({} : ℕ) : ℚ)) = ({}) by norm_num] at h",
+                lp, lq, rat_lit(*w_lo), hp, hq, rat_lit(*w_hi)
+            ));
+            out.push(String::new());
+        }
+
+        out.push(format!(
+            "/-- Maximal `RppAllOKWLinQ` shifts for `n = {}`, `W ∈ [{}/{}, {}/{}]`, `M = {}`. -/",
+            n, lp, lq, hp, hq, m_grid
+        ));
+        out.push(format!("def {} : List (ℕ × ℕ × ℕ × ℕ) :=", tbl_name));
+        out.push(format!("  [{}].flatten", chunk_names.join(", ")));
+        out.push(String::new());
+        out.push(format!("theorem {} :", thm_name));
+        out.push(format!(
+            "    ∀ e ∈ {}, RppAllOKWLinQ {} {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} ({}) ({}) := by",
+            tbl_name, shift_den, rho_min, m_grid, rat_lit(*w_lo), rat_lit(*w_hi)
+        ));
+        out.push("  intro e he".to_string());
+        out.push(format!(
+            "  simp only [{}, List.mem_flatten, List.mem_cons, List.not_mem_nil, or_false] at he",
+            tbl_name
+        ));
+        out.push("  rcases he with ⟨l, hl, hel⟩".to_string());
+        if chunk_thms.is_empty() {
+            out.push("  cases hl".to_string());
+        } else {
+            let rfls = vec!["rfl"; chunk_thms.len()].join(" | ");
+            out.push(format!("  rcases hl with {}", rfls));
+            for cthm in &chunk_thms {
+                out.push(format!("  · exact {} e hel", cthm));
+            }
+        }
+        out.push(String::new());
+    }
+
+    out.push(format!(
+        "/-- Master list of verified `(n, W_lo, W_hi, rows)` linear-metric slices (`{}`, `M = {}`). -/",
+        ns_desc, m_grid
+    ));
+    out.push("def rppWLinSliceTables : List (ℕ × ℚ × ℚ × List (ℕ × ℕ × ℕ × ℕ)) := [".to_string());
+    for (idx, (n, w_lo, w_hi, tbl_name, _)) in slice_names.iter().enumerate() {
+        let comma = if idx + 1 < slice_names.len() { "," } else { "" };
+        out.push(format!(
+            "  ({}, {}, {}, {}){}",
+            n,
+            rat_lit(*w_lo),
+            rat_lit(*w_hi),
+            tbl_name,
+            comma
+        ));
+    }
+    out.push("]".to_string());
+    out.push(String::new());
+
+    out.push("/-- Global soundness of `rppWLinSliceTables`. -/".to_string());
+    out.push("theorem rppAllOKWLinQ_table_sound :".to_string());
+    out.push("    ∀ entry ∈ rppWLinSliceTables, ∀ e ∈ entry.2.2.2,".to_string());
+    out.push(format!(
+        "      RppAllOKWLinQ {} {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} entry.2.1 entry.2.2.1 := by",
+        shift_den, rho_min, m_grid
+    ));
+    out.push("  intro entry hentry e he".to_string());
+    out.push("  simp only [rppWLinSliceTables, List.mem_cons, List.not_mem_nil, or_false] at hentry".to_string());
+    if slice_names.is_empty() {
+        out.push("  cases hentry".to_string());
+    } else {
+        let rfls = vec!["rfl"; slice_names.len()].join(" | ");
+        out.push(format!("  rcases hentry with {}", rfls));
+        for (_, _, _, _, thm_name) in &slice_names {
+            out.push(format!("  · exact {} e he", thm_name));
+        }
+    }
+    out.push(String::new());
+
+    out.push("def lookupRppWLinShift (n j s : ℕ) (W_lo W_hi : ℚ) : Option ℕ :=".to_string());
+    out.push("  match rppWLinSliceTables.find? (fun entry => entry.1 == n && entry.2.1 == W_lo && entry.2.2.1 == W_hi) with".to_string());
+    out.push("  | none => none".to_string());
+    out.push("  | some entry =>".to_string());
+    out.push("    match entry.2.2.2.find? (fun e => e.1 == n && e.2.1 == j && e.2.2.1 == s) with".to_string());
+    out.push("    | none => none".to_string());
+    out.push("    | some e => some e.2.2.2".to_string());
+    out.push(String::new());
+
+    out.push("theorem rppAllOKWLinQ_of_lookup {n j s a : ℕ} {W_lo W_hi : ℚ}".to_string());
+    out.push("    (h : lookupRppWLinShift n j s W_lo W_hi = some a) :".to_string());
+    out.push(format!(
+        "    RppAllOKWLinQ {} {} n j s a {} W_lo W_hi := by",
+        shift_den, rho_min, m_grid
+    ));
+    out.push("  unfold lookupRppWLinShift at h".to_string());
+    out.push("  cases hfind1 : rppWLinSliceTables.find? (fun entry => entry.1 == n && entry.2.1 == W_lo && entry.2.2.1 == W_hi) with".to_string());
+    out.push("  | none => rw [hfind1] at h; dsimp only at h; cases h".to_string());
+    out.push("  | some entry =>".to_string());
+    out.push("    rw [hfind1] at h; dsimp only at h".to_string());
+    out.push("    have hentry_mem : entry ∈ rppWLinSliceTables := List.mem_of_find?_eq_some hfind1".to_string());
+    out.push("    have hentry_pred := List.find?_some hfind1".to_string());
+    out.push("    simp only [Bool.and_eq_true, beq_iff_eq] at hentry_pred".to_string());
+    out.push("    cases hfind2 : entry.2.2.2.find? (fun e => e.1 == n && e.2.1 == j && e.2.2.1 == s) with".to_string());
+    out.push("    | none => rw [hfind2] at h; dsimp only at h; cases h".to_string());
+    out.push("    | some e =>".to_string());
+    out.push("      rw [hfind2] at h; dsimp only at h; simp only [Option.some.injEq] at h".to_string());
+    out.push("      have he_mem : e ∈ entry.2.2.2 := List.mem_of_find?_eq_some hfind2".to_string());
+    out.push("      have he_pred := List.find?_some hfind2".to_string());
+    out.push("      simp only [Bool.and_eq_true, beq_iff_eq] at he_pred".to_string());
+    out.push("      have hok := rppAllOKWLinQ_table_sound entry hentry_mem e he_mem".to_string());
+    out.push("      rw [← hentry_pred.1.2, ← hentry_pred.2, ← he_pred.1.1, ← he_pred.1.2, ← he_pred.2, ← h]".to_string());
+    out.push("      exact hok".to_string());
+    out.push(String::new());
+    out.push(format!("end {}", module_name));
+    out.push(String::new());
+    out.join("\n")
+}
+
+fn load_used_intervals_filter(path: &str) -> BTreeSet<(usize, Q128, Q128)> {
+    let txt = fs::read_to_string(Path::new(path)).unwrap();
+    let root = crate::json::parse_json(&txt).unwrap();
+    let mut out = BTreeSet::new();
+    if let JsonValue::Object(cases) = root.get_req("cases") {
+        for (nk, case_val) in cases {
+            let n: usize = nk.parse().unwrap();
+            if let JsonValue::Object(tracks) = case_val.get_req("stage2_W") {
+                for (_tname, divs_val) in tracks {
+                    if let JsonValue::Object(divs) = divs_val {
+                        for (_dname, res_val) in divs {
+                            for iv in res_val.get_req("intervals").as_array().unwrap() {
+                                let wl_arr = iv.get_req("W_lo").as_array().unwrap();
+                                let wh_arr = iv.get_req("W_hi").as_array().unwrap();
+                                let w_lo = Q128::new(
+                                    wl_arr[0].as_i128().unwrap(),
+                                    wl_arr[1].as_i128().unwrap(),
+                                );
+                                let w_hi = Q128::new(
+                                    wh_arr[0].as_i128().unwrap(),
+                                    wh_arr[1].as_i128().unwrap(),
+                                );
+                                out.insert((n, w_lo, w_hi));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        panic!("Expected cases object in {}", path);
+    }
+    out
+}
+
 pub fn run_cli(args: &[String]) {
     let mut ns = Vec::new();
     let mut m_grid = 64usize;
@@ -1159,6 +1854,8 @@ pub fn run_cli(args: &[String]) {
     let mut shift_den = 8usize;
     let mut fine_w = false;
     let mut workers = 6usize;
+    let mut metric = Metric::Allikvere;
+    let mut use_wlo_u0: Option<bool> = None;
     let mut verify_against: Option<String> = None;
     let mut in_json_path: Option<String> = None;
     let mut filter_w_from_path: Option<String> = None;
@@ -1192,6 +1889,18 @@ pub fn run_cli(args: &[String]) {
                 fine_w = true;
                 i += 1;
             }
+            "--metric" => {
+                metric = Metric::parse(&args[i + 1]);
+                i += 2;
+            }
+            "--wlo-u0" => {
+                use_wlo_u0 = Some(true);
+                i += 1;
+            }
+            "--no-wlo-u0" => {
+                use_wlo_u0 = Some(false);
+                i += 1;
+            }
             "--workers" => {
                 workers = args[i + 1].parse().unwrap();
                 i += 2;
@@ -1222,6 +1931,128 @@ pub fn run_cli(args: &[String]) {
             }
             other => panic!("Unknown arg for rpp-w: {}", other),
         }
+    }
+
+    let wlo_u0 = use_wlo_u0.unwrap_or(metric != Metric::Allikvere);
+    if metric != Metric::Allikvere || wlo_u0 {
+        let t0 = Instant::now();
+        if ns.is_empty() {
+            ns = vec![18, 19, 20];
+        }
+        let mut iv_slices = if let Some(ref fp) = filter_w_from_path {
+            let allowed = load_used_intervals_filter(fp);
+            let mut tasks: Vec<(usize, Q128, Q128)> = allowed
+                .into_iter()
+                .filter(|(n, _, _)| ns.contains(n))
+                .collect();
+            tasks.sort();
+            let w = workers.max(1).min(tasks.len().max(1));
+            let mut results: Vec<Option<(usize, Q128, Q128, Vec<RppRow>)>> = vec![None; tasks.len()];
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let rmux = std::sync::Mutex::new(&mut results);
+            thread::scope(|s| {
+                for _ in 0..w {
+                    s.spawn(|| loop {
+                        let idx = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if idx >= tasks.len() {
+                            break;
+                        }
+                        let (n, wl, wh) = tasks[idx];
+                        let rows = compute_slice_metric(
+                            metric, n, rho_min, m_grid, wl, wh, shift_den, wlo_u0,
+                        );
+                        rmux.lock().unwrap()[idx] = Some((n, wl, wh, rows));
+                    });
+                }
+            });
+            results.into_iter().map(|x| x.unwrap()).collect()
+        } else {
+            compute_interval_slices_metric(
+                metric, &ns, rho_min, m_grid, shift_den, fine_w, wlo_u0, workers,
+            )
+        };
+        iv_slices.sort_by_key(|&(n, wl, wh, _)| (n, wl, wh));
+        let total_rows: usize = iv_slices.iter().map(|s| s.3.len()).sum();
+        eprintln!(
+            "[rpp-w metric={} wlo_u0={}] {} interval slices, {} total rows across n={:?} (Q={}, M={}) ready in {:.4}s",
+            metric.name(),
+            wlo_u0,
+            iv_slices.len(),
+            total_rows,
+            ns,
+            shift_den,
+            m_grid,
+            t0.elapsed().as_secs_f64()
+        );
+        if let Some(ref out_path) = emit_lean_path {
+            assert_eq!(
+                metric,
+                Metric::Mix70_100,
+                "--emit-lean for non-allikvere currently supports --metric mix70_100"
+            );
+            let ns_desc = format!("n = {}..{}", ns.iter().min().unwrap(), ns.iter().max().unwrap());
+            let lean_src = emit_budget_tables_wlin_lean(
+                &iv_slices,
+                m_grid,
+                rho_min,
+                shift_den,
+                &module_name,
+                &ns_desc,
+            );
+            let lines = lean_src.lines().count();
+            fs::write(out_path, lean_src).unwrap();
+            eprintln!("[rpp-w] Wrote {} ({} lines)", out_path, lines);
+        }
+        if let Some(ref json_path) = out_json_path {
+            let mut by_n: BTreeMap<usize, Vec<JsonValue>> = BTreeMap::new();
+            for (n, w_lo, w_hi, rows) in &iv_slices {
+                let rows_j = rows
+                    .iter()
+                    .map(|&(rn, j, s, a)| {
+                        JsonValue::Array(vec![
+                            JsonValue::Int(rn as i128),
+                            JsonValue::Int(j as i128),
+                            JsonValue::Int(s as i128),
+                            JsonValue::Int(a as i128),
+                        ])
+                    })
+                    .collect();
+                by_n.entry(*n).or_default().push(JsonValue::Object(vec![
+                    (
+                        "w_lo".into(),
+                        JsonValue::Array(vec![JsonValue::Int(w_lo.num), JsonValue::Int(w_lo.den)]),
+                    ),
+                    (
+                        "w_hi".into(),
+                        JsonValue::Array(vec![JsonValue::Int(w_hi.num), JsonValue::Int(w_hi.den)]),
+                    ),
+                    ("rows".into(), JsonValue::Array(rows_j)),
+                ]));
+            }
+            let slices_obj = JsonValue::Object(
+                by_n.into_iter()
+                    .map(|(n, arr)| (n.to_string(), JsonValue::Array(arr)))
+                    .collect(),
+            );
+            let root = JsonValue::Object(vec![
+                ("metric".into(), JsonValue::Str(metric.name().to_string())),
+                ("wlo_u0".into(), JsonValue::Bool(wlo_u0)),
+                ("shift_den".into(), JsonValue::Int(shift_den as i128)),
+                ("m_grid".into(), JsonValue::Int(m_grid as i128)),
+                ("rho_min".into(), JsonValue::Int(rho_min as i128)),
+                ("slices".into(), slices_obj),
+            ]);
+            if let Some(parent) = Path::new(json_path).parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).unwrap();
+                }
+            }
+            let f = fs::File::create(json_path).unwrap();
+            let mut bw = BufWriter::new(f);
+            write_json_compact(&mut bw, &root).unwrap();
+            eprintln!("[rpp-w] Wrote {}", json_path);
+        }
+        return;
     }
 
     let t0 = Instant::now();

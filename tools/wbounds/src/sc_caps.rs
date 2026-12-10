@@ -176,19 +176,48 @@ fn max_wt_codim1(a: usize, w: usize) -> u128 {
     best
 }
 
+/// Exact maximum number of weight-3 vectors in any `F_2^a` subspace of codimension >= 2,
+/// computed over all rank-2 parity-check syndrome partitions `(c0, c1, c2, c3)` in `F_2^2`
+/// (Breakthrough #4b: tightens `a = 7..12` from `20, 31, 46, 64, 93, 130` to `12, 20, 35, 56, 84, 120`).
+pub fn max_w3_codim2(a: usize) -> u128 {
+    if a < 3 {
+        return 0;
+    }
+    let mut best = 0u128;
+    for c0 in 0..a {
+        for c1 in 1..=(a - c0) {
+            for c2 in 1..=(a - c0 - c1) {
+                let c3 = a - c0 - c1 - c2;
+                let cnt = binom_u128(c0, 3)
+                    + (c0 as u128)
+                        * (binom_u128(c1, 2) + binom_u128(c2, 2) + binom_u128(c3, 2))
+                    + (c1 as u128) * (c2 as u128) * (c3 as u128);
+                if cnt > best {
+                    best = cnt;
+                }
+            }
+        }
+    }
+    best
+}
+
 /// Exact hyperplane-counting upper bound on the number of odd-weight `w` vectors in an `F_2`-subspace
 /// `W ≤ F_2^a` of codimension `≥ codim` containing an odd-weight vector (`1 ∉ W^⊥`):
 /// - `codim == 0`: `binom(a, w)`
 /// - `codim >= 1`: double-counting `(u, S)` over `u ∈ W^⊥ \ {0}` (each `u ≠ 0, 1` has `|u^⊥ ∩ binom([a], w)| ≤ b1`)
 ///   gives `2^(c-1) |A| + (2^(c-1) - 1) b0 <= (2^c - 1) b1`, hence
 ///   `|A| <= floor(((2^c - 1) * b1 - (2^(c-1) - 1) * b0) / 2^(c-1))`.
+/// - When `codim >= 2` and `w == 3`, also intersects with the exact `codim = 2` syndrome-partition bound
+///   `max_w3_codim2(a)` (Breakthrough #4b).
 pub fn subspace_odd_wt_cap_c2(a: usize, codim: usize, w: usize) -> u128 {
     use std::sync::OnceLock;
-    static CACHE: OnceLock<(Vec<u128>, Vec<u128>)> = OnceLock::new();
-    let (b0_tab, b1_tab) = CACHE.get_or_init(|| {
+    static CACHE: OnceLock<(Vec<u128>, Vec<u128>, Vec<u128>)> = OnceLock::new();
+    let (b0_tab, b1_tab, w3_c2_tab) = CACHE.get_or_init(|| {
         let mut t0 = vec![0u128; 25 * 25];
         let mut t1 = vec![0u128; 25 * 25];
+        let mut t2 = vec![0u128; 25];
         for aa in 1..=24 {
+            t2[aa] = max_w3_codim2(aa);
             for ww in (1..=aa).step_by(2) {
                 let b0 = binom_u128(aa, ww);
                 let b1 = if aa >= 2 { max_wt_codim1(aa, ww).min(b0) } else { 0 };
@@ -196,7 +225,7 @@ pub fn subspace_odd_wt_cap_c2(a: usize, codim: usize, w: usize) -> u128 {
                 t1[aa * 25 + ww] = b1;
             }
         }
-        (t0, t1)
+        (t0, t1, t2)
     });
     if a <= 24 && w <= a && w % 2 == 1 {
         let b0 = b0_tab[a * 25 + w];
@@ -209,10 +238,15 @@ pub fn subspace_odd_wt_cap_c2(a: usize, codim: usize, w: usize) -> u128 {
         let p2cm1 = 1u128 << (c - 1);
         let lhs = (p2c - 1) * b1;
         let sub = (p2cm1 - 1) * b0;
-        if lhs <= sub {
+        let hyp = if lhs <= sub {
             0
         } else {
             ((lhs - sub) / p2cm1).min(b1)
+        };
+        if codim >= 2 && w == 3 {
+            hyp.min(w3_c2_tab[a])
+        } else {
+            hyp
         }
     } else {
         binom_u128(a, w)
@@ -1217,5 +1251,27 @@ pub fn run_cli(args: &[String]) {
         let mut bw = BufWriter::new(f);
         write_json_compact(&mut bw, &root).unwrap();
         eprintln!("[sc-caps] Wrote {}", json_path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_max_w3_codim2_exact_values() {
+        // Verified values from BREAKTHROUGH_RESEARCH_MATH.md §C BT#4b:
+        // a = 7..12 -> 12, 20, 35, 56, 84, 120
+        let expected = [(7, 12u128), (8, 20), (9, 35), (10, 56), (11, 84), (12, 120)];
+        for (a, exp) in expected {
+            assert_eq!(max_w3_codim2(a), exp, "max_w3_codim2({})", a);
+            assert!(
+                subspace_odd_wt_cap_c2(a, 2, 3) <= exp,
+                "subspace_odd_wt_cap_c2({}, 2, 3) should be <= {}",
+                a,
+                exp
+            );
+            assert_eq!(subspace_odd_wt_cap_c2(a, 2, 3), exp);
+        }
     }
 }
