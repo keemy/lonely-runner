@@ -794,6 +794,11 @@ struct ChainContext {
     sat_lift: usize,
     sat_joint: usize,
     dualinh: usize,
+    dualinh_min_rem: usize,
+    dualinh_lp_active: bool,
+    dualinh_gpu_pre: bool,
+    dualinh_skip_wg: bool,
+    dualinh_seed_wg: bool,
     irred: bool,
     nogood: bool,
     nogood_max_depth: usize,
@@ -990,6 +995,26 @@ impl ChainContext {
         let sat_lift = opts.sat_lift.unwrap_or_else(|| SAT_LIFT.load(Ordering::Relaxed));
         let sat_joint = opts.sat_joint.unwrap_or_else(|| SAT_JOINT.load(Ordering::Relaxed));
         let dualinh = opts.dualinh.unwrap_or_else(|| DUALINH.load(Ordering::Relaxed));
+        let dualinh_lp_active = std::env::var("LR_DUALINH_LP")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .map(|v| v > 0)
+            .unwrap_or(true);
+        let dualinh_gpu_pre = std::env::var("LR_DUALINH_GPU_PRE")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .map(|v| v > 0)
+            .unwrap_or(false);
+        let dualinh_skip_wg = std::env::var("LR_DUALINH_SKIP_WG")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .map(|v| v > 0)
+            .unwrap_or(false);
+        let dualinh_seed_wg = std::env::var("LR_DUALINH_SEED_WG")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .map(|v| v > 0)
+            .unwrap_or(false);
         let hybrid_di_gpu = gpu_wgain >= 3 && dualinh != usize::MAX;
         let gpu_hw = if !crate::math::is_prime(p) {
             0
@@ -1000,8 +1025,6 @@ impl ChainContext {
                     usize::MAX => {
                         if hw_mode > 0 {
                             hw_mode.min(2) as u32
-                        } else if hybrid_di_gpu {
-                            2
                         } else {
                             0
                         }
@@ -1182,12 +1205,18 @@ impl ChainContext {
                 {
                     // Scalar x86_64/Linux CPU is ~4-5x slower than ARM64 NEON; hand off to CUDA
                     // earlier so the GPU stays saturated (11.7x faster at k=15 on RTX 5060 Ti).
-                    (n / 2).clamp(5, 8)
+                    // Allowing up to rem=9 (MAX_STACK=10 ceiling) for k >= 19 (n >= 18) eliminates
+                    // CPU-prefix micro-batch starvation on sm_120/sm_86 (+5-15% on k=19, 4x-17x on k=20..21).
+                    (n / 2).clamp(5, 9)
                 }
                 #[cfg(not(feature = "cuda"))]
                 {
                     if ct.half >= 320 {
-                        n.saturating_sub(8).clamp(5, 8)
+                        if n >= 19 {
+                            9
+                        } else {
+                            n.saturating_sub(8).clamp(5, 8)
+                        }
                     } else {
                         n.saturating_sub(9).clamp(5, 8)
                     }
@@ -1252,6 +1281,18 @@ impl ChainContext {
             Some(Arc::new(crate::nogood::NogoodTable::new()))
         } else {
             None
+        };
+        let dualinh_min_rem = if let Ok(s) = std::env::var("LR_DUALINH_MIN_REM") {
+            s.parse::<usize>().unwrap_or(0)
+        } else if let Ok(s) = std::env::var("LR_DUALINH_PAD") {
+            let pad = s.parse::<usize>().unwrap_or(0);
+            if gpu_rem > 0 {
+                gpu_rem.saturating_add(pad)
+            } else {
+                0
+            }
+        } else {
+            0
         };
         Self {
             orderly_lvl,
@@ -1323,6 +1364,11 @@ impl ChainContext {
             sat_lift,
             sat_joint,
             dualinh,
+            dualinh_min_rem,
+            dualinh_lp_active,
+            dualinh_gpu_pre,
+            dualinh_skip_wg,
+            dualinh_seed_wg,
             irred,
             nogood,
             nogood_max_depth,
@@ -1416,6 +1462,11 @@ impl ChainContext {
             sat_lift: parent.sat_lift,
             sat_joint: parent.sat_joint,
             dualinh: usize::MAX,
+            dualinh_min_rem: 0,
+            dualinh_lp_active: false,
+            dualinh_gpu_pre: false,
+            dualinh_skip_wg: false,
+            dualinh_seed_wg: false,
             irred: false,
             nogood: false,
             nogood_max_depth: 4,
@@ -3853,14 +3904,19 @@ struct DualInhState {
     sum: [f64; 32],
     valid: [bool; 32],
     lp: crate::lp::LpScratch,
+    lp_act: crate::lp_active::ActiveLpScratch,
     lps: u64,
     lp_prunes: u64,
     inh_prunes: u64,
     dual_prunes: u64,
     fix_prunes: u64,
     sg_prunes: u64,
+    gpu_pre_prunes: u64,
+    gpu_pre_fixed: u64,
     repairs: u64,
     fixed: u64,
+    lp_ns: u64,
+    repair_ns: u64,
 }
 
 impl DualInhState {
@@ -3873,14 +3929,19 @@ impl DualInhState {
             sum: [0.0; 32],
             valid: [false; 32],
             lp: crate::lp::LpScratch::new(),
+            lp_act: crate::lp_active::ActiveLpScratch::new(),
             lps: 0,
             lp_prunes: 0,
             inh_prunes: 0,
             dual_prunes: 0,
             fix_prunes: 0,
             sg_prunes: 0,
+            gpu_pre_prunes: 0,
+            gpu_pre_fixed: 0,
             repairs: 0,
             fixed: 0,
+            lp_ns: 0,
+            repair_ns: 0,
         }
     }
 }
@@ -3889,8 +3950,19 @@ impl Drop for DualInhState {
     fn drop(&mut self) {
         if self.lps > 0 && std::env::var("LR_DUALINH_STAT").is_ok() {
             eprintln!(
-                "DUALINH lps={} lp_prunes={} inh_prunes={} dual_prunes={} fix_prunes={} sg_prunes={} repairs={} fixed={}",
-                self.lps, self.lp_prunes, self.inh_prunes, self.dual_prunes, self.fix_prunes, self.sg_prunes, self.repairs, self.fixed
+                "DUALINH lps={} lp_prunes={} inh_prunes={} dual_prunes={} fix_prunes={} sg_prunes={} gpu_pre_prunes={} gpu_pre_fixed={} repairs={} fixed={} lp_ms={:.2} repair_ms={:.2}",
+                self.lps,
+                self.lp_prunes,
+                self.inh_prunes,
+                self.dual_prunes,
+                self.fix_prunes,
+                self.sg_prunes,
+                self.gpu_pre_prunes,
+                self.gpu_pre_fixed,
+                self.repairs,
+                self.fixed,
+                self.lp_ns as f64 * 1e-6,
+                self.repair_ns as f64 * 1e-6,
             );
         }
     }
@@ -3942,7 +4014,7 @@ fn dualinh_raise<const NW: usize>(
 }
 
 /// Dual reduced-cost fixing: forbid allowed `v` with `load[v] < sum - (rem - 1)` and re-repair lazily.
-/// Returns `true` iff the node is pruned.
+/// Returns `(pruned, total_newly_fixed)`.
 fn dualinh_fix<const NW: usize>(
     ct: &CoverTables,
     allowed_full: &BitSet,
@@ -3952,12 +4024,13 @@ fn dualinh_fix<const NW: usize>(
     uncov: &SmallBitSet<NW>,
     forb: &mut SmallBitSet<NW>,
     sum: &mut f64,
-) -> bool {
+) -> (bool, u32) {
     let mode = DIFIX.load(Ordering::Relaxed);
     if mode == 0 {
-        return false;
+        return (false, 0);
     }
     let lim = rem as f64 + 1e-6;
+    let mut total_nf = 0u32;
     for _round in 0..4 {
         let mut nf = 0u32;
         if mode >= 2 {
@@ -3981,7 +4054,7 @@ fn dualinh_fix<const NW: usize>(
             let tr: f64 = top[..rem].iter().sum();
             if tr < *sum - 1e-6 {
                 d.fix_prunes += 1;
-                return true;
+                return (true, total_nf);
             }
             let t1 = tr - top[rem - 1];
             let kth = top[rem - 1];
@@ -4001,7 +4074,7 @@ fn dualinh_fix<const NW: usize>(
         } else {
             let thr = *sum - (rem as f64 - 1.0) - 1e-7;
             if thr <= 0.0 {
-                return false;
+                return (false, total_nf);
             }
             for w in 0..NW {
                 let mut bits = allowed_full.w[w] & !forb.w[w];
@@ -4016,8 +4089,9 @@ fn dualinh_fix<const NW: usize>(
             }
         }
         if nf == 0 {
-            return false;
+            return (false, total_nf);
         }
+        total_nf += nf;
         d.fixed += nf as u64;
         let mut changed = false;
         for w in 0..NW {
@@ -4039,15 +4113,15 @@ fn dualinh_fix<const NW: usize>(
                 }
                 if *sum > lim {
                     d.fix_prunes += 1;
-                    return true;
+                    return (true, total_nf);
                 }
             }
         }
         if !changed {
-            return false;
+            return (false, total_nf);
         }
     }
-    false
+    (false, total_nf)
 }
 
 /// Optional fast Lagrangian subgradient bound (`LR_DISG=K`): sound for any `y >= 0`,
@@ -4185,7 +4259,8 @@ fn dualinh_sg_fast<const NW: usize>(
     false
 }
 
-/// Inherited LP dual + lazy repair + reduced-cost fixing node handler. Returns `true` iff pruned.
+/// Inherited LP dual + lazy repair + reduced-cost fixing node handler.
+/// Returns `(pruned, newly_fixed_count, valid_stored)`.
 #[allow(clippy::too_many_arguments)]
 fn dualinh_node<const NW: usize>(
     ct: &CoverTables,
@@ -4197,9 +4272,11 @@ fn dualinh_node<const NW: usize>(
     have_cap: bool,
     cv: Option<&[u16; 641]>,
     rr: usize,
-) -> bool {
+    use_lp_active: bool,
+    is_gpu_pre: bool,
+) -> (bool, u32, bool) {
     if depth >= 31 || rem > rr || ct.half >= 640 || NW > 10 {
-        return false;
+        return (false, 0, false);
     }
     let hp1 = (ct.half + 1).min(DUALINH_DS);
     DUALINH_TLS.with(|cell| {
@@ -4208,71 +4285,138 @@ fn dualinh_node<const NW: usize>(
         d.valid[depth] = false;
         let base = depth * DUALINH_DS;
         if rem == rr {
-            let mut ul = [0u16; 640];
-            let mut nu = 0usize;
-            for w in 0..NW {
-                let mut b = uncov.w[w];
-                while b != 0 {
-                    let t = (w << 6) + b.trailing_zeros() as usize;
-                    b &= b - 1;
-                    ul[nu] = t as u16;
-                    nu += 1;
-                }
+            if uncov.is_zero() {
+                return (false, 0, false);
             }
-            if nu == 0 {
-                return false;
-            }
-            let nwu = (nu + 63) / 64;
-            let mut cols: Vec<Vec<u64>> = Vec::new();
-            for w in 0..NW {
-                let mut bits = allowed_full.w[w] & !forb.w[w];
-                while bits != 0 {
-                    let v = (w << 6) + bits.trailing_zeros() as usize;
-                    bits &= bits - 1;
-                    if have_cap && cv.is_some_and(|c| c[v] == 0) {
-                        continue;
-                    }
-                    let mut c = vec![0u64; nwu];
-                    let mut any = false;
-                    for i in 0..nu {
-                        let t = ul[i] as usize;
-                        if ct.masks[v].test(t) {
-                            c[i >> 6] |= 1u64 << (i & 63);
-                            any = true;
-                        }
-                    }
-                    if any {
-                        cols.push(c);
-                    }
-                }
-            }
+            let t0 = Instant::now();
             d.lps += 1;
-            let r = crate::lp::lp_bound(&cols, nu, rem as f64, false, 100_000, &mut d.lp);
-            if r.pruned {
-                d.lp_prunes += 1;
-                return true;
-            }
             d.y[base..base + hp1].fill(0.0);
             d.load[base..base + hp1].fill(0.0);
+            d.tight[base..base + hp1].fill(u16::MAX);
             let mut sum = 0.0;
-            for i in 0..nu {
-                let t = ul[i] as usize;
-                let yt = d.lp.y[i];
-                d.y[base + t] = yt;
-                sum += yt;
-                for &v16 in &ct.coverers[t] {
-                    d.load[base + v16 as usize] += yt;
+            if use_lp_active {
+                let uncov_bs = small_to_bitset(uncov);
+                let forb_bs = small_to_bitset(forb);
+                let r = crate::lp_active::solve_active(
+                    ct,
+                    &uncov_bs,
+                    &forb_bs,
+                    rem,
+                    None,
+                    true,
+                    false,
+                    4000,
+                    &mut d.lp_act,
+                );
+                d.lp_ns += t0.elapsed().as_nanos() as u64;
+                if r.pruned {
+                    d.lp_prunes += 1;
+                    if is_gpu_pre {
+                        d.gpu_pre_prunes += 1;
+                    }
+                    return (true, 0, false);
                 }
-            }
-            for i in 0..nu {
-                sum += dualinh_raise::<NW>(ct, d, base, ul[i] as usize, forb);
+                for w in 0..NW {
+                    let mut b = uncov.w[w];
+                    while b != 0 {
+                        let t = (w << 6) + b.trailing_zeros() as usize;
+                        b &= b - 1;
+                        let yt = d.lp_act.y_time[t];
+                        if yt > 0.0 {
+                            d.y[base + t] = yt;
+                            sum += yt;
+                            for &v16 in &ct.coverers[t] {
+                                d.load[base + v16 as usize] += yt;
+                            }
+                        }
+                    }
+                }
+                for w in 0..NW {
+                    let mut b = uncov.w[w];
+                    while b != 0 {
+                        let t = (w << 6) + b.trailing_zeros() as usize;
+                        b &= b - 1;
+                        sum += dualinh_raise::<NW>(ct, d, base, t, forb);
+                    }
+                }
+            } else {
+                let mut ul = [0u16; 640];
+                let mut nu = 0usize;
+                for w in 0..NW {
+                    let mut b = uncov.w[w];
+                    while b != 0 {
+                        let t = (w << 6) + b.trailing_zeros() as usize;
+                        b &= b - 1;
+                        ul[nu] = t as u16;
+                        nu += 1;
+                    }
+                }
+                if nu == 0 {
+                    return (false, 0, false);
+                }
+                let nwu = (nu + 63) / 64;
+                let mut cols: Vec<Vec<u64>> = Vec::new();
+                for w in 0..NW {
+                    let mut bits = allowed_full.w[w] & !forb.w[w];
+                    while bits != 0 {
+                        let v = (w << 6) + bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        if have_cap && cv.is_some_and(|c| c[v] == 0) {
+                            continue;
+                        }
+                        let mut c = vec![0u64; nwu];
+                        let mut any = false;
+                        for i in 0..nu {
+                            let t = ul[i] as usize;
+                            if ct.masks[v].test(t) {
+                                c[i >> 6] |= 1u64 << (i & 63);
+                                any = true;
+                            }
+                        }
+                        if any {
+                            cols.push(c);
+                        }
+                    }
+                }
+                let r = crate::lp::lp_bound(&cols, nu, rem as f64, false, 100_000, &mut d.lp);
+                d.lp_ns += t0.elapsed().as_nanos() as u64;
+                if r.pruned {
+                    d.lp_prunes += 1;
+                    if is_gpu_pre {
+                        d.gpu_pre_prunes += 1;
+                    }
+                    return (true, 0, false);
+                }
+                for i in 0..nu {
+                    let t = ul[i] as usize;
+                    let yt = d.lp.y[i];
+                    d.y[base + t] = yt;
+                    sum += yt;
+                    for &v16 in &ct.coverers[t] {
+                        d.load[base + v16 as usize] += yt;
+                    }
+                }
+                for i in 0..nu {
+                    sum += dualinh_raise::<NW>(ct, d, base, ul[i] as usize, forb);
+                }
             }
             if sum > rem as f64 + 1e-6 {
                 d.dual_prunes += 1;
-                return true;
+                if is_gpu_pre {
+                    d.gpu_pre_prunes += 1;
+                }
+                return (true, 0, false);
             }
-            if dualinh_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum) {
-                return true;
+            let (fix_pruned, nf) =
+                dualinh_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum);
+            if is_gpu_pre {
+                d.gpu_pre_fixed += nf as u64;
+            }
+            if fix_pruned {
+                if is_gpu_pre {
+                    d.gpu_pre_prunes += 1;
+                }
+                return (true, nf, false);
             }
             d.sum[depth] = sum;
             d.ub[depth] = [0u64; 10];
@@ -4280,11 +4424,12 @@ fn dualinh_node<const NW: usize>(
                 d.ub[depth][w] = uncov.w[w];
             }
             d.valid[depth] = true;
-            return false;
+            return (false, nf, true);
         }
         if depth == 0 || !d.valid[depth - 1] {
-            return false;
+            return (false, 0, false);
         }
+        let t0 = Instant::now();
         d.repairs += 1;
         let pb = (depth - 1) * DUALINH_DS;
         d.y.copy_within(pb..pb + hp1, base);
@@ -4309,7 +4454,11 @@ fn dualinh_node<const NW: usize>(
         }
         if sum > rem as f64 + 1e-6 {
             d.inh_prunes += 1;
-            return true;
+            if is_gpu_pre {
+                d.gpu_pre_prunes += 1;
+            }
+            d.repair_ns += t0.elapsed().as_nanos() as u64;
+            return (true, 0, false);
         }
         let lim = rem as f64 + 1e-6;
         for w in 0..NW {
@@ -4327,20 +4476,34 @@ fn dualinh_node<const NW: usize>(
                 sum += dualinh_raise::<NW>(ct, d, base, t, forb);
                 if sum > lim {
                     d.dual_prunes += 1;
-                    return true;
+                    if is_gpu_pre {
+                        d.gpu_pre_prunes += 1;
+                    }
+                    d.repair_ns += t0.elapsed().as_nanos() as u64;
+                    return (true, 0, false);
                 }
             }
         }
-        if dualinh_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum) {
-            return true;
+        let (fix_pruned, nf) =
+            dualinh_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum);
+        if is_gpu_pre {
+            d.gpu_pre_fixed += nf as u64;
+        }
+        if fix_pruned {
+            if is_gpu_pre {
+                d.gpu_pre_prunes += 1;
+            }
+            d.repair_ns += t0.elapsed().as_nanos() as u64;
+            return (true, nf, false);
         }
         let sgk = DISG.load(Ordering::Relaxed);
-        if sgk > 0 && rem == DISGREM.load(Ordering::Relaxed) {
+        if !is_gpu_pre && sgk > 0 && rem == DISGREM.load(Ordering::Relaxed) {
             let beta = SGBETA.load(Ordering::Relaxed) as f64 * 1e-3;
             let delta = SGDELTA.load(Ordering::Relaxed) as f64 * 1e-3 * rem as f64;
             if dualinh_sg_fast::<NW>(ct, allowed_full, rem, uncov, forb, &d.y[base..base + DUALINH_DS], sgk, beta, delta) {
                 d.sg_prunes += 1;
-                return true;
+                d.repair_ns += t0.elapsed().as_nanos() as u64;
+                return (true, nf, false);
             }
         }
         d.sum[depth] = sum;
@@ -4349,7 +4512,128 @@ fn dualinh_node<const NW: usize>(
             d.ub[depth][w] = uncov.w[w];
         }
         d.valid[depth] = true;
-        false
+        d.repair_ns += t0.elapsed().as_nanos() as u64;
+        (false, nf, true)
+    })
+}
+
+/// Synchronize inherited dual state across `src_depth -> dst_depth` after unit propagation
+/// forces one or more speeds inside `cover_dfs_fast_pattab_body`.
+fn dualinh_sync_after_up<const NW: usize>(
+    ct: &CoverTables,
+    allowed_full: &BitSet,
+    rem: usize,
+    src_depth: usize,
+    dst_depth: usize,
+    uncov: &SmallBitSet<NW>,
+    forb: &mut SmallBitSet<NW>,
+) -> (bool, u32) {
+    if dst_depth >= 31 || src_depth >= dst_depth || ct.half >= 640 || NW > 10 {
+        return (false, 0);
+    }
+    let hp1 = (ct.half + 1).min(DUALINH_DS);
+    DUALINH_TLS.with(|cell| {
+        let mut d = cell.borrow_mut();
+        let d = &mut *d;
+        for k in (src_depth + 1)..=dst_depth {
+            d.valid[k] = false;
+        }
+        if !d.valid[src_depth] {
+            return (false, 0);
+        }
+        let pb = src_depth * DUALINH_DS;
+        let base = dst_depth * DUALINH_DS;
+        d.y.copy_within(pb..pb + hp1, base);
+        d.load.copy_within(pb..pb + hp1, base);
+        d.tight.copy_within(pb..pb + hp1, base);
+        let mut sum = d.sum[src_depth];
+        let pu = d.ub[src_depth];
+        for w in 0..NW {
+            let mut b = pu[w] & !uncov.w[w];
+            while b != 0 {
+                let t = (w << 6) + b.trailing_zeros() as usize;
+                b &= b - 1;
+                let yt = d.y[base + t];
+                if yt != 0.0 {
+                    d.y[base + t] = 0.0;
+                    sum -= yt;
+                    for &v16 in &ct.coverers[t] {
+                        d.load[base + v16 as usize] -= yt;
+                    }
+                }
+            }
+        }
+        let lim = rem as f64 + 1e-6;
+        if sum > lim {
+            d.inh_prunes += 1;
+            return (true, 0);
+        }
+        for w in 0..NW {
+            let mut b = uncov.w[w];
+            while b != 0 {
+                let t = (w << 6) + b.trailing_zeros() as usize;
+                b &= b - 1;
+                let w0 = d.tight[base + t];
+                if w0 != u16::MAX {
+                    let w0 = w0 as usize;
+                    if !forb.test(w0) && d.load[base + w0] >= 1.0 - 1e-9 {
+                        continue;
+                    }
+                }
+                sum += dualinh_raise::<NW>(ct, d, base, t, forb);
+                if sum > lim {
+                    d.dual_prunes += 1;
+                    return (true, 0);
+                }
+            }
+        }
+        let (fix_pruned, nf) =
+            dualinh_fix::<NW>(ct, allowed_full, d, base, rem, uncov, forb, &mut sum);
+        if fix_pruned {
+            return (true, nf);
+        }
+        d.sum[dst_depth] = sum;
+        d.ub[dst_depth] = [0u64; 10];
+        for w in 0..NW {
+            d.ub[dst_depth][w] = uncov.w[w];
+        }
+        d.valid[dst_depth] = true;
+        (false, nf)
+    })
+}
+
+/// Export valid LP dual weights at `depth` into `wgain` `u16` warm weights (`1..=256`).
+fn dualinh_export_wgain_u16(depth: usize, half: usize, dst: &mut [u16]) -> bool {
+    if depth >= 31 || half >= DUALINH_DS || dst.len() < half {
+        return false;
+    }
+    DUALINH_TLS.with(|cell| {
+        let d = cell.borrow();
+        if !d.valid[depth] {
+            return false;
+        }
+        let base = depth * DUALINH_DS;
+        let mut mx = 0.0f64;
+        for t in 0..half {
+            let yt = d.y[base + t];
+            if yt > mx {
+                mx = yt;
+            }
+        }
+        if mx <= 1e-12 {
+            return false;
+        }
+        let scale = 256.0 / mx;
+        for t in 0..half {
+            let yt = d.y[base + t];
+            let q = if yt <= 0.0 {
+                1u16
+            } else {
+                ((yt * scale).round() as u32).clamp(1, 256) as u16
+            };
+            dst[t] = q;
+        }
+        true
     })
 }
 
@@ -4442,8 +4726,22 @@ fn cover_dfs_fast<const NW: usize>(
     } else {
         ctx.dualinh
     };
-    if rr_di != usize::MAX && rem < rr_di {
-        if dualinh_node::<NW>(ct, &ctx.allowed_full, rem, depth, &uncov, &mut forb, false, None, rr_di) {
+    if rr_di != usize::MAX && rem < rr_di && rem >= ctx.dualinh_min_rem {
+        if dualinh_node::<NW>(
+            ct,
+            &ctx.allowed_full,
+            rem,
+            depth,
+            &uncov,
+            &mut forb,
+            false,
+            None,
+            rr_di,
+            ctx.dualinh_lp_active,
+            false,
+        )
+        .0
+        {
             stats.cap_prunes += 1;
             return true;
         }
@@ -4509,7 +4807,21 @@ fn cover_dfs_fast<const NW: usize>(
     }
     if rr_di != usize::MAX
         && rem == rr_di
-        && dualinh_node::<NW>(ct, &ctx.allowed_full, rem, depth, &uncov, &mut forb, have_cap, Some(&cv), rr_di)
+        && rem >= ctx.dualinh_min_rem
+        && dualinh_node::<NW>(
+            ct,
+            &ctx.allowed_full,
+            rem,
+            depth,
+            &uncov,
+            &mut forb,
+            have_cap,
+            Some(&cv),
+            rr_di,
+            ctx.dualinh_lp_active,
+            false,
+        )
+        .0
     {
         stats.cap_prunes += 1;
         return true;
@@ -6530,7 +6842,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     mut forb: SmallBitSet<NW>,
     acc: &mut [u32; MAX_N],
     mut depth: usize,
-    warm_ready: bool,
+    mut warm_ready: bool,
     pre_r0_in: Option<crate::wgain::WarmR0State>,
     small_stack: &mut SmallDfsStack,
     wgain_scr: &mut crate::wgain::WGainScratch,
@@ -6540,6 +6852,14 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     deadline: Option<Instant>,
 ) -> bool {
     let orig_depth = depth;
+    let orig_rem = rem;
+    let rr_di = if stats.in_gpu_steal {
+        usize::MAX
+    } else if stats.steal_dualinh_rem > 0 {
+        stats.steal_dualinh_rem
+    } else {
+        ctx.dualinh
+    };
     if !ctx.gpu_preprune
         && ctx.gpu_rem > 0
         && !stats.in_gpu_steal
@@ -6548,6 +6868,32 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         && rem <= ctx.gpu_rem
         && (!ctx.orderly || depth >= ctx.min_prop_depth())
     {
+        if ctx.dualinh_gpu_pre
+            && rr_di != usize::MAX
+            && rem < rr_di
+            && rem >= ctx.dualinh_min_rem
+        {
+            let uncov_pre = SmallBitSet::<NW>::and_not_from_bitset(&ctx.ct.full, &covered);
+            if !uncov_pre.is_zero()
+                && dualinh_node::<NW>(
+                    &ctx.ct,
+                    &ctx.allowed_full,
+                    rem,
+                    depth,
+                    &uncov_pre,
+                    &mut forb,
+                    false,
+                    None,
+                    rr_di,
+                    ctx.dualinh_lp_active,
+                    true,
+                )
+                .0
+            {
+                stats.cap_prunes += 1;
+                return true;
+            }
+        }
         let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
             compute_gpu_item_orderly(ctx, acc, depth, stats);
         stats
@@ -6585,9 +6931,43 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     }
 
     let mut uncov = SmallBitSet::<NW>::and_not_from_bitset(&ct.full, &covered);
-    let mut pre_r0: Option<crate::wgain::WarmR0State> = pre_r0_in;
+    let mut di_valid_at_orig = false;
+    let mut di_fixed_pre = false;
+    if rr_di != usize::MAX && rem < rr_di && rem >= ctx.dualinh_min_rem && !uncov.is_zero() {
+        let (pruned, nf, valid) = dualinh_node::<NW>(
+            ct,
+            &ctx.allowed_full,
+            rem,
+            orig_depth,
+            &uncov,
+            &mut forb,
+            false,
+            None,
+            rr_di,
+            ctx.dualinh_lp_active,
+            false,
+        );
+        if pruned {
+            stats.cap_prunes += 1;
+            return true;
+        }
+        di_valid_at_orig = valid;
+        di_fixed_pre = nf > 0;
+        if valid && ctx.dualinh_seed_wg && ctx.wgain_warm && !ctx.wgain_warm_persist {
+            if dualinh_export_wgain_u16(orig_depth, ct.half, small_stack.warm_u16_at_mut(orig_depth)) {
+                warm_ready = true;
+            }
+        }
+    }
+    let skip_wg_prefix = ctx.dualinh_skip_wg && di_valid_at_orig && ctx.gpu_rem > 0 && rem > ctx.gpu_rem;
+    let mut pre_r0: Option<crate::wgain::WarmR0State> = if di_fixed_pre || skip_wg_prefix {
+        None
+    } else {
+        pre_r0_in
+    };
     let pattab_mode = ctx.wgain_pattab as u8;
-    if pre_r0.is_none()
+    if !skip_wg_prefix
+        && pre_r0.is_none()
         && ctx.wgain_preprune
         && ctx.wgain_warm
         && warm_ready
@@ -6667,7 +7047,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     let mut parent_kth = 0u16;
     let mut child_warm_ready = warm_ready;
     let use_wgain_force = WGAIN_FORCE.load(Ordering::Relaxed) > 0;
-    if rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
+    if !skip_wg_prefix && rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
         let hw_weighted = ctx.hw_mode >= 2;
         let mut forced_prev = 1u32;
         let mut cascade_iters = 0usize;
@@ -6867,6 +7247,125 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         if rem == 1 {
             let zero_multi = SmallBitSet::<NW>::ZERO;
             return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
+        }
+    }
+
+    // Hybrid CPU-prefix DUALINH anchor (`rem == rr_di`) and post-UP sync (`depth > orig_depth`):
+    if rr_di != usize::MAX && rem >= ctx.dualinh_min_rem && rem >= 2 && !uncov.is_zero() {
+        if di_valid_at_orig && depth > orig_depth {
+            let (pruned, nf) = dualinh_sync_after_up::<NW>(
+                ct,
+                &ctx.allowed_full,
+                rem,
+                orig_depth,
+                depth,
+                &uncov,
+                &mut forb,
+            );
+            if pruned {
+                stats.cap_prunes += 1;
+                return true;
+            }
+            if nf > 0 {
+                let (forced_di, new_min_deg) = match unit_propagate_stateless_small::<NW>(
+                    ctx,
+                    &mut rem,
+                    &mut covered,
+                    &mut uncov,
+                    &mut forb,
+                    acc,
+                    &mut depth,
+                    &mut deg_local,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                ) {
+                    Ok(res) => res,
+                    Err(ret) => return ret,
+                };
+                min_deg = new_min_deg;
+                if rem == 1 {
+                    let zero_multi = SmallBitSet::<NW>::ZERO;
+                    return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
+                }
+                if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+                    return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+                }
+                if forced_di > 0 {
+                    wg_gains_valid = false;
+                }
+            }
+        } else if !di_valid_at_orig && orig_rem >= rr_di && rem <= rr_di {
+            let anchor_depth = depth;
+            let (pruned, nf, valid) = dualinh_node::<NW>(
+                ct,
+                &ctx.allowed_full,
+                rem,
+                anchor_depth,
+                &uncov,
+                &mut forb,
+                false,
+                None,
+                rem,
+                ctx.dualinh_lp_active,
+                false,
+            );
+            if pruned {
+                stats.cap_prunes += 1;
+                return true;
+            }
+            if valid && ctx.dualinh_seed_wg && ctx.wgain_warm && !ctx.wgain_warm_persist {
+                if dualinh_export_wgain_u16(anchor_depth, ct.half, small_stack.warm_u16_at_mut(orig_depth)) {
+                    child_warm_ready = true;
+                }
+            }
+            if nf > 0 {
+                let (forced_di, new_min_deg) = match unit_propagate_stateless_small::<NW>(
+                    ctx,
+                    &mut rem,
+                    &mut covered,
+                    &mut uncov,
+                    &mut forb,
+                    acc,
+                    &mut depth,
+                    &mut deg_local,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                ) {
+                    Ok(res) => res,
+                    Err(ret) => return ret,
+                };
+                min_deg = new_min_deg;
+                if rem == 1 {
+                    let zero_multi = SmallBitSet::<NW>::ZERO;
+                    return handle_rem1_small(ctx, &covered, &zero_multi, &forb, acc, depth, stats, stop, max_surv, deadline);
+                }
+                if rem == 2 && fast_rem2 && (!ctx.orderly || depth >= ctx.min_prop_depth()) {
+                    return handle_rem2_small(ctx, &covered, &forb, acc, depth, stats, stop, max_surv, deadline);
+                }
+                if forced_di > 0 {
+                    wg_gains_valid = false;
+                    if depth > anchor_depth && !uncov.is_zero() {
+                        if dualinh_sync_after_up::<NW>(
+                            ct,
+                            &ctx.allowed_full,
+                            rem,
+                            anchor_depth,
+                            depth,
+                            &uncov,
+                            &mut forb,
+                        )
+                        .0
+                        {
+                            stats.cap_prunes += 1;
+                            return true;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -9508,6 +10007,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 _ => go_fast!(10),
                             }
                         } else if use_fast_pattab {
+                            if ctx_ref.dualinh != usize::MAX {
+                                dualinh_reset();
+                            }
                             let s_stack = small_stack.as_mut().unwrap();
                             let wg_scr = wgain_scr.as_mut().unwrap();
                             if ctx_ref.wgain_warm {
@@ -9739,6 +10241,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             ensure_of(ctx_ref, ctx_ref.root_rank[item.acc[1] as usize], &mut ls);
                         }
                         if use_fast_pattab {
+                            if ctx_ref.dualinh != usize::MAX {
+                                dualinh_reset();
+                            }
                             let s_stack = small_stack.as_mut().unwrap();
                             let wg_scr = wgain_scr.as_mut().unwrap();
                             let warm_ok = if let Some(ref ww) = item.warm_w {
@@ -9949,7 +10454,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 for i in 0..(gitem.depth as usize).min(MAX_N) {
                                     acc_b[i] = gitem.acc[i] as u32;
                                 }
-                                ls.steal_dualinh_rem = if ctx_ref.dualinh != usize::MAX
+                                ls.steal_dualinh_rem = if use_fast
+                                    && ctx_ref.dualinh != usize::MAX
                                     && (gitem.rem as usize) < ctx_ref.dualinh
                                     && gitem.rem >= 5
                                 {
