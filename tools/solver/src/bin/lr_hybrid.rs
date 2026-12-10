@@ -146,6 +146,321 @@ struct ConcreteQEntry {
     q: u32,
 }
 
+/// Complete `k = 12` (`n = 11`, `N = 12 = 2^2 * 3`) pure-dyadic concrete-`Q` floor table
+/// (`p ∈ [13, 163]`, 33 primes; every prime `p >= 167` closes at `L = 1, Q = p`,
+/// matching `LonelyRunner/Sieve/ConcreteQCertsK12_16.lean` + `CompositeTightK12.lean`).
+const K12_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (13, 16),
+    (17, 8),
+    (19, 8),
+    (23, 8),
+    (29, 8),
+    (31, 4),
+    (37, 4),
+    (41, 4),
+    (43, 4),
+    (47, 4),
+    (53, 4),
+    (59, 4),
+    (61, 2),
+    (67, 2),
+    (71, 4),
+    (73, 4),
+    (79, 4),
+    (83, 2),
+    (89, 2),
+    (97, 2),
+    (101, 2),
+    (103, 2),
+    (107, 2),
+    (109, 2),
+    (113, 2),
+    (127, 2),
+    (131, 2),
+    (137, 1),
+    (139, 1),
+    (149, 1),
+    (151, 1),
+    (157, 1),
+    (163, 2),
+];
+
+/// Looks up the verified `k = 12` (`n = 11`) pure-dyadic concrete-`Q` schedule entry
+/// for any prime `p >= 13` (`L = 1` for all `p >= 167`).
+fn k12_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 13 {
+        return None;
+    }
+    if p >= 167 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K12_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K12_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
+/// Complete `k = 14` (`n = 13`, `N = 14 = 2 * 7`) pure-dyadic concrete-`Q` floor table
+/// (`p ∈ [17, 293]`, 56 primes; every prime `p >= 307` closes at `L = 1, Q = p`,
+/// matching `LonelyRunner/Sieve/ConcreteQCertsK12_16.lean` + `CompositeTightK14.lean`).
+const K14_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (17, 16),
+    (19, 16),
+    (23, 16),
+    (29, 8),
+    (31, 16),
+    (37, 16),
+    (41, 8),
+    (43, 8),
+    (47, 4),
+    (53, 8),
+    (59, 8),
+    (61, 4),
+    (67, 4),
+    (71, 8),
+    (73, 4),
+    (79, 4),
+    (83, 4),
+    (89, 4),
+    (97, 2),
+    (101, 4),
+    (103, 4),
+    (107, 2),
+    (109, 4),
+    (113, 4),
+    (127, 2),
+    (131, 2),
+    (137, 2),
+    (139, 2),
+    (149, 2),
+    (151, 4),
+    (157, 2),
+    (163, 1),
+    (167, 2),
+    (173, 2),
+    (179, 2),
+    (181, 1),
+    (191, 1),
+    (193, 1),
+    (197, 2),
+    (199, 2),
+    (211, 2),
+    (223, 1),
+    (227, 2),
+    (229, 1),
+    (233, 2),
+    (239, 2),
+    (241, 1),
+    (251, 1),
+    (257, 1),
+    (263, 1),
+    (269, 1),
+    (271, 1),
+    (277, 1),
+    (281, 2),
+    (283, 1),
+    (293, 2),
+];
+
+/// Looks up the verified `k = 14` (`n = 13`) pure-dyadic concrete-`Q` schedule entry
+/// for any prime `p >= 17` (`L = 1` for all `p >= 307`).
+fn k14_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 17 {
+        return None;
+    }
+    if p >= 307 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K14_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K14_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
+/// Complete `k = 15` (`n = 14`, `N = 15 = 3 * 5`) pure-dyadic concrete-`Q` floor table
+/// (`p ∈ [17, 233]`, 45 primes; every prime `p >= 239` closes at `L = 1, Q = p`,
+/// matching `LonelyRunner/Sieve/ConcreteQCertsK12_16.lean` + `CompositeTightK15.lean`).
+const K15_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (17, 16),
+    (19, 16),
+    (23, 8),
+    (29, 8),
+    (31, 8),
+    (37, 4),
+    (41, 8),
+    (43, 4),
+    (47, 4),
+    (53, 4),
+    (59, 4),
+    (61, 4),
+    (67, 4),
+    (71, 4),
+    (73, 4),
+    (79, 4),
+    (83, 4),
+    (89, 2),
+    (97, 2),
+    (101, 2),
+    (103, 2),
+    (107, 2),
+    (109, 2),
+    (113, 1),
+    (127, 1),
+    (131, 1),
+    (137, 2),
+    (139, 2),
+    (149, 1),
+    (151, 2),
+    (157, 1),
+    (163, 1),
+    (167, 2),
+    (173, 1),
+    (179, 1),
+    (181, 2),
+    (191, 1),
+    (193, 1),
+    (197, 1),
+    (199, 1),
+    (211, 1),
+    (223, 1),
+    (227, 2),
+    (229, 1),
+    (233, 2),
+];
+
+/// Looks up the verified `k = 15` (`n = 14`) pure-dyadic concrete-`Q` schedule entry
+/// for any prime `p >= 17` (`L = 1` for all `p >= 239`).
+fn k15_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 17 {
+        return None;
+    }
+    if p >= 239 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K15_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K15_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
+/// Complete `k = 16` (`n = 15`, `N = 16 = 2^4`) pure-dyadic concrete-`Q` floor table
+/// (`p ∈ [17, 233]`, 45 primes; every prime `p >= 239` closes at `L = 1, Q = p`,
+/// matching `LonelyRunner/Sieve/ConcreteQCertsK12_16.lean` + `CompositeTightK16.lean`).
+const K16_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (17, 8),
+    (19, 8),
+    (23, 8),
+    (29, 8),
+    (31, 8),
+    (37, 4),
+    (41, 4),
+    (43, 4),
+    (47, 4),
+    (53, 4),
+    (59, 2),
+    (61, 2),
+    (67, 4),
+    (71, 2),
+    (73, 2),
+    (79, 2),
+    (83, 2),
+    (89, 2),
+    (97, 2),
+    (101, 2),
+    (103, 2),
+    (107, 2),
+    (109, 2),
+    (113, 2),
+    (127, 2),
+    (131, 2),
+    (137, 2),
+    (139, 2),
+    (149, 2),
+    (151, 1),
+    (157, 1),
+    (163, 2),
+    (167, 1),
+    (173, 2),
+    (179, 2),
+    (181, 1),
+    (191, 2),
+    (193, 2),
+    (197, 1),
+    (199, 1),
+    (211, 1),
+    (223, 1),
+    (227, 2),
+    (229, 1),
+    (233, 2),
+];
+
+/// Looks up the verified `k = 16` (`n = 15`) pure-dyadic concrete-`Q` schedule entry
+/// for any prime `p >= 17` (`L = 1` for all `p >= 239`).
+fn k16_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 17 {
+        return None;
+    }
+    if p >= 239 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K16_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K16_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
 /// Complete `k = 18` (`n = 17`, `N = 18 = 2 * 3^2`) pure-dyadic concrete-`Q` floor table
 /// (`p ∈ [19, 331]`, 60 primes; every prime `p ∈ [337, 1621]` closes at `L = 1, Q = p`,
 /// matching `LonelyRunner/Sieve/ConcreteQCertsK18.lean` + `CompositeTightK18.lean`).
@@ -333,20 +648,56 @@ fn k20_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
 }
 
 /// Default unconditional tight-orbit threshold `Q0(n, p)`:
+/// - `k = 12` (`n = 11`): pure-dyadic concrete-`Q` schedule (`d = 2, 4, 3`, `L = 1` for `p >= 167`
+///   and 5 floor primes in `[137, 157]`, `L = 2..16` below; fallback `505`, `ConcreteQCertsK12_16.lean`).
+/// - `k = 13` (`n = 12`, prime `k`): `Q0 = 144` (`12^2`, `ConcreteQCertsK17.hypTightH_12_ge144`).
+/// - `k = 14` (`n = 13`): pure-dyadic concrete-`Q` schedule (`d = 2, 7`, `L = 1` for `p >= 307`
+///   and 14 floor primes in `[163, 283]`, `L = 2..16` below; fallback `771`, `ConcreteQCertsK12_16.lean`).
+/// - `k = 15` (`n = 14`): pure-dyadic concrete-`Q` schedule (`d = 3, 5`, `L = 1` for `p >= 239`
+///   and 15 floor primes in `[113, 229]`, `L = 2..16` below; fallback `901`, `ConcreteQCertsK12_16.lean`).
+/// - `k = 16` (`n = 15`): pure-dyadic concrete-`Q` schedule (`d = 2 -> 4 -> 8 -> 16`, `L = 1` for
+///   `p >= 239` and 9 floor primes in `[151, 229]`, `L = 2..8` below; fallback `881`, `ConcreteQCertsK12_16.lean`).
+/// - `k = 17` (`n = 16`, prime `k`): `Q0 = 256` (`16^2`, `ConcreteQCertsK17.hypTightH_16_ge256`).
+/// - `k = 18` (`n = 17`): pure-dyadic concrete-`Q` schedule (`d = 2, 3, 9`) across all primes
+///   `p >= 19` (`L = 1` for `p >= 337` and 20 floor primes in `[173, 317]`, `L = 2..32` below),
+///   falling back to `CompositeTightK18` asymptotic `Q0 = 1621`.
 /// - `k = 19` (`n = 18`, prime `k`): `Q0 = 325` (`18^2 + 1`).
 /// - `k = 20` (`n = 19`): concrete-`Q` (`Q = L * p`, `v_2(L) <= 3`) for all pure-dyadic primes
 ///   `p ∈ [37, 743] \ {41, 43}`, plus verified pure-dyadic `2^e * p` thresholds for the five
 ///   `3 | L` floor primes (`23 -> 736`, `29 -> 464`, `31 -> 248`, `41 -> 656`, `43 -> 688`),
 ///   falling back to asymptotic `Q0 = 1901` otherwise (mirroring `lr_tree_pure.rs`).
 /// - `k = 21` (`n = 20`): `Q0 = 2311`.
-/// - `k = 18` (`n = 17`): pure-dyadic concrete-`Q` schedule (`d = 2, 3, 9`) across all primes
-///   `p >= 19` (`L = 1` for `p >= 337` and 20 floor primes in `[173, 317]`, `L = 2..32` below),
-///   falling back to `CompositeTightK18` asymptotic `Q0 = 1621`.
 /// - Other prime `k = n + 1`: `n^2 + 1`.
 /// - Other composite `k = n + 1`: `n * (n + 1) + 1`.
 fn default_q0(n: usize, p: u32) -> u32 {
     let n32 = n as u32;
     match n {
+        11 => {
+            if let Some(entry) = k12_concrete_q_entry(p) {
+                return entry.q;
+            }
+            505
+        }
+        12 => 144, // k = 13: n^2 = 144 (ConcreteQCertsK17.hypTightH_12_ge144)
+        13 => {
+            if let Some(entry) = k14_concrete_q_entry(p) {
+                return entry.q;
+            }
+            771
+        }
+        14 => {
+            if let Some(entry) = k15_concrete_q_entry(p) {
+                return entry.q;
+            }
+            901
+        }
+        15 => {
+            if let Some(entry) = k16_concrete_q_entry(p) {
+                return entry.q;
+            }
+            881
+        }
+        16 => 256, // k = 17: n^2 = 256 (ConcreteQCertsK17.hypTightH_16_ge256)
         17 => {
             if let Some(entry) = k18_concrete_q_entry(p) {
                 return entry.q;
@@ -5670,20 +6021,20 @@ fn main() {
     );
 
     if verbose {
-        if n == 17 {
-            if let Some(cq) = k18_concrete_q_entry(p) {
-                eprintln!(
-                    "  k=18 concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
-                    cq.p, cq.l_mult, cq.v2_l, cq.q, q0
-                );
-            }
-        } else if n == 19 {
-            if let Some(cq) = k20_concrete_q_entry(p) {
-                eprintln!(
-                    "  k=20 concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
-                    cq.p, cq.l_mult, cq.v2_l, cq.q, q0
-                );
-            }
+        let cq_opt = match n {
+            11 => k12_concrete_q_entry(p),
+            13 => k14_concrete_q_entry(p),
+            14 => k15_concrete_q_entry(p),
+            15 => k16_concrete_q_entry(p),
+            17 => k18_concrete_q_entry(p),
+            19 => k20_concrete_q_entry(p),
+            _ => None,
+        };
+        if let Some(cq) = cq_opt {
+            eprintln!(
+                "  k={} concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
+                n + 1, cq.p, cq.l_mult, cq.v2_l, cq.q, q0
+            );
         }
         let hist_str: Vec<String> = (1..=n)
             .filter(|&s| res.size_hist[s] > 0)
@@ -5943,6 +6294,65 @@ mod tests {
         assert_eq!(default_q0(19, 257), 257); // L = 1, v2 = 0
         assert_eq!(default_q0(19, 331), 662); // L = 2, v2 = 1
         assert_eq!(default_q0(19, 337), 337); // L = 1, v2 = 0
+    }
+
+    #[test]
+    fn test_k12_to_k17_concrete_q_schedules() {
+        // Prime k = 13 (n = 12) & k = 17 (n = 16): exact K^2 thresholds from ConcreteQCertsK17
+        assert_eq!(default_q0(12, 17), 144);
+        assert_eq!(default_q0(12, 149), 144);
+        assert_eq!(default_q0(16, 19), 256);
+        assert_eq!(default_q0(16, 257), 256);
+
+        // Composite k = 12, 14, 15, 16: verify every single prime in each range is pure dyadic & strictly below old Q0
+        let specs: &[(usize, u32, u32, u32, u32, usize, fn(u32) -> Option<ConcreteQEntry>)] = &[
+            (11, 13, 503, 505, 167, 91, k12_concrete_q_entry),
+            (13, 17, 769, 771, 307, 130, k14_concrete_q_entry),
+            (14, 17, 887, 901, 239, 148, k15_concrete_q_entry),
+            (15, 17, 877, 881, 239, 145, k16_concrete_q_entry),
+        ];
+        for &(n, lo, hi, old_q0, l1_from, want_cnt, lookup) in specs {
+            assert_eq!(default_q0(n, lo - 2), old_q0, "fallback mismatch n={n}");
+            let mut cnt = 0usize;
+            for p in lo..=hi {
+                if is_prime(p) {
+                    let e = lookup(p).unwrap_or_else(|| panic!("missing n={n} entry p={p}"));
+                    assert_eq!(e.p, p);
+                    assert_eq!(e.l_mult, 1u32 << e.v2_l, "n={n} p={p} must be pure dyadic");
+                    assert_eq!(e.q, e.l_mult * p);
+                    assert!(e.q < old_q0, "n={n} p={p} Q={} >= old_q0={old_q0}", e.q);
+                    assert_eq!(default_q0(n, p), e.q, "n={n} default_q0 mismatch p={p}");
+                    if p >= l1_from {
+                        assert_eq!(e.l_mult, 1, "n={n} p={p} >= {l1_from} must close at L=1");
+                    }
+                    cnt += 1;
+                }
+            }
+            assert_eq!(cnt, want_cnt, "prime count mismatch n={n}");
+        }
+
+        // Spot check flagship k = 12, 14, 15, 16 concrete-Q entries
+        assert_eq!(default_q0(11, 13), 208);  // k=12: 16*13
+        assert_eq!(default_q0(11, 61), 122);  // k=12: 2*61 (min pure-dyadic Q)
+        assert_eq!(default_q0(11, 137), 137); // k=12: lowest L=1 prime
+        assert_eq!(default_q0(11, 163), 326); // k=12: 2*163
+        assert_eq!(default_q0(11, 167), 167); // k=12: consecutive L=1 block
+        assert_eq!(default_q0(13, 163), 163); // k=14: global Q_min & lowest L=1 prime
+        assert_eq!(default_q0(13, 293), 586); // k=14: 2*293
+        assert_eq!(default_q0(13, 307), 307); // k=14: consecutive L=1 block
+        assert_eq!(default_q0(14, 113), 113); // k=15: global Q_min & lowest L=1 prime
+        assert_eq!(default_q0(14, 233), 466); // k=15: 2*233
+        assert_eq!(default_q0(14, 239), 239); // k=15: consecutive L=1 block
+        assert_eq!(default_q0(15, 59), 118);  // k=16: global Q_min = 2*59
+        assert_eq!(default_q0(15, 151), 151); // k=16: lowest L=1 prime
+        assert_eq!(default_q0(15, 239), 239); // k=16: consecutive L=1 block
+
+        // Exact l1_hash & verdict parity between concrete-Q and old asymptotic Q0 on k=12 p=137
+        let r_cq = solve_hybrid_full(11, 137, 4, 10, default_q0(11, 137), false, 2, Some(10000), (0, 1), true);
+        let r_old = solve_hybrid_full(11, 137, 4, 10, 505, false, 2, Some(10000), (0, 1), true);
+        assert_eq!(r_cq.verdict, r_old.verdict);
+        assert_eq!(r_cq.l1_covers, r_old.l1_covers);
+        assert_eq!(r_cq.l1_hash, r_old.l1_hash);
     }
 
     #[cfg(any(target_os = "macos", feature = "cuda"))]

@@ -274,6 +274,79 @@ fn odd_lift(q: u32, x: u32) -> u32 {
     if x % 2 == 1 { x } else { q - x }
 }
 
+/// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 12` (`n = 11`, `N = 12 = 2^2 * 3`):
+/// - Every prime `q >= 167` closes both `d = 4` (`2 -> 4` collapse) and `d = 3` at `L = 1` (`Q = q`).
+/// - All `33` floor primes in `[13, 163]` match `ConcreteQCertsK12_16.lean` (`L in {1, 2, 4, 8, 16}`).
+/// - Fallback for non-prime/out-of-range `q`: asymptotic `505` (`CompositeTightK12.lean`).
+fn k12_concrete_q0(q: u32) -> u32 {
+    if q >= 167 && is_prime(q) {
+        return q;
+    }
+    match q {
+        13 => 16 * q,
+        17 | 19 | 23 | 29 => 8 * q,
+        31 | 37 | 41 | 43 | 47 | 53 | 59 | 71 | 73 | 79 => 4 * q,
+        61 | 67 | 83 | 89 | 97 | 101 | 103 | 107 | 109 | 113 | 127 | 131 | 163 => 2 * q,
+        137 | 139 | 149 | 151 | 157 => q,
+        _ => 505,
+    }
+}
+
+/// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 14` (`n = 13`, `N = 14 = 2 * 7`):
+/// - Every prime `q >= 307` closes both `d = 2` and `d = 7` at `L = 1` (`Q = q`).
+/// - All `56` floor primes in `[17, 293]` match `ConcreteQCertsK12_16.lean` (`L in {1, 2, 4, 8, 16}`).
+/// - Fallback for non-prime/out-of-range `q`: asymptotic `771` (`CompositeTightK14.lean`).
+fn k14_concrete_q0(q: u32) -> u32 {
+    if q >= 307 && is_prime(q) {
+        return q;
+    }
+    match q {
+        17 | 19 | 23 | 31 | 37 => 16 * q,
+        29 | 41 | 43 | 53 | 59 | 71 => 8 * q,
+        47 | 61 | 67 | 73 | 79 | 83 | 89 | 101 | 103 | 109 | 113 | 151 => 4 * q,
+        97 | 107 | 127 | 131 | 137 | 139 | 149 | 157 | 167 | 173 | 179 | 197 | 199 | 211 | 227
+        | 233 | 239 | 281 | 293 => 2 * q,
+        163 | 181 | 191 | 193 | 223 | 229 | 241 | 251 | 257 | 263 | 269 | 271 | 277 | 283 => q,
+        _ => 771,
+    }
+}
+
+/// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 15` (`n = 14`, `N = 15 = 3 * 5`):
+/// - Every prime `q >= 239` closes both `d = 3` and `d = 5` at `L = 1` (`Q = q`).
+/// - All `45` floor primes in `[17, 233]` match `ConcreteQCertsK12_16.lean` (`L in {1, 2, 4, 8, 16}`).
+/// - Fallback for non-prime/out-of-range `q`: asymptotic `901` (`CompositeTightK15.lean`).
+fn k15_concrete_q0(q: u32) -> u32 {
+    if q >= 239 && is_prime(q) {
+        return q;
+    }
+    match q {
+        17 | 19 => 16 * q,
+        23 | 29 | 31 | 41 => 8 * q,
+        37 | 43 | 47 | 53 | 59 | 61 | 67 | 71 | 73 | 79 | 83 => 4 * q,
+        89 | 97 | 101 | 103 | 107 | 109 | 137 | 139 | 151 | 167 | 181 | 227 | 233 => 2 * q,
+        113 | 127 | 131 | 149 | 157 | 163 | 173 | 179 | 191 | 193 | 197 | 199 | 211 | 223 | 229 => q,
+        _ => 901,
+    }
+}
+
+/// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 16` (`n = 15`, `N = 16 = 2^4`):
+/// - Every prime `q >= 239` closes `d = 16` (`2 -> 4 -> 8 -> 16` collapse) at `L = 1` (`Q = q`).
+/// - All `45` floor primes in `[17, 233]` match `ConcreteQCertsK12_16.lean` (`L in {1, 2, 4, 8}`).
+/// - Fallback for non-prime/out-of-range `q`: asymptotic `881` (`CompositeTightK16.lean`).
+fn k16_concrete_q0(q: u32) -> u32 {
+    if q >= 239 && is_prime(q) {
+        return q;
+    }
+    match q {
+        17 | 19 | 23 | 29 | 31 => 8 * q,
+        37 | 41 | 43 | 47 | 53 | 67 => 4 * q,
+        59 | 61 | 71 | 73 | 79 | 83 | 89 | 97 | 101 | 103 | 107 | 109 | 113 | 127 | 131 | 137
+        | 139 | 149 | 163 | 173 | 179 | 191 | 193 | 227 | 233 => 2 * q,
+        151 | 157 | 167 | 181 | 197 | 199 | 211 | 223 | 229 => q,
+        _ => 881,
+    }
+}
+
 /// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 20` (`n = 19`, std `[1..19]`):
 /// - Every prime `q >= 337` closes both `d = 4` and `d = 5` at `L = 1` (`Q = q`),
 ///   verified across all `224` primes in `[337, 1901]` and asymptotically for all `Q >= 1901`.
@@ -304,31 +377,51 @@ fn k20_concrete_q0(q: u32) -> u32 {
 }
 
 /// Default unconditional tight-orbit threshold `Q0(n)` (asymptotic):
-/// - Prime `N = n + 1` (e.g., `n = 16 -> 257`, `n = 18 -> 325`): `n^2 + 1` (`CompositeTightQ0`).
+/// - `n = 11` (`k = 12`): `505` (`CompositeTightK12.lean`; see `default_q0_for_prime` for concrete-`Q`).
+/// - `n = 12` (`k = 13`, prime `N = 13`): `144` (`12^2`, `ConcreteQCertsK17.hypTightH_12_ge144`).
+/// - `n = 13` (`k = 14`): `771` (`CompositeTightK14.lean`; see `default_q0_for_prime` for concrete-`Q`).
+/// - `n = 14` (`k = 15`): `901` (`CompositeTightK15.lean`; see `default_q0_for_prime` for concrete-`Q`).
+/// - `n = 15` (`k = 16`): `881` (`CompositeTightK16.lean`; see `default_q0_for_prime` for concrete-`Q`).
+/// - `n = 16` (`k = 17`, prime `N = 17`): `256` (`16^2`, `ConcreteQCertsK17.hypTightH_16_ge256`).
 /// - `n = 17` (`k = 18`): Silver's `Tight_17(336)` = `336`.
+/// - `n = 18` (`k = 19`, prime `N = 19`): `325` (`18^2 + 1`, `CompositeTightQ0`).
 /// - `n = 19` (`k = 20`): `1901` (`CompositeTightK20.lean`; see `default_q0_for_prime` for concrete-`Q`).
 /// - `n = 20` (`k = 21`): `2311` (`CompositeTightQ0.hypTightH_20_of_d7_ge2311`, 3.09x below `7141`).
+/// - Other prime `N = n + 1`: `n^2 + 1`.
 /// - Other composite `N = n + 1`: `n * (n + 1) + 1`.
 fn default_q0(n: u32) -> u32 {
-    if is_prime(n + 1) {
-        n * n + 1
-    } else if n == 17 {
-        336
-    } else if n == 19 {
-        1901
-    } else if n == 20 {
-        2311
-    } else {
-        n * (n + 1) + 1
+    match n {
+        11 => 505,
+        12 => 144,
+        13 => 771,
+        14 => 901,
+        15 => 881,
+        16 => 256,
+        17 => 336,
+        19 => 1901,
+        20 => 2311,
+        _ => {
+            if is_prime(n + 1) {
+                n * n + 1
+            } else {
+                n * (n + 1) + 1
+            }
+        }
     }
 }
 
-/// Default tight-orbit threshold `Q0(n, q)` incorporating concrete-`Q` closures for `k = 20` (`n = 19`).
+/// Default tight-orbit threshold `Q0(n, q)` incorporating verified concrete-`Q` closures
+/// for `k = 12..17` (`n = 11..16`) and `k = 20` (`n = 19`), preserving `k = 18..21` identically.
 fn default_q0_for_prime(n: u32, q: u32) -> u32 {
-    if n == 19 {
-        k20_concrete_q0(q)
-    } else {
-        default_q0(n)
+    match n {
+        11 => k12_concrete_q0(q),
+        12 => 144,
+        13 => k14_concrete_q0(q),
+        14 => k15_concrete_q0(q),
+        15 => k16_concrete_q0(q),
+        16 => 256,
+        19 => k20_concrete_q0(q),
+        _ => default_q0(n),
     }
 }
 
@@ -4022,10 +4115,10 @@ mod tests {
             );
         }
         // Also verify Band-1 parity on k=15 (n=14) q=29 and k=16 (n=15) q=31
-        let r15 = solve_tree_pure(14, 29, 4, 5000, Some(6), Some(default_q0(14)));
+        let r15 = solve_tree_pure(14, 29, 4, 5000, Some(6), Some(default_q0_for_prime(14, 29)));
         assert_eq!(r15.verdict, "TIGHT");
         assert_eq!(r15.survivors, 0);
-        let r16 = solve_tree_pure(15, 31, 4, 5000, Some(6), Some(default_q0(15)));
+        let r16 = solve_tree_pure(15, 31, 4, 5000, Some(6), Some(default_q0_for_prime(15, 31)));
         assert_eq!(r16.verdict, "TIGHT");
         assert_eq!(r16.survivors, 0);
     }
@@ -4095,6 +4188,63 @@ mod tests {
         assert_eq!(r_old.verdict, r_new.verdict);
         assert_eq!(r_old.l1_hash, r_new.l1_hash);
         assert_eq!(r_old.l1_roots, r_new.l1_roots);
+    }
+
+    #[test]
+    fn test_k12_to_k17_concrete_q_schedules_and_parity() {
+        // Prime k = 13 (n = 12) & k = 17 (n = 16): exact K^2 thresholds from ConcreteQCertsK17
+        assert_eq!(default_q0(12), 144);
+        assert_eq!(default_q0_for_prime(12, 17), 144);
+        assert_eq!(default_q0(16), 256);
+        assert_eq!(default_q0_for_prime(16, 19), 256);
+
+        // Composite k = 12, 14, 15, 16: every prime in range gets pure-dyadic Q < old asymptotic Q0
+        let specs: &[(u32, u32, u32, u32, u32, usize)] = &[
+            (11, 13, 503, 505, 167, 91),
+            (13, 17, 769, 771, 307, 130),
+            (14, 17, 887, 901, 239, 148),
+            (15, 17, 877, 881, 239, 145),
+        ];
+        for &(n, lo, hi, old_q0, l1_from, want_cnt) in specs {
+            assert_eq!(default_q0(n), old_q0);
+            assert_eq!(default_q0_for_prime(n, lo - 2), old_q0);
+            let mut cnt = 0usize;
+            for p in lo..=hi {
+                if is_prime(p) {
+                    let q0 = default_q0_for_prime(n, p);
+                    assert!(q0 < old_q0, "n={n} p={p} q0={q0} >= old_q0={old_q0}");
+                    assert_eq!(q0 % p, 0, "n={n} p={p} q0={q0} not multiple of p");
+                    let l = q0 / p;
+                    assert!(l.is_power_of_two(), "n={n} p={p} L={l} not power of two");
+                    if p >= l1_from {
+                        assert_eq!(l, 1, "n={n} p={p} >= {l1_from} must close at L=1");
+                    }
+                    cnt += 1;
+                }
+            }
+            assert_eq!(cnt, want_cnt, "prime count mismatch n={n}");
+        }
+
+        // Exact l1_hash & verdict parity between concrete-Q and old asymptotic Q0 on k=12, k=15, k=16
+        for &(n, q, old_q0, want_q0) in &[
+            (11usize, 17u32, 505u32, 136u32), // k=12: 8*17 = 136 vs 505
+            (14usize, 29u32, 901u32, 232u32), // k=15: 8*29 = 232 vs 901
+            (15usize, 31u32, 881u32, 248u32), // k=16: 8*31 = 248 vs 881
+        ] {
+            let r_new = solve_tree_pure_full(n, q, 4, 10_000, Some(6), None, (0, 1));
+            let r_old = solve_tree_pure_full(n, q, 4, 10_000, Some(6), Some(old_q0), (0, 1));
+            assert_eq!(r_new.q0, want_q0, "n={n} q={q} q0 mismatch");
+            assert_eq!(r_new.verdict, "TIGHT");
+            assert_eq!(r_new.survivors, 0);
+            assert!(
+                r_old.verdict == "TIGHT" || r_old.verdict == "EMPTY",
+                "n={n} q={q} unexpected old verdict {}",
+                r_old.verdict
+            );
+            assert_eq!(r_old.survivors, 0);
+            assert_eq!(r_new.l1_hash, r_old.l1_hash);
+            assert_eq!(r_new.l1_roots, r_old.l1_roots);
+        }
     }
 
     #[test]
