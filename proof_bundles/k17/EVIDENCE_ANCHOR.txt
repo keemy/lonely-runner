@@ -1,0 +1,62 @@
+================================================================================
+LONELY RUNNER PROOF EVIDENCE ANCHOR — k17_w_track_g (k = 17, n = 16)
+================================================================================
+Schema Version     : lr-proof-bundle-v2
+Created (UTC)      : 2026-12-10T14:40:37Z
+Audit Verdict      : NO GAP
+Git Commit SHA     : 4681ed69d715f02dd3edda75145942bb696efe42
+Solver Binary SHA  : b915eecc91ff56a7a553573b75652fe0b074ecb01b7ec6048f91f7f05b0d0ee7
+Manifest SHA-256   : 44b47c789c4d3fbe5c65331efb04633aae9eb88a6757ee6ae313e27e44f94424
+
+THEOREM & TRUST BOUNDARY
+------------------------
+Target Conjecture  : LonelyRunnerConjecture 17 (n = 16 moving runners)
+Geometry Track     : Track G
+Lean Module        : LonelyRunner.SeventeenRunnersW
+Lean Theorem       : LonelyRunner.lonelyRunnerConjecture_seventeen_W_G_v2_of_prev_pp289_and_primeDivs
+Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
+Lean Closure Files : 130 modules (hashes in inputs/lean_manifest.json)
+Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustTightLiftLog_sound, LonelyRunner.rustEmptyLog_sound, GenumCaps.HasRelationCellCaps 16 GenumCapsLow.genumCaps16_clean
+Tight-Lift Mode    : {"mode": "prime_k_tight_orbit_mod_p", "k_is_prime": true, "lean_module": "LonelyRunner.Sieve.TightOrbit"}
+
+DIVISOR CAPACITY & 90-DIGIT THRESHOLD
+-------------------------------------
+Base LCM           : 12252240 (2^4 * 3^2 * 5 * 7 * 11 * 13 * 17)
+Prime-Power Gates  : [289]
+Effective Base D0  : 208288080 (2^4 * 3^2 * 5 * 7 * 11 * 13 * 17^2)
+Sieve Primes       : 71 primes [31..661]
+Factored D         : 2^4 * 3^2 * 5 * 7 * 11 * 13 * 17^2 * prod(71 primes in [31..661])
+Geometry Bound B   : 441.167
+ln(D) (90-digit)   : 442.1549136899372414194005842505341395466358422507523395495340936570702717755289174971990
+Margin (90-digit)  : 0.9879136899372414194005842505341395466358422507523395495340936570702717755289174971990
+
+SIEVE EXECUTION LEDGER
+----------------------
+Lift Chain         : [2,2,2,2] (ell = 16)
+Expectation        : TIGHT
+Shards Completed   : 3537 across 71 primes
+Total L1 Covers    : 20,112,280,216
+Total L1 Hash128   : 5a193b7cdaa3efa8f6e0edbef6875fb3
+Total Lifts        : 28,010,785,291
+Survivors Stored   : 64
+Ref-CPU Replays    : 15/15 PASS
+
+NON-SIEVE PROOF DEPENDENCIES (inputs/)
+--------------------------------------
+Genum Caps         : REQUIRED (27 cells, 15 nonzero, 76 surviving orbits, algo=lr-genum-v2.0.0)
+Relation Caps      : REQUIRED (scCap16, 6 ranks, 57 cells, decide +kernel)
+W-Bounds Scenario  : mode=N/A (inputs/wbounds_scenario.json)
+Input File Hashes  :
+  inputs/genum_caps.json         3a6fe05d816d3bdf4bbb8cb5625c7d3385f204f175832a87be3b6deac101634d
+  inputs/genum_thmk_certs.json   75f9e682fe454036bf8170b1beda160fff77f8f9be3c2bc1f209d69d3d74b11e
+  inputs/lean_manifest.json      df3efe8060e879906e91421c94b939eabd3aeb8e54cdd1bced0eeb15e8280a73
+  inputs/prime_power_gates.json  d9d5cf0062cab8a63277fe5423f4c8a3551f220fa6c7859fd35927a515a7e311
+  inputs/relation_caps.json      95c2b077d23839d820e46f765739c18fd5a1ea0013f1a3131800cd1320d14f96
+  inputs/wbounds_scenario.json   314d0850f8388ec28ca84b9c33c65dce47e6c2ec316ae49c14971ac596abc80c
+
+OFFLINE VERIFICATION COMMANDS
+-----------------------------
+  shasum -a 256 -c SHA256SUMS
+  python3 repro/verify_bundle.py
+  python3 repro/verify_bundle.py --replay 5 --ref-cpu --solver ../../tools/solver/target/release/lr-solver
+================================================================================

@@ -1,0 +1,44 @@
+[
+  {
+    "p": 289,
+    "shard": "15/32",
+    "mode": "ref_cpu",
+    "prod_wall_s": 1.87,
+    "ref_wall_s": 247.18,
+    "verdict": "EMPTY",
+    "l1_covers": 542077,
+    "prod_l1_hash": "467222d117256eee0ff803e5bde3ac83",
+    "ref_l1_hash": "467222d117256eee0ff803e5bde3ac83",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 289,
+    "shard": "19/32",
+    "mode": "ref_cpu",
+    "prod_wall_s": 2.14,
+    "ref_wall_s": 462.69,
+    "verdict": "EMPTY",
+    "l1_covers": 402607,
+    "prod_l1_hash": "c58ed5fd45d5ef1183d2baab2c2f9a17",
+    "ref_l1_hash": "c58ed5fd45d5ef1183d2baab2c2f9a17",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  },
+  {
+    "p": 289,
+    "shard": "30/32",
+    "mode": "ref_cpu",
+    "prod_wall_s": 2.11,
+    "ref_wall_s": 249.42,
+    "verdict": "EMPTY",
+    "l1_covers": 383868,
+    "prod_l1_hash": "30a22e92bb958c03fd6d48be0d00ffd6",
+    "ref_l1_hash": "30a22e92bb958c03fd6d48be0d00ffd6",
+    "l1_hash_match": true,
+    "match": true,
+    "diffs": []
+  }
+]
