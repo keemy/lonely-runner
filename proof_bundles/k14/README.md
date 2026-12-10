@@ -1,13 +1,13 @@
-# Lonely Runner Proof Bundle — `k14_w_track_g` (`k = 14`, `n = 13`)
+# Lonely Runner Proof Bundle — `k14_wsqrt_track_g_deg2` (`k = 14`, `n = 13`)
 
 Self-contained, tamper-evident Zenodo-style certificate package (`lr-proof-bundle-v2`) for `LonelyRunnerConjecture 14`.
 See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 
 ## Summary
 - **Audit verdict:** `NO GAP`
-- **Lean theorem / module:** `LonelyRunner.StagedCellsWLowG.tables_13_G_baseLcm_all_ok` (`LonelyRunner.Sieve.StagedCellsWLowG`, `326` Lean files, `leanprover/lean4:v4.37.0-rc1`)
-- **Geometry track & bound:** Track `G`, `log B = 265.3835`
-- **Divisor product:** `D = 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(46 primes)`, `ln D = 265.686529` (margin `+0.303029` nats; 90-digit values in `manifest.json`)
+- **Lean theorem / module:** `LonelyRunner.StagedCellsWSqrt14.tables_13_G_deg2_baseLcm_all_ok` (`LonelyRunner.Sieve.StagedCellsWSqrt14`, `48` Lean files, `leanprover/lean4:v4.37.0-rc1`)
+- **Geometry track & bound:** Track `G_deg2`, `log B = 263.9565`
+- **Divisor product:** `D = 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(46 primes)`, `ln D = 265.686529` (margin `+1.730029` nats; 90-digit values in `manifest.json`)
 - **Lift chain & expectation:** `[2,2,2,2,7]` (`ell = 112`), `expect = EMPTY`
 - **Shards completed:** `91` across `46` primes (`primes.tsv`, `shards.jsonl`)
 - **Total L1 covers:** `79,954,572` | **Additive 128-bit `total_l1_hash`:** `518b037f730b22a61413ab1f51d10efc`
@@ -31,5 +31,5 @@ See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
    ```
 4. **Verify the Lean 4 bound & assembly module:**
    ```bash
-   lake build LonelyRunner.Sieve.StagedCellsWLowG
+   lake build LonelyRunner.Sieve.StagedCellsWSqrt14
    ```

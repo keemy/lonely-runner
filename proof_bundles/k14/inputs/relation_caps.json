@@ -2,7 +2,7 @@
   "schema": "lr-relation-caps-v1",
   "k": 14,
   "n": 13,
-  "track": "G",
+  "track": "G_deg2",
   "relation_caps_required": true,
   "lean_def_name": "scCap13",
   "riesz_delta_threshold": {

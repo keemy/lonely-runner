@@ -2,8 +2,8 @@
   "schema": "lr-relation-caps-v1",
   "k": 12,
   "n": 11,
-  "track": "G",
+  "track": "P",
   "relation_caps_required": false,
-  "note": "At n = 11, Track G uses GenumCapsLow / RelationRankLow directly without scCap13..20.",
+  "note": "At n = 11, Track P uses GenumCapsLow / RelationRankLow directly without scCap13..20.",
   "rows": []
 }
