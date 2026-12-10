@@ -4,9 +4,11 @@
 
 mod bigint;
 mod json;
+mod metric;
 mod rpp_w;
 mod sc_caps;
 mod schur_w;
+mod staged_lin;
 mod staged_w;
 
 fn main() {
