@@ -153,7 +153,7 @@ fn refute_orbits_parallel<'a>(
                         )),
                         Err(e) => Err(e),
                     }
-                } else if n >= 17 {
+                } else if n >= 11 {
                     match thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
                         .map(|(_, std_cert, obj)| (std_cert, obj))
                     {
@@ -167,10 +167,7 @@ fn refute_orbits_parallel<'a>(
                         Err(e) => Err(e),
                     }
                 } else {
-                    match find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis).or_else(|_| {
-                        thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
-                            .map(|(_, std_cert, obj)| (std_cert, obj))
-                    }) {
+                    match find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis) {
                         Ok((cert, main_obj)) => Ok((
                             format!(
                                 "\"thmk_cert_mout\": {}",
@@ -699,14 +696,11 @@ fn main() {
                             }
                         }
                     } else {
-                        let res_mout = if n >= 17 {
+                        let res_mout = if n >= 11 {
                             thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
                                 .map(|(_, std_cert, obj)| (std_cert, obj))
                         } else {
-                            find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis).or_else(|_| {
-                                thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
-                                    .map(|(_, std_cert, obj)| (std_cert, obj))
-                            })
+                            find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis)
                         };
                         match res_mout {
                             Ok((cert, obj)) => {
@@ -1028,6 +1022,42 @@ mod tests {
             assert!(json.contains("\"thmk_refuted_all\": true"));
             assert!(json.contains("\"thmk_cert_mout\""));
             assert!(!json.contains("thmk_cert_n_eq_a"));
+        }
+    }
+
+    #[test]
+    fn test_thmk_mout_deg2_n11_to_n16() {
+        // Key low-k sound mOut > 0 cells tightened by overflow-free thmk_deg2:
+        // - n=13 (3,5): 39 -> 24 (#1 binding cell of k=14)
+        // - n=13 (4,5): 55 -> 0
+        // - n=14 (3,6): 45 -> 0 (#1 binding cell of k=15)
+        // - n=16 (4,6): 55 -> 48 (#1 binding cell of k=17, g=55 newly certified)
+        // - n=16 (5,6): 179 -> 0
+        for &(n, r, a, expected_maxg, expect_all) in &[
+            (13usize, 3usize, 5usize, 24u64, false),
+            (13, 4, 5, 0, true),
+            (14, 3, 6, 0, true),
+            (16, 4, 6, 48, false),
+            (16, 5, 6, 0, true),
+        ] {
+            let job = CellJob {
+                r,
+                a,
+                g_min: 1,
+                run_thmk: true,
+                sc_cap_fallback: None,
+            };
+            let (json, maxg) = run_and_serialize_cell(n, &job, 4);
+            assert_eq!(
+                maxg, expected_maxg,
+                "n={} ({},{}) mOut={} expected maxg={}, got {}",
+                n, r, a, n - a, expected_maxg, maxg
+            );
+            assert!(json.contains("\"thmk_cert_mout\""));
+            assert!(!json.contains("thmk_cert_n_eq_a"));
+            if expect_all {
+                assert!(json.contains("\"thmk_refuted_all\": true"));
+            }
         }
     }
 }
