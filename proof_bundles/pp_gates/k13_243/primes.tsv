@@ -1,0 +1,2 @@
+p	log_p	chain	ell	shards	verdict	l1_covers	l1_hash	lifts	cover_nodes	gpu_nodes	work_items	wall_s	artifact_sha256
+243	5.493061	2,3	6	16	EMPTY	72523	1bd111b8e7035c8165ba1fec6ff168bf	71084	4309358	13290881	2764	6.2491	d9f9557ceb54eb8874b49763b5f93b336cf703908d9b6c07d63922040943d292

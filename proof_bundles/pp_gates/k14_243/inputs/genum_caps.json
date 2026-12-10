@@ -1,0 +1,9 @@
+{
+  "schema": "lr-genum-caps-v1",
+  "k": 14,
+  "n": 13,
+  "track": "P",
+  "genum_required": false,
+  "note": "Track P uses pure-kernel bounds only; zero GenumCaps hypotheses.",
+  "cells": []
+}
