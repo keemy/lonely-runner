@@ -156,7 +156,6 @@ fn refute_orbits_parallel<'a>(
                 } else if n >= 17 {
                     match thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
                         .map(|(_, std_cert, obj)| (std_cert, obj))
-                        .or_else(|_| find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis))
                     {
                         Ok((cert, main_obj)) => Ok((
                             format!(
@@ -703,7 +702,6 @@ fn main() {
                         let res_mout = if n >= 17 {
                             thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
                                 .map(|(_, std_cert, obj)| (std_cert, obj))
-                                .or_else(|_| find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis))
                         } else {
                             find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis).or_else(|_| {
                                 thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
@@ -1009,5 +1007,27 @@ mod tests {
             thmk::verify_thm_k_mout_cert(11, 4, 6, &cert_16).is_err(),
             "cert verified for n=16 must fail verification at n=11"
         );
+    }
+
+    #[test]
+    fn test_thmk_mout_deg2_n18_n19_n20() {
+        for &(n, r, a) in &[(18usize, 4usize, 6usize), (19, 5, 6), (20, 5, 6), (20, 5, 7)] {
+            let job = CellJob {
+                r,
+                a,
+                g_min: 1,
+                run_thmk: true,
+                sc_cap_fallback: None,
+            };
+            let (json, maxg) = run_and_serialize_cell(n, &job, 4);
+            assert_eq!(
+                maxg, 0,
+                "n={} ({},{}) must be 100% refuted by sound mOut={} Deg2 Ternary-SOS",
+                n, r, a, n - a
+            );
+            assert!(json.contains("\"thmk_refuted_all\": true"));
+            assert!(json.contains("\"thmk_cert_mout\""));
+            assert!(!json.contains("thmk_cert_n_eq_a"));
+        }
     }
 }
