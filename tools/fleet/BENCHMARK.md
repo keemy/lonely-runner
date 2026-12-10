@@ -1,15 +1,15 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Date:** 2026-12-10 *(Wave 8 Recalibration: 3-GPU Cluster + Live `LogCDFS` CUDA + `WSqrt+HKZ3+BT4a` + Concrete-`Q` + B5 GPU `lr_hybrid`)*  
-**Cluster Hardware (3 GPU worker nodes = `2.90×` single RTX 5060 Ti):**
-- **`cafe-1`** (`DESKTOP-PEHJEGU`, `100.94.45.40`): Intel Core Ultra 7 265K (20T; worker capped at `--util-pct 85` = **17T**, `--priority below-normal`) + **NVIDIA GeForce RTX 5060 Ti (16 GB, `sm_120`)** @ 85% GPU util (**`1.00×`** baseline).
-- **`cafe-2`** (`DESKTOP-ENJQTIE`, `100.73.190.101`): Identical Intel Core Ultra 7 265K (17T @ 85%) + **NVIDIA GeForce RTX 5060 Ti (16 GB, `sm_120`)** @ 85% GPU util (**`1.00×`** baseline).
-- **`office-1`** (`desktop-office-1`): **NVIDIA GeForce RTX 3070 Ti (8 GB, `sm_86`)**, live-measured at **`15.33M` GPU nodes/s ≈ `0.90×`** of an RTX 5060 Ti node → **3-GPU cluster effective rate = `2.90×`** single RTX 5060 Ti (**`1.45×`** over the prior 2-node cluster).
+**Date:** 2026-12-10 *(Wave 9 Update: Live CUDA `lr_hybrid.exe` `sm_120`/`sm_86` Benchmarks, Crossover `p*` & `k = 18` Shard-Sizing Table + 3-GPU Cluster `LogCDFS` + `WSqrt+HKZ3+BT4a` + Concrete-`Q`)*  
+**Cluster Hardware (3 GPU worker nodes = `2.90×` single RTX 5060 Ti on `lr-solver`; `2.82×` `NW=4` / `2.72×` `NW=8` on `lr_hybrid --gpu`):**
+- **`cafe-1`** (`DESKTOP-PEHJEGU`, `100.94.45.40`): Intel Core Ultra 7 265K (20T; fleet worker deployed at `--util-pct 95` = **19T**, `--priority below-normal`; `85%` baseline ETAs below scale `~1.08×` faster @ 95%) + **NVIDIA GeForce RTX 5060 Ti (16 GB, `sm_120`)** (**`1.00×`** baseline).
+- **`cafe-2`** (`DESKTOP-ENJQTIE`, `100.73.190.101`): Identical Intel Core Ultra 7 265K (19T @ 95%) + **NVIDIA GeForce RTX 5060 Ti (16 GB, `sm_120`)** (**`1.00×`** baseline).
+- **`office-1`** (`desktop-office-1` / `PC`): Intel Core i7-12700K (20T; 19T @ 95%) + **NVIDIA GeForce RTX 3070 Ti (8 GB, `sm_86`)**, live-measured at **`15.33M` GPU nodes/s ≈ `0.90×`** of RTX 5060 Ti on `lr-solver` `nw12` (**`0.80×–0.84×`** on `lr_hybrid` `NW=4`, **`0.72×`** on `lr_hybrid` `NW=8`) → **3-GPU cluster effective rate = `2.90×`** (`lr-solver`) / **`2.82×`** (`lr_hybrid` `NW=4`) / **`2.72×`** (`lr_hybrid` `NW=8`).
 - **Coordinator / Auditor:** Apple M5 Max (`ns-macbook-pro`, 18 cores, 40-core Metal GPU), hosting [`tools/fleet/server.py`](server.py) ([`fleet.db`](fleet.db)) over Tailscale.
 
 **Solver Binaries (v2 + Wave 6/7/8 Stack):**
 - **Top-Prime Cover Solver (`lr-solver-fast.exe`, v2 + B1 `LogCDFS` CUDA):** AVX2 `x86-64-v3` + CUDA `sm_120` (`cafe-1`/`cafe-2`) / `sm_86` (`office-1`), Stage 2 `LR_DOM3=1`, `LR_GPU_DBUF_PACE=1`, packed `FastSgScratch` / `CH_CAP=192`, `nw20_u8`, order-independent 128-bit additive `l1_hash`, and **B1 `LogCDFS` (`cover_dfs_fastlog_nw*`, default ON for prime `p`)** replacing `61–157 KB` SoA cover tables with `≤ 8 KB` discrete-log Hankel sliding-window tables (**live RTX 5060 Ti speedup: `1.25×` on `nw10`/`nw12` scaling to `1.63×` on `nw20`**, `15/15` bit-exact `l1_hash` parity; composite `PrimePowerGate` moduli `qᵉ` keep the legacy fast kernel automatically).
-- **Floor-Prime Accelerators (`lr_hybrid --gpu` B5 + `lr_tree_pure` + Concrete-`Q`):** Purpose-built two-kernel GPU `cov2` minimal-cover + streaming census-lift engine (`hybrid_dfs.{metal,cu}`, wired end-to-end in `tools/fleet/{server,worker,audit,make_bundle,verify_bundle}.py` with `--engine hybrid --gpu`, **`10.5×–36.8×`** census speedup, up to **`10.32M` cens/s / `10.67M` L1/s** on `k = 18, p = 173`, **`8.91M` cens/s** on `k = 19, p = 211`, and **`36.8×`** on `k = 18, p = 127`), combined with pure-kernel **Concrete-`Q`** thresholds (`CompositeTightConcreteQ.lean`, `ConcreteQCertsK18.lean` covering `130/130` primes `p ∈ [19, 773]` with `min Q = 158`, `ConcreteQCertsK20.lean` covering `124/124` primes `p ∈ [23, 743]`, `ConcreteQCertsK20D5.lean`) cutting dyadic lift depth by `10×–100×` (`L = 1..8`).
+- **Floor-Prime Accelerators (`lr_hybrid.exe --gpu` B5 CUDA + `lr_tree_pure` + Concrete-`Q`):** Purpose-built two-kernel GPU `cov2` minimal-cover + streaming census-lift engine (`hybrid_dfs.{metal,cu}`, built for both `sm_120` & `sm_86` with `0` warnings, `9/9` CUDA unit tests PASS, `9/9` live `k = 18` bit-exact `l1_hash` parity on both GPUs, and deployed across `cafe-1`/`cafe-2`/`office-1` alongside Wave 8 `worker.py`), achieving live **`19.07M` L1/s (`18.42M` cens/s) on RTX 5060 Ti (`sm_120`)** and **`15.72M` L1/s (`15.17M` cens/s) on RTX 3070 Ti (`sm_86`)** on `k = 18, p = 173` (**`1.79×` / `1.47×` vs Apple M5 Max Metal** and **`100.000%` GPU Kernel-2 census closure / `cpu_fb = 0`** across `23.89M+` covers), combined with pure-kernel **Concrete-`Q`** thresholds (`CompositeTightConcreteQ.lean`, `ConcreteQCertsK18.lean` covering `130/130` primes `p ∈ [19, 773]` with `min Q = 158`, `ConcreteQCertsK20.lean` covering `124/124` primes `p ∈ [23, 743]`, `ConcreteQCertsK20D5.lean`) cutting dyadic lift depth by `10×–100×` (`L = 1..8`).
 
 ---
 
@@ -66,10 +66,12 @@ All high-`k` projections combine:
 | **21** (`20`) | `1049` (`19`, `nw20_u8`) | `5.39e15 ± 1.01e15` | `7.82 M/s` | **`1.63×`** | **`12.7 M/s`** *(~`14.7 M/s` @ 100%)* | **13.4y** | **4.62y** |
 | **Node `office-1`** | RTX 3070 Ti (`sm_86`, 8 GB) | Live CUDA throughput | — | `LogCDFS` ON | **`15.33M` GPU n/s (`≈ 0.90×` RTX 5060 Ti)** | — | **Cluster `2.90×`** |
 
-**Live B5 GPU `lr_hybrid` Floor-Prime Anchors (Metal 40-core GPU; exact CUDA mirror `hybrid_dfs.cu` ready for `cafe-1`/`cafe-2`/`office-1`):**
-- `k = 18, p = 127` (`Q₀ = 336`, `2⁶`): **`3.10M` cens/s (`36.8×` vs 4T SIMD CPU)**, `4.47M` L1/s (`27.1×`).
-- `k = 19, p = 151 / 173 / 211` (`Q₀ = 325`, `2⁶`): **`7.61M / 6.83M / 8.91M` cens/s (`20.3× / 31.2× / 10.5×`)**, `99.92%–99.99994%` closed directly on GPU.
-- `k = 20, p = 127 / 151 / 211` (Concrete-`Q` `L = 2/4/2`, `Q = 254/604/422`): **`0.65M / 1.54M / 3.15M` cens/s (`24.0× / 24.6× / 5.0×`)**.
+**Live B5 GPU `lr_hybrid.exe --gpu` Floor-Prime Anchors (Live CUDA `sm_120` & `sm_86` Deployed vs Apple M5 Max Metal; full tables in Section 4 & [`ideas/RESULTS_w9_cuda_hybrid_bench.md`](../../ideas/RESULTS_w9_cuda_hybrid_bench.md)):**
+- `k = 18, p = 127` (`L = 4, Q = 508, NW = 4`): **RTX 5060 Ti `5.88M` L1/s (`4.26M` cens/s)** | **RTX 3070 Ti `4.87M` L1/s (`3.57M` cens/s, `0.83×`)** | M5 Max Metal `4.18M` L1/s (`2.95M` cens/s) — **`1.41×–1.45×` CUDA vs Metal**.
+- `k = 18, p = 173` (`L = 1, Q = 173, NW = 4`): **RTX 5060 Ti `19.07M` L1/s (`18.42M` cens/s)** | **RTX 3070 Ti `15.72M` L1/s (`15.17M` cens/s, `0.824×`)** | M5 Max Metal `10.67M` L1/s (`10.32M` cens/s) — **`1.79×` CUDA `sm_120` / `1.47×` `sm_86` vs Metal** (`106×` `lr-solver` L1 rate).
+- `k = 18, p = 211` (`L = 2, Q = 422, NW = 4`): **RTX 5060 Ti `15.34M` nodes/s (`3.85M` L1/s, `2.50×` faster wall than `lr-solver`)** | **RTX 3070 Ti `11.76M` nodes/s (`2.70M` L1/s, `0.77×`)** | M5 Max Metal `0.99M` L1/s — **`3.89×` CUDA `sm_120` vs Metal**.
+- `k = 19, p = 151 / 173 / 211` (`Q₀ = 325`, Metal baseline): **`7.61M / 6.83M / 8.91M` cens/s (`20.3× / 31.2× / 10.5×`)**, `99.92%–99.99994%` closed directly on GPU (expected `~1.5×–2.0×` higher on RTX 5060 Ti CUDA).
+- `k = 20, p = 127 / 151 / 211` (Concrete-`Q` `L = 2/4/2`, Metal baseline): **`0.65M / 1.54M / 3.15M` cens/s (`24.0× / 24.6× / 5.0×`)**.
 
 ---
 
@@ -129,3 +131,47 @@ Combining **Wave 8 `WSqrt+HKZ3+BT4a`**, **`LogCDFS` CUDA**, **Concrete-`Q` (`L =
    - **`k = 19`:** **`84.1d` (`2.8 mo`)** safe `p ≥ 211` Track `G` (**`109.6d`** pure-kernel Track `P`) on our 3-GPU cluster — plunging to **`30.5d` (`1.0 month`!)** on our 3-GPU cluster with B5 GPU `lr_hybrid` on `p ∈ [127..199]` (`21.2h` on 100 nodes)!
    - **`k = 20`:** **`5.39y`–`5.67y`** safe `p ≥ 211` on 3 GPUs (**`57–60d`** on 100 nodes), plunging to **`1.96y`** (`20.7d` on 100 nodes) with Concrete-`Q` + B5 GPU `lr_hybrid` (`p ≥ 127`) and **`275.6d` (`< 1 year` on 3 GPUs, `8.0d` on 100 nodes!)** with the full Concrete-`Q` `p ≥ 29` floor!
    - **`k = 21`:** **`39.9y`** safe `p ≥ 211` Track `G` (**`50.0y`** pure-kernel Track `P`, zero `GenumCaps`, `1.16y` / `1.45y` on 100 nodes), dropping to **`16.2y`** (`172d` on 100 nodes) with B5 `p ≥ 127` and **`6.93y`** (`73.4d` on 100 nodes) with full aggressive floor + `WSqrt+HKZ3+BT4a`!
+
+---
+
+## 4. Live CUDA `lr_hybrid.exe --gpu` vs `lr-solver-fast.exe` (`k = 18`) Crossover & Shard-Sizing Table
+
+Full Wave 9 live hardware report: [`ideas/RESULTS_w9_cuda_hybrid_bench.md`](../../ideas/RESULTS_w9_cuda_hybrid_bench.md) (`9/9` bit-exact `k = 18` GPU vs CPU scalar `l1_hash` parity PASS on both `cafe-1` `sm_120` and `office-1` `sm_86`, spanning `NW = 4` and `NW = 8`; **`100.000%` GPU Kernel-2 census closure / `cpu_fb = 0`** across `23.89M+` streamed covers).
+
+### 4.1 Head-to-Head `k = 18` Throughput, Stratified Full-Prime Runtime & Engine Crossover (`19T / 95%`)
+
+| Prime `p` | `NW` (`L, Q`) | `sm_120` `lr_hybrid --gpu` (Steady Rate \| **Proj. 1-Node**) | `sm_120` `lr-solver` `2,3,3` (Steady Rate \| **Proj. 1-Node**) | `sm_86` `lr_hybrid --gpu` (`sm_86 / sm_120`) | `sm_86` `lr-solver` `2,3,3` | **Winner (`sm_120` / `sm_86`)** |
+|---:|:---:|---|---|---|---|---|
+| **`53, 83`** | `4` | Regime 1 (`SURV` / `78k` tree) | Lifting stall (`2.8M–76M` lifts) | Regime 1 | Lifting stall | Excluded (`p ≤ 113`) |
+| **`127`** | `4` (`4, 508`) | **`5.88M` L1/s** (`4.26M` cens/s) | `0.01M` L1/s (`126M` lifts) | **`4.87M` L1/s** (`0.828×`) | `0.01M` L1/s | **`lr_hybrid`** (`>100×` L1) |
+| **`173`** | `4` (`1, 173`) | **`19.07M` L1/s** (`18.42M` cens/s) | `0.18M` L1/s (`328M` lifts) | **`15.72M` L1/s** (`0.824×`) | `0.21M` L1/s | **`lr_hybrid`** (`106×` L1) |
+| **`197`** | `4` (`1, 197`) | **`1,347s`** (`118s` GPU `p1` + CPU `p2`) | `1,489s` (`0.4M/s`, `634M` lifts) | `p2`-bound (`i7-12700K`) | `1,664s` | **`lr_hybrid`** (`1.11×`) |
+| **`211`** | `4` (`2, 422`) | **`15.34M/s`** \| **`501s`** (`8.3m`) | `7.93M/s` \| `1,250s` (`20.8m`) | **`11.76M/s`** (`0.767×`) \| **`1,380s`** | `6.13M/s` \| `>1,530s` | **`lr_hybrid`** (**`2.50×`** / `~1.5×`) |
+| **`263`** | **`8`** (`1, 263`) | `9.77M/s` \| `1,298s` (`80/128`) | `11.51M/s` \| **`1,262s`** (`80/128`) | **`7.25M/s`** (`0.719×`) \| **`1,814s`** | `8.48M/s` \| `3,310s` | **TIE `p*` (`0.97×`)** / **`lr_hybrid` (`1.83×`)** |
+| **`277`** | `8` (`1, 277`) | `9.57M/s` \| `2,619s` (`43.6m`) | **`15.11M/s`** \| **`1,347s`** (`22.5m`) | `6.96M/s` (`0.727×`) \| `3,671s` | **`12.46M/s`** | **`lr-solver`** (`1.94×` / `~1.5×`) |
+| **`293`** | `8` (`1, 293`) | `9.40M/s` \| `7,472s` (`2.08h`) | **`21.13M/s`** \| **`1,261s`** (`21.0m`) | `6.91M/s` (`0.735×`) | **`17.73M/s`** | **`lr-solver`** (`5.92×` / `~4.5×`) |
+| **`313`** | `8` (`1, 313`) | `8.96M/s` \| `6,956s` (`1.93h`) | **`33.40M/s`** \| **`487s`** (`8.1m`) | `6.52M/s` (`0.728×`) | **`26.91M/s`** \| **`676s`** | **`lr-solver`** (**`14.3×`** / `~14×`) |
+| **`331`** | `8` (`2, 662`) | `8.08M/s` \| `9,537s` (`2.65h`) | **`30.36M/s`** \| **`1,030s`** (`17.2m`) | `5.80M/s` (`0.718×`) \| `13,283s` | **`23.45M/s`** \| **`1,708s`** | **`lr-solver`** (`9.26×` / `7.78×`) |
+| **`401`** | `8` (`1, 401`) | `7.18M/s` \| `15,346s` (`4.26h`) | **`28.73M/s`** \| **`3,071s`** (`51.2m`)\* | `5.17M/s` (`0.720×`) \| `21,704s` | **`20.76M/s`** \| **`3,811s`** | **`lr-solver`** (`5.00×` / `5.70×`) |
+
+*\*On `p = 401` (`p ≥ 337`), `lr-solver` with Concrete-`Q` `2,2` + `LR_Q0=p` runs `2.1%` faster than `2,3,3` (`11.89s` vs `12.14s` on `128/256`).*  
+**Exact Crossover Summary:** **`p* = 257 → 263` on RTX 5060 Ti (`sm_120`)** and **`p* = 263 → 277` on RTX 3070 Ti (`sm_86`)** (driven by `lr_hybrid`'s `NW = 4 → 8` step-down at `p > 257` coinciding with `lr-solver` escaping CPU `2,3,3` lifting).
+
+### 4.2 Recommended `k = 18` Shard-Sizing Table (`5–10 min` / Shard on RTX 5060 Ti, `< 0.5%` GPU Tail Drain)
+
+Measured fixed non-GPU Phase-1 overhead on `lr_hybrid.exe --gpu` is **`137–212 ms`** (`sm_120`) / **`127–184 ms`** (`sm_86`) (`0.46%–0.74%` even on a `28–40s` shard at `p = 313`), plus `≤ 1.0–1.5s` final-wave GPU tail drain → any shard **`≥ 4–5 min`** holds GPU tail drain strictly **`< 0.5%`** (`0.05%–0.35%` at `5–10 min`):
+
+| `k = 18` Prime Band | Engine & Chain | Est. 1-Node Time (`5060 Ti`) | Shards `N` (`split_depth`) | Target Wall / Shard | Est. GPU Tail Drain |
+|---|---|---:|---:|---:|---:|
+| **`p ∈ [131..211]`** | `hybrid --gpu` (`NW = 4`, concrete-`Q`) | `8 – 25 min` | **`4`** (`auto`) | `3 – 7 min` | `< 0.30%` |
+| **`p ∈ [223..251]`** | `hybrid --gpu` (`NW = 4`, concrete-`Q`) | `15 – 35 min` | **`4`** (`auto`) | `4 – 9 min` | `< 0.25%` |
+| **`p ∈ [257..317]`** | `lr-solver` (`2,3,3`, `nw5`, `LogCDFS`) | `10 – 25 min` | **`4`** (`d = 3`) | `3 – 7 min` | `< 0.40%` |
+| **`p ∈ [331..439]`** | `lr-solver` (`2,3,3` @ `331`; `2,2` + `LR_Q0=p` @ `≥337`, `nw7`) | `20 – 75 min` | **`8`** (`d = 3`) | `4 – 9 min` | `< 0.30%` |
+| **`p ∈ [443..509]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw7/nw8`) | `1.0 – 2.8 h` | **`16`** (`d = 3`) | `4 – 10 min` | `< 0.30%` |
+| **`p ∈ [521..577]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw10`) | `3.0 – 7.5 h` | **`32`** (`d = 3`) | `6 – 14 min` | `< 0.20%` |
+| **`p ∈ [587..619]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw10/nw12`) | `8 – 13 h` | **`64`** (`d = 3`) | `7 – 12 min` | `< 0.20%` |
+| **`p ∈ [631..647]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw12`) | `15 – 22 h` | **`128`** (`d = 3`) | `7 – 10 min` | `< 0.25%` |
+| **`p ∈ [653..691]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw12`) | `24 – 40 h` | **`256`** (`d = 3`) | `6 – 10 min` | `< 0.30%` |
+| **`p ∈ [701..719]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw12`) | `42 – 55 h` | **`512`** (`d = 3`) | `5 – 7 min` | `< 0.35%` |
+
+- **Ready `--shard-map` strings:** `hybrid --gpu` (`p ∈ [131..251]`): `--shard-map "0:4"`; `lr-solver` (`p ≥ 257`): `--shard-map "0:4,330:8,440:16,520:32,580:64,630:128,650:256,700:512"`.
