@@ -1,0 +1,79 @@
+{
+  "meta": {
+    "k": 19,
+    "n": 18,
+    "threads": 10,
+    "max_single_min": 90.0,
+    "max_total_hours": 3.5,
+    "started_at": "2026-12-11 04:46:19",
+    "finished_at": "2026-12-11 05:07:39",
+    "total_elapsed_s": 1280.12
+  },
+  "queue": [
+    {
+      "p": 31,
+      "engine": "lr_tree_pure",
+      "est_min": 25.0
+    }
+  ],
+  "closures": [
+    {
+      "engine": "lr_tree_pure",
+      "p": 31,
+      "shard": "0/1",
+      "threads": 10,
+      "no_wgain": false,
+      "rc": 0,
+      "verdict": "TIGHT",
+      "wall_s": 1197.4588,
+      "nodes": 10482111814,
+      "l1_covers": 740681,
+      "l1_hash": "cca93d63639882841d6ec6ba7816ff03",
+      "survivors": 0,
+      "work_items": 740681,
+      "total_work_items": 740681,
+      "q0": 325,
+      "max_e": 7,
+      "parity": [
+        {
+          "p": 31,
+          "engine": "lr_tree_pure",
+          "shard": "0/256",
+          "fast_verdict": "EMPTY",
+          "ref_verdict": "EMPTY",
+          "fast_l1": 2894,
+          "ref_l1": 2894,
+          "fast_hash": "66b20efcc9317a56a2de90d0f7b56e97",
+          "ref_hash": "66b20efcc9317a56a2de90d0f7b56e97",
+          "fast_s": 5.0304,
+          "ref_s": 35.4047,
+          "bit_exact_match": true
+        },
+        {
+          "p": 31,
+          "engine": "lr_tree_pure",
+          "shard": "128/256",
+          "fast_verdict": "EMPTY",
+          "ref_verdict": "EMPTY",
+          "fast_l1": 2893,
+          "ref_l1": 2893,
+          "fast_hash": "79eeb5d2fa61c510f9e168ebe32c18bc",
+          "ref_hash": "79eeb5d2fa61c510f9e168ebe32c18bc",
+          "fast_s": 5.0721,
+          "ref_s": 37.1075,
+          "bit_exact_match": true
+        }
+      ]
+    }
+  ],
+  "wbounds_track_g": {
+    "cmd": "/Users/negative/workspace/lonely-runner/tools/wbounds/target/release/lr-wbounds pick-primes --k 19 --bound 578.9772 --d 232792560 --p-min 127 --extras 31,37 --exclude 139,229,233 --pp-mult 410400",
+    "rc": 0,
+    "extras": [
+      31,
+      37
+    ],
+    "verify_pass": true,
+    "raw": "pick-primes k=19 B=578.9772 D_eff=95538066624000 (D=232792560 * pp_mult=410400) p_min=127 extras=[31, 37] exclude=[139, 229, 233] measured=0 model_scale=1.000e0\n  Consecutive: count=94 p_max=691 log_n=582.8149 margin=+3.8377 cost=64932682.941 model\n  Knapsack DP: count=94 p_max=701 log_n=582.8293 margin=+3.8521 cost=62672374.491 model (saves 3.48%)\n  Dropped (p, p mod 19, model): [(691, 7, 6328923.869)]\n  Added   (p, p mod 19, model): [(701, 17, 4068615.418)]\n  verify_log_bound_cert_sub: PASS\n  Primes: [31, 37, 127, 131, 137, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 701]"
+  }
+}
