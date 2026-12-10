@@ -16,7 +16,8 @@ use crate::bigint::{BigRat, BigUint};
 use crate::json::{parse_json, write_json_compact, JsonValue};
 use crate::metric::Metric;
 use crate::rpp_w::{
-    compute_slice_metric, emit_budget_tables_wlin_lean, Q128, RppRow,
+    compute_slice_metric, emit_budget_tables_wlin_lean, emit_rpp_wlin_extra_slices_section,
+    parse_budget_wlin_intervals, Q128, RppRow,
 };
 use crate::sc_caps::g_full;
 use crate::schur_w::{
@@ -24,8 +25,7 @@ use crate::schur_w::{
     solve_two_sided_best, CertKindTwoSided, GridDataTwoSided, SchurWTwoSidedEntry,
 };
 use crate::staged_w::{
-    base_lcm, build_rat_log_cert_big, check_cell_final,
-    check_cell_lambda, check_dvd_facs, check_rat_log_cert, compute_lam_map_from_cells,
+    base_lcm, build_rat_log_cert_big, check_cell_final, check_dvd_facs, check_rat_log_cert,
     effective_j_for_cell, evaluate_cell_exact, exact_d_max_table, factorize_d, flag_c_q,
     flag_fdelta_q_with, flag_k_big, flag_tau_big, forced_dn, knapsack_prime_list,
     max_surviving_prod_dp, parse_sc_caps_lean, pdd_bonus_list, pmin_lists_for_n, q_to_big,
@@ -191,6 +191,372 @@ pub struct LinPdWitness {
     pub pd_cert: (u32, u32, u64, u64),
 }
 
+// ==============================================================================
+// 1b. Certified HKZ-3 (`γ₃³ = 2`) Integer-Scaled Pooling Engine (`1 <= L <= 16`)
+// ==============================================================================
+
+pub const HKZ3_SCALE: u64 = 100_000_000;
+
+/// Exact certified upper bounds `(C_num, C_den)` satisfying `hkz3BlockConst L <= C_num / C_den`
+/// for `1 <= L <= 16`, matching `Hkz3Pooling.hkz3CertC14` (`1..14`) and `GenumCapsExtra.hkz3CertC16`.
+pub fn hkz3_cert_c16(l: usize) -> (u128, u64) {
+    match l {
+        1 => (1, 1),
+        2 => (49, 12),
+        3 => (35_823, 1_250),
+        4 => (738_717, 2_500),
+        5 => (1_028_879, 250),
+        6 => (749_338_867, 10_000),
+        7 => (1_737_500, 1),
+        8 => (50_767_708, 1),
+        9 => (1_852_559_191, 1),
+        10 => (84_149_659_974, 1),
+        11 => (4_746_203_859_144, 1),
+        12 => (332_274_225_323_762, 1),
+        13 => (28_875_843_235_296_767, 1),
+        14 => (3_117_595_285_750_683_081, 1),
+        15 => (418_587_598_521_110_169_008u128, 1),
+        16 => (69_978_243_607_628_398_543_942u128, 1),
+        _ => panic!("hkz3_cert_c16 out of range L={}", l),
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Hkz3PoolCert {
+    pub fs_nat: Vec<u64>,
+    pub ps_nat: Vec<BigUint>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LinCellRecord {
+    pub cell: CellRecord,
+    pub hkz3: Option<Hkz3PoolCert>,
+}
+
+pub fn hkz3_p_last_rat(m: usize, ps_nat: &[BigUint]) -> BigRat {
+    let scale_pow = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
+    BigRat::from_big(false, ps_nat[m - 1].clone(), scale_pow)
+}
+
+pub fn check_pool_hkz3_nat(fs_nat: &[u64], ps_nat: &[BigUint]) -> bool {
+    let m = fs_nat.len();
+    if m == 0 || m > 16 || ps_nat.len() != m {
+        return false;
+    }
+    for j in 0..m {
+        let prev_f = if j == 0 { 0 } else { fs_nat[j - 1] };
+        if fs_nat[j] <= prev_f || ps_nat[j].is_zero() {
+            return false;
+        }
+    }
+    for b in 0..m {
+        for a in 0..=b {
+            let l = b - a + 1;
+            let (c_num_u, c_den_u) = hkz3_cert_c16(l);
+            let prev_f = if a == 0 { 0 } else { fs_nat[a - 1] };
+            let df = BigUint::from_u64(fs_nat[b] - prev_f).pow(l as u32);
+            let prev_p = if a == 0 {
+                BigUint::one()
+            } else {
+                ps_nat[a - 1].clone()
+            };
+            let lhs = ps_nat[b].mul(&BigUint::from_u128(c_num_u));
+            let rhs = prev_p.mul(&df).mul_u64(c_den_u);
+            if lhs > rhs {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Compute the sound PAV lower envelope `G <= F` with geometric ratio `1 / 0.793` (`793/1000`),
+/// guaranteeing `0 < G_0 < G_1 < ... < G_{m-1}` and `G_j <= F_j` everywhere (eliminating
+/// flat/clamped prefix collapses in `checkPoolHKZ3Nat` while capturing full HKZ-3 gains).
+fn pav_geom_793_f64(fs_in: &[f64]) -> Vec<f64> {
+    let m = fs_in.len();
+    let mut f = fs_in.to_vec();
+    for j in (0..m.saturating_sub(1)).rev() {
+        if f[j + 1] < f[j] {
+            f[j] = f[j + 1];
+        }
+    }
+    let r = 1000.0f64 / 793.0f64;
+    let w: Vec<f64> = (0..m).map(|i| r.powi(i as i32)).collect();
+    let mut blocks: Vec<(f64, f64, usize, usize)> = Vec::with_capacity(m);
+    for j in 0..m {
+        let db = if j > 0 { f[j] - f[j - 1] } else { f[j] };
+        blocks.push((db, w[j], j, j));
+        while blocks.len() >= 2 {
+            let len = blocks.len();
+            if blocks[len - 2].0 / blocks[len - 2].1 > blocks[len - 1].0 / blocks[len - 1].1 {
+                let b2 = blocks.pop().unwrap();
+                let b1 = blocks.pop().unwrap();
+                blocks.push((b1.0 + b2.0, b1.1 + b2.1, b1.2, b2.3));
+            } else {
+                break;
+            }
+        }
+    }
+    let mut g = Vec::with_capacity(m);
+    let mut acc = 0.0f64;
+    for &(db, sw, s, e) in &blocks {
+        let y = db / sw;
+        for i in s..=e {
+            acc += y * w[i];
+            g.push(acc);
+        }
+    }
+    g
+}
+
+fn hkz3_dp_nat_from_fs_nat(fs_nat: Vec<u64>) -> Hkz3PoolCert {
+    let m = fs_nat.len();
+    let mut ps_nat: Vec<BigUint> = Vec::with_capacity(m);
+    for b in 0..m {
+        let mut best: Option<BigUint> = None;
+        for a in 0..=b {
+            let l = b - a + 1;
+            let (c_num_u, c_den_u) = hkz3_cert_c16(l);
+            let prev_f = if a == 0 { 0 } else { fs_nat[a - 1] };
+            let df = BigUint::from_u64(fs_nat[b] - prev_f).pow(l as u32);
+            let prev_p = if a == 0 {
+                BigUint::one()
+            } else {
+                ps_nat[a - 1].clone()
+            };
+            let num = prev_p.mul(&df).mul_u64(c_den_u);
+            let cand = num.div_rem(&BigUint::from_u128(c_num_u)).0;
+            best = Some(match best {
+                None => cand,
+                Some(cur) => if cand < cur { cand } else { cur },
+            });
+        }
+        let pb = best.unwrap();
+        assert!(!pb.is_zero(), "ps_nat[{}] == 0", b);
+        ps_nat.push(pb);
+    }
+    assert!(check_pool_hkz3_nat(&fs_nat, &ps_nat));
+    Hkz3PoolCert { fs_nat, ps_nat }
+}
+
+pub fn hkz3_dp_nat(fs: &[BigRat]) -> Hkz3PoolCert {
+    let m = fs.len();
+    assert!(m >= 1 && m <= 16, "hkz3_dp_nat requires 1 <= m <= 16, got {}", m);
+    let scale_rat = BigRat::from_int(HKZ3_SCALE as i128);
+    let fs_raw_cap: Vec<u64> = fs
+        .iter()
+        .map(|f| f.mul(&scale_rat).floor_nonneg().to_u64().expect("fs_nat fits in u64"))
+        .collect();
+
+    // Candidate 1: sound PAV(0.793) lower envelope clamped to `<= fs_raw_cap`
+    let fs_f: Vec<f64> = fs.iter().map(|f| f.to_f64()).collect();
+    let g_pav = pav_geom_793_f64(&fs_f);
+    let mut fs_nat_pav: Vec<u64> = (0..m)
+        .map(|j| {
+            let v = (g_pav[j] * (HKZ3_SCALE as f64)).floor().max(1.0) as u64;
+            v.min(fs_raw_cap[j])
+        })
+        .collect();
+    for j in (0..m - 1).rev() {
+        if fs_nat_pav[j] >= fs_nat_pav[j + 1] {
+            assert!(fs_nat_pav[j + 1] > 0, "fs_nat_pav underflow at j={}", j);
+            fs_nat_pav[j] = fs_nat_pav[j + 1] - 1;
+        }
+    }
+    assert!(fs_nat_pav[0] > 0);
+    for j in 0..m {
+        assert!(BigRat::from_i128(fs_nat_pav[j] as i128, HKZ3_SCALE as i128) <= fs[j]);
+    }
+    let cert_pav = hkz3_dp_nat_from_fs_nat(fs_nat_pav);
+
+    // Candidate 2: raw floored `fs_raw_cap` (if strictly increasing); keep whichever yields higher `ps_nat[m-1]`
+    let mut fs_nat_raw = fs_raw_cap.clone();
+    let mut raw_ok = true;
+    for j in (0..m - 1).rev() {
+        if fs_nat_raw[j] >= fs_nat_raw[j + 1] {
+            if fs_nat_raw[j + 1] <= 1 {
+                raw_ok = false;
+                break;
+            }
+            fs_nat_raw[j] = fs_nat_raw[j + 1] - 1;
+        }
+    }
+    if raw_ok && fs_nat_raw[0] > 0 {
+        let cert_raw = hkz3_dp_nat_from_fs_nat(fs_nat_raw);
+        if cert_raw.ps_nat[m - 1] > cert_pav.ps_nat[m - 1] {
+            return cert_raw;
+        }
+    }
+    cert_pav
+}
+
+pub fn check_lin_cell_final(n: usize, rec: &LinCellRecord, b_scen: &BigRat) -> bool {
+    let c = &rec.cell;
+    match &rec.hkz3 {
+        None => check_cell_final(n, c.r, c.m, &c.x, &c.fs, &c.ds, &c.b_prime, b_scen, &c.cert),
+        Some(h) => {
+            if c.fs.len() != c.m || h.fs_nat.len() != c.m || h.ps_nat.len() != c.m || c.b_prime > *b_scen {
+                return false;
+            }
+            for j in 0..c.m {
+                if BigRat::from_i128(h.fs_nat[j] as i128, HKZ3_SCALE as i128) > c.fs[j] {
+                    return false;
+                }
+            }
+            if !check_pool_hkz3_nat(&h.fs_nat, &h.ps_nat) {
+                return false;
+            }
+            let p_last = hkz3_p_last_rat(c.m, &h.ps_nat);
+            let mut prod_c = BigRat::one();
+            for j in 1..=c.m {
+                prod_c = prod_c.mul(&q_to_big(flag_c_q(n, j)));
+            }
+            let gamma = p_last.div(&prod_c);
+            let ratio = c
+                .x
+                .mul(&flag_tau_big(n, c.r))
+                .div(&gamma)
+                .div(&BigRat::from_int((4 * n * n) as i128))
+                .div(&flag_k_big(n));
+            check_rat_log_cert(n, &ratio, &c.b_prime, &c.cert)
+        }
+    }
+}
+
+pub fn evaluate_cell_exact_lin(
+    n: usize,
+    spec: &CellSpec,
+    avec: &[usize],
+    shift_den: usize,
+    use_hkz3: bool,
+) -> LinCellRecord {
+    if !use_hkz3 {
+        return LinCellRecord {
+            cell: evaluate_cell_exact(n, spec, avec, shift_den),
+            hkz3: None,
+        };
+    }
+    let m = n - 1 - spec.r;
+    let x = BigRat::from_int((4 * n * n * spec.d_cell) as i128).div(&spec.h_r);
+    let mut fs = Vec::with_capacity(m);
+    let mut shifts_used = Vec::with_capacity(m);
+    for j in 1..=m {
+        let je = effective_j_for_cell(n, spec.r, spec.a_supp, j);
+        let a_j = avec.get(je - 1).copied().unwrap_or(0);
+        fs.push(q_to_big(flag_fdelta_q_with(n, je, a_j, shift_den)));
+        shifts_used.push(a_j);
+    }
+    if spec.last_f_floor.is_pos() && !fs.is_empty() && fs[m - 1] < spec.last_f_floor {
+        fs[m - 1] = spec.last_f_floor.clone();
+    }
+    let hkz3 = hkz3_dp_nat(&fs);
+    let p_last = hkz3_p_last_rat(m, &hkz3.ps_nat);
+    let mut prod_c = BigRat::one();
+    for j in 1..=m {
+        prod_c = prod_c.mul(&q_to_big(flag_c_q(n, j)));
+    }
+    let gamma = p_last.div(&prod_c);
+    let ratio = x
+        .mul(&flag_tau_big(n, spec.r))
+        .div(&gamma)
+        .div(&BigRat::from_int((4 * n * n) as i128))
+        .div(&flag_k_big(n));
+    let (b_prime, cert) = build_rat_log_cert_big(n, &ratio, 20, 512);
+    let rec = LinCellRecord {
+        cell: CellRecord {
+            r: spec.r,
+            a_supp: spec.a_supp,
+            d_cell: spec.d_cell,
+            h_r: spec.h_r.clone(),
+            m,
+            x,
+            shifts_used,
+            fs,
+            ds: Vec::new(),
+            gamma,
+            cell_ratio: ratio,
+            b_prime: b_prime.clone(),
+            cert,
+        },
+        hkz3: Some(hkz3),
+    };
+    assert!(check_lin_cell_final(n, &rec, &b_prime));
+    rec
+}
+
+pub fn compute_lam_map_from_lin_cells(cells: &[LinCellRecord]) -> Vec<(usize, BigRat)> {
+    let mut by_r: BTreeMap<usize, BigRat> = BTreeMap::new();
+    for rec in cells {
+        let c = &rec.cell;
+        if c.r == 0 {
+            assert_eq!(c.d_cell, 1);
+        }
+        let prod_lo = match &rec.hkz3 {
+            None => {
+                let mut pds = BigRat::one();
+                for d in &c.ds {
+                    assert!(d.is_pos());
+                    pds = pds.mul(d);
+                }
+                pds
+            }
+            Some(h) => hkz3_p_last_rat(c.m, &h.ps_nat),
+        };
+        let ratio = BigRat::from_int(c.d_cell as i128).div(&prod_lo);
+        by_r.entry(c.r)
+            .and_modify(|cur| {
+                if ratio > *cur {
+                    *cur = ratio.clone();
+                }
+            })
+            .or_insert(ratio);
+    }
+    let hi_mul = BigRat::from_i128(1_000_001, 1_000_000);
+    by_r.into_iter()
+        .map(|(r, raw)| {
+            let lam_r = BigRat::simplest_in_interval(&raw, &raw.mul(&hi_mul));
+            assert!(raw <= lam_r);
+            (r, lam_r)
+        })
+        .collect()
+}
+
+pub fn check_lin_cell_lambda(lam_list: &[(usize, BigRat)], cells: &[LinCellRecord]) -> bool {
+    let lam_map: HashMap<usize, &BigRat> = lam_list.iter().map(|(r, q)| (*r, q)).collect();
+    for rec in cells {
+        let c = &rec.cell;
+        if c.d_cell == 0 || (c.r == 0 && c.d_cell != 1) {
+            return false;
+        }
+        let Some(&lam_r) = lam_map.get(&c.r) else {
+            return false;
+        };
+        let prod_lo = match &rec.hkz3 {
+            None => {
+                if c.ds.len() != c.m {
+                    return false;
+                }
+                let mut pds = BigRat::one();
+                for d in &c.ds {
+                    pds = pds.mul(d);
+                }
+                pds
+            }
+            Some(h) => {
+                if h.ps_nat.len() != c.m {
+                    return false;
+                }
+                hkz3_p_last_rat(c.m, &h.ps_nat)
+            }
+        };
+        if !prod_lo.is_pos() || BigRat::from_int(c.d_cell as i128).div(&prod_lo) > *lam_r {
+            return false;
+        }
+    }
+    true
+}
+
 #[derive(Clone, Debug)]
 pub struct LinStageRecord {
     pub stage: usize,
@@ -198,7 +564,7 @@ pub struct LinStageRecord {
     pub a_next: Vec<usize>,
     pub b_prior: BigRat,
     pub lam_list: Vec<(usize, BigRat)>,
-    pub cells_prev: Vec<CellRecord>,
+    pub cells_prev: Vec<LinCellRecord>,
     pub dmax_witnesses: Vec<LinDmaxWitness>,
     pub pd_witnesses: Vec<LinPdWitness>,
 }
@@ -209,7 +575,7 @@ pub struct LinRoundRecord {
     pub b_mid: BigRat,
     pub b_prior_in: BigRat,
     pub stages: Vec<LinStageRecord>,
-    pub cells_final: Vec<CellRecord>,
+    pub cells_final: Vec<LinCellRecord>,
 }
 
 #[allow(dead_code)]
@@ -221,7 +587,7 @@ pub struct LinIntervalRecord {
     pub b_scen: BigRat,
     pub schur_entries: Vec<SchurWTwoSidedEntry>,
     pub rounds: Vec<LinRoundRecord>,
-    pub cells: Vec<CellRecord>,
+    pub cells: Vec<LinCellRecord>,
 }
 
 #[allow(dead_code)]
@@ -433,18 +799,19 @@ pub fn check_w_cover_metric(metric: Metric, n: usize, intervals: &[(Q128, Q128)]
 
 struct EvalHelpersLin {
     k_f: f64,
-    cs_f: Vec<f64>,
+    log_cs_f: Vec<f64>,
     taus_f: HashMap<usize, f64>,
     w_pows: Vec<f64>,
+    hkz3_log_c: Vec<f64>,
 }
 
 impl EvalHelpersLin {
     fn new(n: usize) -> Self {
         let k_f = flag_k_big(n).to_f64();
-        let cs_f: Vec<f64> = (1..n)
+        let log_cs_f: Vec<f64> = (1..n)
             .map(|j| {
                 let c = flag_c_q(n, j);
-                c.num as f64 / c.den as f64
+                (c.num as f64 / c.den as f64).ln()
             })
             .collect();
         let mut taus_f = HashMap::new();
@@ -452,11 +819,17 @@ impl EvalHelpersLin {
             taus_f.insert(r, flag_tau_big(n, r).to_f64());
         }
         let w_pows: Vec<f64> = (0..n).map(|i| (4.0f64 / 3.0).powi(i as i32)).collect();
+        let mut hkz3_log_c = vec![0.0f64; 17];
+        for l in 1..=16 {
+            let (cn, cd) = hkz3_cert_c16(l);
+            hkz3_log_c[l] = (cn as f64).ln() - (cd as f64).ln();
+        }
         Self {
             k_f,
-            cs_f,
+            log_cs_f,
             taus_f,
             w_pows,
+            hkz3_log_c,
         }
     }
 }
@@ -475,6 +848,7 @@ fn eval_cells_float_lin(
     avec: &[usize],
     shift_den: usize,
     eh: &EvalHelpersLin,
+    use_hkz3: bool,
 ) -> (f64, (usize, usize), BTreeMap<usize, f64>) {
     let mut bmax = -1e9f64;
     let mut argmax = (0usize, 0usize);
@@ -482,6 +856,7 @@ fn eval_cells_float_lin(
     let mut fs_f = Vec::with_capacity(n);
     let mut blocks: Vec<(f64, f64, usize, usize)> = Vec::with_capacity(n);
     let mut ds_f = Vec::with_capacity(n);
+    let mut log_p = Vec::with_capacity(n);
 
     for cell in cells {
         let m = n - 1 - cell.r;
@@ -500,34 +875,67 @@ fn eval_cells_float_lin(
                 fs_f[j] = fs_f[j + 1];
             }
         }
-        blocks.clear();
-        for j in 0..m {
-            let db = if j > 0 { fs_f[j] - fs_f[j - 1] } else { fs_f[j] };
-            blocks.push((db, eh.w_pows[j], j, j));
-            while blocks.len() >= 2 {
-                let len = blocks.len();
-                if blocks[len - 2].0 / blocks[len - 2].1 > blocks[len - 1].0 / blocks[len - 1].1 {
-                    let b2 = blocks.pop().unwrap();
-                    let b1 = blocks.pop().unwrap();
-                    blocks.push((b1.0 + b2.0, b1.1 + b2.1, b1.2, b2.3));
-                } else {
-                    break;
+        let (log_pds, log_gam) = if use_hkz3 && m <= 16 {
+            let g_pav = pav_geom_793_f64(&fs_f);
+            let eval_dp = |arr: &[f64], lp_buf: &mut Vec<f64>| -> f64 {
+                lp_buf.clear();
+                lp_buf.resize(m, 0.0);
+                for b in 0..m {
+                    let mut best = f64::INFINITY;
+                    for a in 0..=b {
+                        let l = b - a + 1;
+                        let prev_f = if a == 0 { 0.0 } else { arr[a - 1] };
+                        let df = arr[b] - prev_f;
+                        if df <= 0.0 {
+                            return f64::NEG_INFINITY;
+                        }
+                        let prev_lp = if a == 0 { 0.0 } else { lp_buf[a - 1] };
+                        let cand = prev_lp + (l as f64) * df.ln() - eh.hkz3_log_c[l];
+                        if cand < best {
+                            best = cand;
+                        }
+                    }
+                    lp_buf[b] = best;
+                }
+                lp_buf[m - 1]
+            };
+            let lp_pav = eval_dp(&g_pav, &mut log_p);
+            let lp_raw = eval_dp(&fs_f, &mut log_p);
+            let lp = lp_pav.max(lp_raw);
+            let sum_lc: f64 = eh.log_cs_f[..m].iter().sum();
+            (lp, lp - sum_lc)
+        } else {
+            blocks.clear();
+            for j in 0..m {
+                let db = if j > 0 { fs_f[j] - fs_f[j - 1] } else { fs_f[j] };
+                blocks.push((db, eh.w_pows[j], j, j));
+                while blocks.len() >= 2 {
+                    let len = blocks.len();
+                    if blocks[len - 2].0 / blocks[len - 2].1 > blocks[len - 1].0 / blocks[len - 1].1 {
+                        let b2 = blocks.pop().unwrap();
+                        let b1 = blocks.pop().unwrap();
+                        blocks.push((b1.0 + b2.0, b1.1 + b2.1, b1.2, b2.3));
+                    } else {
+                        break;
+                    }
                 }
             }
-        }
-        ds_f.resize(m, 0.0);
-        for &(db, sw, s, e) in &blocks {
-            let y = db / sw;
-            for i in s..=e {
-                ds_f[i] = y * eh.w_pows[i];
+            ds_f.resize(m, 0.0);
+            for &(db, sw, s, e) in &blocks {
+                let y = db / sw;
+                for i in s..=e {
+                    ds_f[i] = y * eh.w_pows[i];
+                }
             }
-        }
-        let mut gam_f = 1.0f64;
-        let mut log_pds = 0.0f64;
-        for (idx, &d) in ds_f.iter().enumerate() {
-            gam_f *= d / eh.cs_f[idx];
-            log_pds += d.ln();
-        }
+            let mut log_pds_loc = 0.0f64;
+            let mut log_gam_loc = 0.0f64;
+            for (idx, &d) in ds_f.iter().enumerate() {
+                let ld = d.ln();
+                log_pds_loc += ld;
+                log_gam_loc += ld - eh.log_cs_f[idx];
+            }
+            (log_pds_loc, log_gam_loc)
+        };
         let dc_f = cell.d_cell as f64;
         let log_lam = dc_f.ln() - log_pds;
         log_lam_map
@@ -535,7 +943,7 @@ fn eval_cells_float_lin(
             .and_modify(|cur| *cur = cur.max(log_lam))
             .or_insert(log_lam);
         let tau_r = eh.taus_f[&cell.r];
-        let b = (n as f64 / 2.0) * (dc_f * tau_r / (cell.h_f * gam_f * eh.k_f)).ln();
+        let b = (n as f64 / 2.0) * ((dc_f * tau_r / (cell.h_f * eh.k_f)).ln() - log_gam);
         if b > bmax {
             bmax = b;
             argmax = (cell.r, cell.a_supp);
@@ -711,17 +1119,18 @@ fn solve_interval_pb_pd(
     m_f: f64,
     dmax_tab: &[u64],
     eh: &EvalHelpersLin,
+    use_hkz3: bool,
 ) -> (bool, f64, f64, Vec<Vec<usize>>, Vec<Vec<usize>>) {
     let mut a_cap_full = vec![0usize; n - 1];
     a_cap_full[..a_cap_sub.len()].copy_from_slice(a_cap_sub);
     let a_zero = vec![0usize; n - 1];
-    let (b0_f, _, _) = eval_cells_float_lin(n, cells_f, &a_zero, shift_den, eh);
+    let (b0_f, _, _) = eval_cells_float_lin(n, cells_f, &a_zero, shift_den, eh, use_hkz3);
 
     let run_pb = |b_pb_try: f64| -> (bool, Vec<Vec<usize>>) {
         let mut a = a_zero.clone();
         let mut chain = vec![a.clone()];
         for _ in 0..8 {
-            let (bsc, _, llm) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh);
+            let (bsc, _, llm) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh, use_hkz3);
             if bsc <= b_pb_try - 0.05 {
                 return (true, chain);
             }
@@ -735,7 +1144,7 @@ fn solve_interval_pb_pd(
             a = a_nxt;
             chain.push(a.clone());
         }
-        let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh);
+        let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh, use_hkz3);
         (bfin <= b_pb_try - 0.05, chain)
     };
 
@@ -756,7 +1165,7 @@ fn solve_interval_pb_pd(
     let mut pd_chain = vec![a.clone()];
     let mut b_prior = b_pb;
     for _ in 0..16 {
-        let (bsc, _, llm) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh);
+        let (bsc, _, llm) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh, use_hkz3);
         if bsc <= b_tgt_f - 0.015 {
             return (true, bsc, b_pb, pb_chain, pd_chain);
         }
@@ -773,7 +1182,7 @@ fn solve_interval_pb_pd(
         a = a_nxt;
         pd_chain.push(a.clone());
     }
-    let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh);
+    let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a, shift_den, eh, use_hkz3);
     (bfin <= b_tgt_f - 0.015, bfin, b_pb, pb_chain, pd_chain)
 }
 
@@ -795,12 +1204,13 @@ fn run_round_from_zero(
     max_stages: usize,
     stop_early: bool,
     eh: &EvalHelpersLin,
+    use_hkz3: bool,
 ) -> (bool, f64, Vec<Vec<usize>>) {
     let mut a_cur = vec![0usize; n - 1];
     let mut chain = vec![a_cur.clone()];
     let mut b_prior = b_prior_in;
     for _ in 0..max_stages {
-        let (bsc_now, _, log_lam) = eval_cells_float_lin(n, cells_f, &a_cur, shift_den, eh);
+        let (bsc_now, _, log_lam) = eval_cells_float_lin(n, cells_f, &a_cur, shift_den, eh, use_hkz3);
         if stop_early && bsc_now <= b_mid - 0.015 {
             return (true, bsc_now, chain);
         }
@@ -829,7 +1239,7 @@ fn run_round_from_zero(
         a_cur = a_nxt;
         chain.push(a_cur.clone());
     }
-    let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a_cur, shift_den, eh);
+    let (bfin, _, _) = eval_cells_float_lin(n, cells_f, &a_cur, shift_den, eh, use_hkz3);
     (bfin <= b_mid - 0.015, bfin, chain)
 }
 
@@ -850,11 +1260,12 @@ fn solve_interval_ladder(
     m_f: f64,
     dmax_tab: &[u64],
     eh: &EvalHelpersLin,
+    use_hkz3: bool,
 ) -> (bool, f64, Vec<(f64, Vec<Vec<usize>>)>) {
     let mut a_cap_full = vec![0usize; n - 1];
     a_cap_full[..a_cap_sub.len()].copy_from_slice(a_cap_sub);
     let a_zero = vec![0usize; n - 1];
-    let (b0_f, _, _) = eval_cells_float_lin(n, cells_f, &a_zero, shift_den, eh);
+    let (b0_f, _, _) = eval_cells_float_lin(n, cells_f, &a_zero, shift_den, eh, use_hkz3);
 
     let mut b_prior_in = b0_f + 0.15;
     let mut rounds: Vec<(f64, Vec<Vec<usize>>)> = Vec::new();
@@ -862,7 +1273,7 @@ fn solve_interval_ladder(
     for _rd in 0..6 {
         let (ok_direct, bfin_direct, chain_direct) = run_round_from_zero(
             metric, n, max_j, cells_f, &a_cap_full, shift_den, b_prior_in, b_tgt_f, pd_tgt_f,
-            pdd_logs, m_f, dmax_tab, 18, true, eh,
+            pdd_logs, m_f, dmax_tab, 18, true, eh, use_hkz3,
         );
         if ok_direct {
             rounds.push((b_tgt_f, chain_direct));
@@ -876,7 +1287,7 @@ fn solve_interval_ladder(
             let mid = 0.5 * (lo + hi);
             if run_round_from_zero(
                 metric, n, max_j, cells_f, &a_cap_full, shift_den, b_prior_in, mid, pd_tgt_f,
-                pdd_logs, m_f, dmax_tab, 12, true, eh,
+                pdd_logs, m_f, dmax_tab, 12, true, eh, use_hkz3,
             )
             .0
             {
@@ -898,7 +1309,7 @@ fn solve_interval_ladder(
         }
         let (ok_nxt, _, chain_nxt) = run_round_from_zero(
             metric, n, max_j, cells_f, &a_cap_full, shift_den, b_prior_in, b_next, pd_tgt_f,
-            pdd_logs, m_f, dmax_tab, 14, true, eh,
+            pdd_logs, m_f, dmax_tab, 14, true, eh, use_hkz3,
         );
         if !ok_nxt {
             return (false, b_prior_in, rounds);
@@ -1163,6 +1574,7 @@ fn solve_track_div_metric(
     rpp_cache: &Mutex<HashMap<(Q128, Q128), Vec<usize>>>,
     schur_cache: &Mutex<HashMap<(Q128, Q128), Vec<SchurWTwoSidedEntry>>>,
     workers: usize,
+    use_hkz3: bool,
 ) -> LinTrackDivResult {
     let facs = factorize_d(d_val);
     assert!(check_dvd_facs(&BigUint::from_u128(d_val), &facs));
@@ -1228,7 +1640,7 @@ fn solve_track_div_metric(
     for &(wl, wh) in base_ints {
         let a_cap = get_rpp(wl, wh);
         let (_, _, cf) = make_cf(wl, wh);
-        let (b, _, _) = eval_cells_float_lin(n, &cf, &a_cap, shift_den, &eh);
+        let (b, _, _) = eval_cells_float_lin(n, &cf, &a_cap, shift_den, &eh, use_hkz3);
         if b > b_rppw_only_f {
             b_rppw_only_f = b;
         }
@@ -1247,12 +1659,14 @@ fn solve_track_div_metric(
      -> (bool, f64, Vec<(f64, bool, Vec<Vec<usize>>)>) {
         let (ok1, bf1, b_pb, pb_ch, pd_ch) = solve_interval_pb_pd(
             metric, n, max_j, cf, a_cap, shift_den, btgt, pdtgt, &pdd_logs, m_f, dmax_tab, &eh,
+            use_hkz3,
         );
         if ok1 {
             return (true, bf1, vec![(b_pb, true, pb_ch), (btgt, false, pd_ch)]);
         }
         let (ok2, bf2, ladder) = solve_interval_ladder(
             metric, n, max_j, cf, a_cap, shift_den, btgt, pdtgt, &pdd_logs, m_f, dmax_tab, &eh,
+            use_hkz3,
         );
         let mapped = ladder.into_iter().map(|(bm, ch)| (bm, false, ch)).collect();
         (ok2, bf2, mapped)
@@ -1338,7 +1752,7 @@ fn solve_track_div_metric(
             let wh = base_ints[end].1;
             let a_cap = get_rpp(wl, wh);
             let (_, _, cf) = make_cf(wl, wh);
-            let (b_rpp_m, _, _) = eval_cells_float_lin(n, &cf, &a_cap, shift_den, &eh);
+            let (b_rpp_m, _, _) = eval_cells_float_lin(n, &cf, &a_cap, shift_den, &eh, use_hkz3);
             if b_rpp_m > b_tgt_f - 0.02 {
                 break;
             }
@@ -1377,11 +1791,11 @@ fn solve_track_div_metric(
                 );
 
                 let a_zero_vec = vec![0usize; n - 1];
-                let cells_zero: Vec<CellRecord> = specs
+                let cells_zero: Vec<LinCellRecord> = specs
                     .iter()
-                    .map(|sp| evaluate_cell_exact(n, sp, &a_zero_vec, shift_den))
+                    .map(|sp| evaluate_cell_exact_lin(n, sp, &a_zero_vec, shift_den, use_hkz3))
                     .collect();
-                let b0_exact = cells_zero.iter().map(|c| c.b_prime.clone()).max().unwrap();
+                let b0_exact = cells_zero.iter().map(|c| c.cell.b_prime.clone()).max().unwrap();
 
                 let mut rounds_out: Vec<LinRoundRecord> = Vec::with_capacity(raw_rounds.len());
                 let mut prev_round_b = b0_exact;
@@ -1395,21 +1809,21 @@ fn solve_track_div_metric(
                     };
                     let b_prior_in = prev_round_b.clone();
                     let mut cur_b_prior = b_prior_in.clone();
-                    let mut prev_cells: Vec<CellRecord> = specs
+                    let mut prev_cells: Vec<LinCellRecord> = specs
                         .iter()
-                        .map(|sp| evaluate_cell_exact(n, sp, &chain[0], shift_den))
+                        .map(|sp| evaluate_cell_exact_lin(n, sp, &chain[0], shift_den, use_hkz3))
                         .collect();
                     let mut stages = Vec::new();
 
                     for st_idx in 1..chain.len() {
                         let a_prev = &chain[st_idx - 1];
                         let a_next = &chain[st_idx];
-                        let b_cells_prev = prev_cells.iter().map(|c| c.b_prime.clone()).max().unwrap();
+                        let b_cells_prev = prev_cells.iter().map(|c| c.cell.b_prime.clone()).max().unwrap();
                         if b_cells_prev < cur_b_prior {
                             cur_b_prior = b_cells_prev;
                         }
-                        let lam_list = compute_lam_map_from_cells(&prev_cells);
-                        assert!(check_cell_lambda(&lam_list, &prev_cells));
+                        let lam_list = compute_lam_map_from_lin_cells(&prev_cells);
+                        assert!(check_lin_cell_lambda(&lam_list, &prev_cells));
 
                         let mut dmax_wits = Vec::new();
                         let mut skip_jk = Vec::new();
@@ -1464,11 +1878,11 @@ fn solve_track_div_metric(
                         });
                         prev_cells = specs
                             .iter()
-                            .map(|sp| evaluate_cell_exact(n, sp, a_next, shift_den))
+                            .map(|sp| evaluate_cell_exact_lin(n, sp, a_next, shift_den, use_hkz3))
                             .collect();
                     }
 
-                    let b_rd_fin = prev_cells.iter().map(|c| c.b_prime.clone()).max().unwrap();
+                    let b_rd_fin = prev_cells.iter().map(|c| c.cell.b_prime.clone()).max().unwrap();
                     assert!(
                         b_rd_fin <= b_mid_rat,
                         "Round {} on [{}/{}, {}/{}] failed: B_fin={:.4} > B_mid={:.4}",
@@ -1488,7 +1902,7 @@ fn solve_track_div_metric(
                 let b_iv = last_round
                     .cells_final
                     .iter()
-                    .map(|c| c.b_prime.clone())
+                    .map(|c| c.cell.b_prime.clone())
                     .max()
                     .unwrap();
                 assert!(b_iv <= b_tgt_rat);
@@ -1587,23 +2001,19 @@ pub fn verify_lin_track_div_exact(
                         assert!(exp_p <= &rd.b_prior_in);
                     }
                     for c in &rd.cells_final {
-                        assert!(check_cell_final(
-                            n, c.r, c.m, &c.x, &c.fs, &c.ds, &c.b_prime, &rd.b_mid, &c.cert
-                        ));
+                        assert!(check_lin_cell_final(n, c, &rd.b_mid));
                     }
                     let mut running_prior = rd.b_prior_in.clone();
                     for st in &rd.stages {
-                        let b_prev_max = st.cells_prev.iter().map(|c| c.b_prime.clone()).max().unwrap();
+                        let b_prev_max = st.cells_prev.iter().map(|c| c.cell.b_prime.clone()).max().unwrap();
                         if b_prev_max < running_prior {
                             running_prior = b_prev_max;
                         }
                         assert!(running_prior <= st.b_prior);
                         for c in &st.cells_prev {
-                            assert!(check_cell_final(
-                                n, c.r, c.m, &c.x, &c.fs, &c.ds, &c.b_prime, &c.b_prime, &c.cert
-                            ));
+                            assert!(check_lin_cell_final(n, c, &c.cell.b_prime));
                         }
-                        assert!(check_cell_lambda(&st.lam_list, &st.cells_prev));
+                        assert!(check_lin_cell_lambda(&st.lam_list, &st.cells_prev));
                         let mut covered: BTreeSet<(usize, usize)> = BTreeSet::new();
                         for dw in &st.dmax_witnesses {
                             assert!(verify_dmax_witness_qmax(
@@ -1660,9 +2070,7 @@ pub fn verify_lin_track_div_exact(
                 }
                 assert_eq!(iv.rounds.last().unwrap().b_mid, td.b_target);
                 for c in &iv.cells {
-                    assert!(check_cell_final(
-                        n, c.r, c.m, &c.x, &c.fs, &c.ds, &c.b_prime, &td.b_scen, &c.cert
-                    ));
+                    assert!(check_lin_cell_final(n, c, &td.b_scen));
                 }
             });
         }
@@ -1694,23 +2102,46 @@ fn fmt_q128(q: Q128) -> String {
     }
 }
 
-fn fmt_cell_row_lean(c: &CellRecord) -> String {
+fn fmt_cell_row_lean(rec: &LinCellRecord) -> String {
+    let c = &rec.cell;
     let fs_s: Vec<String> = c.fs.iter().map(fmt_rat_big).collect();
-    let ds_s: Vec<String> = c.ds.iter().map(fmt_rat_big).collect();
     let (cm, ct, ref cr) = c.cert;
-    format!(
-        "  ⟨{}, {}, {}, {}, [{}], [{}], {}, ⟨{}, {}, {}⟩⟩",
-        c.r,
-        c.m,
-        c.d_cell,
-        fmt_rat_big(&c.x),
-        fs_s.join(", "),
-        ds_s.join(", "),
-        fmt_rat_big(&c.b_prime),
-        cm,
-        ct,
-        fmt_rat_big(cr)
-    )
+    match &rec.hkz3 {
+        None => {
+            let ds_s: Vec<String> = c.ds.iter().map(fmt_rat_big).collect();
+            format!(
+                "  ⟨{}, {}, {}, {}, [{}], [{}], {}, ⟨{}, {}, {}⟩⟩",
+                c.r,
+                c.m,
+                c.d_cell,
+                fmt_rat_big(&c.x),
+                fs_s.join(", "),
+                ds_s.join(", "),
+                fmt_rat_big(&c.b_prime),
+                cm,
+                ct,
+                fmt_rat_big(cr)
+            )
+        }
+        Some(h) => {
+            let fn_s: Vec<String> = h.fs_nat.iter().map(|v| v.to_string()).collect();
+            let pn_s: Vec<String> = h.ps_nat.iter().map(|v| v.to_string()).collect();
+            format!(
+                "  ⟨{}, {}, {}, {}, [{}], [{}], [{}], {}, ⟨{}, {}, {}⟩⟩",
+                c.r,
+                c.m,
+                c.d_cell,
+                fmt_rat_big(&c.x),
+                fs_s.join(", "),
+                fn_s.join(", "),
+                pn_s.join(", "),
+                fmt_rat_big(&c.b_prime),
+                cm,
+                ct,
+                fmt_rat_big(cr)
+            )
+        }
+    }
 }
 
 fn fmt_dmax_wit_lean(w: &LinDmaxWitness) -> String {
@@ -1808,31 +2239,67 @@ pub fn emit_staged_cells_wlin_lean(
     dmax_tab: &[u64],
     grids: &[GridDataTwoSided],
     tracks: &[LinTrackDivResult],
+    use_hkz3: bool,
+    extra_rpp_section: &str,
 ) -> String {
     let k = n + 1;
-    let mod_name = format!("LonelyRunner.StagedCellsWLin{}", k);
+    let mod_name = if use_hkz3 {
+        format!("LonelyRunner.StagedCellsWLinHkz{}", k)
+    } else {
+        format!("LonelyRunner.StagedCellsWLin{}", k)
+    };
     let budget_mod = format!("LonelyRunner.Sieve.BudgetTablesWLin{}", n);
+    let row_ty = if use_hkz3 { "CellRowHkz3" } else { "CellRow" };
+    let row_chk = if use_hkz3 { "checkCellRowHkz3" } else { "checkCellRow" };
+    let lam_chk = if use_hkz3 { "checkCellRowLamHkz3" } else { "checkCellRowLam" };
+    let wiv_ty = if use_hkz3 { "WIntervalCellsLinHkz3" } else { "WIntervalCellsLin" };
+    let thm_prefix = if use_hkz3 { "lonelyRunnerPosInt_WLinHkz_" } else { "lonelyRunnerPosInt_WLin_" };
+    let sec_pred = if use_hkz3 { "SectionBoundHoldsHkz3" } else { "Staged.SectionBoundHolds" };
+    let close_thm = if use_hkz3 {
+        "lonelyRunnerPosInt_of_wlin_hkz3_tables"
+    } else {
+        "lonelyRunnerPosInt_of_wlin_tables"
+    };
     let mut out: Vec<String> = Vec::new();
     out.push("module".to_string());
     out.push(String::new());
     out.push("public import Mathlib".to_string());
     out.push("public import LonelyRunner.Sieve.LinearMetricW".to_string());
+    if use_hkz3 {
+        out.push("public import LonelyRunner.Sieve.Hkz3Pooling".to_string());
+        out.push("public import LonelyRunner.Sieve.GenumCapsExtra".to_string());
+    }
     out.push(format!("public import {}", budget_mod));
     out.push(String::new());
     out.push("@[expose] public section".to_string());
     out.push(String::new());
     out.push("/-!".to_string());
-    out.push(format!(
-        "# Pure-Kernel Linear-Metric `Mix(.70, 1.0)` Stage-2-CLOSED Certificates (`k = {}`, `n = {}`)",
-        k, n
-    ));
-    out.push(String::new());
-    out.push(format!(
-        "Generated deterministically by `tools/wbounds` (`lr-wbounds build-w --metric mix70_100 --n {}`).",
-        n
-    ));
-    out.push("Uses `q_lin(u) = 1 + (3/7)u`, `Q_max = 10/7`, `w_max = 7/10`, two-sided `λ < 0` `H_W` dual,".to_string());
-    out.push("`W_lo`/`u₀ = 1` `R++` split, and `Q_max = 10/7` `PddWaste` / `Dmax` Stage-2 closure.".to_string());
+    if use_hkz3 {
+        out.push(format!(
+            "# Pure-Kernel Stacked `Mix(.70, 1.0)` + `HKZ-3 (γ₃³ = 2)` + Extra `(6,11)/(6,12)` Caps Certificates (`k = {}`, `n = {}`)",
+            k, n
+        ));
+        out.push(String::new());
+        out.push(format!(
+            "Generated deterministically by `tools/wbounds` (`lr-wbounds build-w --metric mix70_100 --hkz3 --n {}`).",
+            n
+        ));
+        out.push("Stacks Breakthrough #2 (`q_lin(u) = 1 + (3/7)u`, `Q_max = 10/7`, `w_max = 7/10`, two-sided `λ < 0` `H_W` dual,".to_string());
+        out.push("`W_lo`/`u₀ = 1` `R++` split), Breakthrough #3 (`Hkz3Pooling` `γ₃³ = 2` DP `checkPoolHKZ3Nat`),".to_string());
+        out.push("and Breakthrough #4a (`GenumCapsExtra` `(6,11)/(6,12)` caps) with `Q_max = 10/7` `PddWaste` / `Dmax` Stage-2 closure.".to_string());
+    } else {
+        out.push(format!(
+            "# Pure-Kernel Linear-Metric `Mix(.70, 1.0)` Stage-2-CLOSED Certificates (`k = {}`, `n = {}`)",
+            k, n
+        ));
+        out.push(String::new());
+        out.push(format!(
+            "Generated deterministically by `tools/wbounds` (`lr-wbounds build-w --metric mix70_100 --n {}`).",
+            n
+        ));
+        out.push("Uses `q_lin(u) = 1 + (3/7)u`, `Q_max = 10/7`, `w_max = 7/10`, two-sided `λ < 0` `H_W` dual,".to_string());
+        out.push("`W_lo`/`u₀ = 1` `R++` split, and `Q_max = 10/7` `PddWaste` / `Dmax` Stage-2 closure.".to_string());
+    }
     out.push("All proofs are purely kernel-checked (`decide +kernel`), with zero `sorry`, zero `native_decide`,".to_string());
     out.push("and strictly standard axioms `[propext, Classical.choice, Quot.sound]`.".to_string());
     out.push("-/".to_string());
@@ -1843,6 +2310,10 @@ pub fn emit_staged_cells_wlin_lean(
     out.push("open LonelyRunner.Staged".to_string());
     out.push("open LonelyRunner.PddWaste".to_string());
     out.push("open LonelyRunner.LinearMetricW".to_string());
+    if use_hkz3 {
+        out.push("open LonelyRunner.Hkz3Pooling".to_string());
+        out.push("open LonelyRunner.GenumCapsExtra".to_string());
+    }
     out.push(String::new());
     out.push("set_option exponentiation.threshold 8192".to_string());
     out.push(String::new());
@@ -1920,6 +2391,9 @@ pub fn emit_staged_cells_wlin_lean(
     }
     out.push("end Grids".to_string());
     out.push(String::new());
+    if !extra_rpp_section.is_empty() {
+        out.push(extra_rpp_section.to_string());
+    }
 
     // §3 Per-Track & Divisor Staged Certificates
     for td in tracks {
@@ -2084,7 +2558,7 @@ pub fn emit_staged_cells_wlin_lean(
             let cname = format!("cells_{}", islug);
             let cok = format!("{}_ok", cname);
             iv_defs.push((iv.w_lo, iv.w_hi, cname.clone(), cok.clone()));
-            out.push(format!("def {} : List CellRow := [", cname));
+            out.push(format!("def {} : List {} := [", cname, row_ty));
             let crows: Vec<String> = iv.cells.iter().map(fmt_cell_row_lean).collect();
             out.push(crows.join(",\n"));
             out.push("]".to_string());
@@ -2093,9 +2567,9 @@ pub fn emit_staged_cells_wlin_lean(
                 &mut out,
                 &cok,
                 &cname,
-                &format!("checkCellRow {} B_scen_{}", n, slug),
+                &format!("{} {} B_scen_{}", row_chk, n, slug),
                 iv.cells.len(),
-                18,
+                if use_hkz3 { 12 } else { 18 },
             );
 
             // Emit bottleneck interval's final Stage-2 transition witnesses (`lamList` + `dmaxW` + `pdW`),
@@ -2108,7 +2582,7 @@ pub fn emit_staged_cells_wlin_lean(
                         let bp_name = format!("bPrior_{}", sslug);
                         let lam_name = format!("lamList_{}", sslug);
                         out.push(format!("def {} : ℚ := {}", bp_name, fmt_rat_big(&st.b_prior)));
-                        out.push(format!("def {} : List CellRow := [", pc_name));
+                        out.push(format!("def {} : List {} := [", pc_name, row_ty));
                         let pcrows: Vec<String> = st.cells_prev.iter().map(fmt_cell_row_lean).collect();
                         out.push(pcrows.join(",\n"));
                         out.push("]".to_string());
@@ -2117,9 +2591,9 @@ pub fn emit_staged_cells_wlin_lean(
                             &mut out,
                             &format!("{}_ok", pc_name),
                             &pc_name,
-                            &format!("checkCellRow {} {}", n, bp_name),
+                            &format!("{} {} {}", row_chk, n, bp_name),
                             st.cells_prev.len(),
-                            18,
+                            if use_hkz3 { 12 } else { 18 },
                         );
                         let lams_s: Vec<String> = st
                             .lam_list
@@ -2131,7 +2605,7 @@ pub fn emit_staged_cells_wlin_lean(
                             &mut out,
                             &format!("{}_ok", lam_name),
                             &pc_name,
-                            &format!("checkCellRowLam {}", lam_name),
+                            &format!("{} {}", lam_chk, lam_name),
                             st.cells_prev.len(),
                             14,
                         );
@@ -2183,7 +2657,7 @@ pub fn emit_staged_cells_wlin_lean(
 
         // Master table list + cover + all_ok
         let tab_name = format!("tables_{}", slug);
-        out.push(format!("def {} : List WIntervalCellsLin := [", tab_name));
+        out.push(format!("def {} : List {} := [", tab_name, wiv_ty));
         for (idx, (wl, wh, cname, _)) in iv_defs.iter().enumerate() {
             let comma = if idx + 1 < iv_defs.len() { "," } else { "" };
             out.push(format!("  ⟨{}, {}, {}⟩{}", fmt_q128(*wl), fmt_q128(*wh), cname, comma));
@@ -2199,8 +2673,8 @@ pub fn emit_staged_cells_wlin_lean(
         out.push(String::new());
         out.push(format!("theorem {}_all_ok :", tab_name));
         out.push(format!(
-            "    ∀ t ∈ {}, t.rows.all (checkCellRow {} B_scen_{}) = true := by",
-            tab_name, n, slug
+            "    ∀ t ∈ {}, t.rows.all ({} {} B_scen_{}) = true := by",
+            tab_name, row_chk, n, slug
         ));
         out.push("  intro t ht".to_string());
         out.push(format!(
@@ -2218,9 +2692,14 @@ pub fn emit_staged_cells_wlin_lean(
         for pv in &td.prime_variants {
             let pslug = format!("{}_{}", slug, pv.name);
             let (mc, kc, cc, dc, _) = pv.cert_sub;
+            let mode_desc = if use_hkz3 {
+                "stacked `Mix(.70, 1.0)` + `HKZ-3 (γ₃³ = 2)` Stage-2-CLOSED"
+            } else {
+                "linear-metric `Mix(.70, 1.0)` Stage-2-CLOSED"
+            };
             out.push(format!(
-                "/-- End-to-end `LonelyRunnerPosInt {}` linear-metric `Mix(.70, 1.0)` Stage-2-CLOSED endpoint for `{}/{}/{}`",
-                n, td.track_name, td.div_label, pv.name
+                "/-- End-to-end `LonelyRunnerPosInt {}` {} endpoint for `{}/{}/{}`",
+                n, mode_desc, td.track_name, td.div_label, pv.name
             ));
             out.push(format!(
                 "(`D = {}`, `B_scen = {:.4}`, `B_target = {:.4}`, `{}` primes in `[{}..{}]`). -/",
@@ -2231,7 +2710,7 @@ pub fn emit_staged_cells_wlin_lean(
                 pv.primes[0],
                 pv.primes.last().unwrap()
             ));
-            out.push(format!("theorem lonelyRunnerPosInt_WLin_{} ", pslug));
+            out.push(format!("theorem {}{} ", thm_prefix, pslug));
             out.push(format!(
                 "    (hD : ∀ v : Fin {} → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → {} ∣ speedProd v)",
                 n, td.divisor_d
@@ -2240,8 +2719,11 @@ pub fn emit_staged_cells_wlin_lean(
                 "    (hq : ∀ v : Fin {} → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → ∀ q ∈ primes_{}.toFinset, q ∣ speedProd v)",
                 n, pslug
             ));
-            out.push("    (S₂ : WIntervalCellsLin → ℕ)".to_string());
-            out.push("    (F₂_stage : ∀ t : WIntervalCellsLin, ℕ → ∀ c : { c : CellRow // c ∈ t.rows }, Fin c.1.m → ℚ)".to_string());
+            out.push(format!("    (S₂ : {} → ℕ)", wiv_ty));
+            out.push(format!(
+                "    (F₂_stage : ∀ t : {}, ℕ → ∀ c : {{ c : {} // c ∈ t.rows }}, Fin c.1.m → ℚ)",
+                wiv_ty, row_ty
+            ));
             out.push("    (hF₂_end : ∀ t c, F₂_stage t (S₂ t) c = listToFin c.1.m c.1.Fs)".to_string());
             out.push(format!(
                 "    (hcell₂ : ∀ t ∈ {}, ∀ v : Fin {} → ℕ, ∀ k₀ : Fin {}, (∀ i, v i ≤ v k₀) →",
@@ -2251,8 +2733,11 @@ pub fn emit_staged_cells_wlin_lean(
             out.push("      (t.lo : ℝ) ≤ totalWLin (fun i => (v i : ℝ) / (v k₀ : ℝ)) →".to_string());
             out.push("      totalWLin (fun i => (v i : ℝ) / (v k₀ : ℝ)) ≤ (t.hi : ℝ) →".to_string());
             out.push(format!("      (∀ q ∈ primes_{}.toFinset, q ∣ speedProd v) →", pslug));
-            out.push("      ∃ (c : { c : CellRow // c ∈ t.rows }) (tSum : Fin c.1.m → ℝ),".to_string());
-            out.push("        Staged.SectionBoundHolds v c.1.r c.1.m c.1.X tSum ∧".to_string());
+            out.push(format!(
+                "      ∃ (c : {{ c : {} // c ∈ t.rows }}) (tSum : Fin c.1.m → ℝ),",
+                row_ty
+            ));
+            out.push(format!("        {} v c.1.r c.1.m c.1.X tSum ∧", sec_pred));
             out.push("        (∀ j : Fin c.1.m, (F₂_stage t 0 c j : ℝ) ≤ tSum j) ∧".to_string());
             out.push(format!(
                 "        (∀ s < S₂ t, (B_target_{} : ℝ) ≤ Real.log (speedProd v : ℝ) →",
@@ -2265,8 +2750,8 @@ pub fn emit_staged_cells_wlin_lean(
                 n, n
             ));
             out.push(format!(
-                "  exact lonelyRunnerPosInt_of_wlin_tables (by omega) {} B_target_{} B_scen_{} {} B_target_{} primes_{} {} {} {} {} modulus_{} primes_{}_primeCert_ok le_rfl B_scen_le_target_{} {}_cover {}_all_ok hD hq S₂ F₂_stage hF₂_end hcell₂",
-                tab_name, slug, slug, td.divisor_d, slug, pslug, mc, kc, cc, dc, pslug, pslug, slug, tab_name, tab_name
+                "  exact {} (by omega) {} B_target_{} B_scen_{} {} B_target_{} primes_{} {} {} {} {} modulus_{} primes_{}_primeCert_ok le_rfl B_scen_le_target_{} {}_cover {}_all_ok hD hq S₂ F₂_stage hF₂_end hcell₂",
+                close_thm, tab_name, slug, slug, td.divisor_d, slug, pslug, mc, kc, cc, dc, pslug, pslug, slug, tab_name, tab_name
             ));
             out.push(String::new());
         }
@@ -2292,9 +2777,12 @@ pub fn run_cli_build_metric(args: &[String]) {
     let mut m_grid = 512usize;
     let mut probe_only = false;
     let mut base_only = false;
+    let mut use_hkz3 = false;
+    let mut no_emit_budget = false;
     let mut out_path: Option<String> = None;
     let mut emit_lean_dir: Option<String> = None;
     let mut genum_path = "tools/genum/genum_caps_k18_k21.json".to_string();
+    let mut extra_caps_path: Option<String> = None;
     let mut relcaps_path = "LonelyRunner/Sieve/RelationCapsCore.lean".to_string();
 
     let mut i = 0;
@@ -2331,6 +2819,14 @@ pub fn run_cli_build_metric(args: &[String]) {
                 base_only = true;
                 i += 1;
             }
+            "--hkz3" => {
+                use_hkz3 = true;
+                i += 1;
+            }
+            "--no-emit-budget" => {
+                no_emit_budget = true;
+                i += 1;
+            }
             "--out" => {
                 out_path = Some(args[i + 1].clone());
                 i += 2;
@@ -2341,6 +2837,10 @@ pub fn run_cli_build_metric(args: &[String]) {
             }
             "--genum" => {
                 genum_path = args[i + 1].clone();
+                i += 2;
+            }
+            "--extra-caps" => {
+                extra_caps_path = Some(args[i + 1].clone());
                 i += 2;
             }
             "--relcaps-lean" => {
@@ -2359,15 +2859,46 @@ pub fn run_cli_build_metric(args: &[String]) {
     let t0 = Instant::now();
     let sc_caps_all = parse_sc_caps_lean(Path::new(&relcaps_path), &ns);
     let genum_json = parse_json(&fs::read_to_string(&genum_path).unwrap()).unwrap();
+    let extra_json = extra_caps_path
+        .as_ref()
+        .map(|p| parse_json(&fs::read_to_string(p).unwrap()).unwrap());
 
-    let parse_gmap = |key: &str| -> Option<BTreeMap<(usize, usize), usize>> {
+    let parse_gmap = |key: &str, n_val: usize| -> Option<BTreeMap<(usize, usize), usize>> {
         let node = genum_json.get(key)?;
         let mut m = BTreeMap::new();
         for c in node.get_req("cells").as_array().unwrap() {
             let r = c.get_req("r").as_usize().unwrap();
             let a = c.get_req("a").as_usize().unwrap();
-            let mg = c.get_req("maxg").as_usize().unwrap();
+            let mut mg = c.get_req("maxg").as_usize().unwrap();
+            // Match `GenumCaps.genumCaps17_clean`: use sound pure-DFS cap `963` on n=17 (5,7)
+            if n_val == 17 && r == 5 && a == 7 && mg == 0 {
+                if let Some(pre) = c.get("maxg_pre_thmk").and_then(|v| v.as_usize()) {
+                    mg = pre;
+                }
+            }
             m.insert((r, a), mg);
+        }
+        if let Some(ref ej) = extra_json {
+            let alt_key = format!("n{}", n_val);
+            for k_try in [key, alt_key.as_str()] {
+                if let Some(enode) = ej.get(k_try) {
+                    let arr = if let Some(cells_arr) = enode.get("cells").and_then(|v| v.as_array()) {
+                        cells_arr
+                    } else if let Some(direct_arr) = enode.as_array() {
+                        direct_arr
+                    } else {
+                        continue;
+                    };
+                    for c in arr {
+                        let r = c.get_req("r").as_usize().unwrap();
+                        let a = c.get_req("a").as_usize().unwrap();
+                        let mg = c.get_req("maxg").as_usize().unwrap();
+                        m.entry((r, a))
+                            .and_modify(|cur| *cur = (*cur).min(mg))
+                            .or_insert(mg);
+                    }
+                }
+            }
         }
         Some(m)
     };
@@ -2429,7 +2960,7 @@ pub fn run_cli_build_metric(args: &[String]) {
             format!("n{}", n)
         };
         let g_name = if n == 18 { "G_SetII" } else { "G" };
-        if let Some(gm) = parse_gmap(&g_key) {
+        if let Some(gm) = parse_gmap(&g_key, n) {
             track_specs.push((g_name.to_string(), Some(gm)));
         }
         track_specs.push(("P".to_string(), None));
@@ -2463,6 +2994,7 @@ pub fn run_cli_build_metric(args: &[String]) {
                     &rpp_cache,
                     &schur_cache,
                     workers,
+                    use_hkz3,
                 );
                 let p0 = &td.prime_variants[0];
                 let tot_pd: usize = td
@@ -2479,9 +3011,14 @@ pub fn run_cli_build_metric(args: &[String]) {
                     .flat_map(|rd| rd.stages.iter())
                     .map(|st| st.dmax_witnesses.len())
                     .sum();
+                let tag = if use_hkz3 {
+                    format!("{}+hkz3", metric.name())
+                } else {
+                    metric.name().to_string()
+                };
                 println!(
-                    "[{:9} n={:2} k={:2} {:7} {:8}] rppW={:8.4} scen={:8.4} tgt={:8.4} ints={:2} dmax={:3} pd={:3} primes={} [..{}]",
-                    metric.name(),
+                    "[{:14} n={:2} k={:2} {:7} {:8}] rppW={:8.4} scen={:8.4} tgt={:8.4} ints={:2} dmax={:3} pd={:3} primes={} [..{}]",
+                    tag,
                     n,
                     n + 1,
                     tname,
@@ -2505,7 +3042,7 @@ pub fn run_cli_build_metric(args: &[String]) {
                 Metric::Mix70_100,
                 "--emit-lean-dir requires --metric mix70_100"
             );
-            // Collect all distinct (W_lo, W_hi) intervals across emitted tracks for BudgetTablesWLin{n}.lean
+            // Collect all distinct (W_lo, W_hi) intervals across emitted tracks
             let mut iv_set: BTreeSet<(Q128, Q128)> = BTreeSet::new();
             for td in &results_n {
                 for iv in &td.intervals {
@@ -2513,32 +3050,59 @@ pub fn run_cli_build_metric(args: &[String]) {
                 }
             }
             let iv_list: Vec<(Q128, Q128)> = iv_set.into_iter().collect();
-            let mut rpp_slices: Vec<(usize, Q128, Q128, Vec<RppRow>)> = Vec::with_capacity(iv_list.len());
-            for (wl, wh) in iv_list {
-                let rows = compute_slice_metric(metric, n, 2, m_grid, wl, wh, shift_den, true);
-                rpp_slices.push((n, wl, wh, rows));
-            }
             let budget_path = Path::new(lean_dir).join(format!("BudgetTablesWLin{}.lean", n));
-            let budget_src = emit_budget_tables_wlin_lean(
-                &rpp_slices,
-                m_grid,
-                2,
-                shift_den,
-                &format!("LonelyRunner.BudgetTablesWLin{}", n),
-                &format!("n = {}", n),
-            );
-            let blines = budget_src.lines().count();
-            fs::write(&budget_path, budget_src).unwrap();
-            eprintln!(
-                "[emit-lean] Wrote {} ({} slices, {} lines)",
-                budget_path.display(),
-                rpp_slices.len(),
-                blines
-            );
+            let extra_rpp_section = if no_emit_budget {
+                let existing = parse_budget_wlin_intervals(&budget_path);
+                let mut extra_slices: Vec<(usize, Q128, Q128, Vec<RppRow>)> = Vec::new();
+                for (wl, wh) in iv_list {
+                    if !existing.contains(&(wl, wh)) {
+                        let rows = compute_slice_metric(metric, n, 2, m_grid, wl, wh, shift_den, true);
+                        extra_slices.push((n, wl, wh, rows));
+                    }
+                }
+                emit_rpp_wlin_extra_slices_section(&extra_slices, m_grid, 2, shift_den)
+            } else {
+                let mut rpp_slices: Vec<(usize, Q128, Q128, Vec<RppRow>)> =
+                    Vec::with_capacity(iv_list.len());
+                for (wl, wh) in iv_list {
+                    let rows = compute_slice_metric(metric, n, 2, m_grid, wl, wh, shift_den, true);
+                    rpp_slices.push((n, wl, wh, rows));
+                }
+                let budget_src = emit_budget_tables_wlin_lean(
+                    &rpp_slices,
+                    m_grid,
+                    2,
+                    shift_den,
+                    &format!("LonelyRunner.BudgetTablesWLin{}", n),
+                    &format!("n = {}", n),
+                );
+                let blines = budget_src.lines().count();
+                fs::write(&budget_path, budget_src).unwrap();
+                eprintln!(
+                    "[emit-lean] Wrote {} ({} slices, {} lines)",
+                    budget_path.display(),
+                    rpp_slices.len(),
+                    blines
+                );
+                String::new()
+            };
 
-            let staged_path = Path::new(lean_dir).join(format!("StagedCellsWLin{}.lean", n + 1));
-            let staged_src =
-                emit_staged_cells_wlin_lean(n, shift_den, &mn_rat, &dmax_tab, &grids, &results_n);
+            let staged_fname = if use_hkz3 {
+                format!("StagedCellsWLinHkz{}.lean", n + 1)
+            } else {
+                format!("StagedCellsWLin{}.lean", n + 1)
+            };
+            let staged_path = Path::new(lean_dir).join(staged_fname);
+            let staged_src = emit_staged_cells_wlin_lean(
+                n,
+                shift_den,
+                &mn_rat,
+                &dmax_tab,
+                &grids,
+                &results_n,
+                use_hkz3,
+                &extra_rpp_section,
+            );
             let slines = staged_src.lines().count();
             fs::write(&staged_path, staged_src).unwrap();
             eprintln!(
@@ -2621,5 +3185,57 @@ mod tests {
         assert!(check_two_sided_entry_tail(gd, &ent));
         let rows = compute_slice_metric(m, 18, 2, 256, wl, wh, 256, true);
         assert!(!rows.is_empty());
+    }
+
+    #[test]
+    fn test_hkz3_dp_nat_soundness_and_strict_gain() {
+        // 1. Concrete binding `k = 19, m = 11` Track G shifted profile from `Hkz3Pooling.lean`
+        let k19_fs_int: [i128; 11] = [30, 126, 272, 477, 755, 1141, 1660, 2330, 3193, 4297, 5736];
+        let k19_fs: Vec<BigRat> = k19_fs_int
+            .iter()
+            .map(|&v| BigRat::from_i128(v, 100_000))
+            .collect();
+        let hkz3_k19 = hkz3_dp_nat(&k19_fs);
+        assert!(check_pool_hkz3_nat(&hkz3_k19.fs_nat, &hkz3_k19.ps_nat));
+        let p_hkz3_k19 = hkz3_p_last_rat(11, &hkz3_k19.ps_nat);
+        let ds_hkz2_k19 = crate::staged_w::pav_exact_big(&k19_fs);
+        let mut p_hkz2_k19 = BigRat::one();
+        for d in &ds_hkz2_k19 {
+            p_hkz2_k19 = p_hkz2_k19.mul(d);
+        }
+        assert!(
+            p_hkz3_k19.to_f64() / p_hkz2_k19.to_f64() > 1.15,
+            "Expected HKZ-3 / HKZ-2 > 1.15 on k19_m11_Fs, got {}",
+            p_hkz3_k19.to_f64() / p_hkz2_k19.to_f64()
+        );
+
+        // 2. Real `Mix(.70, 1.0)` `R++` shifted `r = 6` profiles at `n = 18, 19, 20`
+        let wl = Q128::new(3, 2);
+        let wh = Q128::new(8, 5);
+        for &n in &[18usize, 19, 20] {
+            let r = 6usize;
+            let m = n - 1 - r;
+            let rows = compute_slice_metric(Metric::Mix70_100, n, 2, 256, wl, wh, 256, true);
+            let avec = rpp_avec_from_rows(n, n - 4, &rows);
+            let fs: Vec<BigRat> = (1..=m)
+                .map(|j| {
+                    let a_j = avec.get(j - 1).copied().unwrap_or(0);
+                    q_to_big(flag_fdelta_q_with(n, j, a_j, 256))
+                })
+                .collect();
+            let hkz3 = hkz3_dp_nat(&fs);
+            assert!(check_pool_hkz3_nat(&hkz3.fs_nat, &hkz3.ps_nat));
+            let p_hkz3 = hkz3_p_last_rat(m, &hkz3.ps_nat);
+            let ds_hkz2 = crate::staged_w::pav_exact_big(&fs);
+            let mut p_hkz2 = BigRat::one();
+            for d in &ds_hkz2 {
+                p_hkz2 = p_hkz2.mul(d);
+            }
+            assert!(
+                p_hkz3 > p_hkz2,
+                "Expected HKZ-3 product > HKZ-2 at n={} r={}: {} vs {}",
+                n, r, p_hkz3.to_f64(), p_hkz2.to_f64()
+            );
+        }
     }
 }
