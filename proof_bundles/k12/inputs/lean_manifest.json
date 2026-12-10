@@ -1,22 +1,18 @@
 {
   "schema": "lr-lean-manifest-v1",
   "k": 12,
-  "track": "G",
+  "track": "P",
   "expect": "EMPTY",
   "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
-  "entry_module": "LonelyRunner.Sieve.StagedCellsWLowG",
-  "lean_theorem": "LonelyRunner.StagedCellsWLowG.tables_11_G_baseLcm_all_ok",
-  "extra_modules": [
-    "LonelyRunner.Sieve.GenumVerifiedLow",
-    "LonelyRunner.Sieve.CompositeTightLow"
-  ],
-  "lean_files_count": 174,
+  "entry_module": "LonelyRunner.Sieve.StagedCellsWSqrt12",
+  "lean_theorem": "LonelyRunner.StagedCellsWSqrt12.tables_11_P_baseLcm_all_ok",
+  "extra_modules": [],
+  "lean_files_count": 39,
   "axiom_footprint": [
     "propext",
     "Classical.choice",
     "Quot.sound",
-    "LonelyRunner.rustEmptyLog_sound",
-    "GenumCaps.HasRelationCellCaps 11 GenumCapsLow.genumCaps11"
+    "LonelyRunner.rustEmptyLog_sound"
   ],
   "tight_lift_info": {
     "mode": "not_needed_empty"
@@ -27,600 +23,6 @@
       "path": "LonelyRunner/Basic.lean",
       "bytes": 19175,
       "sha256": "7ae75188a4bc52cefd5641770b8969cc5e6aaaf096f8ce77c36b22785855ec76"
-    },
-    {
-      "module": "LonelyRunner.Genum.Orbits16",
-      "path": "LonelyRunner/Genum/Orbits16.lean",
-      "bytes": 1284,
-      "sha256": "83b604b41ddf898555eea14408b8fe217341b1a423e778139f8c7f732d5ef7ae"
-    },
-    {
-      "module": "LonelyRunner.Genum.Orbits16A",
-      "path": "LonelyRunner/Genum/Orbits16A.lean",
-      "bytes": 2593115,
-      "sha256": "dfd4f2eaae9d4e2dcfae45286d8a12eaeb05a06387c653a8b317f139d6b5e6c9"
-    },
-    {
-      "module": "LonelyRunner.Genum.Orbits16B",
-      "path": "LonelyRunner/Genum/Orbits16B.lean",
-      "bytes": 3165505,
-      "sha256": "3b8b001333412bedb8db01b1bc7f77eb9fe45e378310916296b4e6d384b2ba46"
-    },
-    {
-      "module": "LonelyRunner.Genum.Orbits16C",
-      "path": "LonelyRunner/Genum/Orbits16C.lean",
-      "bytes": 3964646,
-      "sha256": "f65c900cc0d3b20c05961cae380db410f90278dddf58015ebcd974778336d7a8"
-    },
-    {
-      "module": "LonelyRunner.Genum.Orbits16D",
-      "path": "LonelyRunner/Genum/Orbits16D.lean",
-      "bytes": 5293593,
-      "sha256": "2e01b11a290519b1a3929e213d47e24495e9db859e20cb0230e44148d4f4d344"
-    },
-    {
-      "module": "LonelyRunner.Genum.OrbitsLow",
-      "path": "LonelyRunner/Genum/OrbitsLow.lean",
-      "bytes": 2632987,
-      "sha256": "5a89c2f9b7d444b1e1a693bb42153657476217e26121c053d76996330ddb0f13"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsLow11_14_Fast",
-      "path": "LonelyRunner/Genum/ShardsLow11_14_Fast.lean",
-      "bytes": 9892,
-      "sha256": "6480937ba13dfc2d7623ac74d5aad636a69514993fd1098d636d43e540987951"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_Fast",
-      "path": "LonelyRunner/Genum/ShardsN15_Fast.lean",
-      "bytes": 19784,
-      "sha256": "e9eea05ccfad14c2a3e19d6db9b2cb08554693e0408766ef92633ea2cde9a97a"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H00",
-      "path": "LonelyRunner/Genum/ShardsN15_H00.lean",
-      "bytes": 1680,
-      "sha256": "4742af67a950eb029c76dbfc315832844bb2e726a4a19454edeebb2d9da2c631"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H01",
-      "path": "LonelyRunner/Genum/ShardsN15_H01.lean",
-      "bytes": 1691,
-      "sha256": "88e266aec2ab58d2d3b5e57539fe2c6f80ac5fec9a095d82ee2c0d050d951c54"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H02",
-      "path": "LonelyRunner/Genum/ShardsN15_H02.lean",
-      "bytes": 1698,
-      "sha256": "1d9b89256400fd51b7b45d7da27972ae5f7a78d455e8dc5d681bc08b893c567d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H03",
-      "path": "LonelyRunner/Genum/ShardsN15_H03.lean",
-      "bytes": 1697,
-      "sha256": "fd561cdbee55114ff2d942b1a1b3dd7c3c2f7f5a6021bbd92aee9ae3053001f4"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H04",
-      "path": "LonelyRunner/Genum/ShardsN15_H04.lean",
-      "bytes": 1694,
-      "sha256": "f363a43195cbb1947ccdec6c3c3ee8b3b27bb44a5aa252705001be09c0e515e3"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H05",
-      "path": "LonelyRunner/Genum/ShardsN15_H05.lean",
-      "bytes": 1709,
-      "sha256": "6cf8530978f76d929bcd3ce79c9fbbb5b0d9edb5bac207160c6308180abe8bf9"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H06",
-      "path": "LonelyRunner/Genum/ShardsN15_H06.lean",
-      "bytes": 1689,
-      "sha256": "c2577d5cf55f577a7b907a8fdf13bbd34ae536ed43006f450fffc0cd54fb32a9"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H07",
-      "path": "LonelyRunner/Genum/ShardsN15_H07.lean",
-      "bytes": 1696,
-      "sha256": "bae41a609b567b609566c2c75e9069b6f98307c039daee30bddd446c231d2dbd"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H08",
-      "path": "LonelyRunner/Genum/ShardsN15_H08.lean",
-      "bytes": 1708,
-      "sha256": "73d3cd8110cdbfdea528c217be6fce1d23e8314bfc125620682311054148ba31"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H09",
-      "path": "LonelyRunner/Genum/ShardsN15_H09.lean",
-      "bytes": 1715,
-      "sha256": "30500d4621e39e3ea0bd308370e10511f678f8431cdc0068cd379db510a9e076"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H10",
-      "path": "LonelyRunner/Genum/ShardsN15_H10.lean",
-      "bytes": 1689,
-      "sha256": "9fb4696e6dd158886f2cbf64d642b4a5d3e0a11c9a79c70ae51f95663bdabb8b"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H11",
-      "path": "LonelyRunner/Genum/ShardsN15_H11.lean",
-      "bytes": 1672,
-      "sha256": "441d887eec33e6f0157ba9361a0dff9894ec3e216cb59d859c56523c717baf62"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H12",
-      "path": "LonelyRunner/Genum/ShardsN15_H12.lean",
-      "bytes": 1713,
-      "sha256": "7cfb9518a26adeff2ab5f808b89e2f46ec540dc129cec1964f43ab92e8347917"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H13",
-      "path": "LonelyRunner/Genum/ShardsN15_H13.lean",
-      "bytes": 1689,
-      "sha256": "0ec3dabaafd7a522b63c6fe83492e9e8f4ee8419b251661f14e6f6d19aa230fd"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H14",
-      "path": "LonelyRunner/Genum/ShardsN15_H14.lean",
-      "bytes": 1703,
-      "sha256": "176b8e77a64cc23637f41ad38e0af479ae8c9c703f079fdfcc5e04c5e9f293b6"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H15",
-      "path": "LonelyRunner/Genum/ShardsN15_H15.lean",
-      "bytes": 1684,
-      "sha256": "2653919fdd3f17de34d76dcce69dc047390d7c0b8ed45925b359643271a79e76"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H16",
-      "path": "LonelyRunner/Genum/ShardsN15_H16.lean",
-      "bytes": 1808,
-      "sha256": "8e2a893e9b0273e2bf5e21fa85e9ff255c9712c3497e15ef77339c36b8fe7d7a"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN15_H17",
-      "path": "LonelyRunner/Genum/ShardsN15_H17.lean",
-      "bytes": 1708,
-      "sha256": "425d13789fa52061b27e19a3267a124244effb7d32fbadae9fa2ed2e610decc2"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_Fast",
-      "path": "LonelyRunner/Genum/ShardsN16_Fast.lean",
-      "bytes": 39410,
-      "sha256": "02cfa57ed5dc41c633aaf39ecf6aeec75014f52421a555e9fa60638181471f47"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H00",
-      "path": "LonelyRunner/Genum/ShardsN16_H00.lean",
-      "bytes": 2413,
-      "sha256": "65b7cb70f2803026907d2a6c5f191f427fdfbb2ef830d297b15f57ff06275604"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H01",
-      "path": "LonelyRunner/Genum/ShardsN16_H01.lean",
-      "bytes": 2417,
-      "sha256": "3e8d4e2e3eb4e1b4f8ff0de3725390f833704faf21ea47368825ba8639130c0b"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H02",
-      "path": "LonelyRunner/Genum/ShardsN16_H02.lean",
-      "bytes": 2427,
-      "sha256": "9c3e065583af22f55bc2c8a3bf5c33fa6617070d1b300d6f168ca3ba2f362613"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H03",
-      "path": "LonelyRunner/Genum/ShardsN16_H03.lean",
-      "bytes": 2280,
-      "sha256": "27720b124d9b67007a8b18ccd1bc8d6066bd8fad71d59d6924ab15f10b7c87c0"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H04",
-      "path": "LonelyRunner/Genum/ShardsN16_H04.lean",
-      "bytes": 2282,
-      "sha256": "a58edcf8987e6b8faae42c3cd6478d2b5a916fcd14f1d81694f9aaec7fd50aa1"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H05",
-      "path": "LonelyRunner/Genum/ShardsN16_H05.lean",
-      "bytes": 2414,
-      "sha256": "c6ce6f5f13dd309612e4ffb3fb869b39ab01c7be48689fa4d968840f174de618"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H06",
-      "path": "LonelyRunner/Genum/ShardsN16_H06.lean",
-      "bytes": 2419,
-      "sha256": "e7ce18a83e542ab54a6d7d0147d026a8d27637c3a772f41ba22b06dcb2aa3a1c"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H07",
-      "path": "LonelyRunner/Genum/ShardsN16_H07.lean",
-      "bytes": 2415,
-      "sha256": "ecce4dd7e392647d0c427c7f71b5311715b871bf79e95720b9bece1ce3d47e52"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H08",
-      "path": "LonelyRunner/Genum/ShardsN16_H08.lean",
-      "bytes": 2421,
-      "sha256": "adfb1d6835b9775566ed716d439d430a0b435e4129f9f4fdada22245deab656d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H09",
-      "path": "LonelyRunner/Genum/ShardsN16_H09.lean",
-      "bytes": 2281,
-      "sha256": "ba3b5b30a25e1e6b1db701f3811deee5a2288d37b07baefa383e7bc3de65581e"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H10",
-      "path": "LonelyRunner/Genum/ShardsN16_H10.lean",
-      "bytes": 2433,
-      "sha256": "e0936920176ca9820ee9a06e9be44386d31fb0db80b65b8ad7382fd69aa9516b"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H11",
-      "path": "LonelyRunner/Genum/ShardsN16_H11.lean",
-      "bytes": 2436,
-      "sha256": "bbe3d3fcbca1ecde2c4018cc70c3b595b3c490bf2e1426246102eb8a8e86f720"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H12",
-      "path": "LonelyRunner/Genum/ShardsN16_H12.lean",
-      "bytes": 2437,
-      "sha256": "0bb4b27b1738ade753964c72d905b377ad032059264d3882ec56324a9f93b59f"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H13",
-      "path": "LonelyRunner/Genum/ShardsN16_H13.lean",
-      "bytes": 2300,
-      "sha256": "b6048b270ed094bdf60201c914a07992b5130132949497f33181f387833f83c3"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H14",
-      "path": "LonelyRunner/Genum/ShardsN16_H14.lean",
-      "bytes": 2427,
-      "sha256": "102c66d16a3d045e99ceebac1dc447bf2df0c8fafb5e27b3b442847c4a27ce3b"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H15",
-      "path": "LonelyRunner/Genum/ShardsN16_H15.lean",
-      "bytes": 2432,
-      "sha256": "a753c1995f527cbcc1151f422b0892e40b37d299d1f49b59712d799e9b1b0448"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H16",
-      "path": "LonelyRunner/Genum/ShardsN16_H16.lean",
-      "bytes": 2419,
-      "sha256": "f70757a91e240a145991837e0cb01a9776cb2e424b8704c0342b1420809b0913"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H17",
-      "path": "LonelyRunner/Genum/ShardsN16_H17.lean",
-      "bytes": 2426,
-      "sha256": "a99ab6cd8aa65049be8ac2a9aefc6f05e9c3a4375e7f774fd7373517f8a9d7e4"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H18",
-      "path": "LonelyRunner/Genum/ShardsN16_H18.lean",
-      "bytes": 2291,
-      "sha256": "bd5627c4d2aa06f9f299b2cb8ec52d8346e5f4be56af7f3fa731666d8e22bb02"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H19",
-      "path": "LonelyRunner/Genum/ShardsN16_H19.lean",
-      "bytes": 2438,
-      "sha256": "ecbc85b6fcd8d53d446b7e7901dc6197ce804a355db8a269121e1bdb04170166"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H20",
-      "path": "LonelyRunner/Genum/ShardsN16_H20.lean",
-      "bytes": 2295,
-      "sha256": "57d998b75816b84a65136623c6023f81c290cb09314a7574d327156ad1866163"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H21",
-      "path": "LonelyRunner/Genum/ShardsN16_H21.lean",
-      "bytes": 2288,
-      "sha256": "746000f6d04c774efa85a947b8414b9fdb84570e6346b5e129412ae52a4c28c2"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H22",
-      "path": "LonelyRunner/Genum/ShardsN16_H22.lean",
-      "bytes": 2293,
-      "sha256": "d65a84e4f6861f826b0708a8256b90ef7ee5360fb985c4a2463c6e458f0edeeb"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H23",
-      "path": "LonelyRunner/Genum/ShardsN16_H23.lean",
-      "bytes": 2435,
-      "sha256": "5dfaf1ee5ccec185f75179ac0c2a4bc1ed06cba5be5f070597ec2505e3f11b0d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H24",
-      "path": "LonelyRunner/Genum/ShardsN16_H24.lean",
-      "bytes": 2294,
-      "sha256": "4a2f854223d9c38527ad6b05d112d25d914f33db8033bb36d4e745afc0998cd5"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H25",
-      "path": "LonelyRunner/Genum/ShardsN16_H25.lean",
-      "bytes": 2301,
-      "sha256": "ca25c6127e3c4e6a96e4c1af3a63d503ffd240dd3334222c7e8770b0988be145"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H26",
-      "path": "LonelyRunner/Genum/ShardsN16_H26.lean",
-      "bytes": 2308,
-      "sha256": "ffe38697e26adfb35cb307fa91fb42b92c2b862aec13144a51cacaef8cbca36e"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H27",
-      "path": "LonelyRunner/Genum/ShardsN16_H27.lean",
-      "bytes": 2308,
-      "sha256": "08ab648daad2dfc856b6a950d1f393af6815ea4b0f8524928878dc3f5f00bfb4"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H28",
-      "path": "LonelyRunner/Genum/ShardsN16_H28.lean",
-      "bytes": 2433,
-      "sha256": "dc06220bf4726520e4d648f47703f49c00e0a05168cd24d151cff9e7e6b6212f"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H29",
-      "path": "LonelyRunner/Genum/ShardsN16_H29.lean",
-      "bytes": 2443,
-      "sha256": "3bce48207d3c41d5ecfd48a650ae5ac40484ff5eaf5de80cac5b60b41ba82c24"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H30",
-      "path": "LonelyRunner/Genum/ShardsN16_H30.lean",
-      "bytes": 2438,
-      "sha256": "6e97f352987124f21e8d0ccc9cbde0f12bdd31f1a8c44ef31f5d821047c2515d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H31",
-      "path": "LonelyRunner/Genum/ShardsN16_H31.lean",
-      "bytes": 2440,
-      "sha256": "16b18749a912f1cd42edd00b91635854b98b4a3043074ba88768893d9fb46156"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H32",
-      "path": "LonelyRunner/Genum/ShardsN16_H32.lean",
-      "bytes": 2439,
-      "sha256": "08e7394ee20d8398c55fe382753b7f15f20b5f4bd43b863673d8c3d68caf7eee"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H33",
-      "path": "LonelyRunner/Genum/ShardsN16_H33.lean",
-      "bytes": 2448,
-      "sha256": "08760ce0e454cb3f20d669f7992671ca086ea8787057f7e46fd27499c648cfd5"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H34",
-      "path": "LonelyRunner/Genum/ShardsN16_H34.lean",
-      "bytes": 2441,
-      "sha256": "dd1010d83972af8acf7f68cf258936ab7045d025a94285b01b5ffa08a981f025"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H35",
-      "path": "LonelyRunner/Genum/ShardsN16_H35.lean",
-      "bytes": 2420,
-      "sha256": "9aca7a63b861add23cea30a4148534ca509074c38d373926d7dfe3892c04e837"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H36",
-      "path": "LonelyRunner/Genum/ShardsN16_H36.lean",
-      "bytes": 2426,
-      "sha256": "737e9cca7116e1622ff8aade4ddda979b6b4fd15ddd9ef1512efa19b2c5977c6"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H37",
-      "path": "LonelyRunner/Genum/ShardsN16_H37.lean",
-      "bytes": 2425,
-      "sha256": "278a82a85ed67615405dffac888c6075d6f279cc796c62bcbb324903e4f9325f"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H38",
-      "path": "LonelyRunner/Genum/ShardsN16_H38.lean",
-      "bytes": 2430,
-      "sha256": "ce2e5af8d79ccd309700113be27ef84c2238d2b29206e523d7664f4dc5b6fab6"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H39",
-      "path": "LonelyRunner/Genum/ShardsN16_H39.lean",
-      "bytes": 2437,
-      "sha256": "80ccf6901d8cb813ec4e9e5dede5430cdea9b3f05b5bc9038ed947cf13a51483"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H40",
-      "path": "LonelyRunner/Genum/ShardsN16_H40.lean",
-      "bytes": 2439,
-      "sha256": "dfbebd06f766a50c2022acecd30a73720a84758e1c41ba55e15e4ba326f42868"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H41",
-      "path": "LonelyRunner/Genum/ShardsN16_H41.lean",
-      "bytes": 2432,
-      "sha256": "a85096f444b300d76c0c0be3fbf9a18da481f17285db1af67417ffbde0ac3690"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H42",
-      "path": "LonelyRunner/Genum/ShardsN16_H42.lean",
-      "bytes": 2279,
-      "sha256": "13ce515cbbed347317659d3d32f3a5b932752216c7c6dc11efa854dbb82ff4aa"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H43",
-      "path": "LonelyRunner/Genum/ShardsN16_H43.lean",
-      "bytes": 2423,
-      "sha256": "30b9d5a8c779085f553a3e0688a0fa353d517eef18eb54e9d7b9af58633e2036"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H44",
-      "path": "LonelyRunner/Genum/ShardsN16_H44.lean",
-      "bytes": 2433,
-      "sha256": "580e5ec52872d6a156743a3b2c2842c5cff48166f8fe361f4d54fd70526a8306"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H45",
-      "path": "LonelyRunner/Genum/ShardsN16_H45.lean",
-      "bytes": 2419,
-      "sha256": "f037f10f54b1d89c660efe48c2c9c347b40120d40be7210d81492568bf060b87"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H46",
-      "path": "LonelyRunner/Genum/ShardsN16_H46.lean",
-      "bytes": 2427,
-      "sha256": "a77e8dd39f25435707bd1079e0549e817f2adbfbf25a591e574712cc575f1a3a"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H47",
-      "path": "LonelyRunner/Genum/ShardsN16_H47.lean",
-      "bytes": 2430,
-      "sha256": "a4ce4bb0bb6dbc04a3a962bb3f7fbbdaa93e5cab23049ad968b828639e7c03bc"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H48",
-      "path": "LonelyRunner/Genum/ShardsN16_H48.lean",
-      "bytes": 2401,
-      "sha256": "4be9caaef72056e62ce59ae5532fb0f1e308c7b944132d2485088f55a9f602b0"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H49",
-      "path": "LonelyRunner/Genum/ShardsN16_H49.lean",
-      "bytes": 2417,
-      "sha256": "87d6d77a278b1d2351c317d8f5505aefddc51e305b75cef8146a1ab2630cfea2"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H50",
-      "path": "LonelyRunner/Genum/ShardsN16_H50.lean",
-      "bytes": 2271,
-      "sha256": "c69d644cfa335f06094e6284cb6ebe4ec46295d6fdf1d130f87768571b4a832d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H51",
-      "path": "LonelyRunner/Genum/ShardsN16_H51.lean",
-      "bytes": 2295,
-      "sha256": "6ec9d031dcfad93dc77f8d5cc6c619fa5da075948e10808ba7771d6b7fc12823"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H52",
-      "path": "LonelyRunner/Genum/ShardsN16_H52.lean",
-      "bytes": 2432,
-      "sha256": "8f315ebd96431dac5e19e9d27a859ff2344a8b965ff34668e55dc057f0eb60fa"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H53",
-      "path": "LonelyRunner/Genum/ShardsN16_H53.lean",
-      "bytes": 2415,
-      "sha256": "c76eec2eb4fc40b755f1abea326942e81b39cab92a46e340aaf7c3e41151ec0c"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H54",
-      "path": "LonelyRunner/Genum/ShardsN16_H54.lean",
-      "bytes": 2427,
-      "sha256": "1494f5bbfe41272476cd6fdea727b64c43eb7eceb6e2479ddd7aa06bd65a3816"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H55",
-      "path": "LonelyRunner/Genum/ShardsN16_H55.lean",
-      "bytes": 2429,
-      "sha256": "48ef12b1ad24e03f086b0cde5546f2760b61444ff12c8a0b10a63e7e9f2d5000"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H56",
-      "path": "LonelyRunner/Genum/ShardsN16_H56.lean",
-      "bytes": 2427,
-      "sha256": "07202824b36995565e86bc7bd8dab7f2dc29ec29e06586089f63bb1f701e4db7"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H57",
-      "path": "LonelyRunner/Genum/ShardsN16_H57.lean",
-      "bytes": 2289,
-      "sha256": "b36c1c7d01540ac8dfb1c162a3d8fb5311ae52d5fb63caee6f0a285892464014"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H58",
-      "path": "LonelyRunner/Genum/ShardsN16_H58.lean",
-      "bytes": 2286,
-      "sha256": "535dd03f94fa7682eab5a0cb96177dda2e2cc5660aac5fd2e2fcbbefe60d0635"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H59",
-      "path": "LonelyRunner/Genum/ShardsN16_H59.lean",
-      "bytes": 2289,
-      "sha256": "20bad485b005058c74107f0077b0a4b79559079097ab5f5237a0d12d7c342c5c"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H60",
-      "path": "LonelyRunner/Genum/ShardsN16_H60.lean",
-      "bytes": 2256,
-      "sha256": "54ae922978eb75a4191868a554815061928c57d2fbd6a0b26ab0daa32701e401"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H61",
-      "path": "LonelyRunner/Genum/ShardsN16_H61.lean",
-      "bytes": 2432,
-      "sha256": "d5fe7a55346f050399a5a29bf98ce7fbf2a6cc475263ae492f111d20bb187693"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H62",
-      "path": "LonelyRunner/Genum/ShardsN16_H62.lean",
-      "bytes": 2431,
-      "sha256": "f24908005539032d4b87e4c0f5d534d7408ed3a7161252d228ef6fc5a90d0cd8"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H63",
-      "path": "LonelyRunner/Genum/ShardsN16_H63.lean",
-      "bytes": 2291,
-      "sha256": "58ae06c99673f57d839128c0890897d305d6a894672e927b793a742210582b76"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H64",
-      "path": "LonelyRunner/Genum/ShardsN16_H64.lean",
-      "bytes": 2432,
-      "sha256": "27b8485edec7793bcbdadbed03b18ef61c57dbe8c3fb839d4119949dc4ed223c"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H65",
-      "path": "LonelyRunner/Genum/ShardsN16_H65.lean",
-      "bytes": 2423,
-      "sha256": "cc804965eb7dd03efcd9fe46007637fe396d8c9b6b29efcd5ab301a22f86258d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H66",
-      "path": "LonelyRunner/Genum/ShardsN16_H66.lean",
-      "bytes": 2407,
-      "sha256": "dcde9529b53aa887a696aebc95de84bdf9ed7ba3e74841deb10f51a232adc9db"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H67",
-      "path": "LonelyRunner/Genum/ShardsN16_H67.lean",
-      "bytes": 2430,
-      "sha256": "2d60eafefc3492f2017916e1906411405deea577158bff20ac83dd12ecaf8216"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H68",
-      "path": "LonelyRunner/Genum/ShardsN16_H68.lean",
-      "bytes": 2426,
-      "sha256": "3168182e9f6ee862d953eb07fd925738e33fe430c56a21abb31682f2db2efd35"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H69",
-      "path": "LonelyRunner/Genum/ShardsN16_H69.lean",
-      "bytes": 2287,
-      "sha256": "6d1fd4fb3a0e2e7417f9bf18265f5483b87239a74659c6fee22ee9c9d68dd993"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H70",
-      "path": "LonelyRunner/Genum/ShardsN16_H70.lean",
-      "bytes": 2296,
-      "sha256": "23b524022ff705f00da18f15869f604f2a22e4d161a74063ddbcaffc1044684d"
-    },
-    {
-      "module": "LonelyRunner.Genum.ShardsN16_H71",
-      "path": "LonelyRunner/Genum/ShardsN16_H71.lean",
-      "bytes": 2415,
-      "sha256": "9f38c6a047b7509fac1c7b69af15be167caebf14012c617b346636fb5f305edd"
     },
     {
       "module": "LonelyRunner.Sieve.BaseDiv",
@@ -635,58 +37,16 @@
       "sha256": "a3cb7f36b39740cb8c26667b6a484f3573d444c1a591c524bc0d45a41854f3c0"
     },
     {
-      "module": "LonelyRunner.Sieve.Bounds20_21",
-      "path": "LonelyRunner/Sieve/Bounds20_21.lean",
-      "bytes": 37980,
-      "sha256": "be0065db4cc5e3fca105b785d2a11ae6cf1e56bc9fb566cf26397aa65fea5df6"
-    },
-    {
       "module": "LonelyRunner.Sieve.BudgetTablesExt",
       "path": "LonelyRunner/Sieve/BudgetTablesExt.lean",
       "bytes": 160623,
       "sha256": "a4c6b9ff24cfb493b4e658c1629bb1dacfedcc22c24ed166d9fd57f8d1eb34ae"
     },
     {
-      "module": "LonelyRunner.Sieve.BudgetTablesLow",
-      "path": "LonelyRunner/Sieve/BudgetTablesLow.lean",
-      "bytes": 63682,
-      "sha256": "2c59edfc7719de8380d24653b08238e7dea97f06faf247a842fbfed6b6979b56"
-    },
-    {
-      "module": "LonelyRunner.Sieve.BudgetTablesW15",
-      "path": "LonelyRunner/Sieve/BudgetTablesW15.lean",
-      "bytes": 196690,
-      "sha256": "e717f3f12baa66af14fbf0d6c292dc700e72540e3ca3fd5dcf0f2f33c4219af8"
-    },
-    {
-      "module": "LonelyRunner.Sieve.BudgetTablesWLow",
-      "path": "LonelyRunner/Sieve/BudgetTablesWLow.lean",
-      "bytes": 2924,
-      "sha256": "45b089014dc7c34832cd321a1058ace43145b8e78e50cfdc0f116a7a6b2203b6"
-    },
-    {
-      "module": "LonelyRunner.Sieve.BudgetTablesWLow1",
-      "path": "LonelyRunner/Sieve/BudgetTablesWLow1.lean",
-      "bytes": 467222,
-      "sha256": "831e583189bde134ba5951e0962ead2a33e8190c22fb564aac8e40bc379b4f9a"
-    },
-    {
       "module": "LonelyRunner.Sieve.CompositeElim",
       "path": "LonelyRunner/Sieve/CompositeElim.lean",
       "bytes": 31432,
       "sha256": "d6576b14c48a27691a95857a3a7dd84f39345f6f79e4f3193d7ad8b6c426e5bd"
-    },
-    {
-      "module": "LonelyRunner.Sieve.CompositeTightLow",
-      "path": "LonelyRunner/Sieve/CompositeTightLow.lean",
-      "bytes": 680452,
-      "sha256": "d0a116a61791ef52dc44288fe47ba5891191fc2e69ed52cc1b5aaf0a237070fa"
-    },
-    {
-      "module": "LonelyRunner.Sieve.CompositeTightOrbit",
-      "path": "LonelyRunner/Sieve/CompositeTightOrbit.lean",
-      "bytes": 315994,
-      "sha256": "f5b6b795ec1f0f7ae655d4080696bc97978284afaff5f3e7a230758dedf3c302"
     },
     {
       "module": "LonelyRunner.Sieve.DualCap",
@@ -707,52 +67,16 @@
       "sha256": "8701cec078a891ce6f3fca5d84c9f2e40952ad96d8b6e7bd57a04dbabc1a0ea2"
     },
     {
-      "module": "LonelyRunner.Sieve.FastGenumBareiss",
-      "path": "LonelyRunner/Sieve/FastGenumBareiss.lean",
-      "bytes": 263777,
-      "sha256": "f0a53e9ce5d1ca8b125b8d40996a783e72201ad77484e10bf95b023b5dba08a7"
-    },
-    {
-      "module": "LonelyRunner.Sieve.FastGenumCore",
-      "path": "LonelyRunner/Sieve/FastGenumCore.lean",
-      "bytes": 215141,
-      "sha256": "2b35a5e2f0f1006e0b35766cdb6e8da38e47dd715bec10641d2e29c320082fc2"
-    },
-    {
-      "module": "LonelyRunner.Sieve.FastGenumLeaf",
-      "path": "LonelyRunner/Sieve/FastGenumLeaf.lean",
-      "bytes": 511201,
-      "sha256": "64d63cd9d33e66f55a8e8d1e64a3c004f2a41fca4d23713d1c47063b9e089de7"
-    },
-    {
-      "module": "LonelyRunner.Sieve.FastGenumSOS",
-      "path": "LonelyRunner/Sieve/FastGenumSOS.lean",
-      "bytes": 181133,
-      "sha256": "60bb0b68fd229a2b2449849b33a2fde629936b35958f89cb74128c5bcba2d644"
-    },
-    {
-      "module": "LonelyRunner.Sieve.FastGenumSound",
-      "path": "LonelyRunner/Sieve/FastGenumSound.lean",
-      "bytes": 338552,
-      "sha256": "1d3a9a11dc5f43921d8adfe52bbf1e631024a31bce0b84d37ff75663292ee159"
-    },
-    {
       "module": "LonelyRunner.Sieve.FlagDispatch",
       "path": "LonelyRunner/Sieve/FlagDispatch.lean",
-      "bytes": 411159,
-      "sha256": "83c09cd684876b3d9ae3395f2512ad87dfdc5f921bd5fbbd6c06ce94b905dfc2"
+      "bytes": 419965,
+      "sha256": "d4a194c7b6991df4f7c782c63fd0f13a8d2ffc88db834aef7b290b7bc77b1266"
     },
     {
       "module": "LonelyRunner.Sieve.FlagGeometry",
       "path": "LonelyRunner/Sieve/FlagGeometry.lean",
       "bytes": 355311,
       "sha256": "f1bc057207e188f0c8f8f00123ff4ca239763653bc09aeb27db699ae0ff27d04"
-    },
-    {
-      "module": "LonelyRunner.Sieve.ForcedPrimePowers",
-      "path": "LonelyRunner/Sieve/ForcedPrimePowers.lean",
-      "bytes": 171211,
-      "sha256": "496445863b84433c00b7191d0cfe7e74cc30b8de2fb70175a96328addeed5a97"
     },
     {
       "module": "LonelyRunner.Sieve.GcdShift",
@@ -769,20 +93,26 @@
     {
       "module": "LonelyRunner.Sieve.GenumCaps",
       "path": "LonelyRunner/Sieve/GenumCaps.lean",
-      "bytes": 68537,
-      "sha256": "48b9c3b78ef763971940e7e6340a3ed2c3b4b160b892126e361aea71f937ce8a"
+      "bytes": 70005,
+      "sha256": "19aee2d50cd77263c585596db0591becb3d1af25edee8182965ced0aacff47a2"
+    },
+    {
+      "module": "LonelyRunner.Sieve.GenumCapsExtra",
+      "path": "LonelyRunner/Sieve/GenumCapsExtra.lean",
+      "bytes": 32524,
+      "sha256": "f5a3ba6e8ff0ea0e9cde16ddf7188e0144a0b652c86dab7ba50d62e8e485f854"
     },
     {
       "module": "LonelyRunner.Sieve.GenumCapsLow",
       "path": "LonelyRunner/Sieve/GenumCapsLow.lean",
-      "bytes": 81048,
-      "sha256": "64fc6d095cb52c3145088bac52098376c21ab07e32d727e83dcbaa8e2b08b657"
+      "bytes": 87257,
+      "sha256": "1465bdd17a706e0b37818bca16a04348a473c721987c0ce9a8564d83fbf81825"
     },
     {
-      "module": "LonelyRunner.Sieve.GenumVerifiedLow",
-      "path": "LonelyRunner/Sieve/GenumVerifiedLow.lean",
-      "bytes": 320077,
-      "sha256": "f14a7aefbc585f4cdba9d4b1a5d83454c83c98311f8a133d56dd3afe1a9f77ca"
+      "module": "LonelyRunner.Sieve.Hkz3Pooling",
+      "path": "LonelyRunner/Sieve/Hkz3Pooling.lean",
+      "bytes": 209080,
+      "sha256": "7f7139d5d1c9f97aa130286622fb7d484a4b5f94a3d578ff1b4765a71d06714a"
     },
     {
       "module": "LonelyRunner.Sieve.LemmaWPlus",
@@ -797,34 +127,10 @@
       "sha256": "0231dc8e89a09688fb655684465dfa7079455bf18d98761b46f875066271a67f"
     },
     {
-      "module": "LonelyRunner.Sieve.LinPatterns",
-      "path": "LonelyRunner/Sieve/LinPatterns.lean",
-      "bytes": 734,
-      "sha256": "e3de61ed703595aef4fefbbeb5911e35705047d6e576b85a87ffa8d355d93524"
-    },
-    {
-      "module": "LonelyRunner.Sieve.LinPatterns.P331",
-      "path": "LonelyRunner/Sieve/LinPatterns/P331.lean",
-      "bytes": 302,
-      "sha256": "e85eacf2519b6acba62e961ae1dc9cf9ca682667268092b1c6887033b4e6e9fe"
-    },
-    {
-      "module": "LonelyRunner.Sieve.LinPatterns.P337",
-      "path": "LonelyRunner/Sieve/LinPatterns/P337.lean",
-      "bytes": 302,
-      "sha256": "32d86d3badaf169782daf35e7642f7c3159d63a1ce75f10e8f1cacfaf265ab2e"
-    },
-    {
-      "module": "LonelyRunner.Sieve.LinPatternsBound",
-      "path": "LonelyRunner/Sieve/LinPatternsBound.lean",
-      "bytes": 7817,
-      "sha256": "37561490741987c986917710746bbb8e66b3cb80729f26a1d5563d3973617d8c"
-    },
-    {
-      "module": "LonelyRunner.Sieve.LinPatternsNineteen",
-      "path": "LonelyRunner/Sieve/LinPatternsNineteen.lean",
-      "bytes": 782,
-      "sha256": "01e3e33a122f47b0a483ea3af8de889e0764351cf3968af4164b0edabb9e21b2"
+      "module": "LonelyRunner.Sieve.LinearMetricW",
+      "path": "LonelyRunner/Sieve/LinearMetricW.lean",
+      "bytes": 232563,
+      "sha256": "d8835ba1e626bb966d7628347ff1b18f5721a33d1cbcc0a4ed7a7c91ce04fae2"
     },
     {
       "module": "LonelyRunner.Sieve.PddWaste",
@@ -863,48 +169,6 @@
       "sha256": "5aebe213bfd30aa196d6bfb78d4151d23d670efe1b22fa5ba604c1bacc16561b"
     },
     {
-      "module": "LonelyRunner.Sieve.RelationCaps",
-      "path": "LonelyRunner/Sieve/RelationCaps.lean",
-      "bytes": 388,
-      "sha256": "9b8b484083e583b740d4f0d3186cce8c034eeb1052ad4902be6e21b20b11eb8f"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCaps17",
-      "path": "LonelyRunner/Sieve/RelationCaps17.lean",
-      "bytes": 3845,
-      "sha256": "ab1e5f6536af460336dbef64907d2f8911c5b6e33e7bb9569be8892412c60e85"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCaps18",
-      "path": "LonelyRunner/Sieve/RelationCaps18.lean",
-      "bytes": 3844,
-      "sha256": "e65b965b77469bf6340d99a93053a8f2db327bda2ccfc35cd92d3c587a578c8c"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCaps19",
-      "path": "LonelyRunner/Sieve/RelationCaps19.lean",
-      "bytes": 3853,
-      "sha256": "4fe93a40289b7ffa8a150689680b81f5286d959b6b873ca77397b4191482e85f"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCaps20",
-      "path": "LonelyRunner/Sieve/RelationCaps20.lean",
-      "bytes": 3851,
-      "sha256": "03897de826159b79cfcb62162705cfcebe11de7295bcb1a5810b00024c769d89"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCapsCore",
-      "path": "LonelyRunner/Sieve/RelationCapsCore.lean",
-      "bytes": 592976,
-      "sha256": "f2fdc67dde7f9d8b1cfaee3fa38a134d67de1bab6d8f8440d62a05331b7fb4a4"
-    },
-    {
-      "module": "LonelyRunner.Sieve.RelationCapsLow",
-      "path": "LonelyRunner/Sieve/RelationCapsLow.lean",
-      "bytes": 17498,
-      "sha256": "8f7700fb5fa9048514920cf795acfd28e07f619cec964972cfed211b2295a4aa"
-    },
-    {
       "module": "LonelyRunner.Sieve.RelationRank",
       "path": "LonelyRunner/Sieve/RelationRank.lean",
       "bytes": 681771,
@@ -931,8 +195,8 @@
     {
       "module": "LonelyRunner.Sieve.RppWSlice",
       "path": "LonelyRunner/Sieve/RppWSlice.lean",
-      "bytes": 166119,
-      "sha256": "fb0464cb4faa5cd53573295660ea9bbe45189d49b3505fd07a4c5ea889bdfd3f"
+      "bytes": 168050,
+      "sha256": "0f789326c6c022d3a5ce058aefa8530daee066bad6ee7405a094de2537587e49"
     },
     {
       "module": "LonelyRunner.Sieve.SchurShapeW",
@@ -941,76 +205,16 @@
       "sha256": "e3c8aa492d91d01c3d210f4e6691af195b6f254aaf688e3815f11a4e61a431dd"
     },
     {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow.lean",
-      "bytes": 1146,
-      "sha256": "85bc1c33e2685ae19e639427fd0e561a052c8c68cdfd85ad78485de7d61abf88"
+      "module": "LonelyRunner.Sieve.SqrtMetricW",
+      "path": "LonelyRunner/Sieve/SqrtMetricW.lean",
+      "bytes": 207909,
+      "sha256": "d52acdf1c0beacfbd619c36c6a3fcc2e22fc4fa53378beabfeec698a194ebb86"
     },
     {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow1",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow1.lean",
-      "bytes": 253175,
-      "sha256": "a8837f3968e5ebc88aa9e3b7c583683dfb7f9f16e42ab895be8b530fd48183fe"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow11",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow11.lean",
-      "bytes": 232794,
-      "sha256": "b417c573b23e72d9a7377e3c567b4ef4c73036c43b2b84bf52335bda188b6bd8"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow12",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow12.lean",
-      "bytes": 264742,
-      "sha256": "16620773cf6c1e916513cd052c2873f0c9908a806640eb52afc718ffe35c9586"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow13",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow13.lean",
-      "bytes": 170225,
-      "sha256": "8f9c6f8e5dc9e357d53eec8f8919b8b5e1aca77372cb9a12789cd69d75e5b897"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow14",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow14.lean",
-      "bytes": 192770,
-      "sha256": "f141c7faddb46b60803f2548bbff426fe22611ffb06a15c62e536803888acbd4"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow15",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow15.lean",
-      "bytes": 234796,
-      "sha256": "4a27397ff67a7c5fcc2c61a9073bf82b3229458330373009016a04bfec28971a"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLow16",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLow16.lean",
-      "bytes": 243391,
-      "sha256": "ac44784f6494c943158212ad602c06e988b1bf7b2f64692f36dfe3db09b8ade6"
-    },
-    {
-      "module": "LonelyRunner.Sieve.SchurShapeWCertsLowBase",
-      "path": "LonelyRunner/Sieve/SchurShapeWCertsLowBase.lean",
-      "bytes": 366,
-      "sha256": "f3b5f899db2feca0306b02b9a4ef84c6698be9ccc167d06ec4c2e9bda76aeec3"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCells",
-      "path": "LonelyRunner/Sieve/StagedCells.lean",
-      "bytes": 4175895,
-      "sha256": "7694dcf3d3e1652cf0c21e26a28be1a7408493449942920a2e25746719adfa73"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsLow",
-      "path": "LonelyRunner/Sieve/StagedCellsLow.lean",
-      "bytes": 1753136,
-      "sha256": "efcf1cef4fe7251486c24139c957db6d72349581422bc2a28d90c5161e54ecf0"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsWLowG",
-      "path": "LonelyRunner/Sieve/StagedCellsWLowG.lean",
-      "bytes": 802255,
-      "sha256": "3dfcfb7c8ce8be2cbddd55ead264b28f056407e5b3b7f78f846effb958404017"
+      "module": "LonelyRunner.Sieve.StagedCellsWSqrt12",
+      "path": "LonelyRunner/Sieve/StagedCellsWSqrt12.lean",
+      "bytes": 883809,
+      "sha256": "e5abb27980f9e9b6b1da0497f84abef61b16ad051325ae543c39c677b4de9040"
     },
     {
       "module": "LonelyRunner.Sieve.StagedClosure",
@@ -1025,18 +229,6 @@
       "sha256": "a627e0dddac1af224a3e57301869a7e3dbd4b180a173f58c40a37ea751d42f41"
     },
     {
-      "module": "LonelyRunner.Sieve.TightOrbit",
-      "path": "LonelyRunner/Sieve/TightOrbit.lean",
-      "bytes": 41545,
-      "sha256": "6834ac68a1402e0921e1fb5e3db4d9a995e1e85d41eb57fa82d9254a26795887"
-    },
-    {
-      "module": "LonelyRunner.Sieve.TightOrbitAssembly",
-      "path": "LonelyRunner/Sieve/TightOrbitAssembly.lean",
-      "bytes": 13758,
-      "sha256": "ded1a31a2e55c6f4c59f29f57668e252ca69eb57e93e1edc6c4cbc513a548915"
-    },
-    {
       "module": "LonelyRunner.Sieve.TorusRppClosure",
       "path": "LonelyRunner/Sieve/TorusRppClosure.lean",
       "bytes": 219770,
@@ -1047,12 +239,6 @@
       "path": "LonelyRunner/Sieve/WeightedRounding.lean",
       "bytes": 98029,
       "sha256": "a0b841932329acc69ea89ff384776cd1789ce8eea2b9db0873559fb12e4546ca"
-    },
-    {
-      "module": "LonelyRunner.Sieve.WeightedShiftC2",
-      "path": "LonelyRunner/Sieve/WeightedShiftC2.lean",
-      "bytes": 73288,
-      "sha256": "1d5dcabafdfc1708ea0fcbee065e34d98260b57ab048cc58cbc00f22deb397f6"
     },
     {
       "module": "LonelyRunner.Sieve.ZonotopeAssembly",

@@ -118,6 +118,39 @@ def in_tight_orbit_mod_p(n: int, p: int, v: List[int]) -> bool:
 
 def parse_solver_basic(stdout: str, stderr: str) -> Dict[str, Any]:
     lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+    work_items = None
+    total_work_items = None
+    m_sh = re.search(r"SHARD\s+\d+/\d+:\s+(\d+)\s+of\s+(\d+)\s+work items", stderr)
+    if m_sh:
+        work_items = int(m_sh.group(1))
+        total_work_items = int(m_sh.group(2))
+
+    # Support JSON output lines from lr_hybrid and lr_tree_pure
+    for ln in reversed(lines):
+        if ln.startswith("{") and ln.endswith("}"):
+            try:
+                d = json.loads(ln)
+                if "verdict" in d:
+                    verdict = str(d["verdict"]).upper()
+                    surv = int(d.get("survivors", 0))
+                    tight_only = 1 if verdict == "TIGHT" else (0 if verdict == "SURVIVOR" else None)
+                    non_tight = 0 if verdict in ("EMPTY", "TIGHT") else surv
+                    lh_raw = d.get("l1_hash")
+                    wi = int(d["work_items"]) if d.get("work_items") is not None else work_items
+                    twi = int(d["total_work_items"]) if d.get("total_work_items") is not None else total_work_items
+                    return {
+                        "verdict": verdict,
+                        "l1_covers": int(d["l1_covers"]) if "l1_covers" in d else None,
+                        "l1_hash": str(lh_raw).lower() if lh_raw else None,
+                        "lifts": int(d.get("lifts", d.get("census_covers", 0))),
+                        "tight_only": tight_only,
+                        "non_tight": non_tight,
+                        "work_items": wi,
+                        "total_work_items": twi,
+                    }
+            except Exception:
+                pass
+
     l0 = lines[0] if lines else ""
     verdict = l0.split()[0] if l0 else "NONE"
 
@@ -127,12 +160,6 @@ def parse_solver_basic(stdout: str, stderr: str) -> Dict[str, Any]:
 
     m_lh = re.search(r"l1_hash=([0-9a-fA-F]{32})", stdout)
     tight_only = 1 if "tight_only=true" in stdout else (0 if "tight_only=false" in stdout else None)
-    work_items = None
-    total_work_items = None
-    m_sh = re.search(r"SHARD\s+\d+/\d+:\s+(\d+)\s+of\s+(\d+)\s+work items", stderr)
-    if m_sh:
-        work_items = int(m_sh.group(1))
-        total_work_items = int(m_sh.group(2))
     return {
         "verdict": verdict,
         "l1_covers": grab_int(r"l1_covers=(\d+)", stdout),
@@ -143,6 +170,25 @@ def parse_solver_basic(stdout: str, stderr: str) -> Dict[str, Any]:
         "work_items": work_items,
         "total_work_items": total_work_items,
     }
+
+
+def _resolve_engine_bin(
+    solver_bin: str,
+    engine: str,
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
+) -> str:
+    if engine == "hybrid":
+        if solver_hybrid:
+            return solver_hybrid
+        exe = "lr_hybrid.exe" if os.name == "nt" else "lr_hybrid"
+        return os.path.join(os.path.dirname(os.path.abspath(solver_bin)), exe)
+    if engine == "tree-pure":
+        if solver_tree_pure:
+            return solver_tree_pure
+        exe = "lr_tree_pure.exe" if os.name == "nt" else "lr_tree_pure"
+        return os.path.join(os.path.dirname(os.path.abspath(solver_bin)), exe)
+    return solver_bin
 
 
 def verify_inputs(
@@ -318,6 +364,10 @@ def verify_bundle(
     solver_bin: str = "tools/solver/target/release/lr-solver",
     threads: int = max(1, os.cpu_count() or 4),
     seed: int = 20261208,
+    engine_override: str = "auto",
+    solver_hybrid: Optional[str] = None,
+    solver_tree_pure: Optional[str] = None,
+    replay_gpu: Optional[bool] = None,
 ) -> Tuple[bool, List[str]]:
     errors: List[str] = []
 
@@ -483,8 +533,10 @@ def verify_bundle(
         for r in rows:
             v = r.get("verdict")
             verdicts.add(v)
-            ok_v = (v == "EMPTY") or (
-                expect == "TIGHT" and v == "SURVIVOR" and r.get("tight_only") == 1 and r.get("non_tight") == 0
+            ok_v = (
+                (v == "EMPTY")
+                or (expect == "TIGHT" and v == "TIGHT" and r.get("non_tight") in (None, 0))
+                or (expect == "TIGHT" and v == "SURVIVOR" and r.get("tight_only") == 1 and r.get("non_tight") == 0)
             )
             if not ok_v:
                 errors.append(f"p={p} shard={r['shard_idx']}: invalid verdict {v} (expect={expect})")
@@ -591,34 +643,80 @@ def verify_bundle(
             flush=True,
         )
         for sh in sampled:
+            sh_engine = sh.get("engine") or manifest.get("engine") or "lr-solver"
+            if engine_override != "auto":
+                sh_engine = engine_override
+            bin_path = _resolve_engine_bin(solver_bin, sh_engine, solver_hybrid, solver_tree_pure)
             env = os.environ.copy()
-            for ek, ev in (sh.get("env") or {}).items():
-                env[str(ek)] = str(ev)
-            if ref_cpu:
-                for ek in (
-                    "LR_GPU",
-                    "LR_WGAIN",
-                    "LR_HW",
-                    "LR_CLIQUE",
-                    "LR_BRANCH",
-                    "LR_DUALINH",
-                    "LR_IRRED",
-                    "LR_NOGOOD",
-                    "LR_DOM3",
-                    "LR_SAT_JOINT",
-                ):
-                    env[ek] = "0"
-            if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
-                env["LR_ORDERLY"] = "0"
-                env["LR_ORDERLY_LEAF"] = "0"
+            sh_env = {str(ek): str(ev) for ek, ev in (sh.get("env") or {}).items()}
+            env.update(sh_env)
+            if sh_engine == "lr-solver":
+                if ref_cpu:
+                    for ek in (
+                        "LR_GPU",
+                        "LR_WGAIN",
+                        "LR_HW",
+                        "LR_CLIQUE",
+                        "LR_BRANCH",
+                        "LR_DUALINH",
+                        "LR_IRRED",
+                        "LR_NOGOOD",
+                        "LR_DOM3",
+                        "LR_SAT_JOINT",
+                    ):
+                        env[ek] = "0"
+                elif replay_gpu is not None:
+                    env["LR_GPU"] = "1" if replay_gpu else "0"
+                if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
+                    if "LR_ORDERLY" not in sh_env:
+                        env["LR_ORDERLY"] = "0"
+                    if "LR_ORDERLY_LEAF" not in sh_env:
+                        env["LR_ORDERLY_LEAF"] = "0"
+            elif sh_engine == "hybrid":
+                eff_hybrid_gpu = False if ref_cpu else (
+                    replay_gpu
+                    if replay_gpu is not None
+                    else (str(sh_env.get("LR_GPU", "0")).strip() not in ("", "0"))
+                )
+                env["LR_GPU"] = "1" if eff_hybrid_gpu else "0"
             env["LR_SPLIT_DEPTH"] = str(sh["split_depth"])
             env["LR_SHARD_INFO"] = "1"
             env["LR_SHARD"] = f"{sh['shard_idx']}/{sh['shard_total']}"
             max_surv = 1 if expect == "EMPTY" else 10000
-            cmd = [
-                solver_bin, "solve", str(n), str(sh["p"]), str(sh["chain"]),
-                "--threads", str(threads), "--max-survivors", str(max_surv),
-            ]
+            if sh_engine == "hybrid":
+                cmd = [
+                    bin_path, str(n), str(sh["p"]),
+                    "--threads", str(1 if ref_cpu else threads),
+                    "--shard", f"{sh['shard_idx']}/{sh['shard_total']}",
+                ]
+                if sh_env.get("LR_HYBRID_S0"):
+                    cmd += ["--s0", sh_env["LR_HYBRID_S0"]]
+                if sh_env.get("LR_MAX_E"):
+                    cmd += ["--max-e", sh_env["LR_MAX_E"]]
+                if sh_env.get("LR_Q0"):
+                    cmd += ["--q0", sh_env["LR_Q0"]]
+                if ref_cpu:
+                    cmd += ["--no-gpu", "--no-wgain"]
+                else:
+                    cmd.append("--gpu" if eff_hybrid_gpu else "--no-gpu")
+            elif sh_engine == "tree-pure":
+                cmd = [
+                    bin_path, str(n), str(sh["p"]),
+                    "--threads", str(1 if ref_cpu else threads),
+                    "--shard", f"{sh['shard_idx']}/{sh['shard_total']}",
+                    "--timeout-ms", str(sh_env.get("LR_TIMEOUT_MS", "3600000")),
+                ]
+                if sh_env.get("LR_MAX_E"):
+                    cmd += ["--max-e", sh_env["LR_MAX_E"]]
+                if sh_env.get("LR_Q0"):
+                    cmd += ["--q0", sh_env["LR_Q0"]]
+                if ref_cpu:
+                    cmd.append("--no-wgain")
+            else:
+                cmd = [
+                    bin_path, "solve", str(n), str(sh["p"]), str(sh["chain"]),
+                    "--threads", str(threads), "--max-survivors", str(max_surv),
+                ]
             t0 = time.perf_counter()
             proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
             dt_s = time.perf_counter() - t0
@@ -659,7 +757,18 @@ def main() -> None:
     )
     ap.add_argument("--replay", type=int, default=0, help="Number of random shards to live-replay via lr-solver")
     ap.add_argument("--ref-cpu", action="store_true", help="Use minimal scalar CPU reference mode for live replays")
+    gpu_grp = ap.add_mutually_exclusive_group()
+    gpu_grp.add_argument("--gpu", dest="replay_gpu", action="store_true", default=None, help="Force GPU on live replays (ignored when --ref-cpu)")
+    gpu_grp.add_argument("--no-gpu", dest="replay_gpu", action="store_false", help="Force CPU on live replays")
     ap.add_argument("--solver", default="tools/solver/target/release/lr-solver")
+    ap.add_argument(
+        "--engine",
+        choices=("auto", "lr-solver", "hybrid", "tree-pure"),
+        default="auto",
+        help="Solver engine override for live replays (default: auto from bundle manifest/shard)",
+    )
+    ap.add_argument("--solver-hybrid", default=None)
+    ap.add_argument("--solver-tree-pure", default=None)
     ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
     ap.add_argument("--seed", type=int, default=20261208)
     args = ap.parse_args()
@@ -673,6 +782,10 @@ def main() -> None:
         solver_bin=args.solver,
         threads=args.threads,
         seed=args.seed,
+        engine_override=args.engine,
+        solver_hybrid=args.solver_hybrid,
+        solver_tree_pure=args.solver_tree_pure,
+        replay_gpu=args.replay_gpu,
     )
     if ok:
         m = json.load(open(os.path.join(bundle_dir, "manifest.json"), encoding="utf-8"))
