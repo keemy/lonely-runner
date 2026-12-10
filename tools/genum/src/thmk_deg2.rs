@@ -561,6 +561,53 @@ fn lll_reduce(ker_raw: &[Vec<i128>]) -> Vec<Vec<i64>> {
         .iter()
         .map(|row| row.iter().map(|&x| x as i64).collect())
         .collect();
+    let gs = |mat: &[Vec<i64>]| -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
+        let mut q = vec![vec![0.0f64; a]; d];
+        let mut mu = vec![vec![0.0f64; d]; d];
+        for i in 0..d {
+            mu[i][i] = 1.0;
+            let mut v: Vec<f64> = mat[i].iter().map(|&x| x as f64).collect();
+            for j in 0..i {
+                let dot_qj: f64 = q[j].iter().map(|x| x * x).sum();
+                let dot_mj: f64 = mat[i]
+                    .iter()
+                    .zip(q[j].iter())
+                    .map(|(&m, &qj)| (m as f64) * qj)
+                    .sum();
+                mu[i][j] = if dot_qj > 1e-18 { dot_mj / dot_qj } else { 0.0 };
+                for c in 0..a {
+                    v[c] -= mu[i][j] * q[j][c];
+                }
+            }
+            q[i] = v;
+        }
+        (q, mu)
+    };
+    let mut k = 1usize;
+    let mut steps = 0usize;
+    while k < d && steps < 500 {
+        steps += 1;
+        let (mut q, mut mu) = gs(&b);
+        for j in (0..k).rev() {
+            if mu[k][j].abs() > 0.5 {
+                let r_int = mu[k][j].round() as i64;
+                for c in 0..a {
+                    b[k][c] -= r_int * b[j][c];
+                }
+                let res = gs(&b);
+                q = res.0;
+                mu = res.1;
+            }
+        }
+        let n_k: f64 = q[k].iter().map(|x| x * x).sum();
+        let n_prev: f64 = q[k - 1].iter().map(|x| x * x).sum();
+        if n_k >= (0.75 - mu[k][k - 1] * mu[k][k - 1]) * n_prev {
+            k += 1;
+        } else {
+            b.swap(k, k - 1);
+            k = (k - 1).max(1);
+        }
+    }
     for row in &mut b {
         canon_sign_i64(row);
     }
@@ -847,6 +894,124 @@ fn proj_psd(a: &[f64], n: usize, eps: f64) -> Vec<f64> {
         }
     }
     out
+}
+
+/// Symmetry involution `m <-> shift - m` on a monomial basis, splitting a centrosymmetric
+/// `N x N` Gram matrix into two orthogonal blocks of sizes `~N/2` for a ~4x speedup in `proj_psd`.
+struct SymInvolution {
+    n: usize,
+    fixed: Vec<usize>,
+    pairs: Vec<(usize, usize)>,
+}
+
+impl SymInvolution {
+    fn from_basis(basis: &[Vec<i64>], shift: &[i64]) -> Option<Self> {
+        let n = basis.len();
+        let d = shift.len();
+        let idx_map: HashMap<&Vec<i64>, usize> = basis.iter().enumerate().map(|(i, m)| (m, i)).collect();
+        let mut fixed = Vec::new();
+        let mut pairs = Vec::new();
+        for (i, m) in basis.iter().enumerate() {
+            let partner: Vec<i64> = (0..d).map(|k| shift[k] - m[k]).collect();
+            let &j = idx_map.get(&partner)?;
+            if i == j {
+                fixed.push(i);
+            } else if i < j {
+                pairs.push((i, j));
+            }
+        }
+        Some(Self { n, fixed, pairs })
+    }
+
+    fn proj_psd(&self, a: &[f64], eps: f64) -> Vec<f64> {
+        let n = self.n;
+        let nf = self.fixed.len();
+        let np = self.pairs.len();
+        let n_plus = nf + np;
+        let n_minus = np;
+        let s2 = std::f64::consts::SQRT_2;
+
+        // First symmetrize A_sym = (A + J A J) / 2 implicitly while forming A_+ and A_-
+        let mut a_plus = vec![0.0f64; n_plus * n_plus];
+        for r in 0..nf {
+            let ir = self.fixed[r];
+            for c in r..nf {
+                let ic = self.fixed[c];
+                let v = 0.5 * (a[ir * n + ic] + a[ic * n + ir]);
+                a_plus[r * n_plus + c] = v;
+                a_plus[c * n_plus + r] = v;
+            }
+            for p in 0..np {
+                let (i1, i2) = self.pairs[p];
+                let v = 0.25
+                    * (a[ir * n + i1] + a[i1 * n + ir] + a[ir * n + i2] + a[i2 * n + ir])
+                    * s2;
+                a_plus[r * n_plus + (nf + p)] = v;
+                a_plus[(nf + p) * n_plus + r] = v;
+            }
+        }
+        let mut a_minus = vec![0.0f64; n_minus * n_minus];
+        for p in 0..np {
+            let (i1, i2) = self.pairs[p];
+            for q in p..np {
+                let (j1, j2) = self.pairs[q];
+                let a11 = 0.25 * (a[i1 * n + j1] + a[j1 * n + i1] + a[i2 * n + j2] + a[j2 * n + i2]);
+                let a12 = 0.25 * (a[i1 * n + j2] + a[j2 * n + i1] + a[i2 * n + j1] + a[j1 * n + i2]);
+                let vp = a11 + a12;
+                let vm = a11 - a12;
+                a_plus[(nf + p) * n_plus + (nf + q)] = vp;
+                a_plus[(nf + q) * n_plus + (nf + p)] = vp;
+                a_minus[p * n_minus + q] = vm;
+                a_minus[q * n_minus + p] = vm;
+            }
+        }
+
+        let p_plus = proj_psd(&a_plus, n_plus, eps);
+        let p_minus = if n_minus > 0 {
+            proj_psd(&a_minus, n_minus, eps)
+        } else {
+            Vec::new()
+        };
+
+        let inv_s2 = 0.5 * s2;
+        let mut out = vec![0.0f64; n * n];
+        for r in 0..nf {
+            let ir = self.fixed[r];
+            for c in r..nf {
+                let ic = self.fixed[c];
+                let v = p_plus[r * n_plus + c];
+                out[ir * n + ic] = v;
+                out[ic * n + ir] = v;
+            }
+            for p in 0..np {
+                let (i1, i2) = self.pairs[p];
+                let v = p_plus[r * n_plus + (nf + p)] * inv_s2;
+                out[ir * n + i1] = v;
+                out[i1 * n + ir] = v;
+                out[ir * n + i2] = v;
+                out[i2 * n + ir] = v;
+            }
+        }
+        for p in 0..np {
+            let (i1, i2) = self.pairs[p];
+            for q in p..np {
+                let (j1, j2) = self.pairs[q];
+                let vp = p_plus[(nf + p) * n_plus + (nf + q)];
+                let vm = p_minus[p * n_minus + q];
+                let x11 = 0.5 * (vp + vm);
+                let x12 = 0.5 * (vp - vm);
+                out[i1 * n + j1] = x11;
+                out[j1 * n + i1] = x11;
+                out[i2 * n + j2] = x11;
+                out[j2 * n + i2] = x11;
+                out[i1 * n + j2] = x12;
+                out[j2 * n + i1] = x12;
+                out[i2 * n + j1] = x12;
+                out[j1 * n + i2] = x12;
+            }
+        }
+        out
+    }
 }
 
 fn enum_canon_ternary(a: usize) -> Vec<Vec<i8>> {
@@ -1453,15 +1618,39 @@ fn solve_woodbury_dr_sdp(
         .map(|i| vec![0.0f64; strips_meta[i].m_p * strips_meta[i].m_p])
         .collect();
 
+    let zero_shift = vec![0i64; d_ker];
+    let sym_b = SymInvolution::from_basis(b_basis, &zero_shift);
+    let sym_p: Vec<Option<SymInvolution>> = (0..a)
+        .map(|i| {
+            let neg_ki: Vec<i64> = (0..d_ker).map(|d| -k_mat[d][i]).collect();
+            SymInvolution::from_basis(&b_p[i], &neg_ki)
+        })
+        .collect();
+
+    let proj_b = |m: &[f64], eps: f64| -> Vec<f64> {
+        if let Some(ref s) = sym_b {
+            s.proj_psd(m, eps)
+        } else {
+            proj_psd(m, n_b, eps)
+        }
+    };
+    let proj_p = |i: usize, m: &[f64], eps: f64| -> Vec<f64> {
+        if let Some(ref s) = sym_p[i] {
+            s.proj_psd(m, eps)
+        } else {
+            proj_psd(m, strips_meta[i].m_p, eps)
+        }
+    };
+
     let alpha = 1.65f64;
 
     for it in 1..=max_iter {
         let (xf, xg) = proj_fg_cone(&z_f, &z_g);
-        let x_qf = proj_psd(&z_qf, n_b, eps_psd);
-        let x_qg = proj_psd(&z_qg, n_b, eps_psd);
-        let x_qs: Vec<Vec<f64>> = (0..a).map(|i| proj_psd(&z_qs[i], n_b, eps_psd)).collect();
+        let x_qf = proj_b(&z_qf, eps_psd);
+        let x_qg = proj_b(&z_qg, eps_psd);
+        let x_qs: Vec<Vec<f64>> = (0..a).map(|i| proj_b(&z_qs[i], eps_psd)).collect();
         let x_qp: Vec<Vec<f64>> = (0..a)
-            .map(|i| proj_psd(&z_qp[i], strips_meta[i].m_p, 0.0))
+            .map(|i| proj_p(i, &z_qp[i], 0.0))
             .collect();
 
         if it % 20 == 0 || it == max_iter {
@@ -2165,7 +2354,7 @@ pub fn find_thmk_deg2_cert(
 
     let full_cfs: Vec<Vec<i64>> = act_info.iter().map(|x| x.cf.clone()).collect();
     let b_basis_0 = build_monomial_basis(&k_mat, &full_cfs, d_ker, 0);
-    if b_basis_0.len() > 260 {
+    if b_basis_0.len() > 480 {
         return Err(format!("basis too large (|B|={})", b_basis_0.len()));
     }
     let b_basis_1 = if d_ker <= 2 {
@@ -2290,5 +2479,91 @@ mod tests {
         assert_eq!(krawchouk2(2, 10), 13);
         assert_eq!(krawchouk2(5, 10), -5);
         assert_eq!(krawchouk2(10, 10), 45);
+    }
+
+    #[test]
+    fn test_exact_params_deg2_n17_to_n24_no_overflow() {
+        let lhs_pi = Ratio::new(2 * 3_141_593, 1_000_000);
+        let pi_lo = Ratio::new(3_141_592, 1_000_000);
+        for n in 17..=24 {
+            let (x_hi, y_cut, t_val) = exact_params_deg2(n);
+            assert!(Ratio::ZERO.lt(x_hi), "n={} x_hi <= 0", n);
+            assert!(x_hi.le(pi_lo), "n={} x_hi > pi_lo", n);
+            assert!(
+                lhs_pi.le(x_hi.mul(Ratio::from_i128((n + 1) as i128))),
+                "n={} x_hi * (n + 1) < 2*pi_hi",
+                n
+            );
+            let x2 = x_hi.mul(x_hi);
+            let x4 = x2.mul(x2);
+            let x6 = x4.mul(x2);
+            let tay = Ratio::ONE
+                .sub(x2.mul(Ratio::new(1, 2)))
+                .add(x4.mul(Ratio::new(1, 24)))
+                .sub(x6.mul(Ratio::new(1, 720)));
+            assert!(Ratio::ZERO.lt(y_cut) && y_cut.lt(Ratio::ONE), "n={} y_cut out of (0,1)", n);
+            assert!(y_cut.le(tay), "n={} y_cut > tay(x_hi)", n);
+            assert_eq!(
+                t_val.mul(Ratio::ONE.sub(y_cut)),
+                Ratio::ONE.add(y_cut),
+                "n={} t_val identity failed",
+                n
+            );
+            // Must never suffer i128 overflow to t_val = 1.0 (as happened in thmk_mout at n=17,18,20)
+            assert!(
+                t_val.to_f64() > 30.0,
+                "n={} t_val too small (overflow?): {}",
+                n,
+                t_val.to_f64()
+            );
+        }
+    }
+
+    #[test]
+    fn test_deg2_orbits_n18_n19_n20_and_cross_n_rejected() {
+        let cases: &[(usize, usize, usize, u64, &[&[i128]])] = &[
+            (
+                18,
+                5,
+                7,
+                602,
+                &[&[1, 0, -1, -1, -3, -1, -3], &[0, 1, -1, 1, 1, 3, -4]],
+            ),
+            (
+                19,
+                5,
+                7,
+                542,
+                &[&[1, 0, -1, -1, -3, 1, -1], &[1, -1, 0, -2, -2, -2, 5]],
+            ),
+            (
+                20,
+                5,
+                7,
+                531,
+                &[&[0, 1, -1, 1, 3, 1, -1], &[1, 0, -1, -1, -1, -3, -5]],
+            ),
+        ];
+        for &(n, r, a, g, ker_slices) in cases {
+            let ker: Vec<Vec<i128>> = ker_slices.iter().map(|s| s.to_vec()).collect();
+            let (deg2_cert, std_cert, obj) = find_thmk_deg2_cert(n, r, a, &ker)
+                .unwrap_or_else(|e| panic!("({},{},{}) g={} failed: {}", n, r, a, g, e));
+            assert!(obj.lt(Ratio::ZERO), "({},{},{}) g={} main_obj >= 0", n, r, a, g);
+            let v1 = verify_deg2_cert(n, r, a, &deg2_cert).expect("deg2 re-verify failed");
+            let v2 = verify_thm_k_mout_cert(n, r, a, &std_cert).expect("std re-verify failed");
+            assert_eq!(v1, obj);
+            assert_eq!(v2, obj);
+            // Cross-n soundness: cert for n in {18,19,20} must fail at smaller n = 11 and n = 15
+            assert!(
+                verify_deg2_cert(11, r, a, &deg2_cert).is_err(),
+                "n={} deg2 cert must be rejected at n=11",
+                n
+            );
+            assert!(
+                verify_thm_k_mout_cert(15, r, a, &std_cert).is_err(),
+                "n={} std cert must be rejected at n=15",
+                n
+            );
+        }
     }
 }
