@@ -1680,9 +1680,9 @@ fn solve_woodbury_dr_sdp(
                 }
             }
             let thresh = if it == max_iter {
-                eps_psd * 0.5
+                eps_psd * 0.35
             } else {
-                eps_psd * 0.25
+                eps_psd * 0.08
             };
             if max_res < thresh {
                 // Rescale so f0 ~ 1..20 (well-conditioned for rational rounding)
@@ -1821,7 +1821,14 @@ fn fixup_exact_sos(
     let lam_min = evals.iter().copied().fold(f64::INFINITY, f64::min);
     let zero_fr = vec![0i64; d_ker];
 
-    for &(shrink_fac, dtol) in &[(0.90, 1e-5), (0.85, 1e-6), (0.95, 1e-7), (0.50, 1e-9)] {
+    for &(shrink_fac, dtol) in &[
+        (0.90, 1e-5),
+        (0.85, 1e-6),
+        (0.95, 1e-7),
+        (0.98, 1e-10),
+        (0.995, 1e-12),
+        (0.50, 1e-9),
+    ] {
         let shrink = (shrink_fac * lam_min).max(0.0);
         let mut sos = quantize_psd_to_sos(q_approx, b, s_int, d_w, dtol, shrink);
         let Ok(cur) = expand_sos_exact(d_ker, &sos) else {
@@ -2233,7 +2240,7 @@ fn round_and_build_deg2_cert(
     let mut strips = Vec::with_capacity(a);
     for i in 0..a {
         let ki: Vec<i64> = (0..d_ker).map(|d| k_mat[d][i]).collect();
-        let p_terms = quantize_psd_to_sos(&sol.x_qp[i], &sol.b_p[i], s_int, d_w, 1e-6, 0.0);
+        let p_terms = quantize_psd_to_sos(&sol.x_qp[i], &sol.b_p[i], s_int, d_w, 1e-10, 0.0);
         let p_poly = expand_sos_exact(d_ker, &p_terms).ok()?;
         let cp_poly = mul_cos_sub_ycut_exact(&ki, y_cut, &p_poly).ok()?;
         let mut s_target: BTreeMap<Vec<i64>, Ratio> = BTreeMap::new();
@@ -2373,13 +2380,16 @@ pub fn find_thmk_deg2_cert(
         (0, 0.04, 8e-5, 1.5e-5, 1400),
         (0, 0.008, 1e-5, 2e-6, 2400),
         (1, 0.04, 8e-5, 1.5e-5, 1600),
-        (1, 0.006, 5e-6, 1e-6, 3000),
+        (1, 0.008, 1.5e-5, 2e-6, 3000),
+        (1, 0.004, 5e-6, 1e-6, 3200),
     ];
     let round_ladder: &[(i128, i128, i128)] = &[
         (4_000, 500, 10_000),
         (12_000, 2_000, 50_000),
         (60_000, 12_000, 300_000),
         (250_000, 50_000, 1_500_000),
+        (1_000_000, 200_000, 5_000_000),
+        (4_000_000, 1_000_000, 20_000_000),
     ];
 
     for &(pad, target_main, eps_psd, eps_lin, max_it) in configs {
@@ -2563,6 +2573,125 @@ mod tests {
                 verify_thm_k_mout_cert(15, r, a, &std_cert).is_err(),
                 "n={} std cert must be rejected at n=15",
                 n
+            );
+        }
+    }
+
+    #[test]
+    fn test_exact_params_deg2_n11_to_n16_no_overflow() {
+        let lhs_pi = Ratio::new(2 * 3_141_593, 1_000_000);
+        let pi_lo = Ratio::new(3_141_592, 1_000_000);
+        for n in 11..=16 {
+            let (x_hi, y_cut, t_val) = exact_params_deg2(n);
+            assert!(Ratio::ZERO.lt(x_hi), "n={} x_hi <= 0", n);
+            assert!(x_hi.le(pi_lo), "n={} x_hi > pi_lo", n);
+            assert!(
+                lhs_pi.le(x_hi.mul(Ratio::from_i128((n + 1) as i128))),
+                "n={} x_hi * (n + 1) < 2*pi_hi",
+                n
+            );
+            let x2 = x_hi.mul(x_hi);
+            let x4 = x2.mul(x2);
+            let x6 = x4.mul(x2);
+            let tay = Ratio::ONE
+                .sub(x2.mul(Ratio::new(1, 2)))
+                .add(x4.mul(Ratio::new(1, 24)))
+                .sub(x6.mul(Ratio::new(1, 720)));
+            assert!(
+                Ratio::ZERO.lt(y_cut) && y_cut.lt(Ratio::ONE),
+                "n={} y_cut out of (0,1)",
+                n
+            );
+            assert!(y_cut.le(tay), "n={} y_cut > tay(x_hi)", n);
+            assert_eq!(
+                t_val.mul(Ratio::ONE.sub(y_cut)),
+                Ratio::ONE.add(y_cut),
+                "n={} t_val identity failed",
+                n
+            );
+            // Must never suffer i128 overflow to t_val = 1.0 (as happened in thmk_mout at n=11,12,13)
+            assert!(
+                t_val.to_f64() > 13.0,
+                "n={} t_val too small (overflow?): {}",
+                n,
+                t_val.to_f64()
+            );
+        }
+    }
+
+    #[test]
+    fn test_deg2_orbits_n11_to_n16_and_cross_n_rejected() {
+        let cases: &[(usize, usize, usize, u64, usize, &[&[i128]])] = &[
+            (
+                11,
+                3,
+                6,
+                75,
+                9,
+                &[&[0, 0, 0, 1, -1, 0], &[1, 0, -1, -1, 0, 0], &[1, -2, 1, 0, 0, -3]],
+            ),
+            (
+                12,
+                3,
+                6,
+                49,
+                10,
+                &[&[0, 0, 0, 1, -1, -1], &[1, 0, -1, -1, -1, -1], &[1, -1, 0, -1, 1, -1]],
+            ),
+            (
+                13,
+                3,
+                5,
+                39,
+                10,
+                &[&[0, 1, -1, 1, 1], &[1, 1, -2, 0, -2]],
+            ),
+            (
+                14,
+                3,
+                6,
+                45,
+                11,
+                &[&[0, 0, 0, 0, 1, -1], &[1, 0, -1, -1, 0, 0], &[0, 1, -1, 1, -1, -2]],
+            ),
+            (
+                15,
+                4,
+                7,
+                216,
+                11,
+                &[&[0, 0, 0, 0, 1, -1, -1], &[1, 0, -1, -1, -1, -2, 1], &[0, 1, -1, 1, -1, 1, -2]],
+            ),
+            (
+                16,
+                4,
+                6,
+                55,
+                11,
+                &[&[1, 0, -1, -1, 1, 1], &[1, 1, -2, 0, -1, -2]],
+            ),
+        ];
+        for &(n, r, a, g, wrong_n, ker_slices) in cases {
+            let ker: Vec<Vec<i128>> = ker_slices.iter().map(|s| s.to_vec()).collect();
+            let (deg2_cert, std_cert, obj) = find_thmk_deg2_cert(n, r, a, &ker)
+                .unwrap_or_else(|e| panic!("({},{},{}) g={} failed: {}", n, r, a, g, e));
+            assert!(obj.lt(Ratio::ZERO), "({},{},{}) g={} main_obj >= 0", n, r, a, g);
+            let v1 = verify_deg2_cert(n, r, a, &deg2_cert).expect("deg2 re-verify failed");
+            let v2 = verify_thm_k_mout_cert(n, r, a, &std_cert).expect("std re-verify failed");
+            assert_eq!(v1, obj);
+            assert_eq!(v2, obj);
+            // Cross-n soundness: cert for n must be rejected at smaller wrong_n
+            assert!(
+                verify_deg2_cert(wrong_n, r, a, &deg2_cert).is_err(),
+                "n={} deg2 cert must be rejected at n={}",
+                n,
+                wrong_n
+            );
+            assert!(
+                verify_thm_k_mout_cert(wrong_n, r, a, &std_cert).is_err(),
+                "n={} std cert must be rejected at n={}",
+                n,
+                wrong_n
             );
         }
     }
