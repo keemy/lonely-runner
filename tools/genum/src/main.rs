@@ -8,6 +8,7 @@ mod lattice;
 mod riesz;
 mod sha256;
 mod thmk;
+mod thmk_deg2;
 mod thmk_mout;
 
 use std::collections::BTreeMap;
@@ -152,8 +153,25 @@ fn refute_orbits_parallel<'a>(
                         )),
                         Err(e) => Err(e),
                     }
+                } else if n >= 17 {
+                    match thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
+                        .map(|(_, std_cert, obj)| (std_cert, obj))
+                        .or_else(|_| find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis))
+                    {
+                        Ok((cert, main_obj)) => Ok((
+                            format!(
+                                "\"thmk_cert_mout\": {}",
+                                format_thmk_mout_cert_json(n, a, &cert, &main_obj)
+                            ),
+                            main_obj,
+                        )),
+                        Err(e) => Err(e),
+                    }
                 } else {
-                    match find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis) {
+                    match find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis).or_else(|_| {
+                        thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
+                            .map(|(_, std_cert, obj)| (std_cert, obj))
+                    }) {
                         Ok((cert, main_obj)) => Ok((
                             format!(
                                 "\"thmk_cert_mout\": {}",
@@ -682,7 +700,17 @@ fn main() {
                             }
                         }
                     } else {
-                        match find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis) {
+                        let res_mout = if n >= 17 {
+                            thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
+                                .map(|(_, std_cert, obj)| (std_cert, obj))
+                                .or_else(|_| find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis))
+                        } else {
+                            find_thmk_mout_cert(n, r, a, &rep.sat.ker_basis).or_else(|_| {
+                                thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
+                                    .map(|(_, std_cert, obj)| (std_cert, obj))
+                            })
+                        };
+                        match res_mout {
                             Ok((cert, obj)) => {
                                 ok_cnt += 1;
                                 if by_orbit.len() <= 8 {
