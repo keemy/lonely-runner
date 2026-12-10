@@ -89,6 +89,13 @@ struct LrCudaCtx {
     uint32_t *d_coverer_bits_soa;
     uint32_t *d_masks_soa;
     uint16_t *d_coverers_soa;
+    // LogCDFS (B1): Hankel log-coordinate fast kernel (prime p; nullptr => legacy fast kernel).
+    const void *fastlog_kernel_ptr;
+    uint32_t *d_lc_ld;
+    uint16_t *d_lc_exp;
+    uint16_t *d_lc_log;
+    uint16_t *d_lc_l;
+    uint16_t *d_lc_o3;
 
     int debug;
     int gpu_util;
@@ -125,6 +132,12 @@ struct LrCudaCtx {
           d_coverer_bits_soa(nullptr),
           d_masks_soa(nullptr),
           d_coverers_soa(nullptr),
+          fastlog_kernel_ptr(nullptr),
+          d_lc_ld(nullptr),
+          d_lc_exp(nullptr),
+          d_lc_log(nullptr),
+          d_lc_l(nullptr),
+          d_lc_o3(nullptr),
           debug(0),
           gpu_util(85),
           blocking_sync(1),
@@ -204,6 +217,11 @@ static void free_ctx(LrCudaCtx *ctx) {
     if (ctx->d_coverer_bits_soa) cudaFree(ctx->d_coverer_bits_soa);
     if (ctx->d_masks_soa) cudaFree(ctx->d_masks_soa);
     if (ctx->d_coverers_soa) cudaFree(ctx->d_coverers_soa);
+    if (ctx->d_lc_ld) cudaFree(ctx->d_lc_ld);
+    if (ctx->d_lc_exp) cudaFree(ctx->d_lc_exp);
+    if (ctx->d_lc_log) cudaFree(ctx->d_lc_log);
+    if (ctx->d_lc_l) cudaFree(ctx->d_lc_l);
+    if (ctx->d_lc_o3) cudaFree(ctx->d_lc_o3);
     if (ctx->debug) {
         fprintf(stderr, "GPUTOTAL gpu_ms=%.2f\n", ctx->total_gpu_ms);
     }
@@ -237,6 +255,7 @@ static void launch_selected_kernel(
     const LrCudaSlot *S,
     const GpuParams &params,
     int pick_fast,
+    int pick_log,
     uint32_t num_tgs,
     uint32_t threads_per_tg,
     size_t smem_bytes
@@ -262,6 +281,23 @@ static void launch_selected_kernel(
         ctx->d_masks_soa, \
         ctx->d_coverers_soa \
     )
+#define LR_LAUNCH_FASTLOG(SUFFIX) \
+    lr_launch_fastlog_##SUFFIX( \
+        grid, block, smem_bytes, S->stream, \
+        params, \
+        S->d_items, \
+        S->d_ov, \
+        S->d_leaves, \
+        S->d_ctrl, \
+        ctx->d_o3_rfwd, \
+        ctx->d_o3_rinv, \
+        ctx->d_inv_mod_p, \
+        ctx->d_lc_ld, \
+        ctx->d_lc_exp, \
+        ctx->d_lc_log, \
+        ctx->d_lc_l, \
+        ctx->d_lc_o3 \
+    )
 #define LR_LAUNCH_SIMD(SUFFIX) \
     lr_launch_simd_##SUFFIX( \
         grid, block, smem_bytes, S->stream, \
@@ -283,7 +319,19 @@ static void launch_selected_kernel(
         ctx->d_masks_soa \
     )
 
-    if (pick_fast) {
+    if (pick_fast && pick_log) {
+        switch (ctx->kernel_nw) {
+            case 4u:  LR_LAUNCH_FASTLOG(nw4);  break;
+            case 5u:  LR_LAUNCH_FASTLOG(nw5);  break;
+            case 7u:  LR_LAUNCH_FASTLOG(nw7);  break;
+            case 8u:  LR_LAUNCH_FASTLOG(nw8);  break;
+            case 10u: LR_LAUNCH_FASTLOG(nw10); break;
+            case 12u: LR_LAUNCH_FASTLOG(nw12); break;
+            case 14u: LR_LAUNCH_FASTLOG(nw14); break;
+            case 16u: LR_LAUNCH_FASTLOG(nw16); break;
+            default:  LR_LAUNCH_FASTLOG(nw20); break;
+        }
+    } else if (pick_fast) {
         switch (ctx->kernel_nw) {
             case 4u:  LR_LAUNCH_FAST(nw4);  break;
             case 5u:  LR_LAUNCH_FAST(nw5);  break;
@@ -315,6 +363,7 @@ static void launch_selected_kernel(
         }
     }
 #undef LR_LAUNCH_FAST
+#undef LR_LAUNCH_FASTLOG
 #undef LR_LAUNCH_SIMD
 }
 
@@ -808,7 +857,10 @@ int lr_metal_slot_commit(
         cudaEventRecord(S->ev_start, S->stream);
     }
 
-    launch_selected_kernel(ctx, S, *params_in, pick_fast, num_tgs, threads_per_tg, smem_bytes);
+    // LogCDFS: O4/O5 (bits 128 / 8388608) keep the legacy fast kernel.
+    int pick_log = pick_fast && ctx->fastlog_kernel_ptr != nullptr
+        && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
+    launch_selected_kernel(ctx, S, *params_in, pick_fast, pick_log, num_tgs, threads_per_tg, smem_bytes);
 
     err = cudaGetLastError();
     if (err != cudaSuccess) {
@@ -967,6 +1019,68 @@ void lr_metal_destroy(void *ctx_ptr) {
     if (ctx_ptr) {
         free_ctx((LrCudaCtx *)ctx_ptr);
     }
+}
+
+// LogCDFS (B1): upload the discrete-log Hankel tables (sliding-window table `ld`) and arm
+// `cover_dfs_fastlog_nw*`. Returns 0 when armed; non-zero leaves the legacy fast kernel.
+int lr_metal_set_logc(
+    void *ctx_ptr,
+    const uint32_t *ld,
+    size_t ld_len,
+    const uint16_t *exp_tab,
+    size_t exp_len,
+    const uint16_t *log_tab,
+    size_t log_len,
+    const uint16_t *l_tab,
+    size_t l_len,
+    const uint16_t *o3_log,
+    size_t o3_log_len,
+    char *err_buf,
+    size_t err_len
+) {
+    if (!ctx_ptr || !ld || ld_len == 0 || !exp_tab || exp_len == 0 || !log_tab || log_len == 0 || !l_tab || l_len == 0) {
+        write_err(err_buf, err_len, "invalid LogCDFS tables");
+        return -1;
+    }
+    LrCudaCtx *ctx = (LrCudaCtx *)ctx_ptr;
+    const char *wt_env = getenv("LR_GPU_LC_WINTAB");
+    if (wt_env != nullptr && atoi(wt_env) == 0) {
+        write_err(err_buf, err_len, "CUDA LogCDFS requires the sliding-window table (LR_GPU_LC_WINTAB=1)");
+        return -1;
+    }
+    cudaSetDevice(ctx->device_id);
+    const void *fn = nullptr;
+    switch (ctx->kernel_nw) {
+        case 4u:  fn = lr_fn_fastlog_nw4();  break;
+        case 5u:  fn = lr_fn_fastlog_nw5();  break;
+        case 7u:  fn = lr_fn_fastlog_nw7();  break;
+        case 8u:  fn = lr_fn_fastlog_nw8();  break;
+        case 10u: fn = lr_fn_fastlog_nw10(); break;
+        case 12u: fn = lr_fn_fastlog_nw12(); break;
+        case 14u: fn = lr_fn_fastlog_nw14(); break;
+        case 16u: fn = lr_fn_fastlog_nw16(); break;
+        default:  fn = lr_fn_fastlog_nw20(); break;
+    }
+    cudaError_t err = configure_smem(fn, ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes);
+    if (err != cudaSuccess) {
+        write_cuda_err(err_buf, err_len, "configure_smem(fastlog)", err);
+        return -1;
+    }
+    uint16_t none16 = 0xFFFFu;
+    if ((err = upload_device_buf(ld, ld_len, &ctx->d_lc_ld)) != cudaSuccess
+        || (err = upload_device_buf(exp_tab, exp_len, &ctx->d_lc_exp)) != cudaSuccess
+        || (err = upload_device_buf(log_tab, log_len, &ctx->d_lc_log)) != cudaSuccess
+        || (err = upload_device_buf(l_tab, l_len, &ctx->d_lc_l)) != cudaSuccess
+        || (err = upload_device_buf(o3_log_len > 0 ? o3_log : &none16, o3_log_len > 0 ? o3_log_len : 1, &ctx->d_lc_o3)) != cudaSuccess) {
+        write_cuda_err(err_buf, err_len, "LogCDFS table upload", err);
+        return -1;
+    }
+    ctx->fastlog_kernel_ptr = fn;
+    if (ctx->debug) {
+        fprintf(stderr, "GPUDBG kernel=cover_dfs_fastlog_nw%u logc=1 ld_words=%zu m=%zu |L|=%zu (legacy hot tables bypassed)\n",
+            ctx->kernel_nw, ld_len, exp_len, l_len);
+    }
+    return 0;
 }
 
 } // extern "C"

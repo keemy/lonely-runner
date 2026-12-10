@@ -81,6 +81,17 @@ typedef struct {
     id<MTLBuffer> coverer_bits_soa_buf;
     id<MTLBuffer> masks_soa_buf;
     id<MTLBuffer> coverers_soa_buf;
+    // LogCDFS (B1): Hankel log-coordinate fast kernel (prime p only; NULL pipeline => legacy fast).
+    id<MTLLibrary> lib;
+    char *msl_copy;
+    char fastlog_name[64];
+    char fastlog_cache_key[64];
+    id<MTLComputePipelineState> fastlog_pipeline;
+    id<MTLBuffer> lc_ld_buf;
+    id<MTLBuffer> lc_exp_buf;
+    id<MTLBuffer> lc_log_buf;
+    id<MTLBuffer> lc_l_buf;
+    id<MTLBuffer> lc_o3_buf;
     int debug;
     int gpu_util;
     double total_gpu_ms;
@@ -263,7 +274,15 @@ void *lr_metal_init(
 
         NSString *src = [NSString stringWithUTF8String:msl_source];
         MTLCompileOptions *opts = [[MTLCompileOptions alloc] init];
-        opts.preprocessorMacros = @{ @"LR_SELECT_NW": @(kernel_nw) };
+        const char *lc_tp_env = getenv("LR_GPU_LC_TIEPOS");
+        int lc_tiepos = (lc_tp_env != NULL && atoi(lc_tp_env) == 0) ? 0 : 1;
+        const char *lc_wt_env = getenv("LR_GPU_LC_WINTAB");
+        int lc_wintab = (lc_wt_env != NULL && atoi(lc_wt_env) == 0) ? 0 : 1;
+        opts.preprocessorMacros = @{
+            @"LR_SELECT_NW": @(kernel_nw),
+            @"LR_LC_TIEPOS": @(lc_tiepos),
+            @"LR_LC_WINTAB": @(lc_wintab)
+        };
         NSError *err = nil;
         id<MTLLibrary> lib = [device newLibraryWithSource:src options:opts error:&err];
         if (!lib) {
@@ -394,6 +413,11 @@ void *lr_metal_init(
         ctx->coverer_bits_soa_buf = cov_soa_buf;
         ctx->masks_soa_buf = masks_soa_buf;
         ctx->coverers_soa_buf = coverers_soa_buf;
+        ctx->lib = lib;
+        ctx->msl_copy = strdup(msl_source);
+        snprintf(ctx->fastlog_name, sizeof(ctx->fastlog_name), "cover_dfs_fastlog_nw%u", kernel_nw);
+        snprintf(ctx->fastlog_cache_key, sizeof(ctx->fastlog_cache_key), "cover_dfs_fastlog_nw%u_tp%d_wt%d", kernel_nw, lc_tiepos, lc_wintab);
+        ctx->fastlog_pipeline = nil;
         ctx->debug = (getenv("LR_GPU_DEBUG") != NULL) ? 1 : 0;
         ctx->gpu_util = (int)(gpu_util > 100u ? 100u : gpu_util);
         ctx->total_gpu_ms = 0.0;
@@ -509,6 +533,10 @@ int lr_metal_slot_commit(
             && ((params_in->gpu_flags & fast_forbid) == 0u)
             && ((params_in->gpu_flags & fast_req) == fast_req);
         id<MTLComputePipelineState> active_pipe = pick_fast ? ctx->fast_pipeline : ctx->pipeline;
+        // LogCDFS: O4/O5 (bits 128 / 8388608) keep the legacy fast kernel.
+        int pick_log = pick_fast && ctx->fastlog_pipeline != nil
+            && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
+        if (pick_log) active_pipe = ctx->fastlog_pipeline;
         uint32_t sgs_per_tg = pick_fast ? ctx->fast_sgs_per_tg : ctx->sgs_per_tg;
         uint32_t threads_per_tg = sgs_per_tg * 32;
         uint32_t max_sgs = ctx->max_sgs;
@@ -547,6 +575,13 @@ int lr_metal_slot_commit(
         [enc setBuffer:ctx->coverer_bits_soa_buf offset:0 atIndex:15];
         [enc setBuffer:ctx->masks_soa_buf offset:0 atIndex:16];
         [enc setBuffer:ctx->coverers_soa_buf offset:0 atIndex:17];
+        if (pick_log) {
+            [enc setBuffer:ctx->lc_ld_buf offset:0 atIndex:18];
+            [enc setBuffer:ctx->lc_exp_buf offset:0 atIndex:19];
+            [enc setBuffer:ctx->lc_log_buf offset:0 atIndex:20];
+            [enc setBuffer:ctx->lc_l_buf offset:0 atIndex:21];
+            [enc setBuffer:ctx->lc_o3_buf offset:0 atIndex:22];
+        }
 
         MTLSize tg_size = MTLSizeMake(threads_per_tg, 1, 1);
         MTLSize grid_size = MTLSizeMake(num_tgs, 1, 1);
@@ -658,7 +693,76 @@ void lr_metal_destroy(void *ctx_ptr) {
             if (ctx->debug) {
                 fprintf(stderr, "GPUTOTAL gpu_ms=%.2f\n", ctx->total_gpu_ms);
             }
+            if (ctx->msl_copy) free(ctx->msl_copy);
             free(ctx);
         }
+    }
+}
+
+// LogCDFS (B1): upload the discrete-log Hankel tables and build `cover_dfs_fastlog_nw*`.
+// Returns 0 when the log-coordinate fast kernel is armed; non-zero leaves the legacy fast kernel.
+int lr_metal_set_logc(
+    void *ctx_ptr,
+    const uint32_t *ld,
+    size_t ld_len,
+    const uint16_t *exp_tab,
+    size_t exp_len,
+    const uint16_t *log_tab,
+    size_t log_len,
+    const uint16_t *l_tab,
+    size_t l_len,
+    const uint16_t *o3_log,
+    size_t o3_log_len,
+    char *err_buf,
+    size_t err_len
+) {
+    @autoreleasepool {
+        if (!ctx_ptr || !ld || ld_len == 0 || !exp_tab || exp_len == 0 || !log_tab || log_len == 0 || !l_tab || l_len == 0) {
+            write_err(err_buf, err_len, "invalid LogCDFS tables");
+            return -1;
+        }
+        LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
+        if (!ctx->lib || !ctx->msl_copy) {
+            write_err(err_buf, err_len, "Metal library unavailable");
+            return -1;
+        }
+        NSString *lkns = [NSString stringWithUTF8String:ctx->fastlog_name];
+        id<MTLFunction> lfn = [ctx->lib newFunctionWithName:lkns];
+        if (!lfn) {
+            write_err(err_buf, err_len, "cover_dfs_fastlog kernel not found in MSL library");
+            return -1;
+        }
+        NSError *lerr = nil;
+        id<MTLComputePipelineState> lp = build_pipeline_with_cache(ctx->device, lfn, ctx->msl_copy, ctx->fastlog_cache_key, &lerr);
+        if (!lp) {
+            write_err(err_buf, err_len, lerr ? [[lerr localizedDescription] UTF8String] : "fastlog pipeline build error");
+            return -1;
+        }
+        id<MTLDevice> device = ctx->device;
+        uint16_t zero16 = 0xFFFFu;
+        ctx->lc_ld_buf = [device newBufferWithBytes:ld length:ld_len * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        ctx->lc_exp_buf = [device newBufferWithBytes:exp_tab length:exp_len * sizeof(uint16_t) options:MTLResourceStorageModeShared];
+        ctx->lc_log_buf = [device newBufferWithBytes:log_tab length:log_len * sizeof(uint16_t) options:MTLResourceStorageModeShared];
+        ctx->lc_l_buf = [device newBufferWithBytes:l_tab length:l_len * sizeof(uint16_t) options:MTLResourceStorageModeShared];
+        ctx->lc_o3_buf = [device newBufferWithBytes:(o3_log_len > 0 ? o3_log : &zero16)
+                                             length:(o3_log_len > 0 ? o3_log_len : 1) * sizeof(uint16_t)
+                                            options:MTLResourceStorageModeShared];
+        if (!ctx->lc_ld_buf || !ctx->lc_exp_buf || !ctx->lc_log_buf || !ctx->lc_l_buf || !ctx->lc_o3_buf) {
+            write_err(err_buf, err_len, "LogCDFS buffer allocation failed");
+            return -1;
+        }
+        ctx->fastlog_pipeline = lp;
+        if (ctx->debug) {
+            fprintf(
+                stderr,
+                "GPUDBG kernel=%s staticTGMem=%lu logc=1 ld_words=%zu m=%zu |L|=%zu (legacy hot tables bypassed)\n",
+                ctx->fastlog_name,
+                (unsigned long)lp.staticThreadgroupMemoryLength,
+                ld_len,
+                exp_len,
+                l_len
+            );
+        }
+        return 0;
     }
 }

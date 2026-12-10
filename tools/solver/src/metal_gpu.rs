@@ -255,6 +255,155 @@ unsafe extern "C" {
     ) -> c_int;
 
     fn lr_metal_destroy(ctx: *mut c_void);
+
+    fn lr_metal_set_logc(
+        ctx: *mut c_void,
+        ld: *const u32,
+        ld_len: usize,
+        exp_tab: *const u16,
+        exp_len: usize,
+        log_tab: *const u16,
+        log_len: usize,
+        l_tab: *const u16,
+        l_len: usize,
+        o3_log: *const u16,
+        o3_log_len: usize,
+        err_buf: *mut c_char,
+        err_len: usize,
+    ) -> c_int;
+}
+
+/// LogCDFS (B1) host tables: discrete-log Hankel coordinates for prime `p`.
+///
+/// With a generator `g` of `X_p = (Z/p)^* / {±1}` (order `m = half`), speed/time `x ∈ 1..=m` gets
+/// `log(x) ∈ [0, m)`, and speed `v` covers time `t` iff `log v + log t ∈ L (mod m)`. All per-prime
+/// GPU cover tables collapse into one periodic bit-row `ld` plus the sorted list `l`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogcTables {
+    pub g: u32,
+    /// `exp[j] = fold(g^j)` for `j ∈ [0, m)` (raw value in `1..=m`).
+    pub exp: Vec<u16>,
+    /// `log[x]` for `x ∈ 1..=m` (`log[0] = 0`, unused).
+    pub log: Vec<u16>,
+    /// `L = log(B)`, sorted ascending (`|L|` = uniform coverer degree).
+    pub l: Vec<u16>,
+    /// Periodic bit-row: bit `x` = `[(x mod m) ∈ L]`, long enough for any `NW`-word window at
+    /// offset `< 2m + 32`.
+    pub ld: Vec<u32>,
+}
+
+fn fold_u64(x: u64, p: u64) -> u64 {
+    let r = x % p;
+    if r <= p / 2 { r } else { p - r }
+}
+
+/// Builds and fully verifies the LogCDFS tables (`None` if `p` is not prime, the Hankel identity
+/// fails, or the coverer degree is not uniform). `kernel_nw` sizes the `ld` window padding.
+pub fn build_logc_tables(ct: &CoverTables, kernel_nw: usize) -> Option<LogcTables> {
+    let p = ct.p as u64;
+    let m = ct.half;
+    if m < 2 || p != 2 * m as u64 + 1 || !crate::math::is_prime(ct.p) || ct.masks.len() <= m || ct.coverers.len() < m {
+        return None;
+    }
+    // Smallest g whose folded powers enumerate 1..=m exactly once.
+    let mut exp = vec![0u16; m];
+    let mut log = vec![u16::MAX; m + 1];
+    let mut g_found = 0u32;
+    'gsearch: for g in 2..p {
+        for x in log.iter_mut() {
+            *x = u16::MAX;
+        }
+        let mut cur = 1u64;
+        for (j, e) in exp.iter_mut().enumerate() {
+            let f = fold_u64(cur, p) as usize;
+            if f == 0 || log[f] != u16::MAX {
+                continue 'gsearch;
+            }
+            log[f] = j as u16;
+            *e = f as u16;
+            cur = cur * g % p;
+        }
+        g_found = g as u32;
+        break;
+    }
+    if g_found == 0 {
+        return None;
+    }
+    log[0] = 0;
+    let bit = |bs: &BitSet, i: usize| (bs.w[i >> 6] >> (i & 63)) & 1 != 0;
+    // L from speed 1 (log 0): time j covered iff j ∈ L.
+    let mut in_l = vec![false; m];
+    for j in 0..m {
+        in_l[j] = bit(&ct.masks[1], exp[j] as usize - 1);
+    }
+    let l: Vec<u16> = (0..m).filter(|&j| in_l[j]).map(|j| j as u16).collect();
+    if l.is_empty() {
+        return None;
+    }
+    // Exact verification of the Hankel identity on every (speed, time) pair and every coverer list.
+    for v in 1..=m {
+        let lv = log[v] as usize;
+        for t in 0..m {
+            let lt = log[t + 1] as usize;
+            if bit(&ct.masks[v], t) != in_l[(lv + lt) % m] {
+                return None;
+            }
+        }
+    }
+    for t in 0..m {
+        let lt = log[t + 1] as usize;
+        if ct.coverers[t].len() != l.len() {
+            return None;
+        }
+        for &v in &ct.coverers[t] {
+            let v = v as usize;
+            if v == 0 || v > m || !in_l[(log[v] as usize + lt) % m] {
+                return None;
+            }
+        }
+    }
+    let ld_bits = 2 * m + 32 * kernel_nw.max(1) + 128;
+    let ld_words = ld_bits.div_ceil(32);
+    let mut ld = vec![0u32; ld_words];
+    for x in 0..ld_words * 32 {
+        if in_l[x % m] {
+            ld[x >> 5] |= 1u32 << (x & 31);
+        }
+    }
+    Some(LogcTables { g: g_found, exp, log, l, ld })
+}
+
+/// `log(fold(r))` for each O3 multiplier (`0xFFFF` if `r ≡ 0 mod p`): `[log rfwd..., log rinv...]`.
+pub fn logc_o3_table(lt: &LogcTables, p: u32, o3_rfwd: &[u16], o3_rinv: &[u16]) -> Vec<u16> {
+    let map = |r: u16| -> u16 {
+        let f = fold_u64(r as u64, p as u64) as usize;
+        if f == 0 || f >= lt.log.len() { 0xFFFF } else { lt.log[f] }
+    };
+    o3_rfwd.iter().map(|&r| map(r)).chain(o3_rinv.iter().map(|&r| map(r))).collect()
+}
+
+/// `LR_GPU_LOGC=0` disables the LogCDFS fast kernel (default on for prime `p`).
+pub fn logc_enabled_env() -> bool {
+    std::env::var("LR_GPU_LOGC").map(|v| v.trim() != "0").unwrap_or(true)
+}
+
+/// `LR_GPU_LC_WINTAB=0` uploads the packed bit-row (funnel-shift windows) instead of the default
+/// sliding-window table. Must agree with the bridge's `LR_LC_WINTAB` macro (same env var).
+pub fn logc_wintab_env() -> bool {
+    std::env::var("LR_GPU_LC_WINTAB").map(|v| v.trim() != "0").unwrap_or(true)
+}
+
+/// Sliding-window table `T[o]` = bits `[o, o + 32)` of the periodic row (one word per bit offset).
+pub fn logc_window_table(ld: &[u32]) -> Vec<u32> {
+    let n_off = (ld.len().saturating_sub(1)) * 32;
+    (0..n_off)
+        .map(|o| {
+            let q = o >> 5;
+            let s = (o & 31) as u32;
+            let lo = ld[q] as u64 | ((ld[q + 1] as u64) << 32);
+            (lo >> s) as u32
+        })
+        .collect()
 }
 
 pub struct MetalDfsContext {
@@ -272,6 +421,8 @@ pub struct MetalDfsContext {
     pub num_rho: u32,
     pub max_cov_deg: u32,
     pub cov_uniform_deg: u32,
+    /// LogCDFS fast kernel armed (prime `p`, Hankel verified, `LR_GPU_LOGC != 0`).
+    pub logc: bool,
 }
 
 // Objective-C Metal objects and slot mutexes inside LrMetalCtx are thread-safe.
@@ -331,12 +482,23 @@ fn bitset_to_u32_20(bs: &BitSet) -> [u32; ITEM_WORDS] {
 }
 
 pub fn select_kernel_nw(half: usize, cov_nw32: u32) -> usize {
+    let mut natural = 20;
     for &nw in &[4usize, 5, 7, 8, 10, 12, 14, 16, 20] {
         if cov_nw32 <= nw as u32 && half < 32 * nw {
-            return nw;
+            natural = nw;
+            break;
         }
     }
-    20
+    // B2 gate instrument: `LR_GPU_FORCE_NW=K` runs the same tree with a wider kernel (K >= natural)
+    // to measure the NW-proportional share of GPU time (an upper bound on U-compression gains).
+    if let Some(forced) = std::env::var("LR_GPU_FORCE_NW").ok().and_then(|v| v.trim().parse::<usize>().ok()) {
+        for &nw in &[4usize, 5, 7, 8, 10, 12, 14, 16, 20] {
+            if nw >= natural && nw >= forced {
+                return nw;
+            }
+        }
+    }
+    natural
 }
 
 impl MetalDfsContext {
@@ -494,6 +656,38 @@ impl MetalDfsContext {
             let device_name = unsafe { CStr::from_ptr(dev_buf.as_ptr()) }
                 .to_string_lossy()
                 .into_owned();
+            let mut logc = false;
+            if logc_enabled_env() && cov_uniform_deg == 1 {
+                if let Some(lt) = build_logc_tables(ct, kernel_nw) {
+                    if lt.l.len() == max_cov_deg {
+                        let o3_log = logc_o3_table(&lt, ct.p, o3_rfwd, o3_rinv);
+                        let ld_up = if logc_wintab_env() { logc_window_table(&lt.ld) } else { lt.ld.clone() };
+                        let mut lerr = [0 as c_char; 512];
+                        let rc = unsafe {
+                            lr_metal_set_logc(
+                                raw,
+                                ld_up.as_ptr(),
+                                ld_up.len(),
+                                lt.exp.as_ptr(),
+                                lt.exp.len(),
+                                lt.log.as_ptr(),
+                                lt.log.len(),
+                                lt.l.as_ptr(),
+                                lt.l.len(),
+                                o3_log.as_ptr(),
+                                o3_log.len(),
+                                lerr.as_mut_ptr(),
+                                lerr.len(),
+                            )
+                        };
+                        logc = rc == 0;
+                        if !logc && std::env::var("LR_GPU_DEBUG").is_ok() {
+                            let msg = unsafe { CStr::from_ptr(lerr.as_ptr()) }.to_string_lossy().into_owned();
+                            eprintln!("GPUDBG logc disabled: {msg}");
+                        }
+                    }
+                }
+            }
             Ok(Self {
                 raw,
                 device_name,
@@ -509,6 +703,7 @@ impl MetalDfsContext {
                 num_rho: num_rho as u32,
                 max_cov_deg: max_cov_deg as u32,
                 cov_uniform_deg,
+                logc,
             })
         }
     }
@@ -882,5 +1077,89 @@ impl MetalDfsContext {
             DEFAULT_MAX_LEAVES,
             max_ov,
         )
+    }
+}
+
+#[cfg(test)]
+mod logc_tests {
+    use super::*;
+
+    fn bit(bs: &BitSet, i: usize) -> bool {
+        (bs.w[i >> 6] >> (i & 63)) & 1 != 0
+    }
+
+    /// LogCDFS host tables reproduce every legacy GPU table exactly (masks, coverer_bits,
+    /// coverer lists) through the kernel's own window / coverer formulas, for all kernel widths.
+    #[test]
+    fn logc_tables_reproduce_legacy_cover_tables() {
+        for &(n, p) in &[(11usize, 163u32), (13, 139), (17, 661), (19, 887), (20, 1049)] {
+            let ct = CoverTables::new(n, p);
+            let m = ct.half;
+            let cov_nw32 = ((m + 1 + 31) / 32).max(1) as u32;
+            let knw = select_kernel_nw(m, cov_nw32);
+            let lt = build_logc_tables(&ct, knw).expect("prime p must give LogCDFS tables");
+            assert_eq!(lt.exp.len(), m);
+            assert_eq!(lt.l.len(), ct.coverers[0].len());
+            let tab = logc_window_table(&lt.ld);
+            let win = |a: usize, w: usize| -> u32 { tab[a + m - 1 + 32 * w] };
+            let exp = |x: usize| lt.exp[x] as usize;
+            // masks(v) at speed position sp = log(v)+1, time position j = log(t+1).
+            for sp in 1..=m {
+                let v = exp(sp - 1);
+                for j in 0..m {
+                    let t = exp(j) - 1;
+                    let got = (win(sp, j >> 5) >> (j & 31)) & 1 != 0;
+                    assert_eq!(got, bit(&ct.masks[v], t), "p={p} masks v={v} t={t}");
+                }
+            }
+            // coverer_bits(t) as a speed bitset, and the coverer list formula.
+            for j in 0..m {
+                let t = exp(j) - 1;
+                for sp in 1..=m {
+                    let v = exp(sp - 1);
+                    let got = (win(j, sp >> 5) >> (sp & 31)) & 1 != 0;
+                    assert_eq!(got, bit(&ct.coverer_bits[t], v), "p={p} coverer_bits t={t} v={v}");
+                }
+                let mut via_l: Vec<u16> = lt
+                    .l
+                    .iter()
+                    .map(|&l| {
+                        let x = (l as usize + m - j) % m;
+                        exp(x) as u16
+                    })
+                    .collect();
+                via_l.sort_unstable();
+                let mut legacy = ct.coverers[t].clone();
+                legacy.sort_unstable();
+                assert_eq!(via_l, legacy, "p={p} coverers t={t}");
+            }
+            // Window table must cover the largest offset the kernel can request.
+            assert!(2 * m - 1 + 32 * (knw - 1) < tab.len());
+        }
+    }
+
+    #[test]
+    fn logc_tables_reject_composite_moduli() {
+        for &(n, q) in &[(11usize, 121u32), (12, 125), (11, 169)] {
+            let ct = CoverTables::new(n, q);
+            assert!(build_logc_tables(&ct, 20).is_none(), "q={q} must keep the legacy kernel");
+        }
+    }
+
+    #[test]
+    fn logc_o3_table_matches_modular_products() {
+        let ct = CoverTables::new(17, 661);
+        let lt = build_logc_tables(&ct, 12).unwrap();
+        let m = ct.half;
+        let rf: Vec<u16> = ct.coverers[5].clone();
+        let ri: Vec<u16> = rf.iter().map(|&r| crate::math::mod_inv(r as u32, 661).unwrap() as u16).collect();
+        let o3 = logc_o3_table(&lt, 661, &rf, &ri);
+        for (idx, &r) in rf.iter().enumerate() {
+            for v in 1..=m {
+                let prod = fold_u64(v as u64 * r as u64, 661) as usize;
+                let lpos = (lt.log[v] as usize + o3[idx] as usize) % m;
+                assert_eq!(lt.exp[lpos] as usize, prod);
+            }
+        }
     }
 }
