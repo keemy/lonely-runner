@@ -1241,15 +1241,432 @@ def emit_k20_certs_file(
     }
 
 
+def clause_lits_to_bitmask(lits: Sequence[int]) -> int:
+    m = 0
+    for l in lits:
+        m |= 1 << l
+    return m
+
+
+def format_bit_trie8_expr(node: Optional[dict]) -> str:
+    if node is None:
+        return ".empty"
+    v_str = "none" if node["v"] is None else f"(some {hex(node['v'])})"
+    kids = " ".join(
+        ".empty" if ch is None else f"({format_bit_trie8_expr(ch)})"
+        for ch in node["c"]
+    )
+    return f".node {v_str} {kids}"
+
+
+def emit_bit_trie8_defs(prefix: str, masks: Sequence[int]) -> Tuple[List[str], str]:
+    root = build_trie8_dict(masks)  # type: ignore[arg-type]
+    lines: List[str] = []
+    n = len(masks)
+    if n <= 4000:
+        child_names = []
+        for i in range(8):
+            ch = root["c"][i]
+            if ch is None:
+                child_names.append(".empty")
+            else:
+                nm = f"{prefix}_t{i}"
+                lines.append(f"private noncomputable def {nm} : Trie8 ℕ := {format_bit_trie8_expr(ch)}")
+                child_names.append(nm)
+        v_str = "none" if root["v"] is None else f"(some {hex(root['v'])})"
+        lines.append(
+            f"private noncomputable def {prefix} : Trie8 ℕ := .node {v_str} " + " ".join(child_names)
+        )
+    else:
+        lvl1_names = []
+        for i in range(8):
+            ch1 = root["c"][i]
+            if ch1 is None:
+                lvl1_names.append(".empty")
+                continue
+            lvl2_names = []
+            for j in range(8):
+                ch2 = ch1["c"][j]
+                if ch2 is None:
+                    lvl2_names.append(".empty")
+                else:
+                    nm = f"{prefix}_t{i}_{j}"
+                    lines.append(f"private noncomputable def {nm} : Trie8 ℕ := {format_bit_trie8_expr(ch2)}")
+                    lvl2_names.append(nm)
+            v1 = "none" if ch1["v"] is None else f"(some {hex(ch1['v'])})"
+            nm1 = f"{prefix}_t{i}"
+            lines.append(f"private noncomputable def {nm1} : Trie8 ℕ := .node {v1} " + " ".join(lvl2_names))
+            lvl1_names.append(nm1)
+        v0 = "none" if root["v"] is None else f"(some {hex(root['v'])})"
+        lines.append(
+            f"private noncomputable def {prefix} : Trie8 ℕ := .node {v0} " + " ".join(lvl1_names)
+        )
+    return lines, prefix
+
+
+def emit_bit_rup_branch_lean(
+    prefix: str,
+    db_clauses: Sequence[List[int]],
+    used_boxes: Sequence[Tuple[int, int, int, int, int, int]],
+    step_hints: Sequence[List[int]],
+    n_struct: int,
+    box_entry_idx: Dict[Tuple[int, int, int, int, int], int],
+    chunk_size: int = 2500,
+) -> Tuple[List[str], int, int, int, List[Tuple[str, int, int]]]:
+    lines: List[str] = []
+    db_masks = [clause_lits_to_bitmask(cl) for cl in db_clauses]
+    db_lines, db_name = emit_bit_trie8_defs(f"db_{prefix}", db_masks)
+    lines.extend(db_lines)
+    box_refs = [
+        f"({box_entry_idx[(a, ad, b, bd, s)]},{k})"
+        for (a, ad, b, bd, s, k) in used_boxes
+    ]
+    lines.append(f"private noncomputable def boxes_{prefix} : List (ℕ × ℕ) := [" + ",".join(box_refs) + "]")
+
+    n_orig = n_struct + len(used_boxes)
+    n_total = len(db_masks)
+    empty_id = n_total - 1
+    assert db_masks[empty_id] == 0, f"Last bit-clause not empty for {prefix}!"
+
+    chunks_meta: List[Tuple[str, int, int]] = []
+    cur = n_orig
+    c_idx = 0
+    for pos in range(0, len(step_hints), chunk_size):
+        sub = step_hints[pos : pos + chunk_size]
+        h_name = f"hints_{prefix}_c{c_idx}"
+        if len(sub) <= 80:
+            inner = ",".join("[" + ",".join(map(str, h)) + "]" for h in sub)
+            lines.append(f"private noncomputable def {h_name} : List (List ℕ) := [{inner}]")
+        else:
+            sub_names = []
+            for s_idx, sp in enumerate(range(0, len(sub), 80)):
+                ssub = sub[sp : sp + 80]
+                snm = f"{h_name}_s{s_idx}"
+                inner = ",".join("[" + ",".join(map(str, h)) + "]" for h in ssub)
+                lines.append(f"private noncomputable def {snm} : List (List ℕ) := [{inner}]")
+                sub_names.append(snm)
+            lines.append(f"private noncomputable def {h_name} : List (List ℕ) := [{', '.join(sub_names)}].flatten")
+        thm_name = f"steps_{prefix}_c{c_idx}_valid"
+        lines.append(
+            f"private theorem {thm_name} : checkBitRUPRange {db_name} {cur} {h_name} = true := by decide +kernel"
+        )
+        chunks_meta.append((h_name, cur, cur + len(sub)))
+        cur += len(sub)
+        c_idx += 1
+    assert cur == n_total
+    return lines, n_orig, n_total, empty_id, chunks_meta
+
+
+def emit_k20_d5_file(
+    rup_bin: str,
+    d5_moduli: Sequence[int],
+    out_path: Path,
+    seeds: Sequence[int] = tuple(range(1, 13)),
+    include_k21_2011_e6: bool = True,
+) -> Dict[str, object]:
+    """Update §3 of `LonelyRunner/Sieve/ConcreteQCertsK20D5.lean` with bit-packed `BitRUP`
+    + shared `IndexedD5Box` pure-kernel `d = 5` & full `HasLR` closures for every modulus
+    in `d5_moduli`, plus the exact global-minimum `k = 21, d = 7` `BadAllS_0` `e_6` refutation
+    at `Q = 2011 < 2200`."""
+    ivs20 = sq0.get_intervals_base(19, list(range(1, 20)))
+    base20 = list(range(1, 20))
+    sched = compute_k20_schedule(ivs20)
+    k20_d4_moduli = sorted({Q for (_p, _L, Q) in sched})
+    k20_d4_set = set(k20_d4_moduli)
+
+    moduli = list(dict.fromkeys(d5_moduli))
+    for Q in moduli:
+        assert Q % 5 != 0, f"Expected 5 ∤ Q for 2-branch d=5 emitter, got Q={Q}"
+        assert Q != 696, "Q=696 is already materialized in ConcreteQCertsK20.lean"
+
+    extra_d4 = [Q for Q in moduli if Q not in k20_d4_set]
+    scA = build_struct_zero0_dimacs(19, 5)
+
+    def build_one(Q: int):
+        t_q = time.time()
+        d4_tr = None
+        d4_z0 = (Q % 2 == 0)
+        d4_nodes = 0
+        if Q not in k20_d4_set:
+            r4 = make_concrete_rules(19, base20, 4, Q, ivs20, alls0=False)
+            init4 = [1 if (d4_z0 and i == 0) else 15 for i in range(19)]
+            d4_tr, d4_nodes = build_mask_tree_from_rules(19, base20, 4, r4, init4, node_limit=15000)
+            assert d4_tr is not None and verify_mask_tree_exact(d4_tr, 19, base20, 4, Q, init4, alls0=False)
+        qinv, scB = build_struct_branch_b_dimacs(19, base20, 5, Q)
+        bt, bc = build_concrete_box_list(19, base20, 5, Q, ivs20, alls0=False)
+        ubA, dbA, hintsA = run_cdcl_rup_trimmed(rup_bin, 95, scA, bt, bc, seeds=seeds, timeout_s=30.0)
+        ubB, dbB, hintsB = run_cdcl_rup_trimmed(rup_bin, 95, scB, bt, bc, seeds=seeds, timeout_s=30.0)
+        return (Q, qinv, d4_tr, d4_z0, d4_nodes, len(scA), len(scB), ubA, dbA, hintsA, ubB, dbB, hintsB, time.time() - t_q)
+
+    t0 = time.time()
+    print(f"Building {len(moduli)} k=20 d=5 BitRUP certs (seeds={list(seeds)})...", flush=True)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(build_one, moduli))
+    tot_steps = sum(len(r[9]) + len(r[12]) for r in results)
+    print(f"Built {len(results)} d=5 certs ({tot_steps:,} total RUP steps) in {time.time() - t0:.2f}s", flush=True)
+
+    # Deduplicate all (aNum, aDen, bNum, bDen, s) boxes across all moduli into one shared Trie8 IndexedD5Box
+    box_key_set = set()
+    for r in results:
+        for (a, ad, b, bd, s, _k) in r[7]:
+            box_key_set.add((a, ad, b, bd, s))
+        for (a, ad, b, bd, s, _k) in r[10]:
+            box_key_set.add((a, ad, b, bd, s))
+    unique_box_keys = sorted(box_key_set)
+    box_entry_idx = {k: idx for idx, k in enumerate(unique_box_keys)}
+
+    def compute_d5_clause_mask(an: int, ad: int, s: int) -> int:
+        mask = 0
+        for i in range(19):
+            ci = 20 * (i + 1)
+            Ai = (ci * an) // ad
+            step = s * 4
+            for r in range(5):
+                rem = (Ai + step * r) % 20
+                if rem == 0 or rem == 19:
+                    mask |= 1 << (2 * (i * 5 + r))
+        return mask
+
+    box_entries = [
+        (an, ad, bn, bd, s, compute_d5_clause_mask(an, ad, s))
+        for (an, ad, bn, bd, s) in unique_box_keys
+    ]
+    print(f"  Deduplicated {len(box_entries)} distinct d=5 IndexedD5Box entries", flush=True)
+
+    def build_d5_entry_trie(items):
+        root = {"v": None, "c": [None] * 8}
+        for idx, e in enumerate(items):
+            cur = root
+            k = idx
+            while k != 0:
+                rem = k & 7
+                if cur["c"][rem] is None:
+                    cur["c"][rem] = {"v": None, "c": [None] * 8}
+                cur = cur["c"][rem]
+                k >>= 3
+            cur["v"] = e
+        return root
+
+    def fmt_d5_entry(e) -> str:
+        return f"⟨{e[0]},{e[1]},{e[2]},{e[3]},{e[4]},{hex(e[5])}⟩"
+
+    def fmt_d5_trie(node) -> str:
+        if node is None:
+            return ".empty"
+        v_str = "none" if node["v"] is None else f"(some {fmt_d5_entry(node['v'])})"
+        kids = " ".join(".empty" if ch is None else f"({fmt_d5_trie(ch)})" for ch in node["c"])
+        return f".node {v_str} {kids}"
+
+    lines: List[str] = []
+    lines.append("/-! ### §3  Generated Concrete-`Q` `k = 20, d = 5` & Full `HasLR` Certificates -/")
+    lines.append("")
+
+    # Shared IndexedD5Box trie
+    eroot = build_d5_entry_trie(box_entries)
+    child_names = []
+    child_valids = []
+    for i in range(8):
+        ch = eroot["c"][i]
+        if ch is None:
+            child_names.append(".empty")
+        else:
+            nm = f"k20D5BoxTrie_t{i}"
+            lines.append(f"private noncomputable def {nm} : Trie8 IndexedD5Box := {fmt_d5_trie(ch)}")
+            lines.append(
+                f"private theorem {nm}_valid : checkIndexedD5BoxTrie 19 (stdBase 19) 5 {nm} = true := by decide +kernel"
+            )
+            child_names.append(nm)
+            child_valids.append(f"{nm}_valid")
+    v0_str = "none" if eroot["v"] is None else f"(some {fmt_d5_entry(eroot['v'])})"
+    lines.append(f"private noncomputable def k20D5BoxTrie : Trie8 IndexedD5Box := .node {v0_str} " + " ".join(child_names))
+    lines.append("private theorem k20D5BoxTrie_valid : checkIndexedD5BoxTrie 19 (stdBase 19) 5 k20D5BoxTrie = true := by")
+    lines.append("  unfold k20D5BoxTrie checkIndexedD5BoxTrie")
+    lines.append(f"  simp only [{', '.join(child_valids)}, Bool.and_true]")
+    lines.append("  decide +kernel")
+    lines.append("")
+
+    # Precomputed literal structural bit-clause lists (verified ONCE instead of recomputing per modulus)
+    scA_masks = [clause_lits_to_bitmask(dimacs_to_lean_lits(cl)) for cl in scA]
+    lines.append(f"private noncomputable def structBitA_19_5_lit : List ℕ := [{','.join(hex(m) for m in scA_masks)}]")
+    lines.append("private theorem structBitA_19_5_eq : (structClausesZero0 19 5).map bitClauseOfList = structBitA_19_5_lit := by decide +kernel")
+    lines.append(f"private theorem structBitA_19_5_len : {len(scA)} = (structClausesZero0 19 5).length := by decide +kernel")
+    used_qinvs = sorted({r[1] for r in results})
+    for qi in used_qinvs:
+        # Find any Q with this qInv to build matching scB
+        q_rep = next(r[0] for r in results if r[1] == qi)
+        _, scB_rep = build_struct_branch_b_dimacs(19, base20, 5, q_rep)
+        scB_masks = [clause_lits_to_bitmask(dimacs_to_lean_lits(cl)) for cl in scB_rep]
+        lines.append(f"private noncomputable def structBitB_19_5_q{qi}_lit : List ℕ := [{','.join(hex(m) for m in scB_masks)}]")
+        lines.append(
+            f"private theorem structBitB_19_5_q{qi}_eq : (structClausesBranchB 19 (stdBase 19) 5 {qi}).map bitClauseOfList = structBitB_19_5_q{qi}_lit := by decide +kernel"
+        )
+        lines.append(
+            f"private theorem structBitB_19_5_q{qi}_len : {len(scB_rep)} = (structClausesBranchB 19 (stdBase 19) 5 {qi}).length := by decide +kernel"
+        )
+    lines.append("")
+
+    d5_stats = []
+    for (Q, qinv, d4_tr, d4_z0, d4_nodes, n_scA, n_scB, ubA, dbA, hintsA, ubB, dbB, hintsB, dt) in results:
+        print(f"  Q={Q:4d}: d4_extra={d4_nodes:3d} | A={len(hintsA):5d} ({len(ubA):3d}b) B={len(hintsB):5d} ({len(ubB):3d}b) tot={len(hintsA)+len(hintsB):5d} ({dt:.2f}s)", flush=True)
+        d5_stats.append({
+            "Q": Q, "d4_extra_nodes": d4_nodes,
+            "boxesA": len(ubA), "stepsA": len(hintsA),
+            "boxesB": len(ubB), "stepsB": len(hintsB),
+            "total_steps": len(hintsA) + len(hintsB),
+        })
+        if d4_tr is not None:
+            tname = f"maskTree_19_4_{Q}"
+            lines.append(f"/-- Concrete-`Q` `d = 4` `ConcreteMaskTree` for `k = 20, Q = {Q}` ({d4_nodes} nodes). -/")
+            lines.append(f"private noncomputable def {tname} : ConcreteMaskTree 19 := {d4_tr.to_concrete_lean()}")
+            lines.append("")
+            lines.append(f"/-- Pure-kernel `k = 20, d = 4` closure at pure-dyadic concrete `Q = {Q}`. -/")
+            lines.append(f"theorem diagLift_19_4_{Q} {{m : Fin 19 → ℤ}} (hm : WitnessFreeLift 19 {Q} 4 m) :")
+            lines.append("    DiagLift 19 4 m :=")
+            if d4_z0:
+                lines.append("  diagLift_of_checkZero0ConcreteMaskTree_d4_even (by decide) (by decide : 4 ∣ 20)")
+                lines.append(f"    (by decide) (by decide : 2 ∣ {Q})")
+                lines.append(f"    (by decide +kernel : checkZero0ConcreteMaskTree 19 4 {Q} {tname} = true) hm")
+            else:
+                lines.append("  diagLift_of_checkConcreteMaskTree (by decide : 4 ∣ 20) (by decide)")
+                lines.append(f"    (by decide +kernel : checkConcreteMaskTree 19 4 {Q} {tname} = true) hm")
+            lines.append("")
+
+        pfxA = f"K19_d5_{Q}_A"
+        pfxB = f"K19_d5_{Q}_B"
+        lA, nOA, nTA, empA, cmA = emit_bit_rup_branch_lean(pfxA, dbA, ubA, hintsA, n_scA, box_entry_idx, chunk_size=2500)
+        lB, nOB, nTB, empB, cmB = emit_bit_rup_branch_lean(pfxB, dbB, ubB, hintsB, n_scB, box_entry_idx, chunk_size=2500)
+        lines.extend(lA)
+        lines.append(f"private theorem struct_{pfxA}_valid : checkBitStructMatch db_{pfxA} 0 structBitA_19_5_lit = true := by decide +kernel")
+        lines.append(f"private theorem boxes_{pfxA}_valid : checkBitBoxesMatch 5 {Q} k20D5BoxTrie db_{pfxA} {n_scA} boxes_{pfxA} = true := by decide +kernel")
+        lines.extend(lB)
+        lines.append(f"private theorem struct_{pfxB}_valid : checkBitStructMatch db_{pfxB} 0 structBitB_19_5_q{qinv}_lit = true := by decide +kernel")
+        lines.append(f"private theorem boxes_{pfxB}_valid : checkBitBoxesMatch 5 {Q} k20D5BoxTrie db_{pfxB} {n_scB} boxes_{pfxB} = true := by decide +kernel")
+        lines.append("")
+        lines.append(f"/-- Pure-kernel `k = 20, d = 5` closure at concrete `Q = {Q}` (2-branch `BitRUP`, `{len(hintsA)}+{len(hintsB)}` steps). -/")
+        lines.append(f"theorem diagLift_19_5_{Q} {{m : Fin 19 → ℤ}} (hm : WitnessFreeLift 19 {Q} 5 m) :")
+        lines.append("    DiagLift 19 5 m :=")
+        lines.append(f"  diagLift_of_bitRUP_branches (qInv := {qinv})")
+        lines.append(f"    (nStructA := {n_scA}) (nOrigA := {nOA}) (nTotalA := {nTA}) (emptyIdA := {empA})")
+        lines.append(f"    (nStructB := {n_scB}) (nOrigB := {nOB}) (nTotalB := {nTB}) (emptyIdB := {empB})")
+        lines.append("    (by decide) (by decide : Nat.Prime 5) (by decide : 5 ∣ 20) (by decide) (by decide)")
+        lines.append("    k20D5BoxTrie_valid")
+        lines.append(f"    (structBitA_19_5_eq.symm ▸ struct_{pfxA}_valid) structBitA_19_5_len boxes_{pfxA}_valid (by decide +kernel)")
+        lines.append("    (fun m₀ h => by")
+        for idx_c, (hnm, _c0, c1) in enumerate(cmA):
+            lines.append(f"      have h := checkBitRUPRange_step (next := {c1}) {hnm} h steps_{pfxA}_c{idx_c}_valid (by decide +kernel)")
+        lines.append("      exact h)")
+        lines.append("    (by decide) (by decide +kernel)")
+        lines.append(f"    (by decide) (structBitB_19_5_q{qinv}_eq.symm ▸ struct_{pfxB}_valid) structBitB_19_5_q{qinv}_len boxes_{pfxB}_valid (by decide +kernel)")
+        lines.append("    (fun m₀ h => by")
+        for idx_c, (hnm, _c0, c1) in enumerate(cmB):
+            lines.append(f"      have h := checkBitRUPRange_step (next := {c1}) {hnm} h steps_{pfxB}_c{idx_c}_valid (by decide +kernel)")
+        lines.append("      exact h)")
+        lines.append("    (by decide) (by decide +kernel) hm")
+        lines.append("")
+        lines.append(f"/-- Full unconditional `k = 20` tight-orbit theorem `HypTightH 19 {Q}` (concrete `Q = {Q}`, pure kernel). -/")
+        lines.append(f"theorem hypTightH_19_{Q} : HypTightH 19 {Q} :=")
+        lines.append("  hypTightH_19_of_d4_d5")
+        if Q == 254:
+            lines.append("    (fun _ hm => diagLift_19_4_254 hm)")
+        elif d4_tr is not None:
+            lines.append(f"    (fun _ hm => diagLift_19_4_{Q} hm)")
+        else:
+            lines.append(f"    (fun _ hm => diagLift_19_4_of_mem_concreteModuli (by decide : {Q} ∈ k20ConcreteD4Moduli) hm)")
+        lines.append(f"    (fun _ hm => diagLift_19_5_{Q} hm)")
+        lines.append("")
+        lines.append(f"/-- Every primitive tight lift of `k = 20` modulo `Q = {Q}` satisfies `HasLR v`. -/")
+        lines.append(f"theorem hasLR_tightLift19_{Q} {{v : Fin 19 → ℕ}} (hgcd : speedGcd v = 1)")
+        lines.append(f"    (hlift : IsTightLift 19 {Q} (fun i => (v i : ℤ))) : HasLR v :=")
+        lines.append(f"  tight_lift_hasLR_of_H_nat hypTightH_19_{Q} hgcd hlift")
+        lines.append("")
+
+    all_full_qs = sorted(moduli + [696])
+    lines.append("/-- All `k = 20` concrete-`Q` moduli with full pure-kernel `HypTightH 19 Q` & `HasLR` closures")
+    lines.append("(combining `ConcreteQCertsK20` and `ConcreteQCertsK20D5`). -/")
+    lines.append(f"def k20ConcreteFullModuli : List ℕ := [{', '.join(str(q) for q in all_full_qs)}]")
+    lines.append("")
+    lines.append("/-- **Unified `k = 20` Full Concrete-`Q` Closure:** for every `Q ∈ k20ConcreteFullModuli`,")
+    lines.append("both `d = 4` and `d = 5` hold unconditionally, yielding `HypTightH 19 Q`. -/")
+    lines.append("theorem hypTightH_19_of_mem_fullModuli {Q : ℕ} (hQ : Q ∈ k20ConcreteFullModuli) :")
+    lines.append("    HypTightH 19 Q := by")
+    lines.append("  simp only [k20ConcreteFullModuli, List.mem_cons, List.not_mem_nil, or_false] at hQ")
+    pat = " | ".join(["rfl"] * len(all_full_qs))
+    lines.append(f"  rcases hQ with {pat}")
+    for Q in all_full_qs:
+        lines.append(f"  · exact hypTightH_19_{Q}")
+    lines.append("")
+    lines.append("/-- **Unified `k = 20` Divisibility-Lifted `HasLR` Closure:** if any certified concrete modulus")
+    lines.append("`Q₁ ∈ k20ConcreteFullModuli` divides `Q₂`, every primitive tight lift mod `Q₂` satisfies `HasLR`. -/")
+    lines.append("theorem hasLR_tightLift19_of_dvd_mem_fullModuli {Q₁ Q₂ : ℕ}")
+    lines.append("    (hQ₁ : Q₁ ∈ k20ConcreteFullModuli) (hdvd : Q₁ ∣ Q₂)")
+    lines.append("    {v : Fin 19 → ℕ} (hgcd : speedGcd v = 1)")
+    lines.append("    (hlift : IsTightLift 19 Q₂ (fun i => (v i : ℤ))) : HasLR v :=")
+    lines.append("  hasLR_tightLift_of_dvd hdvd (hypTightH_19_of_mem_fullModuli hQ₁) hgcd hlift")
+    lines.append("")
+
+    if include_k21_2011_e6:
+        ivs21 = sq0.get_intervals_base(20, list(range(1, 21)))
+        base21 = list(range(1, 21))
+        e6_2011 = None
+        for a, b, _, A in ivs21:
+            an, ad, bn, bd = a.numerator, a.denominator, b.numerator, b.denominator
+            if check_alls0_box_exact(20, base21, 2011, 7, an, ad, bn, bd):
+                for s in range(1, 7):
+                    if all(((A[i] + (s * 3 if i == 6 else 0)) % 21) not in (0, 20) for i in range(20)):
+                        e6_2011 = (an, ad, bn, bd, s)
+                        break
+            if e6_2011 is not None:
+                break
+        assert e6_2011 is not None
+        lines.append("/-- `BadAllS₀` (`S_2011^*`) box killing `e₆` for `k = 21, d = 7` at exact global minimum `Q = 2011 < 2200 < 2311`. -/")
+        lines.append(f"def e6KillBox_20_7_2011_badAllS0 : BoxNat := ({e6_2011[0]}, {e6_2011[1]}, {e6_2011[2]}, {e6_2011[3]}, {e6_2011[4]})")
+        lines.append("")
+        lines.append("/-- Pure-kernel proof that `Q = 2011` (prime, `3.55×` below old `7141` and `300` below `2311`)")
+        lines.append("refutes the 1-sparse `e₆` obstruction under `BadAllS₀` (`k = 21, d = 7`). -/")
+        lines.append("theorem not_badAllS0_20_7_2011_e6 :")
+        lines.append("    ¬ BadAllS0 20 2011 7 (fun i => if i.1 = 6 then 1 else 0) := by")
+        lines.append("  intro hm")
+        lines.append("  have hbox : checkAllS0BoxQ 20 2011 7 e6KillBox_20_7_2011_badAllS0 = true := by decide +kernel")
+        lines.append("  obtain ⟨i, hi⟩ := badAllS0BoxQBase_hit hm hbox")
+        lines.append("  dsimp only [e6KillBox_20_7_2011_badAllS0] at hi")
+        lines.append("  clear hm hbox")
+        lines.append("  fin_cases i <;> revert hi <;> decide +kernel")
+        lines.append("")
+
+    lines.append("end LonelyRunner.CompositeTight")
+    lines.append("")
+
+    # Replace §3 cleanly in ConcreteQCertsK20D5.lean while preserving §1-§2 BitRUP engine
+    txt = out_path.read_text()
+    marker = "/-! ### §3  Generated Concrete-`Q` `k = 20, d = 5` & Full `HasLR` Certificates -/"
+    assert marker in txt, f"Missing §3 marker in {out_path}"
+    new_txt = txt[: txt.index(marker)].rstrip() + "\n\n" + "\n".join(lines)
+    out_path.write_text(new_txt)
+    print(f"Wrote {out_path} ({out_path.stat().st_size:,} bytes)", flush=True)
+    return {
+        "moduli": moduli,
+        "extra_d4_moduli": extra_d4,
+        "dedup_boxes": len(box_entries),
+        "total_steps": tot_steps,
+        "d5_stats": d5_stats,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Emit concrete-Q & BadAllS_0 pure-kernel Lean 4 certs.")
     parser.add_argument("--rup-bin", default=DEFAULT_RUP_BIN, help="Path to cdcl_rup binary")
     parser.add_argument("--emit-flagships", action="store_true", help="Append §7 flagship certs to CompositeTightConcreteQ.lean")
     parser.add_argument("--emit-k20-certs", action="store_true", help="Generate LonelyRunner/Sieve/ConcreteQCertsK20.lean")
+    parser.add_argument("--emit-k20-d5", action="store_true", help="Generate LonelyRunner/Sieve/ConcreteQCertsK20D5.lean")
     parser.add_argument(
         "--d5-moduli", nargs="*", type=int,
         default=[696],
         help="Concrete Q moduli for full d=5 2-branch RUP closures in ConcreteQCertsK20.lean",
+    )
+    parser.add_argument(
+        "--k20-d5-moduli", nargs="*", type=int,
+        default=[568, 604, 622, 743],
+        help="Concrete Q moduli for ConcreteQCertsK20D5.lean",
     )
     parser.add_argument("--dump-json", default=None, help="Optional JSON path to save schedule & stats")
     args = parser.parse_args()
@@ -1271,6 +1688,10 @@ def main() -> None:
     if args.emit_k20_certs:
         k20_path = REPO_ROOT / "LonelyRunner" / "Sieve" / "ConcreteQCertsK20.lean"
         meta = emit_k20_certs_file(args.rup_bin, args.d5_moduli, k20_path)
+
+    if args.emit_k20_d5:
+        d5_path = REPO_ROOT / "LonelyRunner" / "Sieve" / "ConcreteQCertsK20D5.lean"
+        meta = emit_k20_d5_file(args.rup_bin, args.k20_d5_moduli, d5_path)
 
     if args.dump_json and meta:
         Path(args.dump_json).write_text(json.dumps(meta, indent=2))

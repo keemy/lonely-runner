@@ -274,17 +274,61 @@ fn odd_lift(q: u32, x: u32) -> u32 {
     if x % 2 == 1 { x } else { q - x }
 }
 
-/// Default unconditional tight-orbit threshold `Q0(n)`:
-/// - For prime `N = n + 1` (e.g., `n = 16 -> 257`, `n = 18 -> 325`): `n^2 + 1`.
-/// - For `n = 17` (`N = 18`): Silver's `Tight_17(336)` = `336`.
-/// - For other composite `N = n + 1`: `n * (n + 1) + 1`.
+/// Concrete-`Q` pure-dyadic tight-orbit threshold `Q0(q)` for `k = 20` (`n = 19`, std `[1..19]`):
+/// - Every prime `q >= 337` closes both `d = 4` and `d = 5` at `L = 1` (`Q = q`),
+///   verified across all `224` primes in `[337, 1901]` and asymptotically for all `Q >= 1901`.
+/// - All `54` pure-dyadic floor primes in `[37, 331] \ {41, 43}` match `ConcreteQCertsK20.lean`
+///   (`Q = L * q in [254, 662]`, `v_2(L) <= 3`, `L in {1, 2, 4, 8}`).
+/// - For the 5 floor primes `{23, 29, 31, 41, 43}` whose `ConcreteQCertsK20` modulus used `3 | L`,
+///   pure dyadic lifting `2^e * q` closes both `d = 4` and `d = 5` at:
+///   `23 -> 736 (32*23)`, `29 -> 464 (16*29)`, `31 -> 248 (8*31)`, `41 -> 656 (16*41)`, `43 -> 688 (16*43)`.
+/// - Fallback for composite/other `q`: asymptotic `1901` (`CompositeTightK20.lean`).
+fn k20_concrete_q0(q: u32) -> u32 {
+    if q >= 337 && is_prime(q) {
+        return q;
+    }
+    match q {
+        23 => 736, // 32 * 23 (d4+d5 verified; old Q0=1901 needed 128*23=2944)
+        29 => 464, // 16 * 29 (d4+d5 verified; old Q0=1901 needed 128*29=3712)
+        31 => 248, //  8 * 31 (d4+d5 verified; old Q0=1901 needed  64*31=1984)
+        41 => 656, // 16 * 41 (d4+d5 verified; old Q0=1901 needed  64*41=2624)
+        43 => 688, // 16 * 43 (d4+d5 verified; old Q0=1901 needed  64*43=2752)
+        37 | 47 | 53 | 59 | 61 | 67 | 71 => 8 * q,
+        73 | 79 | 83 | 89 | 97 | 101 | 103 | 107 | 109 | 113 | 131 | 151 => 4 * q,
+        127 | 137 | 139 | 149 | 157 | 163 | 167 | 173 | 179 | 181 | 191 | 193 | 197 | 199
+        | 211 | 223 | 227 | 229 | 233 | 239 | 241 | 251 | 263 | 271 | 277 | 281 | 283 | 293
+        | 311 | 313 | 331 => 2 * q,
+        257 | 269 | 307 | 317 => q,
+        _ => 1901,
+    }
+}
+
+/// Default unconditional tight-orbit threshold `Q0(n)` (asymptotic):
+/// - Prime `N = n + 1` (e.g., `n = 16 -> 257`, `n = 18 -> 325`): `n^2 + 1` (`CompositeTightQ0`).
+/// - `n = 17` (`k = 18`): Silver's `Tight_17(336)` = `336`.
+/// - `n = 19` (`k = 20`): `1901` (`CompositeTightK20.lean`; see `default_q0_for_prime` for concrete-`Q`).
+/// - `n = 20` (`k = 21`): `2311` (`CompositeTightQ0.hypTightH_20_of_d7_ge2311`, 3.09x below `7141`).
+/// - Other composite `N = n + 1`: `n * (n + 1) + 1`.
 fn default_q0(n: u32) -> u32 {
     if is_prime(n + 1) {
         n * n + 1
     } else if n == 17 {
         336
+    } else if n == 19 {
+        1901
+    } else if n == 20 {
+        2311
     } else {
         n * (n + 1) + 1
+    }
+}
+
+/// Default tight-orbit threshold `Q0(n, q)` incorporating concrete-`Q` closures for `k = 20` (`n = 19`).
+fn default_q0_for_prime(n: u32, q: u32) -> u32 {
+    if n == 19 {
+        k20_concrete_q0(q)
+    } else {
+        default_q0(n)
     }
 }
 
@@ -631,22 +675,34 @@ fn two_adic_hist(w: &[u32], e: usize) -> [u8; 9] {
 }
 
 /// Precomputed canonical tight-orbit keys at modulus `M = q << e`.
-fn tight_canon_keys(n: usize, q: u32, e: usize, inv_tbl: &InvTables) -> Vec<SmallVec> {
+/// For `n == 19` (`k = 20`), `std` (`[1..19]`) and `u19Base` (`[1..17, 19, 36]`) are gated
+/// independently because `u19Base` has distinct concrete/asymptotic thresholds (`Q = 743` or `Q >= 2081`).
+fn tight_canon_keys(
+    n: usize,
+    q: u32,
+    e: usize,
+    inv_tbl: &InvTables,
+    include_std: bool,
+    include_u19: bool,
+) -> Vec<SmallVec> {
     let m = q << e;
     let mut keys = Vec::with_capacity(2);
-    let base: Vec<u32> = (1..=(n as u32)).map(|x| x % m).collect();
-    if base.iter().all(|&x| x % q != 0) {
-        keys.push(canon_vec_fast(&base, q, e, inv_tbl));
-    }
-    if n == 13 {
-        let u13: Vec<u32> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 24]
-            .iter()
-            .map(|&x| x % m)
-            .collect();
-        if u13.iter().all(|&x| x % q != 0) {
-            keys.push(canon_vec_fast(&u13, q, e, inv_tbl));
+    if include_std {
+        let base: Vec<u32> = (1..=(n as u32)).map(|x| x % m).collect();
+        if base.iter().all(|&x| x % q != 0) {
+            keys.push(canon_vec_fast(&base, q, e, inv_tbl));
         }
-    } else if n == 19 {
+        if n == 13 {
+            let u13: Vec<u32> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 24]
+                .iter()
+                .map(|&x| x % m)
+                .collect();
+            if u13.iter().all(|&x| x % q != 0) {
+                keys.push(canon_vec_fast(&u13, q, e, inv_tbl));
+            }
+        }
+    }
+    if n == 19 && include_u19 {
         let u19: Vec<u32> = [
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 36,
         ]
@@ -2740,8 +2796,11 @@ impl TreeContext {
             } else {
                 level_dedup.push(None);
             }
-            if m != u32::MAX && m >= q0 && (!require_coprime || gcd(m, (n + 1) as u32) == 1) {
-                let keys = tight_canon_keys(n, q, e, &inv_tbl);
+            let std_ok =
+                m != u32::MAX && m >= q0 && (!require_coprime || gcd(m, (n + 1) as u32) == 1);
+            let u19_ok = n == 19 && m != u32::MAX && (m >= 2081 || m == 743);
+            if std_ok || u19_ok {
+                let keys = tight_canon_keys(n, q, e, &inv_tbl, std_ok, u19_ok);
                 let hists: Vec<[u8; 9]> = keys.iter().map(|k| two_adic_hist(k.as_slice(), e)).collect();
                 tight_keys.push(keys);
                 tight_hists.push(hists);
@@ -3325,7 +3384,7 @@ fn solve_tree_pure_full(
     shard: (usize, usize),
 ) -> SolveReport {
     let t0 = Instant::now();
-    let q0 = q0_opt.unwrap_or_else(|| default_q0(n as u32));
+    let q0 = q0_opt.unwrap_or_else(|| default_q0_for_prime(n as u32, q));
     let default_max_e = {
         let mut e = 4usize;
         while ((q as u64) << e) < (q0 as u64) && e < 10 {
@@ -3519,11 +3578,241 @@ fn solve_tree_pure(
     solve_tree_pure_full(n, q, threads, timeout_ms, max_e_opt, q0_opt, (0, 1))
 }
 
+/// Standalone Toner Prop C.2 tight-orbit dyadic-lift verifier (`--c2-only`):
+/// Lifts `canon([1..n] mod q)` dyadically up to `2^e * q >= q0` using `divLeaf`, `wshift`,
+/// and `tightLeaf`, reporting exact nodes, level orbit counts, and wall time.
+fn solve_c2_only(
+    n: usize,
+    q: u32,
+    timeout_ms: u64,
+    max_e_opt: Option<usize>,
+    q0_opt: Option<u32>,
+) -> SolveReport {
+    let t0 = Instant::now();
+    let q0 = q0_opt.unwrap_or_else(|| default_q0_for_prime(n as u32, q));
+    let mut e_tight = 0usize;
+    while ((q as u64) << e_tight) < (q0 as u64) && e_tight < 10 {
+        e_tight += 1;
+    }
+    let max_e = max_e_opt.unwrap_or((e_tight + 3).min(8));
+    let inv_tbl = InvTables::new(q, max_e);
+    let wshift = WShiftTable::new(n as u32);
+    let require_coprime = is_prime((n + 1) as u32);
+    let mut lift_masks = Vec::with_capacity(max_e + 1);
+    let mut tight_keys = Vec::with_capacity(max_e + 1);
+    let mut tight_hists = Vec::with_capacity(max_e + 1);
+    for e in 0..=max_e {
+        let m = q.checked_shl(e as u32).unwrap_or(u32::MAX);
+        if m != u32::MAX {
+            lift_masks.push(LiftLevelMasks::new(n, m));
+        } else {
+            lift_masks.push(None);
+        }
+        let std_ok = m != u32::MAX && m >= q0 && (!require_coprime || gcd(m, (n + 1) as u32) == 1);
+        let u19_ok = n == 19 && m != u32::MAX && (m >= 2081 || m == 743);
+        if std_ok || u19_ok {
+            let keys = tight_canon_keys(n, q, e, &inv_tbl, std_ok, u19_ok);
+            let hists: Vec<[u8; 9]> = keys.iter().map(|k| two_adic_hist(k.as_slice(), e)).collect();
+            tight_keys.push(keys);
+            tight_hists.push(hists);
+        } else {
+            tight_keys.push(Vec::new());
+            tight_hists.push(Vec::new());
+        }
+    }
+
+    let mut base = [0u32; MAX_N];
+    for i in 0..n {
+        base[i] = (i + 1) as u32;
+    }
+    let root = canon_vec_fast(&base[..n], q, 0, &inv_tbl);
+    let l1_hash = l1_tuple_hash128(q, root.as_slice());
+
+    let max_m = (q as usize) << max_e;
+    let mut scratch = LiftScratch::new(max_m, max_e);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let mut level_orbits = vec![0u64; max_e + 1];
+    let mut level_seen: Vec<HashSet<SmallVec>> = (0..=max_e).map(|_| HashSet::new()).collect();
+    let mut nodes: u64 = 0;
+    let mut closed_div: u64 = 0;
+    let mut closed_wshift: u64 = 0;
+    let mut closed_tight: u64 = 0;
+    let mut tight_hits: Vec<(usize, SmallVec)> = Vec::new();
+    let mut survivors: usize = 0;
+    let mut timed_out = false;
+
+    #[allow(clippy::too_many_arguments)]
+    fn c2_walk(
+        n: usize,
+        q: u32,
+        e: usize,
+        max_e: usize,
+        w: SmallVec,
+        inv_tbl: &InvTables,
+        wshift: &WShiftTable,
+        lift_masks: &[Option<LiftLevelMasks>],
+        tight_keys: &[Vec<SmallVec>],
+        tight_hists: &[Vec<[u8; 9]>],
+        scratch: &mut LiftScratch,
+        deadline: Instant,
+        level_orbits: &mut [u64],
+        level_seen: &mut [HashSet<SmallVec>],
+        nodes: &mut u64,
+        closed_div: &mut u64,
+        closed_wshift: &mut u64,
+        closed_tight: &mut u64,
+        tight_hits: &mut Vec<(usize, SmallVec)>,
+        survivors: &mut usize,
+        timed_out: &mut bool,
+    ) {
+        if *timed_out {
+            return;
+        }
+        *nodes += 1;
+        if (*nodes & 1023) == 0 && Instant::now() >= deadline {
+            *timed_out = true;
+            return;
+        }
+        if e >= 1 && e <= 4 {
+            let cw = canon_vec_fast(w.as_slice(), q, e, inv_tbl);
+            if !level_seen[e].insert(cw) {
+                return;
+            }
+        }
+        level_orbits[e] += 1;
+
+        if e >= 1 && is_all_even(w.as_slice()) {
+            *closed_div += 1;
+            return;
+        }
+        if e >= 1 && wshift.closes(n, e, w.as_slice(), 0) {
+            *closed_wshift += 1;
+            return;
+        }
+        if !tight_keys[e].is_empty() {
+            let h = two_adic_hist(w.as_slice(), e);
+            if tight_hists[e].contains(&h) {
+                let cw = canon_vec_fast(w.as_slice(), q, e, inv_tbl);
+                if tight_keys[e].contains(&cw) {
+                    *closed_tight += 1;
+                    if !tight_hits.contains(&(e, cw)) {
+                        tight_hits.push((e, cw));
+                    }
+                    return;
+                }
+            }
+        }
+        if e >= max_e {
+            *survivors += 1;
+            return;
+        }
+
+        let mut children = std::mem::take(&mut scratch.level_children[e]);
+        lift_full_mod_2m(
+            n,
+            q,
+            e,
+            w.as_slice(),
+            false,
+            inv_tbl,
+            lift_masks[e].as_ref(),
+            scratch,
+            &mut children,
+        );
+        for &ch in &children {
+            c2_walk(
+                n,
+                q,
+                e + 1,
+                max_e,
+                ch,
+                inv_tbl,
+                wshift,
+                lift_masks,
+                tight_keys,
+                tight_hists,
+                scratch,
+                deadline,
+                level_orbits,
+                level_seen,
+                nodes,
+                closed_div,
+                closed_wshift,
+                closed_tight,
+                tight_hits,
+                survivors,
+                timed_out,
+            );
+            if *timed_out {
+                break;
+            }
+        }
+        scratch.level_children[e] = children;
+    }
+
+    c2_walk(
+        n,
+        q,
+        0,
+        max_e,
+        root,
+        &inv_tbl,
+        &wshift,
+        &lift_masks,
+        &tight_keys,
+        &tight_hists,
+        &mut scratch,
+        deadline,
+        &mut level_orbits,
+        &mut level_seen,
+        &mut nodes,
+        &mut closed_div,
+        &mut closed_wshift,
+        &mut closed_tight,
+        &mut tight_hits,
+        &mut survivors,
+        &mut timed_out,
+    );
+
+    let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let verdict = if timed_out {
+        "TIMEOUT"
+    } else if survivors > 0 {
+        "SURVIVOR"
+    } else if closed_tight > 0 {
+        "TIGHT"
+    } else {
+        "EMPTY"
+    };
+
+    SolveReport {
+        n,
+        q,
+        q0,
+        max_e,
+        band1: false,
+        horn_words: 0,
+        l1_roots: 1,
+        l1_hash,
+        work_items: 1,
+        total_work_items: 1,
+        verdict,
+        wall_ms,
+        nodes,
+        level_orbits,
+        closed_div,
+        closed_wshift,
+        closed_tight,
+        tight_hits,
+        survivors,
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--no-wgain] [--trace]",
+            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--c2-only] [--no-wgain] [--trace]",
             args[0]
         );
         std::process::exit(2);
@@ -3541,6 +3830,7 @@ fn main() {
         .ok()
         .map(|s| parse_shard_spec(&s))
         .unwrap_or((0, 1));
+    let mut c2_only = false;
     let mut trace = false;
 
     let mut i = 3;
@@ -3566,6 +3856,9 @@ fn main() {
                 i += 1;
                 shard = parse_shard_spec(&args[i]);
             }
+            "--c2-only" => {
+                c2_only = true;
+            }
             "--no-wgain" => {
                 // Accepted for uniform --ref-cpu CLI parity across engines
             }
@@ -3580,7 +3873,11 @@ fn main() {
         i += 1;
     }
 
-    let rep = solve_tree_pure_full(n, q, threads, timeout_ms, max_e, q0, shard);
+    let rep = if c2_only {
+        solve_c2_only(n, q, timeout_ms, max_e, q0)
+    } else {
+        solve_tree_pure_full(n, q, threads, timeout_ms, max_e, q0, shard)
+    };
 
     if trace {
         eprintln!(
@@ -3626,8 +3923,10 @@ fn main() {
     }
 
     println!(
-        "{{\"verdict\":\"{}\",\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
+        "{{\"verdict\":\"{}\",\"q0\":{},\"max_e\":{},\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
         rep.verdict,
+        rep.q0,
+        rep.max_e,
         rep.wall_ms,
         rep.nodes,
         rep.l1_roots,
@@ -3729,6 +4028,73 @@ mod tests {
         let r16 = solve_tree_pure(15, 31, 4, 5000, Some(6), Some(default_q0(15)));
         assert_eq!(r16.verdict, "TIGHT");
         assert_eq!(r16.survivors, 0);
+    }
+
+    #[test]
+    fn test_k19_k20_k21_q0_and_concrete_q_table() {
+        // k = 19 (n = 18): exact minimal Q0 = 325 (CompositeTightQ0.hypTightH_18_ge325)
+        assert_eq!(default_q0(18), 325);
+        assert_eq!(default_q0_for_prime(18, 41), 325);
+        assert_eq!(default_q0_for_prime(18, 331), 325);
+
+        // k = 21 (n = 20): exact minimal Q0 = 2311 (CompositeTightQ0.hypTightH_20_of_d7_ge2311)
+        assert_eq!(default_q0(20), 2311);
+        assert_eq!(default_q0_for_prime(20, 41), 2311);
+
+        // k = 20 (n = 19): asymptotic 1901, concrete-Q per-prime table for all primes p >= 23
+        assert_eq!(default_q0(19), 1901);
+        assert_eq!(default_q0_for_prime(19, 127), 254); // 2 * 127 (7.48x drop)
+        assert_eq!(default_q0_for_prime(19, 257), 257); // L = 1
+        assert_eq!(default_q0_for_prime(19, 331), 662); // 2 * 331
+        assert_eq!(default_q0_for_prime(19, 337), 337); // L = 1
+        assert_eq!(default_q0_for_prime(19, 743), 743); // L = 1
+        assert_eq!(default_q0_for_prime(19, 23), 736);  // 32 * 23 (pure dyadic)
+        assert_eq!(default_q0_for_prime(19, 29), 464);  // 16 * 29 (pure dyadic)
+        assert_eq!(default_q0_for_prime(19, 31), 248);  // 8 * 31 (pure dyadic)
+        assert_eq!(default_q0_for_prime(19, 41), 656);  // 16 * 41 (pure dyadic)
+        assert_eq!(default_q0_for_prime(19, 43), 688);  // 16 * 43 (pure dyadic)
+
+        // Verify every single prime in [23, 743] gets a concrete Q = 2^e * p strictly below 1901
+        let mut count = 0usize;
+        for p in 23u32..=743 {
+            if is_prime(p) {
+                let q0 = default_q0_for_prime(19, p);
+                assert!(q0 < 1901, "p={p} got q0={q0} >= 1901");
+                assert_eq!(q0 % p, 0, "p={p} q0={q0} not multiple of p");
+                let l = q0 / p;
+                assert!(l.is_power_of_two(), "p={p} L={l} not power of two");
+                count += 1;
+            }
+        }
+        assert_eq!(count, 124);
+    }
+
+    #[test]
+    fn test_k20_concrete_q_l1_hash_parity() {
+        // 1. Verify concrete-Q tight_keys + C.2 instant closure at e = 0 for k = 20, p = 127 (Q = 254)
+        //    and confirm u19Base is NOT prematurely activated at m = 254 (< 2081, != 743).
+        let ctx127 = TreeContext::new(19, 127, k20_concrete_q0(127), 4, 5_000, false);
+        assert_eq!(ctx127.tight_keys[1].len(), 1); // only std [1..19] at 2*127 = 254, not u19Base
+        assert_eq!(ctx127.tight_keys[0].len(), 1); // C.2 tight cert closes [1..19] mod 127 at e = 0
+
+        // 2. Verify L = 1 closure at e = 0 for k = 20, p = 257 and p = 743 (where u19Base also closes)
+        let ctx257 = TreeContext::new(19, 257, k20_concrete_q0(257), 2, 5_000, false);
+        assert_eq!(ctx257.tight_keys[0].len(), 1); // std only at 257
+        let ctx743 = TreeContext::new(19, 743, k20_concrete_q0(743), 1, 5_000, false);
+        assert_eq!(ctx743.tight_keys[0].len(), 2); // std + u19Base (hypTightH_u19_743)
+
+        // 3. Verify exact l1_hash & work_items parity on Band-1 k = 20, p = 37 (Q = 296 vs old Q0 = 1901)
+        let r_new = solve_tree_pure_full(19, 37, 4, 15_000, None, None, (0, 256));
+        assert_eq!(r_new.q0, 296);
+        assert_eq!(r_new.verdict, "EMPTY");
+        assert_eq!(r_new.survivors, 0);
+        assert_eq!(r_new.l1_hash, 0xac35_b3c1_024e_a91e_d396_c095_4a29_dc60u128);
+
+        let r_old = solve_tree_pure_full(19, 37, 4, 15_000, None, Some(1901), (0, 256));
+        assert_eq!(r_old.q0, 1901);
+        assert_eq!(r_old.verdict, r_new.verdict);
+        assert_eq!(r_old.l1_hash, r_new.l1_hash);
+        assert_eq!(r_old.l1_roots, r_new.l1_roots);
     }
 
     #[test]
