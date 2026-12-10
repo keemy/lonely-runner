@@ -843,8 +843,41 @@ pub fn build_sqrt_t_grids_for_n(
 """
 
 
+# Verified exact-rational `mOut > 0` `thmk_deg2` cap tightenings from Wave 10 (`w10-deg2-low`, #300)
+# unlocking >= 0.3 nats on `k = 15` (`-5.25` nats) and `k = 16` (`-0.92` nats).
+DEFAULT_DEG2_OVERRIDES: Dict[int, List[Tuple[int, int, int]]] = {
+    14: [(3, 6, 0), (4, 6, 133)],
+    15: [(4, 7, 0)],
+    16: [],
+}
+
+
+def build_deg2_caps(
+    caps_by_n: Dict[int, List[Tuple[int, int, int]]],
+    overrides_by_n: Dict[int, List[Tuple[int, int, int]]],
+) -> Dict[int, List[Tuple[int, int, int]]]:
+    """Return tightened `deg2` cap tables for each `n` with non-empty overrides."""
+    out: Dict[int, List[Tuple[int, int, int]]] = {}
+    for n, entries in caps_by_n.items():
+        ovs = overrides_by_n.get(n, [])
+        if not ovs:
+            continue
+        by_ra: Dict[Tuple[int, int], int] = {(r, a): mg for (r, a, mg) in entries}
+        order = [(r, a) for (r, a, _) in entries]
+        for r, a, mg in ovs:
+            if (r, a) in by_ra:
+                by_ra[(r, a)] = min(by_ra[(r, a)], mg)
+            else:
+                by_ra[(r, a)] = mg
+                order.append((r, a))
+        out[n] = [(r, a, by_ra[(r, a)]) for (r, a) in order]
+    return out
+
+
 def build_staged_lin_patch(
     caps_by_n: Dict[int, List[Tuple[int, int, int]]],
+    deg2_overrides_by_n: Dict[int, List[Tuple[int, int, int]]],
+    deg2_caps_by_n: Dict[int, List[Tuple[int, int, int]]],
     cushion: float,
     use_tier_b_p: bool,
 ) -> str:
@@ -854,6 +887,20 @@ def build_staged_lin_patch(
         ent_s = ", ".join(f"({r}, {a}, {mg})" for (r, a, mg) in entries)
         cap_arms.append(f"        {n} => vec![{ent_s}],")
     cap_match_rs = "\n".join(cap_arms)
+
+    deg2_ov_arms = []
+    for n in sorted(caps_by_n.keys()):
+        ovs = deg2_overrides_by_n.get(n, [])
+        ov_s = ", ".join(f"({r}, {a}, {mg})" for (r, a, mg) in ovs)
+        deg2_ov_arms.append(f"        {n} => vec![{ov_s}],")
+    deg2_ov_match_rs = "\n".join(deg2_ov_arms)
+
+    deg2_cap_arms = []
+    for n in sorted(caps_by_n.keys()):
+        ents = deg2_caps_by_n.get(n, [])
+        ent_s = ", ".join(f"({r}, {a}, {mg})" for (r, a, mg) in ents)
+        deg2_cap_arms.append(f"        {n} => vec![{ent_s}],")
+    deg2_cap_match_rs = "\n".join(deg2_cap_arms)
 
     return f"""
 fn mid_pmin_lists_for_n(n: usize) -> Vec<(String, u64)> {{
@@ -887,6 +934,20 @@ fn mid_genum_caps_entries(n: usize) -> Vec<(usize, usize, usize)> {{
     match n {{
 {cap_match_rs}
         _ => panic!("mid_genum_caps_entries: unsupported n={{}}", n),
+    }}
+}}
+
+fn mid_deg2_overrides(n: usize) -> Vec<(usize, usize, usize)> {{
+    match n {{
+{deg2_ov_match_rs}
+        _ => Vec::new(),
+    }}
+}}
+
+fn mid_deg2_caps_entries(n: usize) -> Vec<(usize, usize, usize)> {{
+    match n {{
+{deg2_cap_match_rs}
+        _ => Vec::new(),
     }}
 }}
 
@@ -1537,6 +1598,7 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
     mn_rat: &BigRat,
     dmax_tab: &[u64],
     cap_entries: &[(usize, usize, usize)],
+    deg2_overrides: &[(usize, usize, usize)],
     grids: &[GridDataTwoSided],
     rpp_section: &str,
     tracks: &[LinTrackDivResult],
@@ -1544,6 +1606,7 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
     let k = n + 1;
     let mod_name = format!("LonelyRunner.StagedCellsWSqrt{{}}", k);
     let cap_table_expr = format!("GenumCapsLow.genumCaps{{}}_clean", n);
+    let deg2_table_expr = format!("genumCaps{{}}_deg2", n);
 
     let mut out: Vec<String> = Vec::new();
     out.push("module".to_string());
@@ -1615,15 +1678,33 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
     out.push(format!("def dmaxTabSqrt_{{}} : List ℕ := [{{}}]", n, dmax_s.join(", ")));
     out.push(String::new());
 
-    // §1b Exact Cap-Table Audits (`GenumCapsLow.genumCaps{n}_clean`)
+    // §1b Exact Cap-Table Audits (`GenumCapsLow.genumCaps{n}_clean` + optional `deg2` tightenings)
     out.push(format!("/-! ## §1b  Exact Cap-Table Audits (`{{}}`) -/", cap_table_expr));
     out.push(String::new());
+    if !deg2_overrides.is_empty() {{
+        out.push(format!("def {{}} : List GenumCaps.CellCapEntry :=", deg2_table_expr));
+        out.push(format!("  {{}}.map fun e =>", cap_table_expr));
+        for &(r, a, mg) in deg2_overrides {{
+            out.push(format!(
+                "    if e.r == {{}} && e.a == {{}} then {{{{ e with maxg := {{}} }}}} else",
+                r, a, mg
+            ));
+        }}
+        out.push("    e".to_string());
+        out.push(String::new());
+    }}
     out.push("section CapAudits".to_string());
     out.push(String::new());
     for &(r, a, mg) in cap_entries {{
         out.push(format!(
             "theorem capAudit_{{}}_r{{}}_a{{}} : GenumCaps.cellMaxg? {{}} {{}} {{}} = some {{}} := rfl",
             n, r, a, cap_table_expr, r, a, mg
+        ));
+    }}
+    for &(r, a, mg) in deg2_overrides {{
+        out.push(format!(
+            "theorem capAudit_{{}}_deg2_r{{}}_a{{}} : GenumCaps.cellMaxg? {{}} {{}} {{}} = some {{}} := rfl",
+            n, r, a, deg2_table_expr, r, a, mg
         ));
     }}
     out.push(String::new());
@@ -1677,7 +1758,10 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
 
     // §3 Per-Track Staged Certificates
     for td in tracks {{
-        let is_g = td.track_name == "G";
+        let is_g_clean = td.track_name == "G";
+        let is_g_deg2 = td.track_name == "G_deg2";
+        let is_g = is_g_clean || is_g_deg2;
+        let track_cap_expr = if is_g_deg2 {{ deg2_table_expr.as_str() }} else {{ cap_table_expr.as_str() }};
         let slug = format!("{{}}_{{}}_{{}}", n, td.track_name, td.div_label);
         out.push(format!(
             "/-! ## Track `{{}}` / Divisor `{{}}` (`B_scen = {{:.4}}`, `B_target = {{:.4}}`, `{{}}` intervals) -/",
@@ -1920,7 +2004,7 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
             if is_g {{
                 out.push(format!(
                     "(`D = {{}}`, `B_scen = {{:.4}}`, `B_target = {{:.4}}`, `{{}}` primes in `[{{}}..{{}}]`), cleanly parameterized on `GenumCaps.HasRelationCellCaps {{}} {{}}`. -/",
-                    td.divisor_d, td.b_scen.to_f64(), td.b_target.to_f64(), pv.primes.len(), pv.primes[0], pv.primes.last().unwrap(), n, cap_table_expr
+                    td.divisor_d, td.b_scen.to_f64(), td.b_target.to_f64(), pv.primes.len(), pv.primes[0], pv.primes.last().unwrap(), n, track_cap_expr
                 ));
             }} else {{
                 out.push(format!(
@@ -1930,7 +2014,7 @@ pub fn emit_staged_cells_wsqrt_mid_lean(
             }}
             out.push(format!("theorem lonelyRunnerPosInt_WSqrtHkz_{{}}", pslug));
             if is_g {{
-                out.push(format!("    (hgen : GenumCaps.HasRelationCellCaps {{}} {{}})", n, cap_table_expr));
+                out.push(format!("    (hgen : GenumCaps.HasRelationCellCaps {{}} {{}})", n, track_cap_expr));
             }}
             out.push(format!(
                 "    (hD : ∀ v : Fin {{}} → ℕ, WeightedRounding.IsCounterexample v → WeightedRounding.IsPrimitive v → {{}} ∣ speedProd v)",
@@ -2011,7 +2095,10 @@ pub fn run_cli_emit_wsqrt_mid(ns: &[usize], out_dir: &Path, workers: usize, prob
         }}
         let sc_caps_n = sc_caps_all.get(&n).cloned().unwrap_or_default();
         let cap_entries = mid_genum_caps_entries(n);
+        let deg2_overrides = mid_deg2_overrides(n);
+        let deg2_entries = mid_deg2_caps_entries(n);
         let gm: BTreeMap<(usize, usize), usize> = cap_entries.iter().map(|&(r, a, mg)| ((r, a), mg)).collect();
+        let gm_deg2: BTreeMap<(usize, usize), usize> = deg2_entries.iter().map(|&(r, a, mg)| ((r, a), mg)).collect();
 
         let rpp_cache: Mutex<HashMap<(Q128, Q128), Vec<usize>>> = Mutex::new(HashMap::new());
         let schur_cache: Mutex<HashMap<(Q128, Q128), Vec<SchurWTwoSidedEntry>>> = Mutex::new(HashMap::new());
@@ -2039,8 +2126,14 @@ pub fn run_cli_emit_wsqrt_mid(ns: &[usize], out_dir: &Path, workers: usize, prob
             }});
         }}
 
+        let mut track_jobs: Vec<(&str, Option<&BTreeMap<(usize, usize), usize>>)> = vec![("G", Some(&gm))];
+        if !deg2_overrides.is_empty() {{
+            track_jobs.push(("G_deg2", Some(&gm_deg2)));
+        }}
+        track_jobs.push(("P", None));
+
         let mut tracks: Vec<LinTrackDivResult> = Vec::new();
-        for (tname, gm_opt) in [("G", Some(&gm)), ("P", None)] {{
+        for (tname, gm_opt) in track_jobs {{
             let (td, bind) = solve_track_div_wsqrt_mid(
                 n,
                 max_j,
@@ -2109,6 +2202,7 @@ pub fn run_cli_emit_wsqrt_mid(ns: &[usize], out_dir: &Path, workers: usize, prob
                 &mn_rat,
                 &dmax_tab,
                 &cap_entries,
+                &deg2_overrides,
                 &grids,
                 &rpp_section,
                 &tracks,
@@ -2182,16 +2276,32 @@ def main() -> None:
 
     t0 = time.time()
     caps_by_n = parse_genum_caps_low(GENUM_CAPS_LOW_LEAN, [14, 15, 16])
-    caps_by_n = merge_extra_caps(caps_by_n, args.extra_caps)
+    deg2_overrides_by_n: Dict[int, List[Tuple[int, int, int]]] = {
+        n: list(ovs) for n, ovs in DEFAULT_DEG2_OVERRIDES.items()
+    }
+    if args.extra_caps is not None:
+        data = json.loads(args.extra_caps.read_text())
+        for n in [14, 15, 16]:
+            node = data.get(f"n{n}")
+            if node is not None:
+                cells = node["cells"] if isinstance(node, dict) and "cells" in node else node
+                by_ra = {(r, a): mg for (r, a, mg) in deg2_overrides_by_n[n]}
+                for c in cells:
+                    r, a, mg = int(c["r"]), int(c["a"]), int(c["maxg"])
+                    by_ra[(r, a)] = min(by_ra.get((r, a), mg), mg)
+                deg2_overrides_by_n[n] = [(r, a, mg) for (r, a), mg in sorted(by_ra.items())]
+    deg2_caps_by_n = build_deg2_caps(caps_by_n, deg2_overrides_by_n)
     for n in args.n:
         print(
             f"[emit_wsqrt_mid] Loaded {len(caps_by_n[n])} sound mOut>0 caps for n={n} (k={n+1}) "
-            f"from {GENUM_CAPS_LOW_LEAN.name}",
+            f"from {GENUM_CAPS_LOW_LEAN.name} (deg2 overrides: {deg2_overrides_by_n[n]})",
             flush=True,
         )
 
     staged_patch = build_staged_lin_patch(
         caps_by_n=caps_by_n,
+        deg2_overrides_by_n=deg2_overrides_by_n,
+        deg2_caps_by_n=deg2_caps_by_n,
         cushion=args.cushion,
         use_tier_b_p=not args.no_tier_b_p,
     )
