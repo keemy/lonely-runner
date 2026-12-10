@@ -275,6 +275,7 @@ def build_engine_cmd(
     shard_total: int,
     task_env: Optional[Dict[str, str]] = None,
     ref_cpu: bool = False,
+    use_gpu: Optional[bool] = None,
 ) -> list[str]:
     """Build the CLI argv for `lr-solver`, `lr_hybrid`, or `lr_tree_pure`."""
     tenv = task_env or {}
@@ -295,7 +296,13 @@ def build_engine_cmd(
         if tenv.get("LR_Q0"):
             cmd += ["--q0", str(tenv["LR_Q0"])]
         if ref_cpu:
-            cmd.append("--no-wgain")
+            cmd += ["--no-gpu", "--no-wgain"]
+        elif use_gpu is True:
+            cmd.append("--gpu")
+        elif use_gpu is False:
+            cmd.append("--no-gpu")
+        elif "LR_GPU" in tenv:
+            cmd.append("--gpu" if str(tenv["LR_GPU"]).strip() not in ("", "0") else "--no-gpu")
         return cmd
     if engine == "tree-pure":
         cmd = [
@@ -357,6 +364,13 @@ def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
                         if "total_work_items" in d and d["total_work_items"] is not None
                         else total_work_items
                     )
+                    cov_nodes = int(d.get("cover_nodes", d.get("nodes", 0)))
+                    used_gpu = bool(int(d.get("gpu", 0)))
+                    gpu_nodes = (
+                        int(d["gpu_nodes"])
+                        if d.get("gpu_nodes") is not None
+                        else (cov_nodes if used_gpu else 0)
+                    )
                     return {
                         "verdict": verdict,
                         "tight_only": tight_only,
@@ -364,8 +378,10 @@ def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
                         "l1_covers": int(d["l1_covers"]) if "l1_covers" in d else None,
                         "l1_hash": l1_hash,
                         "lifts": int(d.get("lifts", d.get("census_covers", 0))),
-                        "cover_nodes": int(d.get("cover_nodes", d.get("nodes", 0))),
-                        "gpu_nodes": 0,
+                        "cover_nodes": cov_nodes,
+                        "gpu_nodes": gpu_nodes,
+                        "used_gpu": used_gpu,
+                        "gpu_ms": float(d["gpu_ms"]) if d.get("gpu_ms") is not None else None,
                         "cpu_steal_items": None,
                         "cpu_steal_nodes": None,
                         "gpu_util": None,
@@ -454,6 +470,8 @@ def run_task(
     if resource_env and engine == "lr-solver":
         env.pop("LR_UTIL", None)
         env.update(resource_env)
+    elif resource_env and engine == "hybrid" and resource_env.get("LR_GPU") == "0":
+        env["LR_GPU"] = "0"
     # Default prime-power moduli q^e to LR_ORDERLY=0 only if not explicitly configured in task env
     if engine == "lr-solver" and task.get("modulus_kind") == "prime_power":
         if "LR_ORDERLY" not in task_env:
@@ -469,6 +487,28 @@ def run_task(
     else:
         env["LR_SHARD"] = "0/1"
 
+    try:
+        eff_gpu_util = int(env.get("LR_GPU_UTIL", "85").strip())
+    except ValueError:
+        eff_gpu_util = 85
+    if engine == "hybrid":
+        if "LR_GPU" in local_env_overrides:
+            gpu_requested = local_env_overrides["LR_GPU"].strip() not in ("", "0")
+        elif resource_env and resource_env.get("LR_GPU") == "0":
+            gpu_requested = False
+        elif "LR_GPU" in task_env:
+            gpu_requested = task_env["LR_GPU"].strip() not in ("", "0")
+        else:
+            gpu_requested = bool(task.get("use_gpu"))
+        hybrid_use_gpu = gpu_requested and (eff_gpu_util > 0)
+        env["LR_GPU"] = "1" if hybrid_use_gpu else "0"
+    else:
+        hybrid_use_gpu = False
+        try:
+            gpu_requested = int(env.get("LR_GPU", "0").strip()) != 0
+        except ValueError:
+            gpu_requested = env.get("LR_GPU", "0").strip() != "0"
+
     max_surv = 1 if task["expect"] == "EMPTY" else 1000
     cmd = build_engine_cmd(
         bin_path=bin_path,
@@ -482,6 +522,7 @@ def run_task(
         shard_total=shard_total,
         task_env=task_env,
         ref_cpu=False,
+        use_gpu=hybrid_use_gpu if engine == "hybrid" else None,
     )
 
     hb_stop = threading.Event()
@@ -555,16 +596,8 @@ def run_task(
             "error_msg": f"exit={proc.returncode}: {proc.stderr.strip()[:1000]}",
         }
 
-    try:
-        eff_gpu_util = int(env.get("LR_GPU_UTIL", "85").strip())
-    except ValueError:
-        eff_gpu_util = 85
-    try:
-        gpu_requested = int(env.get("LR_GPU", "0").strip()) != 0
-    except ValueError:
-        gpu_requested = env.get("LR_GPU", "0").strip() != "0"
-    use_gpu = (engine == "lr-solver") and gpu_requested and eff_gpu_util > 0
-    if engine == "lr-solver" and gpu_requested and require_gpu and eff_gpu_util <= 0:
+    use_gpu = (engine in ("lr-solver", "hybrid")) and gpu_requested and eff_gpu_util > 0
+    if engine in ("lr-solver", "hybrid") and gpu_requested and require_gpu and eff_gpu_util <= 0:
         return {
             "task_id": task["task_id"],
             "lease_token": task["lease_token"],
@@ -573,7 +606,12 @@ def run_task(
             "wall_s": wall_s,
             "error_msg": f"GPU required but LR_GPU_UTIL={eff_gpu_util}",
         }
-    if use_gpu and require_gpu and ("init failed" in proc.stderr or "running on CPU" in proc.stderr):
+    if use_gpu and require_gpu and (
+        "init failed" in proc.stderr
+        or "init/run failed" in proc.stderr
+        or "falling back to CPU" in proc.stderr
+        or "running on CPU" in proc.stderr
+    ):
         return {
             "task_id": task["task_id"],
             "lease_token": task["lease_token"],
@@ -585,7 +623,8 @@ def run_task(
 
     parsed = parse_solver_output(proc.stdout, proc.stderr)
     if (
-        use_gpu
+        engine == "lr-solver"
+        and use_gpu
         and require_gpu
         and parsed["gpu_nodes"] is None
         and (parsed["work_items"] or 0) > 0
@@ -598,6 +637,21 @@ def run_task(
             "ok": False,
             "wall_s": wall_s,
             "error_msg": "GPU required but GPUSTATS missing from solver output",
+        }
+    if (
+        engine == "hybrid"
+        and use_gpu
+        and require_gpu
+        and not parsed.get("used_gpu")
+        and (parsed["work_items"] or 0) > 0
+    ):
+        return {
+            "task_id": task["task_id"],
+            "lease_token": task["lease_token"],
+            "worker_id": worker_id,
+            "ok": False,
+            "wall_s": wall_s,
+            "error_msg": "GPU required but lr_hybrid executed on CPU (gpu=0)",
         }
     if parsed["verdict"] not in ("EMPTY", "TIGHT", "SURVIVOR"):
         return {
@@ -685,6 +739,9 @@ def main() -> None:
         help="OS process priority for lr-solver child processes (default: below-normal)",
     )
     ap.add_argument("--token", default=os.environ.get("LR_FLEET_TOKEN"))
+    gpu_grp = ap.add_mutually_exclusive_group()
+    gpu_grp.add_argument("--gpu", dest="gpu", action="store_true", default=None, help="Force LR_GPU=1 for lr-solver/hybrid tasks")
+    gpu_grp.add_argument("--no-gpu", dest="gpu", action="store_false", help="Force LR_GPU=0 for all tasks")
     ap.add_argument("--require-gpu", action="store_true")
     ap.add_argument("--heartbeat-s", type=float, default=30.0)
     ap.add_argument("--poll-s", type=float, default=5.0)
@@ -702,6 +759,11 @@ def main() -> None:
         if not k.strip():
             ap.error(f"--env key must be non-empty (got {kv!r})")
         local_env[k.strip()] = v
+
+    if args.gpu is True:
+        local_env["LR_GPU"] = "1"
+    elif args.gpu is False:
+        local_env["LR_GPU"] = "0"
 
     try:
         rcfg = resolve_resource_config(

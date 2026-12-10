@@ -14,7 +14,8 @@ using namespace metal;
 
 constant uint32_t MAX_N = 24u;
 constant uint32_t MAX_STACK = 19u;
-constant uint32_t MAX_CL_E2 = 256u;
+constant uint32_t MAX_CL_E2_NW4 = 256u;
+constant uint32_t MAX_CL_E2_NW8 = 384u;
 constant uint32_t MAX_SAT_STK = 26u;
 
 constant uint32_t CTRL_NEXT_ITEM      = 0u;
@@ -28,6 +29,7 @@ constant uint32_t CTRL_LIFT_CLOSED    = 7u;
 constant uint32_t CTRL_LIFT_E1_KILLED = 8u;
 constant uint32_t CTRL_LIFT_E2_KILLED = 9u;
 constant uint32_t CTRL_LIFT_E3_KILLED = 10u;
+constant uint32_t CTRL_LIFT_E4_KILLED = 11u;
 
 struct HybridGpuParams {
     uint32_t n;
@@ -665,7 +667,7 @@ struct HybridFrame {
     uint16_t branch_t; // 0xFFFF = unexpanded
 };
 
-// Compact per-SG scratch (<= 2.3 KB for NW=4 -> 3 TGs/core = 12 SGs/core on Apple Silicon!)
+// Compact per-SG scratch (<= 2.0 KB for NW=4 -> 3 TGs/core = 12 SGs/core on Apple Silicon!)
 template<uint32_t NW>
 struct HybridDfsScratch {
     HybridFrame<NW> stack[MAX_STACK];
@@ -683,10 +685,10 @@ struct HybridDfsScratch {
             uint8_t  pend_y[32];
         } rem2;
         uint16_t w_u16[NW * 32];
+        uint32_t gain_hist[64];
+        uint64_t red_tmp[32];
     } u;
-    atomic_uint gain_hist[64];
     uint32_t size_hist[25];
-    uint64_t red_tmp[32];
 };
 
 template<uint32_t NW>
@@ -1238,9 +1240,10 @@ inline void hybrid_cov2_dfs_impl(
                 uint32_t uncov_cnt = 0u;
                 for (uint32_t w = 0u; w < NW; w++) uncov_cnt += popcount(sg.uncov[w]);
 
+                threadgroup atomic_uint *gain_hist = (threadgroup atomic_uint *)sg.u.gain_hist;
                 if (lane < 32u) {
-                    atomic_store_explicit(&sg.gain_hist[lane], 0u, memory_order_relaxed);
-                    atomic_store_explicit(&sg.gain_hist[lane + 32u], 0u, memory_order_relaxed);
+                    atomic_store_explicit(&gain_hist[lane], 0u, memory_order_relaxed);
+                    atomic_store_explicit(&gain_hist[lane + 32u], 0u, memory_order_relaxed);
                 }
                 simdgroup_barrier(mem_flags::mem_threadgroup);
 
@@ -1274,7 +1277,7 @@ inline void hybrid_cov2_dfs_impl(
                                 if (g > my_max_g) my_max_g = g;
                                 my_ncand += 1u;
                                 uint32_t gb = (g < 63u) ? g : 63u;
-                                atomic_fetch_add_explicit(&sg.gain_hist[gb], 1u, memory_order_relaxed);
+                                atomic_fetch_add_explicit(&gain_hist[gb], 1u, memory_order_relaxed);
                             }
                         }
                     }
@@ -1303,7 +1306,7 @@ inline void hybrid_cov2_dfs_impl(
                     uint32_t need = rem;
                     uint32_t g = (max_gain < 63u) ? max_gain : 63u;
                     while (g > 0u && need > 0u) {
-                        uint32_t cnt = atomic_load_explicit(&sg.gain_hist[g], memory_order_relaxed);
+                        uint32_t cnt = atomic_load_explicit(&gain_hist[g], memory_order_relaxed);
                         uint32_t take = (cnt < need) ? cnt : need;
                         top_sum += take * g;
                         need -= take;
@@ -1549,30 +1552,30 @@ inline void hybrid_cov2_dfs_impl(
         }
     }
 
-    // Compact end-of-kernel reduction using single 256-byte red_tmp buffer
-    uint64_t tot_l1   = reduce_u64_tg<NW>(sg.red_tmp, my_l1, lane);
-    uint64_t tot_cens = reduce_u64_tg<NW>(sg.red_tmp, my_cens, lane);
-    uint64_t tot_tree = reduce_u64_tg<NW>(sg.red_tmp, my_tree, lane);
-    uint64_t tot_nlf  = reduce_u64_tg<NW>(sg.red_tmp, my_n_leaves, lane);
+    // Compact end-of-kernel reduction reusing 256-byte union red_tmp buffer
+    uint64_t tot_l1   = reduce_u64_tg<NW>(sg.u.red_tmp, my_l1, lane);
+    uint64_t tot_cens = reduce_u64_tg<NW>(sg.u.red_tmp, my_cens, lane);
+    uint64_t tot_tree = reduce_u64_tg<NW>(sg.u.red_tmp, my_tree, lane);
+    uint64_t tot_nlf  = reduce_u64_tg<NW>(sg.u.red_tmp, my_n_leaves, lane);
 
     // 128-bit additive hash reduction (exact carry across all 32 lanes)
-    sg.red_tmp[lane] = my_h_lo;
+    sg.u.red_tmp[lane] = my_h_lo;
     simdgroup_barrier(mem_flags::mem_threadgroup);
     uint64_t tot_hlo = 0ULL, tot_hhi = 0ULL;
     if (lane == 0u) {
         for (uint32_t l = 0u; l < 32u; l++) {
-            uint64_t v = sg.red_tmp[l];
+            uint64_t v = sg.u.red_tmp[l];
             uint64_t nlo = tot_hlo + v;
             if (nlo < tot_hlo) tot_hhi += 1ULL;
             tot_hlo = nlo;
         }
     }
     simdgroup_barrier(mem_flags::mem_threadgroup);
-    sg.red_tmp[lane] = my_h_hi;
+    sg.u.red_tmp[lane] = my_h_hi;
     simdgroup_barrier(mem_flags::mem_threadgroup);
     if (lane == 0u) {
         for (uint32_t l = 0u; l < 32u; l++) {
-            tot_hhi += sg.red_tmp[l];
+            tot_hhi += sg.u.red_tmp[l];
         }
         HybridSgStats st;
         st.cover_nodes = cover_nodes;
@@ -1605,12 +1608,13 @@ struct SatFrame {
 template<uint32_t NW>
 struct HybridLiftScratch {
     SatClause e1_cl[NW * 32u];
-    SatClause e2_cl[MAX_CL_E2];
+    SatClause e2_cl[(NW == 4u) ? MAX_CL_E2_NW4 : MAX_CL_E2_NW8];
     SatFrame  stk1[MAX_SAT_STK];
     SatFrame  stk2[MAX_SAT_STK];
     uint32_t  raw_c[MAX_N];
     uint32_t  w1[MAX_N];
     uint32_t  w2[MAX_N];
+    uint32_t  w3[MAX_N];
     uint32_t  n_cl1;
     uint32_t  n_cl2;
 };
@@ -1757,10 +1761,100 @@ inline uint32_t fast_mod_u32(uint32_t prod, uint32_t mod, uint32_t recip) {
 
 // Zero-SMEM iterative multi-pass unit-propagation filter at level e = 3 (mod 8p).
 // Chains unit propagations until fixpoint and checks wshift(n, 3, w3) if fully determined!
-inline bool e3_quick_closes_warp(
+// Zero-SMEM iterative multi-pass unit-propagation filter at level e = 4 (mod 16p, L = 16).
+inline bool e4_quick_closes_warp(
     uint32_t n,
     uint32_t p,
+    const threadgroup uint32_t *w3,
+    const device uint32_t *wshift_cost,
+    uint32_t lane
+) {
+    uint32_t m4 = p << 3;
+    uint32_t two_m4 = p << 4;
+    uint32_t num_t = m4 >> 1;
+    uint32_t thresh = (two_m4 - 1u) / (n + 1u);
+    uint32_t hi_thresh = m4 - thresh;
+    uint32_t recip = (uint32_t)((1ULL << 32) / (uint64_t)two_m4);
+    uint32_t all_vars = (n == 32u) ? 0xFFFFFFFFu : ((1u << n) - 1u);
+
+    uint32_t cur_asgn = 0u;
+    uint32_t cur_val = 0u;
+    for (uint32_t i = 0u; i < n; i++) {
+        if ((w3[i] & 1u) != 0u) { cur_asgn = 1u << i; break; }
+    }
+
+    for (uint32_t pass = 0u; pass < 8u; pass++) {
+        uint32_t unass = all_vars & ~cur_asgn;
+        uint32_t f_one = 0u;
+        uint32_t f_zero = 0u;
+        for (uint32_t base = 0u; base < num_t; base += 32u) {
+            uint32_t ti = base + lane;
+            bool valid_t = (ti < num_t);
+            bool is_empty = false;
+            if (valid_t) {
+                uint32_t t_odd = (ti << 1) + 1u;
+                uint32_t pos = 0u, neg = 0u;
+                for (uint32_t i = 0u; i < n; i++) {
+                    uint32_t r = fast_mod_u32(t_odd * w3[i], two_m4, recip);
+                    uint32_t d = (r <= m4) ? r : (two_m4 - r);
+                    if (d <= thresh) neg |= (1u << i);
+                    else if (d >= hi_thresh) pos |= (1u << i);
+                }
+                if (((cur_val & pos) | ((cur_asgn & ~cur_val) & neg)) == 0u) {
+                    uint32_t rp = pos & unass;
+                    uint32_t rn = neg & unass;
+                    uint32_t rm = rp | rn;
+                    if (rm == 0u) {
+                        is_empty = true;
+                    } else if ((rm & (rm - 1u)) == 0u) {
+                        if (rp != 0u) f_one |= rm;
+                        else f_zero |= rm;
+                    }
+                }
+            }
+            if (simd_any(is_empty)) return true;
+        }
+        uint32_t all_f1 = simd_or(f_one);
+        uint32_t all_f0 = simd_or(f_zero);
+        if ((all_f1 & all_f0) != 0u) return true;
+        uint32_t forced = all_f1 | all_f0;
+        if (forced == 0u) break;
+        cur_asgn |= forced;
+        cur_val |= all_f1;
+        if (cur_asgn == all_vars) {
+            uint32_t k_odd = 0u;
+            for (uint32_t i = 0u; i < n; i++) {
+                uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m4 - w3[i]) : w3[i];
+                if ((x & 1u) != 0u) k_odd += 1u;
+            }
+            if (k_odd < ((n >= 3u) ? 2u : 1u)) return true;
+            for (uint32_t a = 1u; a <= 4u; a++) {
+                uint32_t d = 1u << a;
+                uint32_t bad = 0u;
+                const device uint32_t *row = wshift_cost + (a * 11u);
+                for (uint32_t i = 0u; i < n; i++) {
+                    uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m4 - w3[i]) : w3[i];
+                    uint32_t tz = (x == 0u) ? a : ctz(x);
+                    if (tz < a) {
+                        bad += row[tz];
+                        if (bad >= d) break;
+                    }
+                }
+                if (bad < d) return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+// Returns 0 = survived, 1 = closed at e = 3, 2 = closed at e = 4 (L = 16).
+inline uint32_t e3_quick_closes_warp(
+    uint32_t n,
+    uint32_t p,
+    uint32_t max_e,
     const threadgroup uint32_t *w2,
+    threadgroup uint32_t *w3_out,
     const device uint32_t *wshift_cost,
     uint32_t lane
 ) {
@@ -1807,41 +1901,30 @@ inline bool e3_quick_closes_warp(
                     }
                 }
             }
-            if (simd_any(is_empty)) return true;
+            if (simd_any(is_empty)) return 1u;
         }
         uint32_t all_f1 = simd_or(f_one);
         uint32_t all_f0 = simd_or(f_zero);
-        if ((all_f1 & all_f0) != 0u) return true;
+        if ((all_f1 & all_f0) != 0u) return 1u;
         uint32_t forced = all_f1 | all_f0;
         if (forced == 0u) break;
         cur_asgn |= forced;
         cur_val |= all_f1;
         if (cur_asgn == all_vars) {
             // Uniquely forced e = 3 lift! Check wshift(n, 3, w3) directly!
-            uint32_t k_odd = 0u;
-            for (uint32_t i = 0u; i < n; i++) {
-                uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m3 - w2[i]) : w2[i];
-                if ((x & 1u) != 0u) k_odd += 1u;
+            if (lane < n) {
+                uint32_t wi = w2[lane];
+                w3_out[lane] = (((cur_val >> lane) & 1u) != 0u) ? (m3 - wi) : wi;
             }
-            if (k_odd < ((n >= 3u) ? 2u : 1u)) return true;
-            for (uint32_t a = 1u; a <= 3u; a++) {
-                uint32_t d = 1u << a;
-                uint32_t bad = 0u;
-                const device uint32_t *row = wshift_cost + (a * 11u);
-                for (uint32_t i = 0u; i < n; i++) {
-                    uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m3 - w2[i]) : w2[i];
-                    uint32_t tz = (x == 0u) ? a : ctz(x);
-                    if (tz < a) {
-                        bad += row[tz];
-                        if (bad >= d) break;
-                    }
-                }
-                if (bad < d) return true;
+            simdgroup_barrier(mem_flags::mem_threadgroup);
+            if (wshift_closes_gpu(n, 3u, w3_out, wshift_cost)) return 1u;
+            if (max_e >= 4u && e4_quick_closes_warp(n, p, w3_out, wshift_cost, lane)) {
+                return 2u;
             }
-            return false;
+            return 0u;
         }
     }
-    return false;
+    return 0u;
 }
 
 template<uint32_t NW>
@@ -1904,6 +1987,7 @@ inline uint32_t lift_e2_warp(
         uint32_t ecnt = popcount(emask);
         if (ecnt > 0u) {
             uint32_t cur_n = sg.n_cl2;
+            constexpr uint32_t MAX_CL_E2 = (NW == 4u) ? MAX_CL_E2_NW4 : MAX_CL_E2_NW8;
             if (cur_n + ecnt > MAX_CL_E2) {
                 cl_overflow = true;
                 break;
@@ -1953,9 +2037,11 @@ inline uint32_t lift_e2_warp(
                 continue;
             }
             if (max_e == 2u) return 1u;
-            if (e3_quick_closes_warp(n, p, sg.w2, wshift_cost, lane)) {
+            uint32_t e3r = e3_quick_closes_warp(n, p, max_e, sg.w2, sg.w3, wshift_cost, lane);
+            if (e3r != 0u) {
                 if (lane == 0u) {
-                    atomic_fetch_add_explicit(&ctrl[CTRL_LIFT_E3_KILLED], 1u, memory_order_relaxed);
+                    uint32_t cslot = (e3r == 2u) ? CTRL_LIFT_E4_KILLED : CTRL_LIFT_E3_KILLED;
+                    atomic_fetch_add_explicit(&ctrl[cslot], 1u, memory_order_relaxed);
                 }
                 continue;
             }

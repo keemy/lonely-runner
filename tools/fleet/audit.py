@@ -116,6 +116,9 @@ def replay_shard(
                 env["LR_ORDERLY"] = "0"
             if "LR_ORDERLY_LEAF" not in task_env:
                 env["LR_ORDERLY_LEAF"] = "0"
+    elif engine == "hybrid":
+        eff_hybrid_gpu = (not ref_cpu) and bool(use_gpu)
+        env["LR_GPU"] = "1" if eff_hybrid_gpu else "0"
     env["LR_SPLIT_DEPTH"] = str(row["split_depth"])
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{row['shard_idx']}/{row['shard_total']}"
@@ -133,6 +136,7 @@ def replay_shard(
         shard_total=int(row["shard_total"]),
         task_env=task_env,
         ref_cpu=ref_cpu,
+        use_gpu=(False if ref_cpu else bool(use_gpu)) if engine == "hybrid" else None,
     )
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -417,7 +421,9 @@ def main() -> None:
     ap.add_argument("--replay-max-wall-s", type=float, default=None, help="Optional cap on original shard wall time when sampling")
     ap.add_argument("--seed", type=int, default=20261208)
     ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
-    ap.add_argument("--replay-cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of Metal GPU")
+    gpu_grp = ap.add_mutually_exclusive_group()
+    gpu_grp.add_argument("--replay-cpu", "--no-gpu", dest="replay_cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of GPU")
+    gpu_grp.add_argument("--gpu", dest="replay_cpu", action="store_false", help="Replay on GPU (LR_GPU=1) for lr-solver/hybrid (default unless --replay-cpu/--ref-cpu)")
     ap.add_argument("--ref-cpu", action="store_true", help="Minimal scalar CPU reference replay (disables GPU, WGAIN, HW, CLIQUE, BRANCH, DUALINH, IRRED, NOGOOD)")
     ap.add_argument("--strict-lifts", action="store_true", help="Also require exact lifts equality (only valid for same-kernel no-steal replay)")
     ap.add_argument("--skip-replay", action="store_true", help="Check completeness/partition/threshold only")

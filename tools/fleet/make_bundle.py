@@ -611,6 +611,9 @@ def run_solver_shard(
             env["LR_SAT_JOINT"] = "0"
         else:
             env["LR_GPU"] = "1" if use_gpu else "0"
+    elif engine == "hybrid":
+        eff_hybrid_gpu = (not ref_cpu) and bool(use_gpu)
+        env["LR_GPU"] = "1" if eff_hybrid_gpu else "0"
     env["LR_SPLIT_DEPTH"] = str(split_depth)
     env["LR_SHARD_INFO"] = "1"
     env["LR_SHARD"] = f"{shard_idx}/{shard_total}"
@@ -632,6 +635,7 @@ def run_solver_shard(
         shard_total=shard_total,
         task_env=task_env,
         ref_cpu=ref_cpu,
+        use_gpu=(False if ref_cpu else bool(use_gpu)) if engine == "hybrid" else None,
     )
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -1552,6 +1556,9 @@ def cmd_export(args: argparse.Namespace) -> None:
                     use_gpu=sh_use_gpu,
                     ref_cpu=False,
                     surv_dump_path=surv_file,
+                    engine=sh.get("engine", run_engine),
+                    solver_hybrid=solver_hybrid,
+                    solver_tree_pure=solver_tree_pure,
                 )
                 if not verdict_ok(rr["expect"], res["verdict"], res["tight_only"], res["non_tight"]):
                     raise RuntimeError(f"Survivor collection verdict mismatch p={p} shard={s_idx}/{s_tot}: {res}")
@@ -1657,7 +1664,8 @@ def main() -> None:
     p_run.add_argument("--shard-map", default="0:1")
     p_run.add_argument("--split-depth", type=int, default=2)
     p_run.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
-    p_run.add_argument("--gpu", type=int, default=1)
+    p_run.add_argument("--gpu", nargs="?", const=1, default=1, type=int, help="Enable GPU (1 or bare --gpu; 0 disables)")
+    p_run.add_argument("--no-gpu", dest="gpu", action="store_const", const=0, help="Disable GPU")
     p_run.add_argument("--orderly", type=int, default=4)
     p_run.add_argument("--orderly-leaf", type=int, default=1)
     p_run.add_argument("--wgain", type=int, default=4)
@@ -1689,7 +1697,8 @@ def main() -> None:
         help="For TIGHT runs, replay SURVIVOR shards locally with LR_DUMP_SURV and include verified tuples in survivors.jsonl",
     )
     p_exp.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
-    p_exp.add_argument("--gpu", type=int, default=1)
+    p_exp.add_argument("--gpu", nargs="?", const=1, default=1, type=int, help="Enable GPU (1 or bare --gpu; 0 disables)")
+    p_exp.add_argument("--no-gpu", dest="gpu", action="store_const", const=0, help="Disable GPU")
     add_common_metadata_args(p_exp)
 
     args = ap.parse_args()

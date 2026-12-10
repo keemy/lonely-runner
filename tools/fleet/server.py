@@ -350,6 +350,7 @@ class FleetStore:
         pp_chains: Optional[Dict[int, str]] = None,
         run_kind: Optional[str] = None,
         engine: str = "lr-solver",
+        use_gpu_opt: Optional[bool] = None,
     ) -> Tuple[int, int]:
         if engine not in VALID_ENGINES:
             raise ValueError(f"Unsupported engine={engine!r} (expected one of {VALID_ENGINES})")
@@ -397,9 +398,22 @@ class FleetStore:
             )
             for p, mod_kind, m_chain in moduli_entries:
                 n_shards = shards_for_prime(p, fixed_shards, shard_rules)
-                use_gpu = (1 if p >= gpu_thresh else 0) if engine == "lr-solver" else 0
-                task_env = dict(base_env)
                 if engine == "lr-solver":
+                    if use_gpu_opt is False or base_env.get("LR_GPU") == "0":
+                        use_gpu = 0
+                    else:
+                        use_gpu = 1 if p >= gpu_thresh else 0
+                elif engine == "hybrid":
+                    if use_gpu_opt is False or base_env.get("LR_GPU") == "0":
+                        use_gpu = 0
+                    elif use_gpu_opt is True or base_env.get("LR_GPU", "0") not in ("", "0") or gpu_thresh > 0:
+                        use_gpu = 1 if p >= gpu_thresh else 0
+                    else:
+                        use_gpu = 0
+                else:
+                    use_gpu = 0
+                task_env = dict(base_env)
+                if engine in ("lr-solver", "hybrid"):
                     task_env["LR_GPU"] = "1" if use_gpu else "0"
                 env_json = json.dumps(task_env, sort_keys=True)
                 if priority_mode == "lpt":
@@ -886,8 +900,9 @@ def print_status(st: Dict[str, Any]) -> None:
     for r in st["runs"]:
         tot = r["pending"] + r["leased"] + r["done"] + r["failed"]
         pct = (100.0 * r["done"] / tot) if tot else 100.0
+        eng_tag = f" engine={r['engine']}" if r.get("engine", "lr-solver") != "lr-solver" else ""
         print(
-            f"  run={r['run_id']} k={r['k']} (n={r['n']}) chain=[{r['chain']}] expect={r['expect']} "
+            f"  run={r['run_id']} k={r['k']} (n={r['n']}){eng_tag} chain=[{r['chain']}] expect={r['expect']} "
             f"| primes {r['primes_done']}/{r['primes_total']} "
             f"| shards {r['done']}/{tot} ({pct:.1f}%) "
             f"[pend={r['pending']} leased={r['leased']} fail={r['failed']} bad_surv={r['bad_survivors']}] "
@@ -939,7 +954,10 @@ def main() -> None:
     p_enq.add_argument("--split-depth", type=int)
     p_enq.add_argument("--shards", type=int, help="Fixed shard count N for every prime")
     p_enq.add_argument("--shard-map", help='Adaptive shards by prime threshold, e.g. "0:1,350:4,450:8"')
-    p_enq.add_argument("--gpu-thresh", type=int, default=0, help="Min p to enable LR_GPU=1 (default 0 = always)")
+    p_enq.add_argument("--gpu-thresh", type=int, default=0, help="Min p to enable LR_GPU=1 for lr-solver/hybrid (default 0 = always when GPU enabled)")
+    gpu_grp = p_enq.add_mutually_exclusive_group()
+    gpu_grp.add_argument("--gpu", dest="gpu", action="store_true", default=None, help="Enable GPU (LR_GPU=1) for lr-solver/hybrid tasks")
+    gpu_grp.add_argument("--no-gpu", dest="gpu", action="store_false", help="Disable GPU (LR_GPU=0) for all tasks")
     p_enq.add_argument("--lease-ttl-s", type=float, default=180.0)
     p_enq.add_argument("--max-attempts", type=int, default=5)
     p_enq.add_argument("--priority-mode", choices=["lpt", "asc", "flat"], default="lpt")
@@ -1089,6 +1107,7 @@ def main() -> None:
             pp_gates=pp_gates,
             pp_chains=pp_chains,
             engine=args.engine,
+            use_gpu_opt=args.gpu,
         )
         d_eff = d_val
         for m in pp_gates:
