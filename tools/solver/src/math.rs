@@ -70,8 +70,14 @@ pub fn prime_power_decomp(p: u32) -> Option<(u32, u32)> {
 }
 
 /// Returns `true` iff `p = q^e` for an odd prime `q` and `e >= 1`.
+#[allow(dead_code)]
 pub fn is_odd_prime_power(p: u32) -> bool {
     p >= 3 && (p & 1) == 1 && prime_power_decomp(p).is_some()
+}
+
+/// Returns `true` iff `p = q^e >= 3` for any prime `q` (odd or `q = 2`, `e >= 2`).
+pub fn is_prime_power(p: u32) -> bool {
+    p >= 3 && prime_power_decomp(p).is_some()
 }
 
 /// Modular inverse `a^{-1} mod m` via extended Euclidean algorithm.
@@ -167,6 +173,13 @@ pub fn compute_fix0_schedule(p: u32, steps: &[u32]) -> (u32, u32, u32, u32, Vec<
     if steps.is_empty() {
         return (2, 0, 1, 1, fix_flags);
     }
+    // `Symmetry.exists_canonical_improper_primePow` requires `Nat.Prime p` so every coordinate
+    // is automatically coprime to `p`. For composite `p` (e.g. `2^e`, `5^3`), coordinates coprime
+    // to `q` may all share a factor with `p`, so `fix0` is disabled for soundness.
+    if !is_prime(p) {
+        let ell_all: u32 = steps.iter().product();
+        return (2, 0, 1, ell_all, fix_flags);
+    }
     // Check if first step is a power of some prime q not dividing p
     let pdivs0 = prime_divisors(steps[0]);
     if pdivs0.len() != 1 || p % pdivs0[0] == 0 {
@@ -236,11 +249,16 @@ pub struct CoverTables {
 
 impl CoverTables {
     pub fn new(n: usize, p: u32) -> Self {
-        // Odd prime powers / odd composites are allowed (PrimePowerGate: any modulus m > 0 works).
-        // The cover tables only use the time grid mod p, so nothing else here assumes primality.
-        assert!(p >= 3 && p % 2 == 1, "p must be an odd modulus, got {p}");
-        let half = ((p - 1) / 2) as usize;
-        assert!(half <= 640, "p too large for 640-bit BitSet (max p = 1281), got {p}");
+        // Any modulus p >= 3 (odd or even, including prime powers 2^e and odd q^e) is allowed
+        // (PrimePowerGate: any modulus m > 0 works).
+        // Under v <-> p - v, nonzero residues mod p fold into 1..=half with half = p / 2
+        // (for odd p: (p - 1) / 2; for even p: p / 2, including the self-conjugate midpoint t = v = p / 2).
+        assert!(p >= 3, "p must be >= 3, got {p}");
+        let half = (p / 2) as usize;
+        assert!(
+            half <= 639,
+            "p too large for 640-bit BitSet (max half = 639, i.e. p <= 1279), got {p}"
+        );
         let nw = (half + 63) / 64;
         let cov_nw = (half + 1 + 63) / 64;
         let full = BitSet::full(half);
