@@ -146,6 +146,100 @@ struct ConcreteQEntry {
     q: u32,
 }
 
+/// Complete `k = 18` (`n = 17`, `N = 18 = 2 * 3^2`) pure-dyadic concrete-`Q` floor table
+/// (`p ∈ [19, 331]`, 60 primes; every prime `p ∈ [337, 1621]` closes at `L = 1, Q = p`,
+/// matching `LonelyRunner/Sieve/ConcreteQCertsK18.lean` + `CompositeTightK18.lean`).
+const K18_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
+    (19, 32),
+    (23, 32),
+    (29, 16),
+    (31, 16),
+    (37, 16),
+    (41, 16),
+    (43, 16),
+    (47, 16),
+    (53, 16),
+    (59, 8),
+    (61, 4),
+    (67, 4),
+    (71, 4),
+    (73, 8),
+    (79, 2),
+    (83, 4),
+    (89, 4),
+    (97, 2),
+    (101, 4),
+    (103, 2),
+    (107, 4),
+    (109, 4),
+    (113, 4),
+    (127, 4),
+    (131, 2),
+    (137, 2),
+    (139, 2),
+    (149, 2),
+    (151, 2),
+    (157, 2),
+    (163, 2),
+    (167, 2),
+    (173, 1),
+    (179, 1),
+    (181, 2),
+    (191, 2),
+    (193, 2),
+    (197, 1),
+    (199, 2),
+    (211, 2),
+    (223, 2),
+    (227, 1),
+    (229, 1),
+    (233, 1),
+    (239, 1),
+    (241, 1),
+    (251, 1),
+    (257, 1),
+    (263, 1),
+    (269, 1),
+    (271, 2),
+    (277, 1),
+    (281, 1),
+    (283, 1),
+    (293, 1),
+    (307, 1),
+    (311, 1),
+    (313, 1),
+    (317, 1),
+    (331, 2),
+];
+
+/// Looks up the verified `k = 18` (`n = 17`) pure-dyadic concrete-`Q` schedule entry
+/// for any prime `p >= 19` (`L = 1` for all `p >= 337`).
+fn k18_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
+    if !is_prime(p) || p < 19 {
+        return None;
+    }
+    if p >= 337 {
+        return Some(ConcreteQEntry {
+            p,
+            l_mult: 1,
+            v2_l: 0,
+            q: p,
+        });
+    }
+    K18_CONCRETE_Q_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| {
+            let l_mult = K18_CONCRETE_Q_FLOOR[idx].1;
+            ConcreteQEntry {
+                p,
+                l_mult,
+                v2_l: l_mult.trailing_zeros(),
+                q: l_mult * p,
+            }
+        })
+}
+
 /// Complete `k = 20` (`n = 19`) concrete-`Q` floor + transition table (`p ∈ [23, 331]`).
 /// Every prime `p ∈ [337, 743]` (all 65 consecutive primes) closes at `L = 1, v_2(L) = 0, Q = p`.
 const K20_CONCRETE_Q_FLOOR: &[(u32, u32)] = &[
@@ -245,13 +339,20 @@ fn k20_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
 ///   `3 | L` floor primes (`23 -> 736`, `29 -> 464`, `31 -> 248`, `41 -> 656`, `43 -> 688`),
 ///   falling back to asymptotic `Q0 = 1901` otherwise (mirroring `lr_tree_pure.rs`).
 /// - `k = 21` (`n = 20`): `Q0 = 2311`.
-/// - `k = 18` (`n = 17`): Silver's `Tight_17(336) = 336`.
+/// - `k = 18` (`n = 17`): pure-dyadic concrete-`Q` schedule (`d = 2, 3, 9`) across all primes
+///   `p >= 19` (`L = 1` for `p >= 337` and 20 floor primes in `[173, 317]`, `L = 2..32` below),
+///   falling back to `CompositeTightK18` asymptotic `Q0 = 1621`.
 /// - Other prime `k = n + 1`: `n^2 + 1`.
 /// - Other composite `k = n + 1`: `n * (n + 1) + 1`.
 fn default_q0(n: usize, p: u32) -> u32 {
     let n32 = n as u32;
     match n {
-        17 => 336,
+        17 => {
+            if let Some(entry) = k18_concrete_q_entry(p) {
+                return entry.q;
+            }
+            1621
+        }
         18 => 325, // k = 19: n^2 + 1 = 325
         19 => {
             // k = 20: pure-dyadic concrete-Q schedule matching ConcreteQCertsK20 + lr_tree_pure
@@ -4171,6 +4272,7 @@ mod gpu_b5 {
     const CTRL_LIFT_E1_KILLED: usize = 8;
     const CTRL_LIFT_E2_KILLED: usize = 9;
     const CTRL_LIFT_E3_KILLED: usize = 10;
+    const CTRL_LIFT_E4_KILLED: usize = 11;
 
     const HARD_MAX_BUF: u32 = 4_194_304;
 
@@ -4648,6 +4750,7 @@ mod gpu_b5 {
             total_lift_e1: &mut u64,
             total_lift_e2: &mut u64,
             total_lift_e3: &mut u64,
+            total_lift_e4: &mut u64,
             total_fallback: &mut u64,
             saw_tight: &mut bool,
             example_survivor: &mut Option<Vec<u32>>,
@@ -4725,6 +4828,7 @@ mod gpu_b5 {
                         total_lift_e1,
                         total_lift_e2,
                         total_lift_e3,
+                        total_lift_e4,
                         total_fallback,
                         saw_tight,
                         example_survivor,
@@ -4746,6 +4850,7 @@ mod gpu_b5 {
                         total_lift_e1,
                         total_lift_e2,
                         total_lift_e3,
+                        total_lift_e4,
                         total_fallback,
                         saw_tight,
                         example_survivor,
@@ -4783,6 +4888,7 @@ mod gpu_b5 {
                         total_lift_e1,
                         total_lift_e2,
                         total_lift_e3,
+                        total_lift_e4,
                         total_fallback,
                         saw_tight,
                         example_survivor,
@@ -4810,6 +4916,7 @@ mod gpu_b5 {
             *total_lift_e1 += ctrl[CTRL_LIFT_E1_KILLED] as u64;
             *total_lift_e2 += ctrl[CTRL_LIFT_E2_KILLED] as u64;
             *total_lift_e3 += ctrl[CTRL_LIFT_E3_KILLED] as u64;
+            *total_lift_e4 += ctrl[CTRL_LIFT_E4_KILLED] as u64;
 
             // Collect tree-half covers (|C| <= s0)
             let tree_cnt = ctrl[CTRL_TREE_CNT] as usize;
@@ -5016,11 +5123,11 @@ mod gpu_b5 {
             .and_then(|s| s.parse().ok())
             .unwrap_or(8192)
             .clamp(256, 65536);
-        let default_step_budget: u32 = env::var("LR_HYBRID_GPU_BUDGET")
+        let budget_env = env::var("LR_HYBRID_GPU_BUDGET")
             .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(512)
-            .clamp(32, 65536);
+            .and_then(|s| s.parse::<u32>().ok());
+        let budget_overridden = budget_env.is_some();
+        let default_step_budget: u32 = budget_env.unwrap_or(512).clamp(32, 65536);
 
         let base_params = HybridGpuParams {
             n: cfg.n as u32,
@@ -5055,6 +5162,7 @@ mod gpu_b5 {
         let mut total_lift_e1 = 0u64;
         let mut total_lift_e2 = 0u64;
         let mut total_lift_e3 = 0u64;
+        let mut total_lift_e4 = 0u64;
         let mut total_fallback = 0u64;
         let mut saw_tight = false;
         let mut example_survivor: Option<Vec<u32>> = None;
@@ -5072,12 +5180,20 @@ mod gpu_b5 {
                     break;
                 }
             }
-            // Adaptive step budget: small fan-out budget while queue < 2048 so all GPU cores saturate quickly
+            // Queue-size-adaptive step budget:
+            // - While queue < 4096 (both startup fan-out and tail stragglers), use smaller budgets
+            //   so heavy subtrees split across all GPU SIMD-groups instead of straggling.
+            // - On fully saturated NW=8 batches (p in [257..511], queue >= batch_items), raise
+            //   budget to 1024 (unless overridden via LR_HYBRID_GPU_BUDGET) to amortize spills.
             let mut batch_params = base_params;
-            if queue.len() < 1024 && batches < 3 {
+            if queue.len() < 1024 {
                 batch_params.step_budget = 64.min(default_step_budget);
-            } else if queue.len() < 2048 && batches < 4 {
+            } else if queue.len() < 2048 {
+                batch_params.step_budget = 128.min(default_step_budget);
+            } else if queue.len() < 4096 {
                 batch_params.step_budget = 256.min(default_step_budget);
+            } else if !budget_overridden && lt.nw == 8 && queue.len() >= default_batch_items {
+                batch_params.step_budget = 1024;
             }
 
             let take = queue.len().min(default_batch_items);
@@ -5101,6 +5217,7 @@ mod gpu_b5 {
                 &mut total_lift_e1,
                 &mut total_lift_e2,
                 &mut total_lift_e3,
+                &mut total_lift_e4,
                 &mut total_fallback,
                 &mut saw_tight,
                 &mut example_survivor,
@@ -5113,7 +5230,7 @@ mod gpu_b5 {
 
         if env::var("LR_GPU_DEBUG").is_ok() {
             eprintln!(
-                "HYBRID_GPUTOTAL dev={} batches={} gpu_ms={:.2} nodes={} l1={} cens={} (e1_fast={} k2_closed={} [e1={} e2={} e3={}] cpu_fb={}) tree={}",
+                "HYBRID_GPUTOTAL dev={} batches={} gpu_ms={:.2} nodes={} l1={} cens={} (e1_fast={} k2_closed={} [e1={} e2={} e3={} e4={}] cpu_fb={}) tree={}",
                 ctx.dev_name,
                 batches,
                 total_gpu_ms,
@@ -5125,6 +5242,7 @@ mod gpu_b5 {
                 total_lift_e1,
                 total_lift_e2,
                 total_lift_e3,
+                total_lift_e4,
                 total_fallback,
                 agg_stats.tree_covers,
             );
@@ -5472,7 +5590,10 @@ fn main() {
     let mut timeout_ms: Option<u64> = None;
     let mut max_e: u32 = if p <= 256 { 6 } else { 5 };
     let mut s0: usize = n - 1;
-    let mut q0: u32 = default_q0(n, p);
+    let mut q0: u32 = env::var("LR_Q0")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| default_q0(n, p));
     let mut strict_parity = false;
     let mut use_wgain = true;
     let mut use_gpu: bool = env::var("LR_GPU")
@@ -5549,7 +5670,14 @@ fn main() {
     );
 
     if verbose {
-        if n == 19 {
+        if n == 17 {
+            if let Some(cq) = k18_concrete_q_entry(p) {
+                eprintln!(
+                    "  k=18 concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
+                    cq.p, cq.l_mult, cq.v2_l, cq.q, q0
+                );
+            }
+        } else if n == 19 {
             if let Some(cq) = k20_concrete_q_entry(p) {
                 eprintln!(
                     "  k=20 concrete-Q entry: p={} L={} v2(L)={} Q={} (effective q0={})",
@@ -5755,8 +5883,32 @@ mod tests {
         // k = 21 (n = 20): Q0 = 2311
         assert_eq!(default_q0(20, 127), 2311);
         assert_eq!(default_q0(20, 211), 2311);
-        // k = 18 (n = 17): Q0 = 336
-        assert_eq!(default_q0(17, 127), 336);
+        // k = 18 (n = 17): pure-dyadic concrete-Q schedule across all 250 primes in [19, 1621]
+        assert_eq!(default_q0(17, 17), 1621); // fallback for p < 19
+        let mut k18_count = 0usize;
+        for p in 19u32..=1621 {
+            if is_prime(p) {
+                let e = k18_concrete_q_entry(p)
+                    .unwrap_or_else(|| panic!("missing k=18 concrete-Q entry for prime p={p}"));
+                assert_eq!(e.p, p);
+                assert_eq!(e.l_mult, 1u32 << e.v2_l, "k=18 p={p} must be pure dyadic");
+                assert_eq!(e.q, e.l_mult * p);
+                assert_eq!(default_q0(17, p), e.q, "k=18 default_q0 mismatch p={p}");
+                if p >= 337 {
+                    assert_eq!(e.l_mult, 1, "k=18 p={p} >= 337 must close at L=1");
+                }
+                k18_count += 1;
+            }
+        }
+        assert_eq!(k18_count, 250, "expected 250 primes in [19, 1621]");
+        // Spot check flagship k=18 floor & transition primes
+        assert_eq!(default_q0(17, 19), 608); // L = 32
+        assert_eq!(default_q0(17, 79), 158); // L = 2 (min Q = 158)
+        assert_eq!(default_q0(17, 127), 508); // L = 4
+        assert_eq!(default_q0(17, 173), 173); // L = 1 (first L=1)
+        assert_eq!(default_q0(17, 271), 542); // L = 2
+        assert_eq!(default_q0(17, 331), 662); // L = 2
+        assert_eq!(default_q0(17, 337), 337); // L = 1 (all p >= 337)
         // k = 20 (n = 19): concrete-Q table across all 124 primes in [23, 743]
         let mut count = 0usize;
         for p in 23u32..=743 {

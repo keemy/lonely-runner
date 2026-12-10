@@ -8,7 +8,7 @@
 //    fast warp-parallel `rem == 1` / `rem == 2` leaf handlers, and lossless stack spilling.
 // 2. `hybrid_census_lift_nw{4,8}`: warp-cooperative streaming `|C| = n` census-lift kernel
 //    running warp-parallel `e = 1` SAT + `wshift`, `e = 2` zero-division Barrett SAT + `wshift`,
-//    and `e = 3` multi-pass zero-SMEM unit-prop + `wshift` filter.
+//    and `e = 3` / `e = 4` (`L = 16`) multi-pass zero-SMEM unit-prop + `wshift` filter.
 
 #ifndef LR_HYBRID_DFS_CU_INCLUDED
 #define LR_HYBRID_DFS_CU_INCLUDED
@@ -16,10 +16,11 @@
 #include <cuda_runtime.h>
 #include <stdint.h>
 
-static constexpr uint32_t HYBRID_MAX_N       = 24u;
-static constexpr uint32_t HYBRID_MAX_STACK   = 19u;
-static constexpr uint32_t HYBRID_MAX_CL_E2   = 256u;
-static constexpr uint32_t HYBRID_MAX_SAT_STK = 26u;
+static constexpr uint32_t HYBRID_MAX_N         = 24u;
+static constexpr uint32_t HYBRID_MAX_STACK     = 19u;
+static constexpr uint32_t HYBRID_MAX_CL_E2_NW4 = 256u;
+static constexpr uint32_t HYBRID_MAX_CL_E2_NW8 = 384u;
+static constexpr uint32_t HYBRID_MAX_SAT_STK   = 26u;
 
 static constexpr uint32_t CTRL_NEXT_ITEM      = 0u;
 static constexpr uint32_t CTRL_CENSUS_CNT     = 1u;
@@ -32,6 +33,7 @@ static constexpr uint32_t CTRL_LIFT_CLOSED    = 7u;
 static constexpr uint32_t CTRL_LIFT_E1_KILLED = 8u;
 static constexpr uint32_t CTRL_LIFT_E2_KILLED = 9u;
 static constexpr uint32_t CTRL_LIFT_E3_KILLED = 10u;
+static constexpr uint32_t CTRL_LIFT_E4_KILLED = 11u;
 
 struct HybridGpuParams {
     uint32_t n;
@@ -715,10 +717,10 @@ struct HybridDfsScratch {
             uint8_t  pend_y[32];
         } rem2;
         uint16_t w_u16[NW * 32];
+        uint32_t gain_hist[64];
+        uint64_t red_tmp[32];
     } u;
-    uint32_t gain_hist[64];
     uint32_t size_hist[25];
-    uint64_t red_tmp[32];
 };
 
 __device__ inline uint64_t cu_reduce_u64_smem(uint64_t *red_tmp, uint64_t val, uint32_t lane) {
@@ -1237,8 +1239,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 for (uint32_t w = 0u; w < NW; w++) uncov_cnt += cu_popc(sg.uncov[w]);
 
                 if (lane < 32u) {
-                    sg.gain_hist[lane] = 0u;
-                    sg.gain_hist[lane + 32u] = 0u;
+                    sg.u.gain_hist[lane] = 0u;
+                    sg.u.gain_hist[lane + 32u] = 0u;
                 }
                 __syncwarp();
 
@@ -1272,7 +1274,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                 if (g > my_max_g) my_max_g = g;
                                 my_ncand += 1u;
                                 uint32_t gb = (g < 63u) ? g : 63u;
-                                atomicAdd(&sg.gain_hist[gb], 1u);
+                                atomicAdd(&sg.u.gain_hist[gb], 1u);
                             }
                         }
                     }
@@ -1301,7 +1303,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t need = rem;
                     uint32_t g = (max_gain < 63u) ? max_gain : 63u;
                     while (g > 0u && need > 0u) {
-                        uint32_t cnt = sg.gain_hist[g];
+                        uint32_t cnt = sg.u.gain_hist[g];
                         uint32_t take = (cnt < need) ? cnt : need;
                         top_sum += take * g;
                         need -= take;
@@ -1522,27 +1524,27 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
         }
     }
 
-    uint64_t tot_l1   = cu_reduce_u64_smem(sg.red_tmp, my_l1, lane);
-    uint64_t tot_cens = cu_reduce_u64_smem(sg.red_tmp, my_cens, lane);
-    uint64_t tot_tree = cu_reduce_u64_smem(sg.red_tmp, my_tree, lane);
-    uint64_t tot_nlf  = cu_reduce_u64_smem(sg.red_tmp, my_n_leaves, lane);
+    uint64_t tot_l1   = cu_reduce_u64_smem(sg.u.red_tmp, my_l1, lane);
+    uint64_t tot_cens = cu_reduce_u64_smem(sg.u.red_tmp, my_cens, lane);
+    uint64_t tot_tree = cu_reduce_u64_smem(sg.u.red_tmp, my_tree, lane);
+    uint64_t tot_nlf  = cu_reduce_u64_smem(sg.u.red_tmp, my_n_leaves, lane);
 
-    sg.red_tmp[lane] = my_h_lo;
+    sg.u.red_tmp[lane] = my_h_lo;
     __syncwarp();
     uint64_t tot_hlo = 0ULL, tot_hhi = 0ULL;
     if (lane == 0u) {
         for (uint32_t l = 0u; l < 32u; l++) {
-            uint64_t v = sg.red_tmp[l];
+            uint64_t v = sg.u.red_tmp[l];
             uint64_t nlo = tot_hlo + v;
             if (nlo < tot_hlo) tot_hhi += 1ULL;
             tot_hlo = nlo;
         }
     }
     __syncwarp();
-    sg.red_tmp[lane] = my_h_hi;
+    sg.u.red_tmp[lane] = my_h_hi;
     __syncwarp();
     if (lane == 0u) {
-        for (uint32_t l = 0u; l < 32u; l++) tot_hhi += sg.red_tmp[l];
+        for (uint32_t l = 0u; l < 32u; l++) tot_hhi += sg.u.red_tmp[l];
         HybridSgStats st;
         st.cover_nodes = cover_nodes;
         st.l1_covers = tot_l1;
@@ -1574,12 +1576,13 @@ struct SatFrame {
 template<uint32_t NW>
 struct HybridLiftScratch {
     SatClause e1_cl[NW * 32u];
-    SatClause e2_cl[HYBRID_MAX_CL_E2];
+    SatClause e2_cl[(NW == 4u) ? HYBRID_MAX_CL_E2_NW4 : HYBRID_MAX_CL_E2_NW8];
     SatFrame  stk1[HYBRID_MAX_SAT_STK];
     SatFrame  stk2[HYBRID_MAX_SAT_STK];
     uint32_t  raw_c[HYBRID_MAX_N];
     uint32_t  w1[HYBRID_MAX_N];
     uint32_t  w2[HYBRID_MAX_N];
+    uint32_t  w3[HYBRID_MAX_N];
     uint32_t  n_cl1;
     uint32_t  n_cl2;
 };
@@ -1719,10 +1722,99 @@ __device__ __forceinline__ uint32_t cu_fast_mod_u32(uint32_t prod, uint32_t mod,
     return r;
 }
 
-__device__ inline bool cu_e3_quick_closes_warp(
+__device__ inline bool cu_e4_quick_closes_warp(
     uint32_t n,
     uint32_t p,
+    const uint32_t *w3,
+    const uint32_t *wshift_cost,
+    uint32_t lane
+) {
+    uint32_t m4 = p << 3;
+    uint32_t two_m4 = p << 4;
+    uint32_t num_t = m4 >> 1;
+    uint32_t thresh = (two_m4 - 1u) / (n + 1u);
+    uint32_t hi_thresh = m4 - thresh;
+    uint32_t recip = (uint32_t)((1ULL << 32) / (uint64_t)two_m4);
+    uint32_t all_vars = (n == 32u) ? 0xFFFFFFFFu : ((1u << n) - 1u);
+
+    uint32_t cur_asgn = 0u;
+    uint32_t cur_val = 0u;
+    for (uint32_t i = 0u; i < n; i++) {
+        if ((w3[i] & 1u) != 0u) { cur_asgn = 1u << i; break; }
+    }
+
+    for (uint32_t pass = 0u; pass < 8u; pass++) {
+        uint32_t unass = all_vars & ~cur_asgn;
+        uint32_t f_one = 0u;
+        uint32_t f_zero = 0u;
+        for (uint32_t base = 0u; base < num_t; base += 32u) {
+            uint32_t ti = base + lane;
+            bool valid_t = (ti < num_t);
+            bool is_empty = false;
+            if (valid_t) {
+                uint32_t t_odd = (ti << 1) + 1u;
+                uint32_t pos = 0u, neg = 0u;
+                for (uint32_t i = 0u; i < n; i++) {
+                    uint32_t r = cu_fast_mod_u32(t_odd * w3[i], two_m4, recip);
+                    uint32_t d = (r <= m4) ? r : (two_m4 - r);
+                    if (d <= thresh) neg |= (1u << i);
+                    else if (d >= hi_thresh) pos |= (1u << i);
+                }
+                if (((cur_val & pos) | ((cur_asgn & ~cur_val) & neg)) == 0u) {
+                    uint32_t rp = pos & unass;
+                    uint32_t rn = neg & unass;
+                    uint32_t rm = rp | rn;
+                    if (rm == 0u) {
+                        is_empty = true;
+                    } else if ((rm & (rm - 1u)) == 0u) {
+                        if (rp != 0u) f_one |= rm;
+                        else f_zero |= rm;
+                    }
+                }
+            }
+            if (cu_warp_any(is_empty)) return true;
+        }
+        uint32_t all_f1 = cu_warp_or(f_one);
+        uint32_t all_f0 = cu_warp_or(f_zero);
+        if ((all_f1 & all_f0) != 0u) return true;
+        uint32_t forced = all_f1 | all_f0;
+        if (forced == 0u) break;
+        cur_asgn |= forced;
+        cur_val |= all_f1;
+        if (cur_asgn == all_vars) {
+            uint32_t k_odd = 0u;
+            for (uint32_t i = 0u; i < n; i++) {
+                uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m4 - w3[i]) : w3[i];
+                if ((x & 1u) != 0u) k_odd += 1u;
+            }
+            if (k_odd < ((n >= 3u) ? 2u : 1u)) return true;
+            for (uint32_t a = 1u; a <= 4u; a++) {
+                uint32_t d = 1u << a;
+                uint32_t bad = 0u;
+                const uint32_t *row = wshift_cost + (a * 11u);
+                for (uint32_t i = 0u; i < n; i++) {
+                    uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m4 - w3[i]) : w3[i];
+                    uint32_t tz = (x == 0u) ? a : cu_ctz(x);
+                    if (tz < a) {
+                        bad += row[tz];
+                        if (bad >= d) break;
+                    }
+                }
+                if (bad < d) return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+// Returns 0 = survived, 1 = closed at e = 3, 2 = closed at e = 4 (L = 16).
+__device__ inline uint32_t cu_e3_quick_closes_warp(
+    uint32_t n,
+    uint32_t p,
+    uint32_t max_e,
     const uint32_t *w2,
+    uint32_t *w3_out,
     const uint32_t *wshift_cost,
     uint32_t lane
 ) {
@@ -1769,40 +1861,29 @@ __device__ inline bool cu_e3_quick_closes_warp(
                     }
                 }
             }
-            if (cu_warp_any(is_empty)) return true;
+            if (cu_warp_any(is_empty)) return 1u;
         }
         uint32_t all_f1 = cu_warp_or(f_one);
         uint32_t all_f0 = cu_warp_or(f_zero);
-        if ((all_f1 & all_f0) != 0u) return true;
+        if ((all_f1 & all_f0) != 0u) return 1u;
         uint32_t forced = all_f1 | all_f0;
         if (forced == 0u) break;
         cur_asgn |= forced;
         cur_val |= all_f1;
         if (cur_asgn == all_vars) {
-            uint32_t k_odd = 0u;
-            for (uint32_t i = 0u; i < n; i++) {
-                uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m3 - w2[i]) : w2[i];
-                if ((x & 1u) != 0u) k_odd += 1u;
+            if (lane < n) {
+                uint32_t wi = w2[lane];
+                w3_out[lane] = (((cur_val >> lane) & 1u) != 0u) ? (m3 - wi) : wi;
             }
-            if (k_odd < ((n >= 3u) ? 2u : 1u)) return true;
-            for (uint32_t a = 1u; a <= 3u; a++) {
-                uint32_t d = 1u << a;
-                uint32_t bad = 0u;
-                const uint32_t *row = wshift_cost + (a * 11u);
-                for (uint32_t i = 0u; i < n; i++) {
-                    uint32_t x = (((cur_val >> i) & 1u) != 0u) ? (m3 - w2[i]) : w2[i];
-                    uint32_t tz = (x == 0u) ? a : cu_ctz(x);
-                    if (tz < a) {
-                        bad += row[tz];
-                        if (bad >= d) break;
-                    }
-                }
-                if (bad < d) return true;
+            __syncwarp();
+            if (cu_wshift_closes(n, 3u, w3_out, wshift_cost)) return 1u;
+            if (max_e >= 4u && cu_e4_quick_closes_warp(n, p, w3_out, wshift_cost, lane)) {
+                return 2u;
             }
-            return false;
+            return 0u;
         }
     }
-    return false;
+    return 0u;
 }
 
 template<uint32_t NW>
@@ -1865,7 +1946,8 @@ __device__ inline uint32_t cu_lift_e2_warp(
         uint32_t ecnt = cu_popc(emask);
         if (ecnt > 0u) {
             uint32_t cur_n = sg.n_cl2;
-            if (cur_n + ecnt > HYBRID_MAX_CL_E2) {
+            constexpr uint32_t MAX_CL_E2 = (NW == 4u) ? HYBRID_MAX_CL_E2_NW4 : HYBRID_MAX_CL_E2_NW8;
+            if (cur_n + ecnt > MAX_CL_E2) {
                 cl_overflow = true;
                 break;
             }
@@ -1912,8 +1994,12 @@ __device__ inline uint32_t cu_lift_e2_warp(
             __syncwarp();
             if (cu_wshift_closes(n, 2u, sg.w2, wshift_cost)) continue;
             if (max_e == 2u) return 1u;
-            if (cu_e3_quick_closes_warp(n, p, sg.w2, wshift_cost, lane)) {
-                if (lane == 0u) atomicAdd(&ctrl[CTRL_LIFT_E3_KILLED], 1u);
+            uint32_t e3r = cu_e3_quick_closes_warp(n, p, max_e, sg.w2, sg.w3, wshift_cost, lane);
+            if (e3r != 0u) {
+                if (lane == 0u) {
+                    uint32_t cslot = (e3r == 2u) ? CTRL_LIFT_E4_KILLED : CTRL_LIFT_E3_KILLED;
+                    atomicAdd(&ctrl[cslot], 1u);
+                }
                 continue;
             }
             return 1u;

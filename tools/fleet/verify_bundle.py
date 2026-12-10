@@ -367,6 +367,7 @@ def verify_bundle(
     engine_override: str = "auto",
     solver_hybrid: Optional[str] = None,
     solver_tree_pure: Optional[str] = None,
+    replay_gpu: Optional[bool] = None,
 ) -> Tuple[bool, List[str]]:
     errors: List[str] = []
 
@@ -664,11 +665,20 @@ def verify_bundle(
                         "LR_SAT_JOINT",
                     ):
                         env[ek] = "0"
+                elif replay_gpu is not None:
+                    env["LR_GPU"] = "1" if replay_gpu else "0"
                 if sh.get("modulus_kind") == "prime_power" or not is_prime(int(sh["p"])):
                     if "LR_ORDERLY" not in sh_env:
                         env["LR_ORDERLY"] = "0"
                     if "LR_ORDERLY_LEAF" not in sh_env:
                         env["LR_ORDERLY_LEAF"] = "0"
+            elif sh_engine == "hybrid":
+                eff_hybrid_gpu = False if ref_cpu else (
+                    replay_gpu
+                    if replay_gpu is not None
+                    else (str(sh_env.get("LR_GPU", "0")).strip() not in ("", "0"))
+                )
+                env["LR_GPU"] = "1" if eff_hybrid_gpu else "0"
             env["LR_SPLIT_DEPTH"] = str(sh["split_depth"])
             env["LR_SHARD_INFO"] = "1"
             env["LR_SHARD"] = f"{sh['shard_idx']}/{sh['shard_total']}"
@@ -686,7 +696,9 @@ def verify_bundle(
                 if sh_env.get("LR_Q0"):
                     cmd += ["--q0", sh_env["LR_Q0"]]
                 if ref_cpu:
-                    cmd.append("--no-wgain")
+                    cmd += ["--no-gpu", "--no-wgain"]
+                else:
+                    cmd.append("--gpu" if eff_hybrid_gpu else "--no-gpu")
             elif sh_engine == "tree-pure":
                 cmd = [
                     bin_path, str(n), str(sh["p"]),
@@ -745,6 +757,9 @@ def main() -> None:
     )
     ap.add_argument("--replay", type=int, default=0, help="Number of random shards to live-replay via lr-solver")
     ap.add_argument("--ref-cpu", action="store_true", help="Use minimal scalar CPU reference mode for live replays")
+    gpu_grp = ap.add_mutually_exclusive_group()
+    gpu_grp.add_argument("--gpu", dest="replay_gpu", action="store_true", default=None, help="Force GPU on live replays (ignored when --ref-cpu)")
+    gpu_grp.add_argument("--no-gpu", dest="replay_gpu", action="store_false", help="Force CPU on live replays")
     ap.add_argument("--solver", default="tools/solver/target/release/lr-solver")
     ap.add_argument(
         "--engine",
@@ -770,6 +785,7 @@ def main() -> None:
         engine_override=args.engine,
         solver_hybrid=args.solver_hybrid,
         solver_tree_pure=args.solver_tree_pure,
+        replay_gpu=args.replay_gpu,
     )
     if ok:
         m = json.load(open(os.path.join(bundle_dir, "manifest.json"), encoding="utf-8"))
