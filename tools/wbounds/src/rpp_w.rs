@@ -1812,6 +1812,133 @@ pub fn emit_budget_tables_wlin_lean(
     out.join("\n")
 }
 
+/// Parse `(W_lo, W_hi)` intervals already certified in a `BudgetTablesWLin{n}.lean` file.
+pub fn parse_budget_wlin_intervals(path: &Path) -> BTreeSet<(Q128, Q128)> {
+    let mut out = BTreeSet::new();
+    let Ok(txt) = fs::read_to_string(path) else {
+        return out;
+    };
+    for line in txt.lines() {
+        let t = line.trim();
+        // Matches: `/-- Maximal `RppAllOKWLinQ` shifts for `n = 18`, `W ∈ [7/10, 9/10]`, `M = 256`. -/`
+        if let Some(pos) = t.find("W ∈ [") {
+            let rest = &t[pos + "W ∈ [".len()..];
+            if let Some(end) = rest.find(']') {
+                let inner = &rest[..end];
+                if let Some((a, b)) = inner.split_once(',') {
+                    let parse_frac = |s: &str| -> Option<Q128> {
+                        let s = s.trim();
+                        if let Some((num, den)) = s.split_once('/') {
+                            Some(Q128::new(num.trim().parse().ok()?, den.trim().parse().ok()?))
+                        } else {
+                            Some(Q128::new(s.parse().ok()?, 1))
+                        }
+                    };
+                    if let (Some(wl), Some(wh)) = (parse_frac(a), parse_frac(b)) {
+                        out.insert((wl, wh));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Emit an inline `section ExtraRppSlices` certifying `RppAllOKWLinQ` for any extra `(W_lo, W_hi)`
+/// intervals not already present in the read-only `BudgetTablesWLin{n}.lean`.
+pub fn emit_rpp_wlin_extra_slices_section(
+    slices: &[(usize, Q128, Q128, Vec<RppRow>)],
+    m_grid: usize,
+    rho_min: usize,
+    shift_den: usize,
+) -> String {
+    if slices.is_empty() {
+        return String::new();
+    }
+    let mut out = Vec::new();
+    out.push(format!(
+        "/-! ## §2b  Additional Kernel-Verified `RppAllOKWLinQ` Slices (`{} slices`, `M = {}`) -/",
+        slices.len(),
+        m_grid
+    ));
+    out.push(String::new());
+    out.push("section ExtraRppSlices".to_string());
+    out.push(String::new());
+    for (sidx, (n, w_lo, w_hi, rows)) in slices.iter().enumerate() {
+        let lp = w_lo.num;
+        let lq = w_lo.den;
+        let hp = w_hi.num;
+        let hq = w_hi.den;
+        let tbl_name = format!("extraRppWLin_{}_s{}", n, sidx);
+        let thm_name = format!("{}_pass", tbl_name);
+
+        let mut by_j: BTreeMap<usize, Vec<RppRow>> = BTreeMap::new();
+        for &row in rows {
+            by_j.entry(row.1).or_default().push(row);
+        }
+        let mut chunks: Vec<Vec<RppRow>> = Vec::new();
+        for (_j, jrows) in by_j {
+            for sub in jrows.chunks(12) {
+                chunks.push(sub.to_vec());
+            }
+        }
+        let mut chunk_names = Vec::new();
+        let mut chunk_thms = Vec::new();
+        for (cidx, chunk) in chunks.iter().enumerate() {
+            let cname = format!("{}_c{}", tbl_name, cidx);
+            let cthm = format!("{}_pass", cname);
+            chunk_names.push(cname.clone());
+            chunk_thms.push(cthm.clone());
+            out.push(format!("def {} : List (ℕ × ℕ × ℕ × ℕ) :=", cname));
+            out.push(format_tuples(chunk, "  "));
+            out.push(String::new());
+            out.push("set_option maxRecDepth 400000 in".to_string());
+            out.push("set_option maxHeartbeats 1600000 in".to_string());
+            out.push(format!("theorem {} :", cthm));
+            out.push(format!(
+                "    ∀ e ∈ {}, RppAllOKWLinQ {} {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} ({}) ({}) := by",
+                cname, shift_den, rho_min, m_grid, rat_lit(*w_lo), rat_lit(*w_hi)
+            ));
+            out.push(format!(
+                "  have h := rppPassTableFastWLinQ_sound {} {} {} {} {} {} {} (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) {} (by decide +kernel)",
+                shift_den, rho_min, m_grid, lp, lq, hp, hq, cname
+            ));
+            out.push(format!(
+                "  rwa [show ((({} : ℕ) : ℚ) / (({} : ℕ) : ℚ)) = ({}) by norm_num, show ((({} : ℕ) : ℚ) / (({} : ℕ) : ℚ)) = ({}) by norm_num] at h",
+                lp, lq, rat_lit(*w_lo), hp, hq, rat_lit(*w_hi)
+            ));
+            out.push(String::new());
+        }
+        out.push(format!("def {} : List (ℕ × ℕ × ℕ × ℕ) :=", tbl_name));
+        out.push(format!("  [{}].flatten", chunk_names.join(", ")));
+        out.push(String::new());
+        out.push(format!("theorem {} :", thm_name));
+        out.push(format!(
+            "    ∀ e ∈ {}, RppAllOKWLinQ {} {} e.1 e.2.1 e.2.2.1 e.2.2.2 {} ({}) ({}) := by",
+            tbl_name, shift_den, rho_min, m_grid, rat_lit(*w_lo), rat_lit(*w_hi)
+        ));
+        out.push("  intro e he".to_string());
+        out.push(format!(
+            "  simp only [{}, List.mem_flatten, List.mem_cons, List.not_mem_nil, or_false] at he",
+            tbl_name
+        ));
+        out.push("  rcases he with ⟨l, hl, hel⟩".to_string());
+        if chunk_thms.is_empty() {
+            out.push("  cases hl".to_string());
+        } else {
+            let rfls = vec!["rfl"; chunk_thms.len()].join(" | ");
+            out.push(format!("  rcases hl with {}", rfls));
+            for cthm in &chunk_thms {
+                out.push(format!("  · exact {} e hel", cthm));
+            }
+        }
+        out.push(String::new());
+    }
+    out.push("end ExtraRppSlices".to_string());
+    out.push(String::new());
+    out.join("\n")
+}
+
 fn load_used_intervals_filter(path: &str) -> BTreeSet<(usize, Q128, Q128)> {
     let txt = fs::read_to_string(Path::new(path)).unwrap();
     let root = crate::json::parse_json(&txt).unwrap();
