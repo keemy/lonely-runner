@@ -13071,4 +13071,73 @@ mod tests {
             }
         }
     }
+
+    /// LogCDFS (B1) CPU gate: footprint-only microbenchmark of the Hankel nibble row.
+    /// The production NEON gain kernel is run twice on identical work: once over a full
+    /// transposed `mask_nibs` table (`n_nibs x n_v_pad` bytes, 28-69 KB at k=18..21) and once with
+    /// `n_v_pad = 4` over a `~2m`-byte array, which reproduces exactly the Hankel access pattern
+    /// `H[4*nib + v]` (one contiguous 16-byte load per (nibble, speed block)). Any difference is
+    /// pure cache-footprint effect = the upper bound of the CPU Hankel-row lever on this host.
+    /// Run: `cargo test --release --bin lr-solver logc_hankel_nibble_footprint -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    fn logc_hankel_nibble_footprint_bench() {
+        for &(p, n_act, n_blk) in &[(661usize, 24usize, 14usize), (887, 30, 19), (1049, 40, 23)] {
+            let half = (p - 1) / 2;
+            let n_v_pad = (half + 1).div_ceil(16) * 16;
+            let n_nibs = half.div_ceil(4);
+            let mut rng = 0x9e37_79b9_7f4a_7c15u64;
+            let mut next = || {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                rng
+            };
+            let table: Vec<u8> = (0..n_nibs * n_v_pad).map(|_| (next() & 15) as u8).collect();
+            let hrow: Vec<u8> = (0..4 * n_nibs + n_v_pad + 64).map(|_| (next() & 15) as u8).collect();
+            let lut_lo: Vec<[u8; 16]> = (0..n_act).map(|_| std::array::from_fn(|_| (next() & 31) as u8)).collect();
+            let lut_hi: Vec<[u8; 16]> = (0..n_act).map(|_| std::array::from_fn(|_| (next() & 1) as u8)).collect();
+            let blk_masks: Vec<u16> = vec![0xFFFF; n_blk];
+            let reps = 20_000usize;
+            let mut gains = [0u16; 656];
+            let mut sink = 0u64;
+            let mut t_tab = f64::MAX;
+            let mut t_hk = f64::MAX;
+            for _round in 0..5 {
+                // fresh random nibble / block subsets each call (like successive DFS nodes)
+                let sets: Vec<(Vec<u16>, Vec<u16>)> = (0..64)
+                    .map(|_| {
+                        let mut nibs: Vec<u16> = (0..n_act).map(|_| (next() % n_nibs as u64) as u16).collect();
+                        nibs.sort_unstable();
+                        let mut blks: Vec<u16> = (0..n_blk).map(|_| (next() % (n_v_pad / 16) as u64) as u16).collect();
+                        blks.sort_unstable();
+                        (nibs, blks)
+                    })
+                    .collect();
+                let t0 = std::time::Instant::now();
+                for r in 0..reps {
+                    let (nibs, blks) = &sets[r & 63];
+                    unsafe { eval_gains_pattab_neon(&table, n_v_pad, nibs, &lut_lo, &lut_hi, blks, &blk_masks, &mut gains) };
+                    sink = sink.wrapping_add(gains[(r * 7) % 640] as u64);
+                }
+                t_tab = t_tab.min(t0.elapsed().as_secs_f64());
+                let t1 = std::time::Instant::now();
+                for r in 0..reps {
+                    let (nibs, blks) = &sets[r & 63];
+                    unsafe { eval_gains_pattab_neon(&hrow, 4, nibs, &lut_lo, &lut_hi, blks, &blk_masks, &mut gains) };
+                    sink = sink.wrapping_add(gains[(r * 7) % 640] as u64);
+                }
+                t_hk = t_hk.min(t1.elapsed().as_secs_f64());
+            }
+            eprintln!(
+                "LOGC_CPU p={p} table={}B hankel_row={}B  table={:.1}ns/call hankel={:.1}ns/call speedup={:.3}x (sink={sink})",
+                table.len(),
+                hrow.len(),
+                t_tab * 1e9 / reps as f64,
+                t_hk * 1e9 / reps as f64,
+                t_tab / t_hk
+            );
+        }
+    }
 }
