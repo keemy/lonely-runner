@@ -206,26 +206,37 @@ Measured fixed non-GPU Phase-1 overhead on `lr_hybrid.exe --gpu` is **`137–212
 
 ---
 
-## 5. Campaign B Deployed `lr-solver-fast.exe` (`4f59793`, `sm_120` / `sm_86` / Metal) Throughput & Track `G` 3-PC ETA Impact
+## 5. Campaign B Final Deployed `lr-solver-fast.exe` (`4095d41`, `S6-Algo-Core` + `S6-CUDA-SASS-Turbo`) & Combined Campaign A (`W15Sharp`) + B Track `G` 3-PC ETAs
 
-Full Campaign B closeout report: [`ideas/RESULTS_solver_speedup_1_5x.md`](../../ideas/RESULTS_solver_speedup_1_5x.md) (deployed atomically to `cafe-1` & `cafe-2` `sm_120` SHA-256 `17f24560...`, `office-1` `sm_86` SHA-256 `f477d5db...`; `72/72` CUDA unit tests PASS; live `8/8 PASS` bit-exact 128-bit `l1_hash` `--parity` on deployed `cafe-1`, `office-1`, and Metal).
+Full Campaign B closeout report: [`ideas/RESULTS_solver_speedup_1_5x.md`](../../ideas/RESULTS_solver_speedup_1_5x.md) (deployed atomically to `cafe-1` & `cafe-2` `sm_120` SHA-256 `3954c20ff8d2b9184b22995e24898011f1195d3ae46263be16f1eb773e970015`, `office-1` `sm_86` SHA-256 `c24301efac76e35d7d5fb3155b886ce8e16d7eb1452724e889e6dd2877609fc0`; `98/98` local + `72/72` CUDA unit tests PASS; live `8/8 PASS` bit-exact 128-bit `l1_hash` `--parity` on deployed `cafe-1`, `office-1`, and Metal).
 
-### 5.1 Deployed `4f59793` Steady-State Throughput (`--threads 19 --gpu-pct 95` CUDA / `--threads 6` Metal)
+### 5.1 Deployed `4095d41` Steady-State Speedup & Throughput (`--threads 19 --gpu-pct 95` CUDA / `--threads 6` Metal)
 
-| Kernel Width (`p` band) | **`cafe-1` / `cafe-2` (`sm_120`, RTX 5060 Ti)** | **`office-1` (`sm_86`, RTX 3070 Ti)** | **Apple M5 Max (Metal, `6T`)** | **`sm_86 / sm_120`** | **3-PC Cluster Mult (`sm_120`-eq)** |
+**HONEST Primary Metric — TRUE Pure Steady-State Wall-Clock Geomean vs `c8cc88d` (`LR_GPU_REM=9` adaptive):**
+
+| Kernel Width (`p` band) / Metric | **`cafe-1` / `cafe-2` (`sm_120`, RTX 5060 Ti)** | **`office-1` (`sm_86`, RTX 3070 Ti)** | **Apple M5 Max (Metal, `6T`)** | **`sm_86 / sm_120`** | **3-PC Cluster Mult (`sm_120`-eq)** |
 |---|---:|---:|---:|---:|---:|
-| **`nw12`** (`p ∈ [601..768]`) | **`17.7–20.3 M/s`** *(steady `19.75 M/s`, `24w/SM`, `0 B` spills)* | **`13.4–15.7 M/s`** *(steady `14.5 M/s`, `20w/SM`, `0 B` spills)* | **`10.5–11.2 M/s`** | `0.76×–0.82×` | **`~2.79×`** |
-| **`nw14`** (`p ∈ [769..896]`) | **`16.5–17.7 M/s`** *(`24w/SM`, `0 B` spills, `+24%` over pre-S2)* | **`13.6–15.2 M/s`** *(steady `14.8 M/s`, `20w/SM`, `unroll 4`)* | **`9.7–10.7 M/s`** | `0.81×–0.86×` | **`~2.84×`** |
-| **`nw16`** (`p ∈ [897..1024]`) | **`10.8–11.5 M/s`** *(`11.9–12.0 M/s` pure GPU, `20w/SM`, `0 B` spills)* | **`9.9–10.1 M/s`** *(`20w/SM`, `unroll 4`)* | **`7.6 M/s`** | `0.88×–0.92×` | **`~2.90×`** |
-| **8-Prime Track `G` Geomean vs `BUILTIN`** | **`3.578×`** *(`+16.3%` pure kernel over `rem=9`)* | **`5.856×`** *(`+16.6%` pure kernel over `rem=9`)* | **`2.192×`** | — | — |
+| **`nw12`** (`p ∈ [601..768]`) | **`19.8–21.6 M/s`** *(`-15%` to `-21%` nodes, `24w/SM`, `0 B` spills)* | **`13.3–17.7 M/s`** *(`-15%` to `-20%` nodes, `20w/SM`, `0 B` spills)* | **`1.27×–1.44×` steady** *(`-16%` to `-26%` GPU nodes)* | `0.73×–0.85×` | **`~2.79×`** |
+| **`nw14`** (`p ∈ [769..896]`) | **`14.3–16.6 M/s`** *(`-35%` to `-36%` nodes, `24w/SM`, `0 B` spills)* | **`12.3–14.6 M/s`** *(`-35%` nodes, `20w/SM`, **`0 B` spills**)* | **`1.39×–1.48×` steady** *(`-42%` GPU nodes)* | `0.84×–0.89×` | **`~2.86×`** |
+| **`nw16`** (`p ∈ [897..1024]`) | **`10.9 M/s`** *(`-14.4%` nodes, **`24w/SM` `+20%` occ**, `0 B` spills)* | **`11.4 M/s`** *(`-14.5%` nodes, `20w/SM`, `unroll 4`)* | **`1.338×` steady** *(`-18.1%` GPU nodes)* | `1.04×` | **`~3.04×`** |
+| **PRIMARY: TRUE Pure Steady-State vs `c8cc88d`** | **`1.530×`** *(`21.48s` vs `32.22s`; cap10: **`1.562×`**; `1.438×` `gpu_ms`)* | **`1.516×` ad / `1.647×` r9** *(`28.92s` vs `40.14s`/`44.48s`; `1.399×` `gpu_ms`)* | **`1.386×`** *(`35.93s` vs `50.09s`; **`1.535×`** `gpu_ms`)* | — | **`0` regressions (`8/8` primes)** |
+| **SECONDARY: End-to-End vs `BUILTIN`** | **`4.706×`** *(cap10: `4.805×`)* | **`7.998×`** *(peak `48.860×` `k21_p941`)* | **`2.968×`** *(peak `10.445×` `k21_p941`)* | — | — |
 
-### 5.2 Updated `k = 18..21` Track `G` 3-PC Cluster ETA Impact (`cafe-1` + `cafe-2` + `office-1`, `@ 95%`)
+### 5.2 Combined Campaign A (`StagedCellsW15Sharp{17..21}`) + Campaign B (`4095d41`) Track `G` 3-PC `@ 95%` ETAs (`k = 17..21`)
 
-Strictly Track `G` (`k >= 13`) recalibrating Section 3C's Wave 11 `@ 95%` ETAs with deployed `4f59793` steady-state rates (`auto_gpu_rem=9` eliminating the `5.6×–36.3×` `k = 20..21` micro-batch cliff, plus `+14%–26%` steady-state `nw12`/`nw14`/`nw16` kernel speedups):
+Strictly **Track `G` ONLY (`k >= 13`)**, combining Section 3C's Wave 11 `@ 95%` baseline with:
+1. **Campaign A Wave 15/16 Pure-Kernel `StagedCellsW15Sharp{17..21}` (`CubeSharpCore` + `RelationCapsSpecConeV2` + `GenumCapsW15R6`, zero `sorry`, strictly `[propext, Classical.choice, Quot.sound]`):**
+   - `k = 17`: `435.22 → 433.25` (**`-1.97` nats**, drops top prime `p = 661`, `~1.09×` cost cut)
+   - `k = 18`: `503.59 → 496.76` (**`-6.83` nats** vs W11 / `-6.16` vs W12, `-1` prime on `4/4` endpoints, `~1.10×`)
+   - `k = 19`: `578.98 → 572.51` (**`-6.47` nats** vs W11 / `-5.81` vs W12, crosses `572.5578`, `-1` prime on `3/3` endpoints, `~1.12×`)
+   - `k = 20`: `665.11 → 658.43` (**`-6.69` nats** vs W11 / `-5.44` vs W12, `-1` prime `p_max 919 → 877`, `~1.12×`)
+   - `k = 21`: `758.32 → 751.63` (**`-6.69` nats** vs W11 / `-5.22` vs W12, `-1` prime on `3/3` endpoints, `~1.12×`)
+2. **Campaign B Final Deployed `4095d41` (`S6-Algo-Core` + `S6-CUDA-SASS-Turbo`, `1.530×` `sm_120` / `1.516×` `sm_86` steady-state geomean; `1.47×–1.59×` on `nw12`, `1.64×–1.83×` on `nw14`, `1.26×–1.48×` on `nw16`):**
 
-| `k` (`n`) | Track `G` Regime (Wave 11 Suite) | Dominant `nw` Band | Pre-Campaign-B 3-PC `@ 95%` (Sec. 3C) | **Deployed `4f59793` Steady-State Boost** | **Updated 3-PC `@ 95%` ETA** |
-|---:|---|---|---:|---:|---:|
-| **18** (`17`) | `G_deg2` `safe_p211` (`77p [211..701]`) | `nw12` | `7.72d` | `~1.12×` (`+14%` `sm_120`, `+9%` `sm_86`) | **`~6.9d`** (`~2.7d` `hybrid_p131`) |
-| **19** (`18`) | `G_deg2` `p ≥ 211+[37]` (`90p [37..797]`) | `nw12`–`nw14` | `79.7d` | `~1.22×` (`rem=9` + `nw12/14` occ) | **`~65d`** (`~23d` `hybrid_p127`) |
-| **20** (`19`) | `G` `safe_p211` (`101p [211..859]`) | **`nw14`** | `4.68y` | **`~1.26×`** vs W11 model *(**`5.6×–20.7×`** vs pre-S1 live!)* | **`~3.7y`** (`~1.3y` `hybrid_p127`) |
-| **21** (`20`) | `G_deg2` `safe_p211` (`114p [211..983]`) | **`nw14`–`nw16`** | `32.1y` | **`~1.18×`** (`nw14/16`) *(**`11.1×–36.3×`** vs pre-S1 live!)* | **`~27.2y`** (`~10.7y` `hybrid_p127`, `nw14`-dom.) |
+| `k` (`n`) | Track `G` Regime (Wave 11 PP Suite + `W15Sharp`) | Dominant `nw` Band | Pre-Campaign-A/B 3-PC `@ 95%` (Sec. 3C) | **Campaign A (`W15Sharp`) Boost** | **Campaign B (`4095d41`) Steady Boost** | **Combined Boost** | **Updated 3-PC `@ 95%` ETA (`cafe-1+2+office-1`)** |
+|---:|---|---|---:|---:|---:|---:|---:|
+| **17** (`16`) | `G` `W15Sharp17` (`433.25`) `p ≥ 211+[31]` | `nw7`–`nw12` | `16.1h` (`4.8h` `hybrid_p131`) | `~1.09×` (`-1.97` nats, drops `661`) | `~1.35×` (`nw7..12` blended) | **`~1.47×`** | **`~11.0h`** (**`~3.4h`** `hybrid_p131`) |
+| **18** (`17`) | `G` `W15Sharp18` (`496.76`) `safe_p211` | `nw12` | `7.72d` (`3.06d` `hybrid_p131`) | `~1.10×` (`-6.83` nats, `-1p`) | **`~1.50×`** (`1.47×–1.59×` `nw12`) | **`~1.65×`** | **`~4.7d`** (**`~1.9d`** `hybrid_p131`) |
+| **19** (`18`) | `G` `W15Sharp19` (`572.51`) `p ≥ 211+[37]` | `nw12`–`nw14` | `79.7d` (`28.4d` `hybrid_p127`) | `~1.12×` (`-6.47` nats, `-1p`) | **`~1.42×`** (`nw12/14` steady) | **`~1.59×`** | **`~50d`** (`1.6 mo`; **`~18.5d`** `hybrid_p127`) |
+| **20** (`19`) | `G` `W15Sharp20` (`658.43`) `safe_p211` | **`nw14`** | `4.68y` (`1.68y` `hybrid_p127`) | `~1.12×` (`-6.69` nats, `-1p`) | **`~1.75×`** (`1.64×–1.83×` `nw14`) *(**`8×–30×`** vs pre-S1!)* | **`~1.96×`** | **`~2.4y`** (**`~0.88y` / `10.5 mo`** `hybrid_p127`) |
+| **21** (`20`) | `G` `W15Sharp21` (`751.63`) `safe_p211` | **`nw14`–`nw16`** | `32.1y` (`13.3y` `hybrid_p127`) | `~1.12×` (`-6.69` nats, `-1p`) | **`~1.50×`** (`nw14/16`; `~1.71×` `nw14`) *(**`15×–49×`** vs pre-S1!)* | **`~1.68×`** (`~1.91×` `hyb`) | **`~19.1y`** (**`~7.0y`** `hybrid_p127`, `nw14`-dom.) |
