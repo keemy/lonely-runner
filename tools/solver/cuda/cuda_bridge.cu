@@ -69,11 +69,18 @@ struct LrCudaCtx {
     const char *fast_kernel_name;
     size_t simd_scratch_bytes;
     size_t fast_scratch_bytes;
+    size_t fastlog_scratch_bytes;
     uint32_t sgs_per_tg;
     uint32_t fast_sgs_per_tg;
+    uint32_t fastlog_sgs_per_tg;
     int use_fast_kernel;
     int use_nw20_u8;
     uint32_t max_sgs;
+    uint32_t simd_max_sgs;
+    uint32_t fast_max_sgs;
+    uint32_t fastlog_max_sgs;
+    uint32_t max_sgs_override;
+    int num_sms;
     uint32_t kernel_nw;
     size_t item_bytes;
 
@@ -113,11 +120,18 @@ struct LrCudaCtx {
           fast_kernel_name(""),
           simd_scratch_bytes(0),
           fast_scratch_bytes(0),
+          fastlog_scratch_bytes(0),
           sgs_per_tg(2),
           fast_sgs_per_tg(2),
+          fastlog_sgs_per_tg(4),
           use_fast_kernel(1),
           use_nw20_u8(0),
           max_sgs(2048),
+          simd_max_sgs(1024),
+          fast_max_sgs(1024),
+          fastlog_max_sgs(1024),
+          max_sgs_override(0),
+          num_sms(1),
           kernel_nw(20),
           item_bytes(0),
           d_masks(nullptr),
@@ -289,9 +303,6 @@ static void launch_selected_kernel(
         S->d_ov, \
         S->d_leaves, \
         S->d_ctrl, \
-        ctx->d_o3_rfwd, \
-        ctx->d_o3_rinv, \
-        ctx->d_inv_mod_p, \
         ctx->d_lc_ld, \
         ctx->d_lc_exp, \
         ctx->d_lc_log, \
@@ -469,6 +480,7 @@ void *lr_metal_init(
 
     uint32_t max_simd_wpb = 4u;
     uint32_t max_fast_wpb = 4u;
+    ctx->num_sms = prop.multiProcessorCount;
     if (kernel_nw <= 4u) {
         ctx->kernel_nw = 4u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw4();
@@ -477,8 +489,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw4";
         ctx->simd_scratch_bytes = sizeof(SgScratch<4u, 128u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<4u, 128u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<4u, 128u>);
         ctx->sgs_per_tg = 4u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
     } else if (kernel_nw <= 5u) {
         ctx->kernel_nw = 5u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw5();
@@ -487,8 +501,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw5";
         ctx->simd_scratch_bytes = sizeof(SgScratch<5u, 160u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<5u, 160u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<5u, 160u>);
         ctx->sgs_per_tg = 4u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
     } else if (kernel_nw <= 7u) {
         ctx->kernel_nw = 7u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw7();
@@ -497,8 +513,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw7";
         ctx->simd_scratch_bytes = sizeof(SgScratch<7u, 224u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<7u, 224u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<7u, 224u>);
         ctx->sgs_per_tg = 4u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
     } else if (kernel_nw <= 8u) {
         ctx->kernel_nw = 8u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw8();
@@ -507,8 +525,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw8";
         ctx->simd_scratch_bytes = sizeof(SgScratch<8u, 256u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<8u, 256u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<8u, 256u>);
         ctx->sgs_per_tg = 4u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
     } else if (kernel_nw <= 10u) {
         ctx->kernel_nw = 10u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw10();
@@ -517,8 +537,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw10";
         ctx->simd_scratch_bytes = sizeof(SgScratch<10u, 320u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<10u, 320u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<10u, 320u>);
         ctx->sgs_per_tg = 4u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
     } else if (kernel_nw <= 12u) {
         ctx->kernel_nw = 12u;
         ctx->simd_kernel_ptr = lr_fn_simd_nw12();
@@ -527,8 +549,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw12";
         ctx->simd_scratch_bytes = sizeof(SgScratch<12u, 384u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<12u, 384u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<12u, 384u>);
         ctx->sgs_per_tg = 2u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = (ctx->fastlog_scratch_bytes > 4096u) ? 2u : 4u;
         max_simd_wpb = 2u;
     } else if (kernel_nw <= 14u) {
         ctx->kernel_nw = 14u;
@@ -538,8 +562,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw14";
         ctx->simd_scratch_bytes = sizeof(SgScratch<14u, 448u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<14u, 448u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<14u, 448u>);
         ctx->sgs_per_tg = 2u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = (ctx->fastlog_scratch_bytes > 4096u) ? 2u : 4u;
         max_simd_wpb = 2u;
     } else if (kernel_nw <= 16u) {
         ctx->kernel_nw = 16u;
@@ -549,8 +575,10 @@ void *lr_metal_init(
         ctx->fast_kernel_name = "cover_dfs_fast_nw16";
         ctx->simd_scratch_bytes = sizeof(SgScratch<16u, 512u, uint8_t>);
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<16u, 512u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<16u, 512u>);
         ctx->sgs_per_tg = 2u;
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = (ctx->fastlog_scratch_bytes > 4096u) ? 2u : 4u;
         max_simd_wpb = 2u;
     } else {
         ctx->kernel_nw = 20u;
@@ -594,7 +622,9 @@ void *lr_metal_init(
         ctx->fast_kernel_ptr = lr_fn_fast_nw20();
         ctx->fast_kernel_name = "cover_dfs_fast_nw20";
         ctx->fast_scratch_bytes = sizeof(FastSgScratch<20u, 640u>);
+        ctx->fastlog_scratch_bytes = sizeof(FastLogSgScratch<20u, 640u>);
         ctx->fast_sgs_per_tg = 4u;
+        ctx->fastlog_sgs_per_tg = 4u;
         max_fast_wpb = 4u;
     }
 
@@ -605,12 +635,16 @@ void *lr_metal_init(
         if (wpb > 16) wpb = 16;
         uint32_t max_simd = (uint32_t)((size_t)max_optin_smem / ctx->simd_scratch_bytes);
         uint32_t max_fast = (uint32_t)((size_t)max_optin_smem / ctx->fast_scratch_bytes);
+        uint32_t max_fastlog = (uint32_t)((size_t)max_optin_smem / ctx->fastlog_scratch_bytes);
         if (max_simd > max_simd_wpb) max_simd = max_simd_wpb;
         if (max_fast > max_fast_wpb) max_fast = max_fast_wpb;
+        if (max_fastlog > max_fast_wpb) max_fastlog = max_fast_wpb;
         if (max_simd < 1u) max_simd = 1u;
         if (max_fast < 1u) max_fast = 1u;
+        if (max_fastlog < 1u) max_fastlog = 1u;
         ctx->sgs_per_tg = ((uint32_t)wpb < max_simd) ? (uint32_t)wpb : max_simd;
         ctx->fast_sgs_per_tg = ((uint32_t)wpb < max_fast) ? (uint32_t)wpb : max_fast;
+        ctx->fastlog_sgs_per_tg = ((uint32_t)wpb < max_fastlog) ? (uint32_t)wpb : max_fastlog;
     }
 
     while (ctx->sgs_per_tg > 1u && ctx->sgs_per_tg * ctx->simd_scratch_bytes > (size_t)max_optin_smem) {
@@ -618,6 +652,9 @@ void *lr_metal_init(
     }
     while (ctx->fast_sgs_per_tg > 1u && ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes > (size_t)max_optin_smem) {
         ctx->fast_sgs_per_tg -= 1u;
+    }
+    while (ctx->fastlog_sgs_per_tg > 1u && ctx->fastlog_sgs_per_tg * ctx->fastlog_scratch_bytes > (size_t)max_optin_smem) {
+        ctx->fastlog_sgs_per_tg -= 1u;
     }
 
     err = configure_smem(ctx->simd_kernel_ptr, ctx->sgs_per_tg * ctx->simd_scratch_bytes);
@@ -636,15 +673,42 @@ void *lr_metal_init(
     const char *fk_env = getenv("LR_GPU_FAST_KERNEL");
     ctx->use_fast_kernel = (fk_env != nullptr) ? (atoi(fk_env) != 0 ? 1 : 0) : 1;
 
-    uint32_t default_max_sgs = (uint32_t)(prop.multiProcessorCount * 48);
-    if (default_max_sgs < 1024u) default_max_sgs = 1024u;
-    if (default_max_sgs > 8192u) default_max_sgs = 8192u;
-    ctx->max_sgs = default_max_sgs;
+    // Exact resident persistent grid via cudaOccupancyMaxActiveBlocksPerMultiprocessor:
+    // avoids 2.4x-3.0x oversubscription so tail-spill (`(done_w << 2) >= tot_warps`) triggers at
+    // 25% idle resident warps instead of 60%-75%, with zero wave-2/3 empty block launches.
+    int simd_blks_sm = 0, fast_blks_sm = 0;
+    cudaError_t oerr_simd = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+        &simd_blks_sm, ctx->simd_kernel_ptr, (int)(ctx->sgs_per_tg * 32u),
+        ctx->sgs_per_tg * ctx->simd_scratch_bytes
+    );
+    if (oerr_simd != cudaSuccess || simd_blks_sm <= 0) {
+        (void)cudaGetLastError();
+        simd_blks_sm = 2;
+    }
+    cudaError_t oerr_fast = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+        &fast_blks_sm, ctx->fast_kernel_ptr, (int)(ctx->fast_sgs_per_tg * 32u),
+        ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes
+    );
+    if (oerr_fast != cudaSuccess || fast_blks_sm <= 0) {
+        (void)cudaGetLastError();
+        fast_blks_sm = 4;
+    }
+    ctx->simd_max_sgs = (uint32_t)(prop.multiProcessorCount * simd_blks_sm * (int)ctx->sgs_per_tg);
+    ctx->fast_max_sgs = (uint32_t)(prop.multiProcessorCount * fast_blks_sm * (int)ctx->fast_sgs_per_tg);
+    if (ctx->simd_max_sgs < ctx->sgs_per_tg) ctx->simd_max_sgs = ctx->sgs_per_tg;
+    if (ctx->fast_max_sgs < ctx->fast_sgs_per_tg) ctx->fast_max_sgs = ctx->fast_sgs_per_tg;
+    ctx->fastlog_max_sgs = ctx->fast_max_sgs;
+    ctx->max_sgs = ctx->fast_max_sgs;
+
     const char *ms_env = getenv("LR_GPU_MAX_SGS");
     if (ms_env != nullptr && ms_env[0] != '\0') {
         int mv = atoi(ms_env);
         if (mv < 128) mv = 128;
         if (mv > 32768) mv = 32768;
+        ctx->max_sgs_override = (uint32_t)mv;
+        ctx->simd_max_sgs = (uint32_t)mv;
+        ctx->fast_max_sgs = (uint32_t)mv;
+        ctx->fastlog_max_sgs = (uint32_t)mv;
         ctx->max_sgs = (uint32_t)mv;
     }
     ctx->item_bytes = (size_t)(8u * ctx->kernel_nw + 64u);
@@ -653,28 +717,20 @@ void *lr_metal_init(
         cudaFuncAttributes simd_attr, fast_attr;
         cudaFuncGetAttributes(&simd_attr, ctx->simd_kernel_ptr);
         cudaFuncGetAttributes(&fast_attr, ctx->fast_kernel_ptr);
-        int simd_blks_sm = 0, fast_blks_sm = 0;
-        cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-            &simd_blks_sm, ctx->simd_kernel_ptr, (int)(ctx->sgs_per_tg * 32u),
-            ctx->sgs_per_tg * ctx->simd_scratch_bytes
-        );
-        cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-            &fast_blks_sm, ctx->fast_kernel_ptr, (int)(ctx->fast_sgs_per_tg * 32u),
-            ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes
-        );
         fprintf(
             stderr,
-            "GPUDBG device=%s SMs=%d optinSMEM=%d kernel=%s regs=%d localB=%zu scratchB=%zu warpsPerBlk=%u activeWarpsPerSM=%d\n",
+            "GPUDBG device=%s SMs=%d optinSMEM=%d kernel=%s regs=%d localB=%zu scratchB=%zu warpsPerBlk=%u activeWarpsPerSM=%d maxSgs=%u\n",
             prop.name, prop.multiProcessorCount, max_optin_smem,
             ctx->kernel_name, simd_attr.numRegs, simd_attr.localSizeBytes,
-            ctx->simd_scratch_bytes, ctx->sgs_per_tg, simd_blks_sm * (int)ctx->sgs_per_tg
+            ctx->simd_scratch_bytes, ctx->sgs_per_tg, simd_blks_sm * (int)ctx->sgs_per_tg,
+            ctx->simd_max_sgs
         );
         fprintf(
             stderr,
             "GPUDBG kernel=%s regs=%d localB=%zu scratchB=%zu warpsPerBlk=%u activeWarpsPerSM=%d enabled=%d maxSgs=%u gpuUtil=%d streamPrio=%d blockingSync=%d\n",
             ctx->fast_kernel_name, fast_attr.numRegs, fast_attr.localSizeBytes,
             ctx->fast_scratch_bytes, ctx->fast_sgs_per_tg, fast_blks_sm * (int)ctx->fast_sgs_per_tg,
-            ctx->use_fast_kernel, ctx->max_sgs,
+            ctx->use_fast_kernel, ctx->fast_max_sgs,
             ctx->gpu_util, ctx->stream_prio, ctx->blocking_sync
         );
     }
@@ -835,10 +891,20 @@ int lr_metal_slot_commit(
         && ((params_in->gpu_flags & fast_forbid) == 0u)
         && ((params_in->gpu_flags & fast_req) == fast_req);
 
-    uint32_t sgs_per_tg = pick_fast ? ctx->fast_sgs_per_tg : ctx->sgs_per_tg;
-    size_t smem_bytes = (size_t)sgs_per_tg * (pick_fast ? ctx->fast_scratch_bytes : ctx->simd_scratch_bytes);
+    // LogCDFS: O4/O5 (bits 128 / 8388608) keep the legacy fast kernel.
+    int pick_log = pick_fast && ctx->fastlog_kernel_ptr != nullptr
+        && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
+
+    uint32_t sgs_per_tg = pick_log
+        ? ctx->fastlog_sgs_per_tg
+        : (pick_fast ? ctx->fast_sgs_per_tg : ctx->sgs_per_tg);
+    size_t smem_bytes = (size_t)sgs_per_tg * (pick_log
+        ? ctx->fastlog_scratch_bytes
+        : (pick_fast ? ctx->fast_scratch_bytes : ctx->simd_scratch_bytes));
     uint32_t threads_per_tg = sgs_per_tg * 32u;
-    uint32_t max_sgs = ctx->max_sgs;
+    uint32_t max_sgs = pick_log
+        ? ctx->fastlog_max_sgs
+        : (pick_fast ? ctx->fast_max_sgs : ctx->simd_max_sgs);
     uint32_t needed_sgs = num_items < max_sgs ? num_items : max_sgs;
     uint32_t num_tgs = (needed_sgs + sgs_per_tg - 1u) / sgs_per_tg;
     if (num_tgs == 0u) num_tgs = 1u;
@@ -857,9 +923,6 @@ int lr_metal_slot_commit(
         cudaEventRecord(S->ev_start, S->stream);
     }
 
-    // LogCDFS: O4/O5 (bits 128 / 8388608) keep the legacy fast kernel.
-    int pick_log = pick_fast && ctx->fastlog_kernel_ptr != nullptr
-        && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
     launch_selected_kernel(ctx, S, *params_in, pick_fast, pick_log, num_tgs, threads_per_tg, smem_bytes);
 
     err = cudaGetLastError();
@@ -1048,6 +1111,12 @@ int lr_metal_set_logc(
         write_err(err_buf, err_len, "CUDA LogCDFS requires the sliding-window table (LR_GPU_LC_WINTAB=1)");
         return -1;
     }
+#if LR_CUDA_FASTLOG_G16
+    if (l_len > 255u) {
+        write_err(err_buf, err_len, "CUDA LogCDFS uint16_t gain requires |L| <= 255");
+        return -1;
+    }
+#endif
     cudaSetDevice(ctx->device_id);
     const void *fn = nullptr;
     switch (ctx->kernel_nw) {
@@ -1061,10 +1130,24 @@ int lr_metal_set_logc(
         case 16u: fn = lr_fn_fastlog_nw16(); break;
         default:  fn = lr_fn_fastlog_nw20(); break;
     }
-    cudaError_t err = configure_smem(fn, ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes);
+    cudaError_t err = configure_smem(fn, ctx->fastlog_sgs_per_tg * ctx->fastlog_scratch_bytes);
     if (err != cudaSuccess) {
         write_cuda_err(err_buf, err_len, "configure_smem(fastlog)", err);
         return -1;
+    }
+    int fl_blks_sm = 0;
+    cudaError_t oerr_fl = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+        &fl_blks_sm, fn, (int)(ctx->fastlog_sgs_per_tg * 32u),
+        ctx->fastlog_sgs_per_tg * ctx->fastlog_scratch_bytes
+    );
+    if (oerr_fl != cudaSuccess || fl_blks_sm <= 0) {
+        (void)cudaGetLastError();
+        fl_blks_sm = 4;
+    }
+    if (ctx->max_sgs_override == 0u) {
+        uint32_t res_sgs = (uint32_t)(ctx->num_sms * fl_blks_sm * (int)ctx->fastlog_sgs_per_tg);
+        if (res_sgs < ctx->fastlog_sgs_per_tg) res_sgs = ctx->fastlog_sgs_per_tg;
+        ctx->fastlog_max_sgs = res_sgs;
     }
     uint16_t none16 = 0xFFFFu;
     if ((err = upload_device_buf(ld, ld_len, &ctx->d_lc_ld)) != cudaSuccess
@@ -1077,8 +1160,16 @@ int lr_metal_set_logc(
     }
     ctx->fastlog_kernel_ptr = fn;
     if (ctx->debug) {
-        fprintf(stderr, "GPUDBG kernel=cover_dfs_fastlog_nw%u logc=1 ld_words=%zu m=%zu |L|=%zu (legacy hot tables bypassed)\n",
-            ctx->kernel_nw, ld_len, exp_len, l_len);
+        cudaFuncAttributes fl_attr;
+        cudaFuncGetAttributes(&fl_attr, fn);
+        fprintf(
+            stderr,
+            "GPUDBG kernel=cover_dfs_fastlog_nw%u logc=1 regs=%d localB=%zu scratchB=%zu warpsPerBlk=%u activeWarpsPerSM=%d maxSgs=%u ld_words=%zu m=%zu |L|=%zu\n",
+            ctx->kernel_nw, fl_attr.numRegs, fl_attr.localSizeBytes,
+            ctx->fastlog_scratch_bytes, ctx->fastlog_sgs_per_tg,
+            fl_blks_sm * (int)ctx->fastlog_sgs_per_tg, ctx->fastlog_max_sgs,
+            ld_len, exp_len, l_len
+        );
     }
     return 0;
 }
