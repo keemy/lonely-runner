@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stratified Band-2 cherry re-probe across k = 17, 18, 20, 21 using:
+"""Stratified Band-2 cherry re-probe across k = 17, 18, 19, 20, 21 using:
   1. Newly landed `fb3e42c` coupled multi-divisor dyadic `WShift` `lr_tree_pure`, AND
   2. Out-of-tree `x3` adaptive mixed-prime leaf fallback (`LR_COUPLED_WSHIFT=1 LR_ADAPTIVE_PRIMES=3`)
      on any candidate shard that still returns surviving leaves at `max_e = 7`.
@@ -34,6 +34,9 @@ CLUSTER_3PC_MULT_OVER_M5_4T = 8.5
 # Exact candidate matrix and certified pure-dyadic Q0 = L * p thresholds:
 # - k=17 (n=16, prime k): q0 = 256 (ConcreteQCertsK17.hypTightH_16_ge256)
 # - k=18 (n=17, composite): ConcreteQCertsK18.lean pure-dyadic Q0
+# - k=19 (n=18, prime k): q0 = 325 = 18^2 + 1 (default_q0(18) in lr_tree_pure.rs;
+#   core Band-2: 41..89 excluding closed {31,37,73} & verified GO {53,71};
+#   upper <127 gap: 97..113)
 # - k=20 (n=19, composite): ConcreteQCertsK20.lean pure-dyadic Q0 (matches k20_concrete_q0 in lr_tree_pure.rs)
 # - k=21 (n=20, composite): q0 = 2311 (CompositeTightQ0.hypTightH_20_of_d7_ge2311)
 CANDIDATES: Dict[int, Dict[str, Any]] = {
@@ -52,6 +55,29 @@ CANDIDATES: Dict[int, Dict[str, Any]] = {
             61: 4 * 61,   # 244
             67: 4 * 67,   # 268
             73: 8 * 73,   # 584
+        },
+    },
+    19: {
+        "n": 18,
+        "q0_source": "PrimeTightQ0 (q0=325)",
+        "primes": {
+            # Core Band-2 set (9 primes; {31,37,73} closed, {53,71} verified GO)
+            41: 325,
+            43: 325,
+            47: 325,
+            59: 325,
+            61: 325,
+            67: 325,
+            79: 325,
+            83: 325,
+            89: 325,
+            # Upper <127 gap check (6 primes; 107..113 hit >60s L1-enum Band-3 boundary)
+            97: 325,
+            101: 325,
+            103: 325,
+            107: 325,
+            109: 325,
+            113: 325,
         },
     },
     20: {
@@ -79,6 +105,8 @@ CANDIDATES: Dict[int, Dict[str, Any]] = {
 # Wave 17 p_max 3-GPU @ 95% reference costs (post-Campaign-B 4095d41):
 # - k=17 p_max=541: measured k17_g_v2 1-node sum 2,748.20s / (3.132 * 1.35) = 0.181h (10.8m)
 # - k=18 p_max=593: canonical probe_adaptive_lift.py anchor = 2.76h (0.432 h/nat)
+# - k=19 p_max=643: canonical probe_adaptive_lift.py anchor = 26.0h (4.021 h/nat);
+#   post-4095d41 BENCH_ANCHORS[19] nw12 (/1.53): p643=17.27h .. p653=32.87h (geomean 23.82h)
 # - k=20 p_max=739: BENCH_ANCHORS[20] regression 515.93h / 1.53 (nw12 4095d41) = 337.21h (14.05d)
 # - k=21 p_max=839: BENCH_ANCHORS[21] regression 4417.10h / 1.75 (nw14 4095d41) = 2524.06h (105.17d)
 WAVE17_REF: Dict[int, Dict[str, Any]] = {
@@ -93,6 +121,12 @@ WAVE17_REF: Dict[int, Dict[str, Any]] = {
         "hours_3gpu": 2.76,
         "nats": math.log(593),
         "note": "probe_adaptive_lift.py BENCHMARK.md interp (p571=2.00h, p647=5.80h)",
+    },
+    19: {
+        "p_max": 643,
+        "hours_3gpu": 26.0,
+        "nats": math.log(643),
+        "note": "probe_adaptive_lift.py canonical (26.0h; post-4095d41 BENCH_ANCHORS[19] p643=17.27h..p653=32.87h)",
     },
     20: {
         "p_max": 739,
@@ -343,11 +377,12 @@ def probe_one(
             }
 
     eff_split = split_level
+    startup_cap_ms = 60000 if (k == 19 and p >= 97) else 18000
     startup = measure_startup(
-        binary, n, p, q0, threads, max_e, split_level=eff_split, timeout_ms=18000
+        binary, n, p, q0, threads, max_e, split_level=eff_split, timeout_ms=startup_cap_ms
     )
     total_items = int(startup.get("total_work_items", 0))
-    if total_items == 0 and eff_split == "auto":
+    if total_items == 0 and eff_split == "auto" and p < 97:
         # q -> 2q auto-expansion exceeded startup cap; fall back to level-q (--split-level 1)
         eff_split = "1"
         startup = measure_startup(
@@ -355,6 +390,21 @@ def probe_one(
         )
         total_items = int(startup.get("total_work_items", 0))
     startup_s = float(startup.get("wall_ms", 0.0)) / 1000.0
+    if total_items == 0:
+        summary = compute_eta_and_roi(k, p, [startup], 1, 0.0, threads)
+        return {
+            "k": k,
+            "n": n,
+            "p": p,
+            "q0": q0,
+            "L": L,
+            "mode": "l1_enum_timeout",
+            "total_work_items": 0,
+            "startup": startup,
+            "shards": [],
+            "adaptive_followups": [],
+            "summary": summary,
+        }
     # Detect whether auto split expanded q -> 2q (level-2q has > 50k items on small Band-2 primes)
     is_level2 = (eff_split == "2") or (eff_split == "auto" and total_items >= 50000 and p <= 61)
     if explicit_den is not None and explicit_idxs is not None:
@@ -416,11 +466,11 @@ def format_duration_h(hours: float) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Re-probe Band-2 cherries across k=17,18,20,21 with fb3e42c + adaptive x3."
+        description="Re-probe Band-2 cherries across k=17,18,19,20,21 with fb3e42c + adaptive x3."
     )
     ap.add_argument("--bin", default=DEFAULT_FB3E42C_BIN, help="Path to fb3e42c lr_tree_pure")
     ap.add_argument("--adaptive-bin", default=None, help="Path to adaptive x3 lr_tree_pure")
-    ap.add_argument("--ks", default="17,18,20,21", help="Comma-separated k values (default: 17,18,20,21)")
+    ap.add_argument("--ks", default="17,18,19,20,21", help="Comma-separated k values (default: 17,18,19,20,21)")
     ap.add_argument("--primes", default=None, help="Optional comma-separated primes filter")
     ap.add_argument("--threads", type=int, default=2, help="CPU threads (default: 2)")
     ap.add_argument("--max-e", type=int, default=7, help="Max dyadic lift exponent (default: 7)")
