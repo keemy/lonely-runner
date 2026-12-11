@@ -274,6 +274,426 @@ pub fn cum_k_bounds(a: usize, s: &[usize]) -> Vec<u128> {
     out
 }
 
+pub fn hyperplane_odd_wt_cap(a: usize, codim: usize, w: usize) -> u128 {
+    let b0 = binom_u128(a, w);
+    if codim == 0 {
+        return b0;
+    }
+    let b1 = if a >= 2 && w <= a {
+        max_wt_codim1(a, w).min(b0)
+    } else {
+        0
+    };
+    let c = codim.min(20);
+    let p2c = 1u128 << c;
+    let p2cm1 = 1u128 << (c - 1);
+    let lhs = (p2c - 1) * b1;
+    let sub = (p2cm1 - 1) * b0;
+    if lhs <= sub {
+        0
+    } else {
+        ((lhs - sub) / p2cm1).min(b1)
+    }
+}
+
+pub fn cum_k_bounds_core(a: usize, s: &[usize]) -> Vec<u128> {
+    let n_odd = if a % 2 == 1 { a } else { a - 1 };
+    let mut out = Vec::new();
+    let mut sup_acc: u128 = 0;
+    let mut w = 3usize;
+    while w <= n_odd {
+        let jw = s.iter().filter(|&&x| x <= w).count();
+        if jw == 0 {
+            out.push(0);
+        } else {
+            let pow2 = 1u128 << jw;
+            let codim = a.saturating_sub(jw);
+            let c_u = pow2.min(2 * hyperplane_odd_wt_cap(a, codim, w));
+            sup_acc = sup_acc.saturating_add(c_u);
+            out.push(pow2.min(sup_acc));
+        }
+        w += 2;
+    }
+    out
+}
+
+/// Exact Fischer support-`k` Gram-determinant feasibility check (Theorem 3C Part 1):
+/// `w / sum_sc2 * ((k - w / sum_sc2) / (k - 1))^(k - 1) >= T / p` in exact `BigUint` arithmetic.
+pub fn fischer_support_ok(k: usize, w: usize, sum_sc2: u128, t: u128, prod_all: u128) -> bool {
+    if k <= 1 || (w as u128) >= sum_sc2 {
+        return true;
+    }
+    let k_u = k as u128;
+    let w_u = w as u128;
+    let lhs = BigUint::from_u128(w_u)
+        .mul(&BigUint::from_u128(k_u * sum_sc2 - w_u).pow((k - 1) as u32))
+        .mul(&BigUint::from_u128(prod_all));
+    let rhs = BigUint::from_u128(t)
+        .mul(&BigUint::from_u128(sum_sc2).pow(k as u32))
+        .mul(&BigUint::from_u64((k - 1) as u64).pow((k - 1) as u32));
+    lhs >= rhs
+}
+
+#[inline]
+fn isqrt_u128(n: u128) -> u128 {
+    if n <= 1 {
+        return n;
+    }
+    let mut x = 1u128 << ((128 - n.leading_zeros() + 1) / 2);
+    loop {
+        let y = (x + n / x) / 2;
+        if y >= x {
+            return x;
+        }
+        x = y;
+    }
+}
+
+/// Exact AM-GM dual certificate for the Rank-1 Spectral-Cone Bound (Theorem 3C Part 2):
+/// Checks whether `∃ m ∈ ℕ` (`μ = m / 1000`) proving
+/// `((μ + j) / j)^j < (1 + μ q1)(1 + μ q2) * (T / p)`,
+/// which guarantees `(u_1 · y)^2 >= q_num / q_den` for every `y` with `‖y‖^2 = s_num / s_den`
+/// and `y^T M y <= 1`.
+pub fn cone_cert_holds(
+    j: usize,
+    s_num: u128,
+    s_den: u128,
+    q_num: u128,
+    q_den: u128,
+    t: u128,
+    prod_all: u128,
+) -> bool {
+    if j <= 2 || s_num <= s_den || q_num == 0 || q_num * s_den >= s_num * q_den {
+        return false;
+    }
+    let d = 2 * s_den * q_den;
+    let s_d = 2 * s_num * q_den;
+    let q_d = 2 * q_num * s_den;
+    let (q1, q2) = if 2 * q_d >= s_d {
+        (q_d, s_d - q_d)
+    } else {
+        (s_d / 2, s_d / 2)
+    };
+    let m_scale: u128 = 1000;
+    let a = ((j - 2) as u128) * q1 * q2;
+    let b_pos = ((j - 1) as i128) * (s_d as i128) * (d as i128)
+        - 2 * (j as i128) * (q1 as i128) * (q2 as i128);
+    let c_neg = (j as u128) * (s_d - d) * d;
+    let b_abs = b_pos.unsigned_abs();
+    let disc = b_abs * b_abs + 4 * a * c_neg;
+    let sq = isqrt_u128(disc * m_scale * m_scale) as i128;
+    let num = sq - b_pos * (m_scale as i128);
+    let m0: u128 = if num > 0 {
+        (num as u128) / (2 * a)
+    } else {
+        0
+    };
+    let md = m_scale * d;
+    let md_sq = BigUint::from_u128(md).pow(2);
+    let mj = m_scale * (j as u128);
+    let mj_pow = BigUint::from_u128(mj).pow(j as u32);
+    let p_big = BigUint::from_u128(prod_all);
+    let t_big = BigUint::from_u128(t);
+    for m in [m0, m0 + 1] {
+        let lhs = BigUint::from_u128(m + mj)
+            .pow(j as u32)
+            .mul(&md_sq)
+            .mul(&p_big);
+        let rhs = mj_pow
+            .mul(&BigUint::from_u128(md + m * q1))
+            .mul(&BigUint::from_u128(md + m * q2))
+            .mul(&t_big);
+        if lhs < rhs {
+            return true;
+        }
+    }
+    false
+}
+
+/// Certified signed-PAV lookup table for `|S| = 3` spherical packing (Theorem 3C Part 3):
+/// entries `(q100, cap)` sorted descending by `q100` (`θ^2 >= q100 / 100 => count <= cap`),
+/// mirroring `LonelyRunner.RelationCapsSpecCone.coneWt3Table`.
+pub fn cone_wt3_table(j: usize) -> &'static [(u128, u128)] {
+    match j {
+        3 => &[(201, 2), (120, 4)],
+        4 => &[(251, 2), (234, 4), (226, 6), (151, 8), (135, 10), (120, 14)],
+        5 => &[(251, 2), (234, 4), (226, 6), (201, 8), (185, 12), (135, 20), (120, 26)],
+        6 => &[(251, 2), (234, 4), (226, 6), (201, 8), (185, 16), (151, 20), (120, 40)],
+        7 => &[
+            (251, 2),
+            (234, 4),
+            (226, 6),
+            (201, 10),
+            (175, 20),
+            (170, 22),
+            (151, 30),
+            (135, 40),
+            (130, 50),
+            (120, 70),
+        ],
+        8 => &[
+            (251, 2),
+            (234, 4),
+            (226, 6),
+            (220, 10),
+            (201, 12),
+            (170, 24),
+            (165, 30),
+            (160, 32),
+            (140, 42),
+            (135, 44),
+            (130, 62),
+            (125, 70),
+            (120, 72),
+        ],
+        9 => &[
+            (251, 2),
+            (234, 4),
+            (226, 6),
+            (220, 10),
+            (201, 14),
+            (170, 28),
+            (165, 30),
+            (160, 32),
+            (155, 42),
+            (151, 44),
+            (135, 56),
+            (130, 74),
+            (125, 84),
+            (120, 88),
+        ],
+        10 => &[
+            (251, 2),
+            (234, 4),
+            (226, 6),
+            (220, 10),
+            (201, 16),
+            (165, 32),
+            (160, 34),
+            (155, 42),
+            (151, 46),
+            (145, 58),
+            (135, 72),
+            (130, 86),
+            (125, 100),
+            (120, 108),
+        ],
+        11 => &[
+            (251, 2),
+            (234, 4),
+            (226, 6),
+            (220, 10),
+            (201, 18),
+            (160, 36),
+            (155, 42),
+            (151, 46),
+            (145, 66),
+            (135, 90),
+            (130, 98),
+            (125, 116),
+            (120, 128),
+        ],
+        _ => &[],
+    }
+}
+
+/// Certified Cauchy-Schwarz spherical-packing thresholds for `|S| = 5` (Theorem 3C Part 3):
+/// `(q100, cap)` where `θ^2 >= q100 / 100 => count <= cap` (`m <= floor(1 / (θ^2 - 4))`).
+const CONE_WT5_THRESH: &[(u128, u128)] = &[
+    (501, 0),
+    (451, 2),
+    (434, 4),
+    (426, 6),
+    (421, 8),
+    (417, 10),
+    (410, 20),
+];
+
+/// Split odd-combination counter for Theorem 3C:
+/// returns `(cnt_s1, wt3_cnt, wt3_min_sum, wt5_cnt, wt5_min_sum, cnt_other)` with
+/// Fischer support-`|S|` pruning applied to all `supp_k >= 2` vectors.
+fn count_odd_spec_cone_aux(
+    s: &[usize],
+    l: u128,
+    rem: u128,
+    w: usize,
+    t: u128,
+    prod_all: u128,
+    supp_k: usize,
+    sum_sc2: u128,
+    par: bool,
+    all_unit: bool,
+) -> (u128, u128, u128, u128, u128, u128) {
+    if s.is_empty() {
+        if !par {
+            return (0, 0, u128::MAX, 0, u128::MAX, 0);
+        }
+        if supp_k == 1 {
+            return (1, 0, u128::MAX, 0, u128::MAX, 0);
+        }
+        if !fischer_support_ok(supp_k, w, sum_sc2, t, prod_all) {
+            return (0, 0, u128::MAX, 0, u128::MAX, 0);
+        }
+        if supp_k == 3 && all_unit {
+            return (0, 1, sum_sc2, 0, u128::MAX, 0);
+        }
+        if supp_k == 5 && all_unit {
+            return (0, 0, u128::MAX, 1, sum_sc2, 0);
+        }
+        return (0, 0, u128::MAX, 0, u128::MAX, 1);
+    }
+    let si = s[0] as u128;
+    let rest = &s[1..];
+    let (mut c1, mut w3, mut w3m, mut w5, mut w5m, mut co) = count_odd_spec_cone_aux(
+        rest, l, rem, w, t, prod_all, supp_k, sum_sc2, par, all_unit,
+    );
+    let mut c: u128 = 1;
+    loop {
+        let term = l.saturating_mul(si).saturating_mul(c).saturating_mul(c);
+        if term <= rem {
+            let c2tsi = c
+                .checked_mul(c)
+                .and_then(|x| x.checked_mul(t))
+                .and_then(|x| x.checked_mul(si));
+            let wpa = (w as u128).checked_mul(prod_all);
+            let ok = match (c2tsi, wpa) {
+                (Some(lv), Some(rv)) => lv <= rv,
+                _ => {
+                    BigUint::from_u128(c)
+                        .pow(2)
+                        .mul(&BigUint::from_u128(t))
+                        .mul(&BigUint::from_u128(si))
+                        <= BigUint::from_u128(w as u128).mul(&BigUint::from_u128(prod_all))
+                }
+            };
+            if ok {
+                let (a1, a3, a3m, a5, a5m, ao) = count_odd_spec_cone_aux(
+                    rest,
+                    l,
+                    rem - term,
+                    w,
+                    t,
+                    prod_all,
+                    supp_k + 1,
+                    sum_sc2 + si * c * c,
+                    par ^ (c % 2 == 1),
+                    all_unit && c == 1,
+                );
+                c1 += 2 * a1;
+                w3 += 2 * a3;
+                if a3 > 0 && a3m < w3m {
+                    w3m = a3m;
+                }
+                w5 += 2 * a5;
+                if a5 > 0 && a5m < w5m {
+                    w5m = a5m;
+                }
+                co += 2 * ao;
+                c += 1;
+                continue;
+            }
+        }
+        break;
+    }
+    (c1, w3, w3m, w5, w5m, co)
+}
+
+/// Theorem 3C odd-combination count bound (Fischer + Rank-1 Spectral-Cone for `|S| = 3, 5`).
+pub fn count_odd_spec_cone(s: &[usize], l: u128, w: usize, t: u128, prod_all: u128) -> u128 {
+    let jw = s.len();
+    if jw == 0 {
+        return 0;
+    }
+    let s_max = s[jw - 1] as u128;
+    let w_u = w as u128;
+    let (c1, w3, w3m, w5, w5m, co) =
+        count_odd_spec_cone_aux(s, l, 1000 * w_u, w, t, prod_all, 0, 0, false, true);
+    let mut w3_cap = w3;
+    if w3 > 0 && w3m > w_u {
+        let tbl = cone_wt3_table(jw);
+        if let Some(&(q_lo, _)) = tbl.last() {
+            if cone_cert_holds(jw, w3m, w_u, q_lo * s_max, 100 * w_u, t, prod_all) {
+                for &(q100, cap) in tbl {
+                    if cap >= w3_cap {
+                        continue;
+                    }
+                    if cone_cert_holds(jw, w3m, w_u, q100 * s_max, 100 * w_u, t, prod_all) {
+                        w3_cap = cap;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    let mut w5_cap = w5;
+    if w5 > 0 && w5m > w_u && jw >= 5 {
+        if cone_cert_holds(jw, w5m, w_u, 451 * s_max, 100 * w_u, t, prod_all) {
+            if cone_cert_holds(jw, w5m, w_u, 501 * s_max, 100 * w_u, t, prod_all) {
+                w5_cap = 0;
+            } else {
+                w5_cap = w5_cap.min(2);
+            }
+        } else if cone_cert_holds(jw, w5m, w_u, 410 * s_max, 100 * w_u, t, prod_all) {
+            for &(q100, cap) in CONE_WT5_THRESH {
+                if cap >= w5_cap {
+                    continue;
+                }
+                if cone_cert_holds(jw, w5m, w_u, q100 * s_max, 100 * w_u, t, prod_all) {
+                    w5_cap = cap;
+                    break;
+                }
+            }
+        }
+    }
+    c1 + w3_cap + w5_cap + co
+}
+
+pub fn check_seq_spec_cone(n: usize, a: usize, s: &[usize], t: u128, use_sc: bool) -> bool {
+    let mut p = 1u128;
+    for &x in s {
+        p *= x as u128;
+    }
+    if p <= t {
+        return true;
+    }
+    let (dn, dd) = riesz_delta_lo(n).expect("missing rieszDelta for n");
+    let n_odd = if a % 2 == 1 { a } else { a - 1 };
+    let rhs = BigUint::from_u64(dn).shl(n_odd);
+    let cu_list = cum_k_bounds_core(a, s);
+    if r6_abel_sum(n_odd, dn, dd, &cu_list) <= rhs {
+        return true;
+    }
+    if !use_sc || 4 * t < p {
+        return false;
+    }
+    let r = s.len();
+    let mut ls = vec![0u128; r + 1];
+    for j in 1..=r {
+        ls[j] = r6_eig_l(j, p, t);
+    }
+    let mut md1 = Vec::with_capacity(cu_list.len());
+    let mut idx = 0usize;
+    let mut w = 3usize;
+    while w <= n_odd {
+        let jw = s.iter().filter(|&&x| x <= w).count();
+        let cu = cu_list[idx];
+        if jw == 0 {
+            md1.push(0);
+        } else {
+            let l = ls[jw];
+            if l == 0 {
+                md1.push(cu);
+            } else {
+                let cnt = count_odd_spec_cone(&s[..jw], l, w, t, p);
+                md1.push(cu.min(cnt));
+            }
+        }
+        idx += 1;
+        w += 2;
+    }
+    r6_abel_sum(n_odd, dn, dd, &md1) <= rhs
+}
+
 pub fn check_seq_scp(n: usize, a: usize, s: &[usize], t: u128, use_sc: bool) -> bool {
     let mut p = 1u128;
     for &x in s {
@@ -810,7 +1230,18 @@ pub fn check_seq_rr(n: usize, a: usize, s: &[usize], t_cap: Option<u128>) -> boo
     }
 }
 
+#[allow(dead_code)]
 pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, u64) {
+    find_scp_cap_mode(n, r, a, use_sc, false)
+}
+
+pub fn find_scp_cap_mode(
+    n: usize,
+    r: usize,
+    a: usize,
+    use_sc: bool,
+    spec_cone: bool,
+) -> (u128, u128, u64) {
     let n_odd = if a % 2 == 1 { a } else { a - 1 };
     let mut best_pure = 0u128;
     let mut leaves = 0u64;
@@ -823,6 +1254,7 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         max_w: usize,
         sum_sf: usize,
         prod_sf: u128,
+        spec_cone: bool,
         rev_s: &mut Vec<usize>,
         best_pure: &mut u128,
         leaves: &mut u64,
@@ -832,14 +1264,16 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
             if sum_sf < a || prod_sf <= *best_pure {
                 return;
             }
-            let mut s: Vec<usize> = rev_s.iter().rev().copied().collect();
+            let s: Vec<usize> = rev_s.iter().rev().copied().collect();
             if a % 2 == 1 && r >= 2 && s[r - 2] == a {
                 return;
             }
-            if !check_seq_scp(n, a, &mut s, 0, false)
-                && !check_seq_rr(n, a, &s, None)
-                && prod_sf > *best_pure
-            {
+            let pure_ok = if spec_cone {
+                check_seq_spec_cone(n, a, &s, 0, false)
+            } else {
+                check_seq_scp(n, a, &s, 0, false)
+            };
+            if !pure_ok && !check_seq_rr(n, a, &s, None) && prod_sf > *best_pure {
                 *best_pure = prod_sf;
             }
             return;
@@ -851,7 +1285,19 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         let mut w = max_w;
         while w >= 3 {
             rev_s.push(w);
-            dfs_pure(n, r, a, rem - 1, w, sum_sf + w, prod_sf * w as u128, rev_s, best_pure, leaves);
+            dfs_pure(
+                n,
+                r,
+                a,
+                rem - 1,
+                w,
+                sum_sf + w,
+                prod_sf * w as u128,
+                spec_cone,
+                rev_s,
+                best_pure,
+                leaves,
+            );
             rev_s.pop();
             if w <= 3 {
                 break;
@@ -861,7 +1307,19 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
     }
 
     let mut rev_s = Vec::with_capacity(r);
-    dfs_pure(n, r, a, r, n_odd, 0, 1, &mut rev_s, &mut best_pure, &mut leaves);
+    dfs_pure(
+        n,
+        r,
+        a,
+        r,
+        n_odd,
+        0,
+        1,
+        spec_cone,
+        &mut rev_s,
+        &mut best_pure,
+        &mut leaves,
+    );
     if !use_sc || best_pure == 0 {
         return (best_pure, best_pure, leaves);
     }
@@ -881,6 +1339,7 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         prod_sf: u128,
         t_min_needed: u128,
         best_pure: u128,
+        spec_cone: bool,
         rev_s: &mut Vec<usize>,
         surv_ge: &mut Vec<(u128, Vec<usize>)>,
         cands_set: &mut std::collections::BTreeSet<u128>,
@@ -893,7 +1352,12 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
             if a % 2 == 1 && r >= 2 && s[r - 2] == a {
                 return;
             }
-            if !check_seq_scp(n, a, &s, 0, false) && !check_seq_rr(n, a, &s, None) {
+            let pure_ok = if spec_cone {
+                check_seq_spec_cone(n, a, &s, 0, false)
+            } else {
+                check_seq_scp(n, a, &s, 0, false)
+            };
+            if !pure_ok && !check_seq_rr(n, a, &s, None) {
                 if prod_sf <= best_pure {
                     cands_set.insert(prod_sf);
                 }
@@ -908,7 +1372,21 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         let mut w = max_w;
         while w >= 3 {
             rev_s.push(w);
-            dfs_sc(n, r, a, rem - 1, w, sum_sf + w, prod_sf * w as u128, t_min_needed, best_pure, rev_s, surv_ge, cands_set);
+            dfs_sc(
+                n,
+                r,
+                a,
+                rem - 1,
+                w,
+                sum_sf + w,
+                prod_sf * w as u128,
+                t_min_needed,
+                best_pure,
+                spec_cone,
+                rev_s,
+                surv_ge,
+                cands_set,
+            );
             rev_s.pop();
             if w <= 3 {
                 break;
@@ -917,9 +1395,23 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         }
     }
 
-    dfs_sc(n, r, a, r, n_odd, 0, 1, t_min_needed, best_pure, &mut rev_s, &mut surv_ge, &mut cands_set);
+    dfs_sc(
+        n,
+        r,
+        a,
+        r,
+        n_odd,
+        0,
+        1,
+        t_min_needed,
+        best_pure,
+        spec_cone,
+        &mut rev_s,
+        &mut surv_ge,
+        &mut cands_set,
+    );
     // Exact integer binary search over T in [ceil(best_pure / 4), best_pure] since
-    // both `r6EigL(j, p, T)` and `schur_kills(..., T)` are monotone increasing in `T`.
+    // `r6EigL`, `fischer_support_ok`, `cone_cert_holds`, and `schur_kills` are all monotone in `T`.
     let mut lo = (best_pure + 3) / 4;
     let mut hi = best_pure;
     while lo < hi {
@@ -927,7 +1419,14 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
         if surv_ge
             .iter()
             .filter(|(p, _)| *p > mid)
-            .all(|(_, s)| check_seq_scp(n, a, s, mid, true) || check_seq_rr(n, a, s, Some(mid)))
+            .all(|(_, s)| {
+                let sc_ok = if spec_cone {
+                    check_seq_spec_cone(n, a, s, mid, true)
+                } else {
+                    check_seq_scp(n, a, s, mid, true)
+                };
+                sc_ok || check_seq_rr(n, a, s, Some(mid))
+            })
         {
             hi = mid;
         } else {
@@ -938,11 +1437,23 @@ pub fn find_scp_cap(n: usize, r: usize, a: usize, use_sc: bool) -> (u128, u128, 
     (best_pure, best_sc, leaves)
 }
 
+#[allow(dead_code)]
 pub fn compute_caps_parallel(
     ns: &[usize],
     r_lo: usize,
     r_hi: usize,
     use_sc: bool,
+    workers: usize,
+) -> BTreeMap<(usize, usize, usize), (u128, u128)> {
+    compute_caps_parallel_mode(ns, r_lo, r_hi, use_sc, false, workers)
+}
+
+pub fn compute_caps_parallel_mode(
+    ns: &[usize],
+    r_lo: usize,
+    r_hi: usize,
+    use_sc: bool,
+    spec_cone: bool,
     workers: usize,
 ) -> BTreeMap<(usize, usize, usize), (u128, u128)> {
     let mut jobs = Vec::new();
@@ -965,7 +1476,7 @@ pub fn compute_caps_parallel(
                     break;
                 }
                 let (n, r, a) = jobs[idx];
-                let (p, sc, _) = find_scp_cap(n, r, a, use_sc);
+                let (p, sc, _) = find_scp_cap_mode(n, r, a, use_sc, spec_cone);
                 let mut g = mutex.lock().unwrap();
                 g[idx] = Some((n, r, a, p, sc));
             });
@@ -1137,6 +1648,7 @@ pub fn run_cli(args: &[String]) {
     let mut r_hi = 11usize;
     let mut workers = 6usize;
     let mut use_sc = true;
+    let mut spec_cone = false;
     let mut verify_against: Option<String> = None;
     let mut emit_lean_path: Option<String> = None;
     let mut out_json_path: Option<String> = None;
@@ -1164,6 +1676,10 @@ pub fn run_cli(args: &[String]) {
                 use_sc = false;
                 i += 1;
             }
+            "--spec-cone" => {
+                spec_cone = true;
+                i += 1;
+            }
             "--verify-against" => {
                 verify_against = Some(args[i + 1].clone());
                 i += 2;
@@ -1184,13 +1700,14 @@ pub fn run_cli(args: &[String]) {
     }
 
     let t0 = Instant::now();
-    let caps = compute_caps_parallel(&ns, r_lo, r_hi, use_sc, workers);
+    let caps = compute_caps_parallel_mode(&ns, r_lo, r_hi, use_sc, spec_cone, workers);
     eprintln!(
-        "[sc-caps] Computed {} (n, r, a) caps across n={:?}, r={}..{} in {:.4}s (workers={})",
+        "[sc-caps] Computed {} (n, r, a) caps across n={:?}, r={}..{} (spec_cone={}) in {:.4}s (workers={})",
         caps.len(),
         ns,
         r_lo,
         r_hi,
+        spec_cone,
         t0.elapsed().as_secs_f64(),
         workers
     );
@@ -1238,7 +1755,11 @@ pub fn run_cli(args: &[String]) {
         let root = JsonValue::Object(vec![
             (
                 "algo".into(),
-                JsonValue::Str("RelationCaps SCP + RelationRank DP (333 + Gen + SchurCapK)".into()),
+                JsonValue::Str(if spec_cone {
+                    "RelationCapsSpecCone Theorem 3C (Fischer + Spectral-Cone |S|=3,5 + RelationRank DP)".into()
+                } else {
+                    "RelationCaps SCP + RelationRank DP (333 + Gen + SchurCapK)".into()
+                }),
             ),
             ("caps".into(), caps_obj),
         ]);
@@ -1272,6 +1793,55 @@ mod tests {
                 exp
             );
             assert_eq!(subspace_odd_wt_cap_c2(a, 2, 3), exp);
+        }
+    }
+
+    #[test]
+    fn test_spec_cone_audit_targets() {
+        // Verify Theorem 3C (--spec-cone) matches or strictly beats every target in
+        // ideas/AUDIT_campaign_a_5_10_nats.md §3.3 and strictly dominates baseline scCap.
+        let targets: &[(usize, usize, usize, u128)] = &[
+            (17, 6, 11, 34190),
+            (17, 6, 12, 35937),
+            (17, 7, 10, 371829),
+            (17, 7, 11, 454458),
+            (18, 6, 11, 29413),
+            (18, 6, 12, 35937),
+            (18, 7, 10, 307707),
+            (18, 7, 11, 376087),
+            (18, 8, 13, 17852337),
+            (19, 6, 11, 27698),
+            (19, 6, 12, 34151),
+            (19, 7, 10, 298371),
+            (19, 7, 11, 371829),
+            (19, 8, 10, 2686337),
+            (20, 6, 11, 24798),
+            (20, 6, 12, 32185),
+            (20, 7, 10, 298371),
+            (20, 7, 11, 371829),
+            (20, 8, 10, 2685333),
+        ];
+        for &(n, r, a, target) in targets {
+            let (_, base_sc, _) = find_scp_cap_mode(n, r, a, true, false);
+            let (_, cone_sc, _) = find_scp_cap_mode(n, r, a, true, true);
+            assert!(
+                cone_sc <= target,
+                "SpecCone cap at ({},{},{}) = {} exceeds audit target {}",
+                n,
+                r,
+                a,
+                cone_sc,
+                target
+            );
+            assert!(
+                cone_sc <= base_sc,
+                "SpecCone cap at ({},{},{}) = {} exceeds baseline {}",
+                n,
+                r,
+                a,
+                cone_sc,
+                base_sc
+            );
         }
     }
 }
