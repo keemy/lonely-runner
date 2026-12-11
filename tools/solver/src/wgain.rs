@@ -8025,6 +8025,21 @@ pub fn wgain_finish_pattab<const NW: usize>(
         raw_adaptive
     } else if max_rounds == 0 {
         1
+    } else if prefer_s6_steal_step {
+        #[cfg(feature = "cuda")]
+        {
+            static C3_STEAL_ADAPT: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+            *C3_STEAL_ADAPT.get_or_init(|| {
+                std::env::var("LR_C3_STEAL_ADAPT")
+                    .ok()
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(2)
+            })
+        }
+        #[cfg(not(feature = "cuda"))]
+        {
+            0
+        }
     } else {
         0
     };

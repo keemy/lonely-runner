@@ -4,6 +4,7 @@
 
 #include "cover_dfs.cu"
 
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <stdio.h>
@@ -97,6 +98,11 @@ struct LrCudaCtx {
     uint32_t *d_coverer_bits_soa;
     uint32_t *d_masks_soa;
     uint16_t *d_coverers_soa;
+    uint8_t *d_legacy_slab;
+    uint8_t *h_legacy_stage;
+    size_t legacy_slab_bytes;
+    size_t legacy_off[12];
+    std::mutex legacy_mu;
     // LogCDFS (B1): Hankel log-coordinate fast kernel (prime p; nullptr => legacy fast kernel).
     const void *fastlog_kernel_ptr;
     uint32_t *d_lc_ld;
@@ -104,6 +110,7 @@ struct LrCudaCtx {
     uint16_t *d_lc_log;
     uint16_t *d_lc_l;
     uint16_t *d_lc_o3;
+    uint8_t *d_lc_slab;
     int lc_l_bucket;
 
     int debug;
@@ -148,12 +155,16 @@ struct LrCudaCtx {
           d_coverer_bits_soa(nullptr),
           d_masks_soa(nullptr),
           d_coverers_soa(nullptr),
+          d_legacy_slab(nullptr),
+          h_legacy_stage(nullptr),
+          legacy_slab_bytes(0),
           fastlog_kernel_ptr(nullptr),
           d_lc_ld(nullptr),
           d_lc_exp(nullptr),
           d_lc_log(nullptr),
           d_lc_l(nullptr),
           d_lc_o3(nullptr),
+          d_lc_slab(nullptr),
           lc_l_bucket(-1),
           debug(0),
           gpu_util(85),
@@ -176,21 +187,8 @@ static void write_cuda_err(char *buf, size_t len, const char *where, cudaError_t
     }
 }
 
-template<typename T>
-static cudaError_t upload_device_buf(const T *src, size_t count, T **dst_out) {
-    T zero_val = T(0);
-    size_t n = (count > 0) ? count : 1;
-    const T *ptr = (count > 0 && src != nullptr) ? src : &zero_val;
-    T *dptr = nullptr;
-    cudaError_t err = cudaMalloc((void **)&dptr, n * sizeof(T));
-    if (err != cudaSuccess) return err;
-    err = cudaMemcpy(dptr, ptr, n * sizeof(T), cudaMemcpyHostToDevice);
-    if (err != cudaSuccess) {
-        cudaFree(dptr);
-        return err;
-    }
-    *dst_out = dptr;
-    return cudaSuccess;
+static inline size_t align_up_256(size_t n) {
+    return (n + 255u) & ~size_t(255u);
 }
 
 static void free_slot(LrCudaSlot *S) {
@@ -256,23 +254,9 @@ static void free_ctx(LrCudaCtx *ctx) {
         free_slot(&ctx->slots[s]);
     }
     release_lc_l_bucket(ctx);
-    if (ctx->d_masks) cudaFree(ctx->d_masks);
-    if (ctx->d_coverer_bits) cudaFree(ctx->d_coverer_bits);
-    if (ctx->d_coverers_flat) cudaFree(ctx->d_coverers_flat);
-    if (ctx->d_coverers_off) cudaFree(ctx->d_coverers_off);
-    if (ctx->d_o3_rfwd) cudaFree(ctx->d_o3_rfwd);
-    if (ctx->d_o3_rinv) cudaFree(ctx->d_o3_rinv);
-    if (ctx->d_inv4096) cudaFree(ctx->d_inv4096);
-    if (ctx->d_inv_mod_p) cudaFree(ctx->d_inv_mod_p);
-    if (ctx->d_rank1_flat) cudaFree(ctx->d_rank1_flat);
-    if (ctx->d_coverer_bits_soa) cudaFree(ctx->d_coverer_bits_soa);
-    if (ctx->d_masks_soa) cudaFree(ctx->d_masks_soa);
-    if (ctx->d_coverers_soa) cudaFree(ctx->d_coverers_soa);
-    if (ctx->d_lc_ld) cudaFree(ctx->d_lc_ld);
-    if (ctx->d_lc_exp) cudaFree(ctx->d_lc_exp);
-    if (ctx->d_lc_log) cudaFree(ctx->d_lc_log);
-    if (ctx->d_lc_l) cudaFree(ctx->d_lc_l);
-    if (ctx->d_lc_o3) cudaFree(ctx->d_lc_o3);
+    if (ctx->d_legacy_slab) cudaFree(ctx->d_legacy_slab);
+    if (ctx->h_legacy_stage) free(ctx->h_legacy_stage);
+    if (ctx->d_lc_slab) cudaFree(ctx->d_lc_slab);
     if (ctx->debug) {
         fprintf(stderr, "GPUTOTAL gpu_ms=%.2f\n", ctx->total_gpu_ms);
     }
@@ -772,21 +756,58 @@ void *lr_metal_init(
         );
     }
 
-    if ((err = upload_device_buf(masks, masks_len, &ctx->d_masks)) != cudaSuccess
-        || (err = upload_device_buf(coverer_bits, coverer_bits_len, &ctx->d_coverer_bits)) != cudaSuccess
-        || (err = upload_device_buf(coverers_flat, coverers_flat_len, &ctx->d_coverers_flat)) != cudaSuccess
-        || (err = upload_device_buf(coverers_off, coverers_off_len, &ctx->d_coverers_off)) != cudaSuccess
-        || (err = upload_device_buf(o3_rfwd, o3_len, &ctx->d_o3_rfwd)) != cudaSuccess
-        || (err = upload_device_buf(o3_rinv, o3_len, &ctx->d_o3_rinv)) != cudaSuccess
-        || (err = upload_device_buf(inv4096, inv4096_len, &ctx->d_inv4096)) != cudaSuccess
-        || (err = upload_device_buf(inv_mod_p, inv_mod_p_len, &ctx->d_inv_mod_p)) != cudaSuccess
-        || (err = upload_device_buf(rank1_flat, rank1_flat_len, &ctx->d_rank1_flat)) != cudaSuccess
-        || (err = upload_device_buf(coverer_bits_soa, coverer_bits_soa_len, &ctx->d_coverer_bits_soa)) != cudaSuccess
-        || (err = upload_device_buf(masks_soa, masks_soa_len, &ctx->d_masks_soa)) != cudaSuccess
-        || (err = upload_device_buf(coverers_soa, coverers_soa_len, &ctx->d_coverers_soa)) != cudaSuccess) {
-        write_cuda_err(err_buf, err_len, "upload constant tables", err);
-        free_ctx(ctx);
-        return nullptr;
+    // Coalesce all 12 legacy tables into a single WDDM cudaMalloc + single cudaMemcpy.
+    {
+        size_t sz[12] = {
+            (masks_len > 0 ? masks_len : 1) * sizeof(uint32_t),
+            (coverer_bits_len > 0 ? coverer_bits_len : 1) * sizeof(uint32_t),
+            (coverers_flat_len > 0 ? coverers_flat_len : 1) * sizeof(uint16_t),
+            (coverers_off_len > 0 ? coverers_off_len : 1) * sizeof(uint32_t),
+            (o3_len > 0 ? o3_len : 1) * sizeof(uint16_t),
+            (o3_len > 0 ? o3_len : 1) * sizeof(uint16_t),
+            (inv4096_len > 0 ? inv4096_len : 1) * sizeof(uint16_t),
+            (inv_mod_p_len > 0 ? inv_mod_p_len : 1) * sizeof(uint16_t),
+            (rank1_flat_len > 0 ? rank1_flat_len : 1) * sizeof(uint16_t),
+            (coverer_bits_soa_len > 0 ? coverer_bits_soa_len : 1) * sizeof(uint32_t),
+            (masks_soa_len > 0 ? masks_soa_len : 1) * sizeof(uint32_t),
+            (coverers_soa_len > 0 ? coverers_soa_len : 1) * sizeof(uint16_t),
+        };
+        const void *srcs[12] = {
+            masks_len > 0 ? (const void *)masks : nullptr,
+            coverer_bits_len > 0 ? (const void *)coverer_bits : nullptr,
+            coverers_flat_len > 0 ? (const void *)coverers_flat : nullptr,
+            coverers_off_len > 0 ? (const void *)coverers_off : nullptr,
+            o3_len > 0 ? (const void *)o3_rfwd : nullptr,
+            o3_len > 0 ? (const void *)o3_rinv : nullptr,
+            inv4096_len > 0 ? (const void *)inv4096 : nullptr,
+            inv_mod_p_len > 0 ? (const void *)inv_mod_p : nullptr,
+            rank1_flat_len > 0 ? (const void *)rank1_flat : nullptr,
+            coverer_bits_soa_len > 0 ? (const void *)coverer_bits_soa : nullptr,
+            masks_soa_len > 0 ? (const void *)masks_soa : nullptr,
+            coverers_soa_len > 0 ? (const void *)coverers_soa : nullptr,
+        };
+        size_t off[12];
+        size_t total_b = 0;
+        for (int i = 0; i < 12; i++) {
+            off[i] = total_b;
+            total_b += align_up_256(sz[i]);
+        }
+        uint8_t *h_stage = (uint8_t *)calloc(1, total_b);
+        if (!h_stage) {
+            write_err(err_buf, err_len, "host alloc legacy slab");
+            free_ctx(ctx);
+            return nullptr;
+        }
+        for (int i = 0; i < 12; i++) {
+            if (srcs[i] != nullptr) {
+                memcpy(h_stage + off[i], srcs[i], sz[i]);
+            }
+        }
+        // Defer legacy slab upload until a non-LogCDFS kernel actually launches so
+        // production LogCDFS runs pay zero WDDM cudaMalloc/cudaMemcpy overhead for unused tables.
+        ctx->h_legacy_stage = h_stage;
+        ctx->legacy_slab_bytes = total_b;
+        memcpy(ctx->legacy_off, off, sizeof(off));
     }
 
     unsigned int done_ev_flags =
@@ -931,6 +952,36 @@ int lr_metal_slot_commit(
     // LogCDFS: O4/O5 (bits 128 / 8388608) keep the legacy fast kernel.
     int pick_log = pick_fast && ctx->fastlog_kernel_ptr != nullptr
         && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
+
+    if (!pick_log && !ctx->d_legacy_slab) {
+        std::lock_guard<std::mutex> lguard(ctx->legacy_mu);
+        if (!ctx->d_legacy_slab && ctx->h_legacy_stage && ctx->legacy_slab_bytes > 0) {
+            cudaError_t lerr = cudaMalloc((void **)&ctx->d_legacy_slab, ctx->legacy_slab_bytes);
+            if (lerr == cudaSuccess) {
+                lerr = cudaMemcpy(ctx->d_legacy_slab, ctx->h_legacy_stage, ctx->legacy_slab_bytes, cudaMemcpyHostToDevice);
+            }
+            if (lerr != cudaSuccess) {
+                if (ctx->d_legacy_slab) { cudaFree(ctx->d_legacy_slab); ctx->d_legacy_slab = nullptr; }
+                write_cuda_err(err_buf, err_len, "lazy upload legacy tables", lerr);
+                return -1;
+            }
+            free(ctx->h_legacy_stage);
+            ctx->h_legacy_stage = nullptr;
+            const size_t *off = ctx->legacy_off;
+            ctx->d_masks = reinterpret_cast<uint32_t *>(ctx->d_legacy_slab + off[0]);
+            ctx->d_coverer_bits = reinterpret_cast<uint32_t *>(ctx->d_legacy_slab + off[1]);
+            ctx->d_coverers_flat = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[2]);
+            ctx->d_coverers_off = reinterpret_cast<uint32_t *>(ctx->d_legacy_slab + off[3]);
+            ctx->d_o3_rfwd = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[4]);
+            ctx->d_o3_rinv = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[5]);
+            ctx->d_inv4096 = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[6]);
+            ctx->d_inv_mod_p = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[7]);
+            ctx->d_rank1_flat = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[8]);
+            ctx->d_coverer_bits_soa = reinterpret_cast<uint32_t *>(ctx->d_legacy_slab + off[9]);
+            ctx->d_masks_soa = reinterpret_cast<uint32_t *>(ctx->d_legacy_slab + off[10]);
+            ctx->d_coverers_soa = reinterpret_cast<uint16_t *>(ctx->d_legacy_slab + off[11]);
+        }
+    }
 
     uint32_t sgs_per_tg = pick_log
         ? ctx->fastlog_sgs_per_tg
@@ -1216,13 +1267,53 @@ int lr_metal_set_logc(
         ctx->fastlog_max_sgs = res_sgs;
     }
     uint16_t none16 = 0xFFFFu;
-    if ((err = upload_device_buf(ld, ld_len, &ctx->d_lc_ld)) != cudaSuccess
-        || (err = upload_device_buf(exp_tab, exp_len, &ctx->d_lc_exp)) != cudaSuccess
-        || (err = upload_device_buf(log_tab, log_len, &ctx->d_lc_log)) != cudaSuccess
-        || (err = upload_device_buf(l_tab, l_len, &ctx->d_lc_l)) != cudaSuccess
-        || (err = upload_device_buf(o3_log_len > 0 ? o3_log : &none16, o3_log_len > 0 ? o3_log_len : 1, &ctx->d_lc_o3)) != cudaSuccess) {
-        write_cuda_err(err_buf, err_len, "LogCDFS table upload", err);
-        return -1;
+    {
+        if (ctx->d_lc_slab) {
+            cudaFree(ctx->d_lc_slab);
+            ctx->d_lc_slab = nullptr;
+        }
+        size_t sz[5] = {
+            ld_len * sizeof(uint32_t),
+            exp_len * sizeof(uint16_t),
+            log_len * sizeof(uint16_t),
+            l_len * sizeof(uint16_t),
+            (o3_log_len > 0 ? o3_log_len : 1) * sizeof(uint16_t),
+        };
+        const void *srcs[5] = {
+            (const void *)ld,
+            (const void *)exp_tab,
+            (const void *)log_tab,
+            (const void *)l_tab,
+            (const void *)(o3_log_len > 0 ? o3_log : &none16),
+        };
+        size_t off[5];
+        size_t total_b = 0;
+        for (int i = 0; i < 5; i++) {
+            off[i] = total_b;
+            total_b += align_up_256(sz[i]);
+        }
+        uint8_t *h_stage = (uint8_t *)calloc(1, total_b);
+        if (!h_stage) {
+            write_err(err_buf, err_len, "host alloc LogCDFS slab");
+            return -1;
+        }
+        for (int i = 0; i < 5; i++) {
+            memcpy(h_stage + off[i], srcs[i], sz[i]);
+        }
+        err = cudaMalloc((void **)&ctx->d_lc_slab, total_b);
+        if (err == cudaSuccess) {
+            err = cudaMemcpy(ctx->d_lc_slab, h_stage, total_b, cudaMemcpyHostToDevice);
+        }
+        free(h_stage);
+        if (err != cudaSuccess) {
+            write_cuda_err(err_buf, err_len, "LogCDFS table upload", err);
+            return -1;
+        }
+        ctx->d_lc_ld = reinterpret_cast<uint32_t *>(ctx->d_lc_slab + off[0]);
+        ctx->d_lc_exp = reinterpret_cast<uint16_t *>(ctx->d_lc_slab + off[1]);
+        ctx->d_lc_log = reinterpret_cast<uint16_t *>(ctx->d_lc_slab + off[2]);
+        ctx->d_lc_l = reinterpret_cast<uint16_t *>(ctx->d_lc_slab + off[3]);
+        ctx->d_lc_o3 = reinterpret_cast<uint16_t *>(ctx->d_lc_slab + off[4]);
     }
 #if LR_CUDA_CONST_LC_L
     {
@@ -1268,6 +1359,36 @@ int lr_metal_set_logc(
         );
     }
     return 0;
+}
+
+static std::atomic<int> g_cached_sm_major(-1);
+static std::atomic<int> g_prewarmed(0);
+
+int lr_cuda_sm_major(void) {
+    int v = g_cached_sm_major.load(std::memory_order_relaxed);
+    if (v >= 0) return v;
+    int dev_id = 0;
+    const char *env_dev = getenv("LR_CUDA_DEVICE");
+    if (env_dev && env_dev[0]) dev_id = atoi(env_dev);
+    int major = 0;
+    if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev_id) != cudaSuccess) {
+        major = 0;
+    }
+    g_cached_sm_major.store(major, std::memory_order_relaxed);
+    return major;
+}
+
+int lr_cuda_prewarm(void) {
+    int major = lr_cuda_sm_major();
+    if (g_prewarmed.exchange(1, std::memory_order_acq_rel) == 0) {
+        int dev_id = 0;
+        const char *env_dev = getenv("LR_CUDA_DEVICE");
+        if (env_dev && env_dev[0]) dev_id = atoi(env_dev);
+        if (cudaSetDevice(dev_id) == cudaSuccess) {
+            (void)cudaFree(0);
+        }
+    }
+    return major;
 }
 
 } // extern "C"

@@ -64,6 +64,10 @@ static constexpr uint32_t FULL_MASK = 0xFFFFFFFFu;
 #ifndef LR_C2_PROP_STALL
 #define LR_C2_PROP_STALL 0
 #endif
+// Campaign C Wave C3: nearest-int u8 weight decay (+1.88% pure GPU, -3.26M nodes, 0 extra regs/spills).
+#ifndef LR_C3_U8_ROUND
+#define LR_C3_U8_ROUND 1
+#endif
 #ifndef LR_CUDA_FASTLOG_MAX_STACK_NW12
 #define LR_CUDA_FASTLOG_MAX_STACK_NW12 (LR_C2_SMEM_PACK ? 8u : LR_CUDA_FASTLOG_MAX_STACK)
 #endif
@@ -7001,7 +7005,11 @@ __device__ void cover_dfs_fastlog_impl(
                                         if (is_up) {
                                             new_wt = lr_min_u32(old_wt + lr_max_u32(1u, old_wt >> eff_sh), w_max);
                                         } else {
+#if LR_C3_U8_ROUND && !LR_C2_W16
+                                            uint32_t d1 = (old_wt + (1u << eff_sh)) >> (eff_sh + 1u);
+#else
                                             uint32_t d1 = old_wt >> (eff_sh + 1u);
+#endif
                                             uint32_t dec = d1 + ((((g3 >> lane) & 1u) != 0u) ? d1 : 0u);
                                             new_wt = (old_wt > dec + 1u) ? (old_wt - dec) : 1u;
                                         }

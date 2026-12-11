@@ -10,6 +10,18 @@ use crate::bitset::{BitSet, SmallBitSet};
 use crate::cert::{CoverCert, LiftCert};
 use crate::math::{CoverTables, LevelTables, MAX_N, compute_fix0_schedule, gcd};
 
+#[cfg(feature = "cuda")]
+unsafe extern "C" {
+    fn lr_cuda_prewarm() -> i32;
+    fn lr_cuda_sm_major() -> i32;
+}
+
+#[cfg(feature = "cuda")]
+#[inline]
+fn cuda_is_sm120() -> bool {
+    unsafe { lr_cuda_sm_major() >= 12 }
+}
+
 /// Precomputed reciprocals `1.0 / (i as f64)` for `1 <= i <= 640` (exact IEEE-754 parity with `1.0 / (mx as f64)`).
 const INV_F64: [f64; 641] = {
     let mut t = [0.0f64; 641];
@@ -471,6 +483,7 @@ struct LocalStats {
     gpu_cpu_steal_items: u64,
     gpu_cpu_steal_nodes: u64,
     in_gpu_steal: bool,
+    steal_root_depth: usize,
     steal_dualinh_rem: usize,
     tmp_y: Vec<f64>,
     tmp_loads: Vec<f64>,
@@ -550,6 +563,7 @@ struct GpuWorkHub {
     mu: Mutex<GpuHubState>,
     cv: Condvar,
     frontier_len: AtomicUsize,
+    gpu_starving: AtomicBool,
 }
 
 impl GpuWorkHub {
@@ -566,6 +580,7 @@ impl GpuWorkHub {
             }),
             cv: Condvar::new(),
             frontier_len: AtomicUsize::new(0),
+            gpu_starving: AtomicBool::new(false),
         }
     }
 
@@ -584,6 +599,7 @@ impl GpuWorkHub {
         st.active_cpu_stealers = 0;
         st.top_done = top_workers == 0;
         self.frontier_len.store(0, Ordering::Relaxed);
+        self.gpu_starving.store(false, Ordering::Relaxed);
         self.cv.notify_all();
     }
 
@@ -900,6 +916,17 @@ impl ChainContext {
         use_ext: bool,
         opts: SolverOpts,
     ) -> Self {
+        Self::new_with_opts_inner(n, p, steps, use_ext, opts, true)
+    }
+
+    fn new_with_opts_inner(
+        n: usize,
+        p: u32,
+        steps: &[u32],
+        use_ext: bool,
+        opts: SolverOpts,
+        init_gpu_now: bool,
+    ) -> Self {
         let (orderly_lvl, orderly_leaf) = resolve_orderly_env(n, p, steps, &opts);
         let use_wshift = use_ext
             && opts.wshift.unwrap_or_else(|| {
@@ -1198,84 +1225,7 @@ impl ChainContext {
             }
         }
         let hp1 = half + 1;
-        let mut gpu_rem = 0usize;
-        let mut gpu_ctx = None;
-        let eff_gpu_mode = if gpu_util == 0 { 0 } else { gpu_mode };
-        if eff_gpu_mode > 0 && n >= 5 && !irred {
-            let raw_rem = opts.gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
-            let target_rem = if raw_rem == 0 {
-                #[cfg(feature = "cuda")]
-                {
-                    // Scalar x86_64/Linux CPU is ~4-5x slower than ARM64 NEON; hand off to CUDA
-                    // earlier so the GPU stays saturated (11.7x faster at k=15 on RTX 5060 Ti).
-                    // Allowing up to rem=9 (MAX_STACK=10 ceiling) for k >= 19 (n >= 18) eliminates
-                    // CPU-prefix micro-batch starvation on sm_120/sm_86 (+5-15% on k=19, 4x-17x on k=20..21).
-                    (n / 2).clamp(5, 9)
-                }
-                #[cfg(not(feature = "cuda"))]
-                {
-                    if ct.half >= 320 {
-                        if n >= 19 {
-                            9
-                        } else {
-                            n.saturating_sub(8).clamp(5, 8)
-                        }
-                    } else {
-                        n.saturating_sub(9).clamp(5, 8)
-                    }
-                }
-            } else {
-                // MAX_STACK = 10 on both CUDA (stk_*[MAX_STACK-1], explicit spill at sp>=9 && rem>=2)
-                // and Metal (stk_*[MAX_STACK]); rem==1 is always solved inline (max sp=9, max stk=8),
-                // and with fast_rem2 active rem==2 is solved inline (max sp=8, <= 9 frames).
-                raw_rem.clamp(2, 10)
-            };
-            let is_prime_p = crate::math::is_prime(p);
-            let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
-                if is_prime_p && orderly_lvl >= 3 && root_t0 != usize::MAX {
-                    let rf = ct.coverers[root_t0].clone();
-                    let ri = rf.iter().map(|&r| inv[r as usize] as u16).collect();
-                    let imp = inv.iter().map(|&x| x as u16).collect();
-                    (rf, ri, imp)
-                } else {
-                    (Vec::new(), Vec::new(), Vec::new())
-                };
-            let (rank1_flat, rank1_stride, num_rho) = if is_prime_p && orderly_lvl >= 4 && !rank1.is_empty() {
-                let mut flat = Vec::with_capacity(rank1.len() * hp1);
-                for rk in &rank1 {
-                    flat.extend_from_slice(rk);
-                }
-                (flat, hp1, rank1.len())
-            } else {
-                (Vec::new(), 0, 0)
-            };
-            match crate::metal_gpu::MetalDfsContext::new_with_orderly_util(
-                &ct,
-                &o3_rfwd,
-                &o3_rinv,
-                &inv_mod_p,
-                &rank1_flat,
-                rank1_stride,
-                num_rho,
-                gpu_util,
-            ) {
-                Ok(gctx) => {
-                    gpu_rem = target_rem;
-                    gpu_ctx = Some(gctx);
-                }
-                Err(err) => {
-                    #[cfg(feature = "cuda")]
-                    eprintln!("LR_GPU warning: CUDA init failed ({err}); running on CPU");
-                    #[cfg(not(feature = "cuda"))]
-                    eprintln!("LR_GPU warning: Metal init failed ({err}); running on CPU");
-                }
-            }
-        }
-        let gpu_hub = if gpu_ctx.is_some() {
-            Some(Arc::new(GpuWorkHub::new(0)))
-        } else {
-            None
-        };
+        let opt_gpu_rem = opts.gpu_rem;
         let mut ratio = Vec::new();
         if orderly {
             ratio = vec![0u16; hp1 * hp1];
@@ -1290,17 +1240,10 @@ impl ChainContext {
         };
         let dualinh_min_rem = if let Ok(s) = std::env::var("LR_DUALINH_MIN_REM") {
             s.parse::<usize>().unwrap_or(0)
-        } else if let Ok(s) = std::env::var("LR_DUALINH_PAD") {
-            let pad = s.parse::<usize>().unwrap_or(0);
-            if gpu_rem > 0 {
-                gpu_rem.saturating_add(pad)
-            } else {
-                0
-            }
         } else {
             0
         };
-        Self {
+        let mut ctx = Self {
             orderly_lvl,
             orderly_leaf,
             root_t0,
@@ -1351,13 +1294,13 @@ impl ChainContext {
             unit_prop,
             clique_mode,
             hw_mode,
-            gpu_rem,
+            gpu_rem: 0,
             gpu_batch,
             gpu_steps,
             gpu_cpu_steal,
             gpu_util,
-            gpu_ctx,
-            gpu_hub,
+            gpu_ctx: None,
+            gpu_hub: None,
             cpu_steal: None,
             u19_lift5,
             u19_lvl5_cache: OnceLock::new(),
@@ -1388,6 +1331,118 @@ impl ChainContext {
             cascade_final_ell_fix,
             cascade_final_q_fix,
             cascade_escalations: AtomicU64::new(0),
+        };
+        if init_gpu_now {
+            let (g_rem, g_ctx) = ctx.build_gpu_context(gpu_mode, opt_gpu_rem);
+            ctx.attach_gpu_context(g_rem, g_ctx);
+        }
+        ctx
+    }
+
+    fn compute_target_gpu_rem(&self, gpu_mode: usize, opt_gpu_rem: Option<usize>) -> usize {
+        let eff_gpu_mode = if self.gpu_util == 0 { 0 } else { gpu_mode };
+        let n = self.ct.n;
+        if eff_gpu_mode == 0 || n < 5 || self.irred {
+            return 0;
+        }
+        let raw_rem = opt_gpu_rem.unwrap_or_else(|| GPU_REM.load(Ordering::Relaxed));
+        if raw_rem == 0 {
+            #[cfg(feature = "cuda")]
+            {
+                // On sm_120 (RTX 5060 Ti, 32w/SM, MAX_STACK_NW12 = 8 + fast host CPU),
+                // capping nw12 (half <= 384) at rem <= 8 eliminates ~180k depth-7 spills on k=19
+                // and cuts -1.1s GPU time; on sm_86 keep rem=9 to avoid slower-CPU top-tree stall.
+                let nw12_rem8 = std::env::var("LR_C3_NW12_REM8")
+                    .map(|v| v != "0" && !v.is_empty())
+                    .unwrap_or_else(|_| cuda_is_sm120());
+                if nw12_rem8 && self.ct.half <= 384 {
+                    (n / 2).clamp(5, 8)
+                } else {
+                    (n / 2).clamp(5, 9)
+                }
+            }
+            #[cfg(not(feature = "cuda"))]
+            {
+                if self.ct.half >= 320 {
+                    if n >= 19 {
+                        9
+                    } else {
+                        n.saturating_sub(8).clamp(5, 8)
+                    }
+                } else {
+                    n.saturating_sub(9).clamp(5, 8)
+                }
+            }
+        } else {
+            raw_rem.clamp(2, 10)
+        }
+    }
+
+    fn build_gpu_context(
+        &self,
+        gpu_mode: usize,
+        opt_gpu_rem: Option<usize>,
+    ) -> (usize, Option<crate::metal_gpu::MetalDfsContext>) {
+        let target_rem = self.compute_target_gpu_rem(gpu_mode, opt_gpu_rem);
+        if target_rem == 0 {
+            return (0, None);
+        }
+        let p = self.ct.p;
+        let is_prime_p = crate::math::is_prime(p);
+        let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
+            if is_prime_p && self.orderly_lvl >= 3 && self.root_t0 != usize::MAX {
+                let rf = self.ct.coverers[self.root_t0].clone();
+                let ri = rf.iter().map(|&r| self.inv[r as usize] as u16).collect();
+                let imp = self.inv.iter().map(|&x| x as u16).collect();
+                (rf, ri, imp)
+            } else {
+                (Vec::new(), Vec::new(), Vec::new())
+            };
+        let (rank1_flat, rank1_stride, num_rho) = if is_prime_p && self.orderly_lvl >= 4 && !self.rank1.is_empty() {
+            let mut flat = Vec::with_capacity(self.rank1.len() * self.hp1);
+            for rk in &self.rank1 {
+                flat.extend_from_slice(rk);
+            }
+            (flat, self.hp1, self.rank1.len())
+        } else {
+            (Vec::new(), 0, 0)
+        };
+        match crate::metal_gpu::MetalDfsContext::new_with_orderly_util(
+            &self.ct,
+            &o3_rfwd,
+            &o3_rinv,
+            &inv_mod_p,
+            &rank1_flat,
+            rank1_stride,
+            num_rho,
+            self.gpu_util,
+        ) {
+            Ok(gctx) => (target_rem, Some(gctx)),
+            Err(err) => {
+                #[cfg(feature = "cuda")]
+                eprintln!("LR_GPU warning: CUDA init failed ({err}); running on CPU");
+                #[cfg(not(feature = "cuda"))]
+                eprintln!("LR_GPU warning: Metal init failed ({err}); running on CPU");
+                (0, None)
+            }
+        }
+    }
+
+    fn attach_gpu_context(&mut self, gpu_rem: usize, gpu_ctx: Option<crate::metal_gpu::MetalDfsContext>) {
+        self.gpu_rem = gpu_rem;
+        self.gpu_hub = if gpu_ctx.is_some() {
+            Some(Arc::new(GpuWorkHub::new(0)))
+        } else {
+            None
+        };
+        self.gpu_ctx = gpu_ctx;
+        if std::env::var("LR_DUALINH_MIN_REM").is_err() {
+            if let Ok(s) = std::env::var("LR_DUALINH_PAD") {
+                let pad = s.parse::<usize>().unwrap_or(0);
+                if self.gpu_rem > 0 {
+                    self.dualinh_min_rem = self.gpu_rem.saturating_add(pad);
+                }
+            }
         }
     }
 
@@ -4683,6 +4738,33 @@ fn cover_dfs_fast<const NW: usize>(
     if ctx.orderly_lvl >= 5 && o5_cut(ctx, acc, depth, false, stats) {
         return true;
     }
+    if stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && depth > stats.steal_root_depth
+        && rem >= 4
+        && rem <= ctx.gpu_rem
+        && (!ctx.orderly || depth >= ctx.min_prop_depth())
+        && ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.gpu_starving.load(Ordering::Relaxed))
+    {
+        let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
+            compute_gpu_item_orderly(ctx, acc, depth, stats);
+        stats.gpu_queue.push(
+            crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
+                rem, &covered, &forb, acc, depth,
+            )
+            .with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2),
+        );
+        stats.gpu_items += 1;
+        if stats.gpu_queue.len() >= 16 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue, stop);
+            }
+        }
+        return true;
+    }
     if !ctx.gpu_preprune
         && ctx.gpu_rem > 0
         && !stats.in_gpu_steal
@@ -5827,6 +5909,33 @@ fn cover_dfs_fast_alg_body<const NW: usize>(
     pre_r0: Option<crate::wgain::QuickCheckSurvived>,
 ) -> bool {
     let orig_depth = depth;
+    if stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && depth > stats.steal_root_depth
+        && rem >= 4
+        && rem <= ctx.gpu_rem
+        && (!ctx.orderly || depth >= ctx.min_prop_depth())
+        && ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.gpu_starving.load(Ordering::Relaxed))
+    {
+        let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
+            compute_gpu_item_orderly(ctx, acc, depth, stats);
+        stats.gpu_queue.push(
+            crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
+                rem, &covered, &forb, acc, depth,
+            )
+            .with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2),
+        );
+        stats.gpu_items += 1;
+        if stats.gpu_queue.len() >= 16 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue, stop);
+            }
+        }
+        return true;
+    }
     if !ctx.gpu_preprune
         && ctx.gpu_rem > 0
         && !stats.in_gpu_steal
@@ -6866,6 +6975,33 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     } else {
         ctx.dualinh
     };
+    if stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && depth > stats.steal_root_depth
+        && rem >= 4
+        && rem <= ctx.gpu_rem
+        && (!ctx.orderly || depth >= ctx.min_prop_depth())
+        && ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.gpu_starving.load(Ordering::Relaxed))
+    {
+        let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
+            compute_gpu_item_orderly(ctx, acc, depth, stats);
+        stats.gpu_queue.push(
+            crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
+                rem, &covered, &forb, acc, depth,
+            )
+            .with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2),
+        );
+        stats.gpu_items += 1;
+        if stats.gpu_queue.len() >= 16 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue, stop);
+            }
+        }
+        return true;
+    }
     if !ctx.gpu_preprune
         && ctx.gpu_rem > 0
         && !stats.in_gpu_steal
@@ -6908,7 +7044,17 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2));
         stats.gpu_items += 1;
-        let flush_thresh = if ctx.gpu_rem >= 8 { 256 } else { 1024 };
+        let flush_thresh = if ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.frontier_len.load(Ordering::Relaxed) < 4096)
+        {
+            32
+        } else if ctx.gpu_rem >= 8 {
+            256
+        } else {
+            1024
+        };
         if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
                 hub.push_frontier(&mut stats.gpu_queue, stop);
@@ -6918,6 +7064,17 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     }
 
     let ct = &ctx.ct;
+    #[cfg(feature = "cuda")]
+    let c3_gpu_host = {
+        static C3_CPU_TURBO: OnceLock<bool> = OnceLock::new();
+        *C3_CPU_TURBO.get_or_init(|| {
+            std::env::var("LR_C3_CPU_TURBO")
+                .map(|v| v != "0" && !v.is_empty())
+                .unwrap_or(true)
+        }) && ctx.gpu_hub.is_some()
+    };
+    #[cfg(not(feature = "cuda"))]
+    let c3_gpu_host = false;
     let fast_rem2 = FAST_REM2.load(Ordering::Relaxed) > 0 && !ctx.irred;
     if DEPTH_HIST.load(Ordering::Relaxed) && rem <= MAX_N {
         REM_HIST_GLOBAL[rem].fetch_add(1, Ordering::Relaxed);
@@ -7010,8 +7167,13 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     }
 
     let mut deg_local = [0u16; 640];
-    let defer_up = DEFER_UP.load(Ordering::Relaxed) > 0
-        && rem >= ctx.wgain_min_rem
+    let eff_wg_min_rem = if c3_gpu_host && stats.in_gpu_steal {
+        ctx.wgain_min_rem.max(3)
+    } else {
+        ctx.wgain_min_rem
+    };
+    let defer_up = (DEFER_UP.load(Ordering::Relaxed) > 0 || c3_gpu_host)
+        && rem >= eff_wg_min_rem
         && rem >= 2
         && !uncov.is_zero()
         && !ctx.ovlcore;
@@ -7053,11 +7215,11 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     let mut parent_kth = 0u16;
     let mut child_warm_ready = warm_ready;
     let use_wgain_force = WGAIN_FORCE.load(Ordering::Relaxed) > 0;
-    if !skip_wg_prefix && rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
+    if !skip_wg_prefix && rem >= eff_wg_min_rem && rem >= 2 && !uncov.is_zero() {
         let hw_weighted = ctx.hw_mode >= 2;
         let mut forced_prev = 1u32;
         let mut cascade_iters = 0usize;
-        while forced_prev > 0 && cascade_iters < 4 && rem >= ctx.wgain_min_rem && rem >= 2 && !uncov.is_zero() {
+        while forced_prev > 0 && cascade_iters < 4 && rem >= eff_wg_min_rem && rem >= 2 && !uncov.is_zero() {
             cascade_iters += 1;
             wg_ran = true;
             let pre_opt = if forced_init == 0 && cascade_iters == 1 {
@@ -7075,7 +7237,12 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 None
             };
             let need_final_top_v = use_wgain_force || ctx.branch_mode == 7;
-            let prefer_s6_steal_step = stats.in_gpu_steal && (ctx.gpu_flags & 134_217_728) == 0;
+            let prefer_s6_steal_step = (stats.in_gpu_steal || c3_gpu_host) && (ctx.gpu_flags & 134_217_728) == 0;
+            let eff_fast_exit = if c3_gpu_host && ctx.wgain_fast_exit == 0 {
+                1u8
+            } else {
+                ctx.wgain_fast_exit
+            };
             let wst = crate::wgain::wgain_finish_pattab::<NW>(
                 ct,
                 &uncov,
@@ -7085,7 +7252,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 pattab_mode,
                 hw_weighted,
                 ctx.ovlcore,
-                ctx.wgain_fast_exit,
+                eff_fast_exit,
                 ctx.wgain_rounds,
                 warm_opt,
                 pre_opt,
@@ -7393,7 +7560,17 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 rem, &covered, &forb, acc, depth,
             ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2));
         stats.gpu_items += 1;
-        let flush_thresh = if ctx.gpu_rem >= 8 { 256 } else { 1024 };
+        let flush_thresh = if ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.frontier_len.load(Ordering::Relaxed) < 4096)
+        {
+            32
+        } else if ctx.gpu_rem >= 8 {
+            256
+        } else {
+            1024
+        };
         if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
                 hub.push_frontier(&mut stats.gpu_queue, stop);
@@ -7723,7 +7900,13 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 }
             }
         }
-        if ci >= 1 && rem >= 5 && ci + 1 < m {
+        if ci >= 1
+            && rem >= 5
+            && ci + 1 < m
+            && !stats.in_gpu_steal
+            && (ctx.gpu_rem == 0 || rem >= ctx.gpu_rem + 1)
+            && (!ctx.orderly || depth >= ctx.min_prop_depth())
+        {
             if let Some(hub) = ctx.cpu_steal.as_ref() {
                 if hub.idle_workers.load(Ordering::Relaxed) > 0 {
                     let mut batch = Vec::with_capacity(m - ci);
@@ -7907,6 +8090,31 @@ fn cover_dfs(
         return true;
     }
     if ctx.orderly_lvl >= 5 && o5_cut(ctx, acc, depth, false, stats) {
+        return true;
+    }
+    if stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && depth > stats.steal_root_depth
+        && rem >= 4
+        && rem <= ctx.gpu_rem
+        && (!ctx.orderly || depth >= ctx.min_prop_depth())
+        && ctx
+            .gpu_hub
+            .as_ref()
+            .is_some_and(|h| h.gpu_starving.load(Ordering::Relaxed))
+    {
+        let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
+            compute_gpu_item_orderly(ctx, acc, depth, stats);
+        stats.gpu_queue.push(
+            crate::metal_gpu::GpuWorkItem::from_state(rem, &covered, &forb, acc, depth)
+                .with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2),
+        );
+        stats.gpu_items += 1;
+        if stats.gpu_queue.len() >= 16 {
+            if let Some(hub) = ctx.gpu_hub.as_ref() {
+                hub.push_frontier(&mut stats.gpu_queue, stop);
+            }
+        }
         return true;
     }
     if !ctx.gpu_preprune
@@ -9283,27 +9491,50 @@ fn collect_work_items(
                 return;
             }
             let mut cur_forb = forb;
-            for &v16 in &ct.coverers[t] {
-                let v = v16 as usize;
-                if cur_forb.test(v) {
-                    continue;
+            if depth + 1 >= target_depth || rem <= 2 {
+                for &v16 in &ct.coverers[t] {
+                    let v = v16 as usize;
+                    if cur_forb.test(v) {
+                        continue;
+                    }
+                    let idx = *seen;
+                    *seen += 1;
+                    if shard.is_none_or(|(si, sn)| idx % sn == si) {
+                        let next_cov = covered.or(&ct.masks[v], ct.nw);
+                        acc[depth] = v as u32;
+                        out.push(WorkItem {
+                            rem: rem - 1,
+                            covered: next_cov,
+                            forb: cur_forb,
+                            acc: *acc,
+                            depth: depth + 1,
+                        });
+                    }
+                    cur_forb.set(v);
                 }
-                let next_cov = covered.or(&ct.masks[v], ct.nw);
-                acc[depth] = v as u32;
-                collect_work_items(
-                    ct,
-                    rem - 1,
-                    next_cov,
-                    cur_forb,
-                    acc,
-                    depth + 1,
-                    target_depth,
-                    stop_on_full,
-                    shard,
-                    seen,
-                    out,
-                );
-                cur_forb.set(v);
+            } else {
+                for &v16 in &ct.coverers[t] {
+                    let v = v16 as usize;
+                    if cur_forb.test(v) {
+                        continue;
+                    }
+                    let next_cov = covered.or(&ct.masks[v], ct.nw);
+                    acc[depth] = v as u32;
+                    collect_work_items(
+                        ct,
+                        rem - 1,
+                        next_cov,
+                        cur_forb,
+                        acc,
+                        depth + 1,
+                        target_depth,
+                        stop_on_full,
+                        shard,
+                        seen,
+                        out,
+                    );
+                    cur_forb.set(v);
+                }
             }
         }
         None => {
@@ -9384,7 +9615,22 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     opts.orderly_lvl = Some(orderly_lvl);
     opts.orderly_leaf = Some(orderly_leaf);
 
-    let mut ctx = ChainContext::new_with_opts(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, opts.clone());
+    let gpu_mode_now = opts.gpu_mode.unwrap_or_else(|| GPU_MODE.load(Ordering::Relaxed));
+    let opt_gpu_rem_now = opts.gpu_rem;
+    #[cfg(feature = "cuda")]
+    let sample_env_active = std::env::var("LR_SAMPLE").is_ok_and(|s| !s.is_empty());
+    #[cfg(feature = "cuda")]
+    let gpu_util_now = opts
+        .gpu_util
+        .unwrap_or_else(|| GPU_UTIL.load(Ordering::Relaxed))
+        .min(100);
+    #[cfg(feature = "cuda")]
+    let mut prewarm_jh = if gpu_mode_now > 0 && gpu_util_now > 0 && cfg.n >= 5 {
+        Some(std::thread::spawn(|| unsafe { lr_cuda_prewarm() }))
+    } else {
+        None
+    };
+    let mut ctx = ChainContext::new_with_opts_inner(cfg.n, cfg.p, &cfg.steps, cfg.use_ext, opts.clone(), false);
     let mut root_acc = [0u32; MAX_N];
     root_acc[0] = 1;
 
@@ -9402,19 +9648,72 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
 
     let mut work = Vec::new();
     let mut total_work_seen = 0usize;
-    collect_work_items(
-        &ctx.ct,
-        cfg.n - 1,
-        ctx.ct.masks[1],
-        BitSet::ZERO,
-        &mut root_acc,
-        1,
-        1 + split_depth,
-        ctx.irred,
-        shard,
-        &mut total_work_seen,
-        &mut work,
-    );
+    #[cfg(feature = "cuda")]
+    let async_gpu_coord = prewarm_jh.is_some()
+        && !sample_env_active
+        && !ctx.irred
+        && unsafe { lr_cuda_sm_major() > 0 };
+    #[cfg(not(feature = "cuda"))]
+    let async_gpu_coord = false;
+    if async_gpu_coord {
+        collect_work_items(
+            &ctx.ct,
+            cfg.n - 1,
+            ctx.ct.masks[1],
+            BitSet::ZERO,
+            &mut root_acc,
+            1,
+            1 + split_depth,
+            ctx.irred,
+            shard,
+            &mut total_work_seen,
+            &mut work,
+        );
+        let target_rem = ctx.compute_target_gpu_rem(gpu_mode_now, opt_gpu_rem_now);
+        if target_rem > 0 && !work.is_empty() {
+            ctx.gpu_rem = target_rem;
+            ctx.gpu_hub = Some(Arc::new(GpuWorkHub::new(0)));
+            if std::env::var("LR_DUALINH_MIN_REM").is_err() {
+                if let Ok(s) = std::env::var("LR_DUALINH_PAD") {
+                    let pad = s.parse::<usize>().unwrap_or(0);
+                    ctx.dualinh_min_rem = ctx.gpu_rem.saturating_add(pad);
+                }
+            }
+        } else {
+            #[cfg(feature = "cuda")]
+            if let Some(jh) = prewarm_jh.take() {
+                let _ = jh.join();
+            }
+        }
+    } else {
+        #[cfg(feature = "cuda")]
+        let sync_prewarm = prewarm_jh.take();
+        let (init_gpu_rem, init_gpu_ctx) = std::thread::scope(|s| {
+            let ctx_ref = &ctx;
+            let gpu_init_handle = s.spawn(move || {
+                #[cfg(feature = "cuda")]
+                if let Some(jh) = sync_prewarm {
+                    let _ = jh.join();
+                }
+                ctx_ref.build_gpu_context(gpu_mode_now, opt_gpu_rem_now)
+            });
+            collect_work_items(
+                &ctx.ct,
+                cfg.n - 1,
+                ctx.ct.masks[1],
+                BitSet::ZERO,
+                &mut root_acc,
+                1,
+                1 + split_depth,
+                ctx.irred,
+                shard,
+                &mut total_work_seen,
+                &mut work,
+            );
+            gpu_init_handle.join().expect("GPU context init thread panicked")
+        });
+        ctx.attach_gpu_context(init_gpu_rem, init_gpu_ctx);
+    }
     if let Some((si, sn)) = shard {
         if std::env::var("LR_SHARD_INFO").is_ok() {
             eprintln!("SHARD {si}/{sn}: {} of {total_work_seen} work items (split_depth={split_depth})", work.len());
@@ -9513,7 +9812,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let start = if sample_mode { Instant::now() } else { start };
     let deadline = if sample_mode { cfg.timeout.map(|d| start + d) } else { deadline };
 
-    let threads = if ctx.gpu_ctx.is_some() && !work.is_empty() {
+    let threads = if ctx.gpu_hub.is_some() && !work.is_empty() {
         cfg.threads.max(1)
     } else {
         cfg.threads.max(1).min(work.len().max(1))
@@ -9559,23 +9858,57 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_gpu_cpu_steal_items = AtomicU64::new(0);
     let total_gpu_cpu_steal_nodes = AtomicU64::new(0);
 
-    if ctx.gpu_ctx.is_none() && threads > 1 && CPU_STEAL.load(Ordering::Relaxed) > 0 {
+    #[cfg(feature = "cuda")]
+    let top_cpu_steal: bool = std::env::var("LR_C3_TOP_STEAL")
+        .map(|v| v != "0" && !v.is_empty())
+        .unwrap_or(true);
+    #[cfg(not(feature = "cuda"))]
+    let top_cpu_steal: bool = false;
+    if (ctx.gpu_hub.is_none() || top_cpu_steal) && threads > 1 && CPU_STEAL.load(Ordering::Relaxed) > 0 {
         ctx.cpu_steal = Some(Arc::new(CpuStealHub::new(threads)));
     }
+    #[cfg(feature = "cuda")]
+    let is_sm120 = cuda_is_sm120();
     #[cfg(feature = "cuda")]
     let gpu_tail_floor: usize = std::env::var("LR_GPU_TAIL_FLOOR")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(32_768);
-    let per_thread_out: Vec<(Vec<Vec<u32>>, u128)> = std::thread::scope(|s| {
+        .unwrap_or(if is_sm120 { 4_096 } else { 8_192 });
+    #[cfg(feature = "cuda")]
+    let gpu_rescue_floor: usize = std::env::var("LR_C3_RESCUE")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(if is_sm120 { 2_048 } else { 4_096 });
+    #[cfg(not(feature = "cuda"))]
+    let gpu_rescue_floor: usize = 0;
+    #[cfg(feature = "cuda")]
+    let mut prewarm_for_coord_opt = prewarm_jh.take();
+    let (per_thread_out, async_gctx_out): (
+        Vec<(Vec<Vec<u32>>, u128)>,
+        Option<crate::metal_gpu::MetalDfsContext>,
+    ) = std::thread::scope(|s| {
         let mut gpu_coord_handle = None;
-        if let (Some(gctx), Some(hub_arc)) = (ctx.gpu_ctx.as_ref(), ctx.gpu_hub.as_ref()) {
+        if let Some(hub_arc) = ctx.gpu_hub.as_ref() {
             let ctx_ref = &ctx;
             let stop_ref = &stop;
             let tgn = &total_gpu_nodes;
             let tgp = &total_gpu_prunes;
             let tgb = &total_gpu_batches;
             let hub = Arc::clone(hub_arc);
+            #[cfg(feature = "cuda")]
+            let prewarm_for_coord = prewarm_for_coord_opt.take();
+            #[cfg(feature = "cuda")]
+            let base_step_budget = {
+                let step_boost = std::env::var("LR_C3_STEP_BOOST")
+                    .map(|v| v != "0" && !v.is_empty())
+                    .unwrap_or(true);
+                if step_boost && ctx_ref.gpu_steps == 1024 {
+                    1536
+                } else {
+                    ctx_ref.gpu_steps
+                }
+            };
+            #[cfg(not(feature = "cuda"))]
             let base_step_budget = ctx_ref.gpu_steps;
             let mut launch_cfg = crate::metal_gpu::GpuLaunchConfig {
                 unit_prop: ctx_ref.gpu_unit_prop,
@@ -9587,8 +9920,20 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 wgain_min_rem: ctx_ref.gpu_wgain_min_rem,
                 gpu_flags: ctx_ref.gpu_flags,
             };
-            gpu_coord_handle = Some(s.spawn(move || {
+            gpu_coord_handle = Some(s.spawn(move || -> Option<crate::metal_gpu::MetalDfsContext> {
                 use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
+                let owned_gctx: Option<crate::metal_gpu::MetalDfsContext> = if ctx_ref.gpu_ctx.is_none() {
+                    #[cfg(feature = "cuda")]
+                    if let Some(jh) = prewarm_for_coord {
+                        let _ = jh.join();
+                    }
+                    ctx_ref.build_gpu_context(gpu_mode_now, opt_gpu_rem_now).1
+                } else {
+                    None
+                };
+                let Some(gctx) = ctx_ref.gpu_ctx.as_ref().or(owned_gctx.as_ref()) else {
+                    return None;
+                };
                 let dbuf_pace_enabled = std::env::var("LR_GPU_DBUF_PACE")
                     .map(|x| x != "0" && !x.is_empty())
                     .unwrap_or(true);
@@ -9725,6 +10070,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         #[cfg(feature = "cuda")]
                                         {
                                             if st.top_done {
+                                                if flen <= 512 {
+                                                    bcfg.step_budget = launch_cfg.step_budget.min(192);
+                                                }
                                                 if flen <= gpu_tail_floor {
                                                     flen.min(cap)
                                                 } else {
@@ -9765,6 +10113,10 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         }
                                     }
                                     hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
+                                    if gpu_rescue_floor > 0 {
+                                        let starving = st.top_done && st.frontier.len() < gpu_rescue_floor;
+                                        hub.gpu_starving.store(starving, Ordering::Relaxed);
+                                    }
                                     hub.cv.notify_all();
                                     (b, bcfg)
                                 }
@@ -9835,7 +10187,31 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             }
                             if !tmp_ov.is_empty() && !stop_ref.load(Ordering::Relaxed) {
                                 if ctx_ref.gpu_cpu_steal > 0 {
-                                    st.frontier.extend(tmp_ov.drain(..));
+                                    #[cfg(feature = "cuda")]
+                                    let ov_split = {
+                                        static OV_SPLIT: OnceLock<bool> = OnceLock::new();
+                                        *OV_SPLIT.get_or_init(|| {
+                                            std::env::var("LR_C3_OV_SPLIT")
+                                                .map(|v| v != "0" && !v.is_empty())
+                                                .unwrap_or(true)
+                                        })
+                                    };
+                                    #[cfg(not(feature = "cuda"))]
+                                    let ov_split = false;
+                                    if ov_split {
+                                        // Keep fresh stealable frames (branch_t == 0xFFFF) at the back
+                                        // for CPU stealers, and push partial GPU frames to the front
+                                        // so they never stall CPU stealing on heavy-overflow primes.
+                                        for it in tmp_ov.drain(..) {
+                                            if it.branch_t == 0xFFFF {
+                                                st.frontier.push_back(it);
+                                            } else {
+                                                st.frontier.push_front(it);
+                                            }
+                                        }
+                                    } else {
+                                        st.frontier.extend(tmp_ov.drain(..));
+                                    }
                                 } else {
                                     for it in tmp_ov.drain(..).rev() {
                                         st.frontier.push_front(it);
@@ -9844,6 +10220,10 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             }
                             st.active_gpu_batches -= 1;
                             hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
+                            if gpu_rescue_floor > 0 {
+                                let starving = st.top_done && st.frontier.len() < gpu_rescue_floor;
+                                hub.gpu_starving.store(starving, Ordering::Relaxed);
+                            }
                             hub.cv.notify_all();
                         }
                         if ctx_ref.gpu_util < 100 {
@@ -9864,6 +10244,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     }
 
                     let st = hub.mu.lock().unwrap();
+                    if gpu_rescue_floor > 0 && st.top_done && st.frontier.len() < gpu_rescue_floor {
+                        hub.gpu_starving.store(true, Ordering::Relaxed);
+                    }
                     if st.frontier.is_empty()
                         && st.top_done
                         && st.active_gpu_batches == 0
@@ -9888,6 +10271,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         hub.cv.notify_all();
                     }
                 }
+                owned_gctx
             }));
         }
 
@@ -10202,6 +10586,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 // Phase 1b: intra-shard pure-CPU work-stealing (eliminates straggler tail wait)
                 if let Some(cpu_hub) = ctx_ref.cpu_steal.as_ref() {
                     loop {
+                        if let Some(ghub) = hub_opt.as_ref() {
+                            if !ls.gpu_queue.is_empty() && !stop_ref.load(Ordering::Relaxed) {
+                                ghub.push_frontier(&mut ls.gpu_queue, stop_ref);
+                            }
+                        }
                         if stop_ref.load(Ordering::Relaxed) {
                             let mut st = cpu_hub.mu.lock().unwrap();
                             st.active_workers = st.active_workers.saturating_sub(1);
@@ -10341,6 +10730,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         st.active_top_workers -= 1;
                         if st.active_top_workers == 0 {
                             st.top_done = true;
+                            if gpu_rescue_floor > 0 && st.frontier.len() < gpu_rescue_floor {
+                                hub.gpu_starving.store(true, Ordering::Relaxed);
+                            }
                         }
                         hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
                         hub.cv.notify_all();
@@ -10372,7 +10764,13 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 let min_frontier = if st.top_done && st.gpu_batches_launched > 0 {
                                     #[cfg(feature = "cuda")]
                                     {
-                                        if back_rem >= 7 {
+                                        if gpu_rescue_floor > 0 {
+                                            if back_rem >= 7 {
+                                                gpu_rescue_floor.max(1)
+                                            } else {
+                                                (gpu_rescue_floor / 2).max(1)
+                                            }
+                                        } else if back_rem >= 7 {
                                             gpu_tail_floor.max(1)
                                         } else {
                                             (gpu_tail_floor / 4).max(1)
@@ -10425,6 +10823,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 if ctx_ref.gpu_cpu_steal > 0
                                     && (st.gpu_batches_launched > 0 || st.frontier.len() >= 128)
                                     && st.frontier.len() >= min_frontier
+                                    && (gpu_rescue_floor == 0 || !hub.gpu_starving.load(Ordering::Relaxed))
                                     && st.frontier.back().is_some_and(|it| it.branch_t == 0xFFFF)
                                 {
                                     let take_n = st.frontier.len().min(max_take);
@@ -10470,11 +10869,21 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             ls.in_gpu_steal = true;
                             let nodes_before = ls.cover_nodes;
                             let mut stolen_done = 0u64;
-                            for gitem in &stolen_batch {
+                            for (gi_idx, gitem) in stolen_batch.iter().enumerate() {
                                 if stop_ref.load(Ordering::Relaxed) {
                                     break;
                                 }
+                                if gpu_rescue_floor > 0
+                                    && gi_idx > 0
+                                    && hub.gpu_starving.load(Ordering::Relaxed)
+                                {
+                                    for rem_it in &stolen_batch[gi_idx..] {
+                                        ls.gpu_queue.push(*rem_it);
+                                    }
+                                    break;
+                                }
                                 stolen_done += 1;
+                                ls.steal_root_depth = gitem.depth as usize;
                                 if ctx_ref.orderly_lvl >= 3 && gitem.depth >= 2 {
                                     ensure_of(ctx_ref, ctx_ref.root_rank[gitem.acc[1] as usize], &mut ls);
                                 }
@@ -10503,9 +10912,17 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             ls.gpu_cpu_steal_items += stolen_done;
                             ls.gpu_cpu_steal_nodes += ls.cover_nodes.saturating_sub(nodes_before);
                             ls.steal_dualinh_rem = 0;
+                            ls.steal_root_depth = 0;
                             ls.in_gpu_steal = false;
                             {
                                 let mut st = hub.mu.lock().unwrap();
+                                if !ls.gpu_queue.is_empty() && !stop_ref.load(Ordering::Relaxed) {
+                                    st.frontier.extend(ls.gpu_queue.drain(..));
+                                    hub.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
+                                    hub.cv.notify_all();
+                                } else {
+                                    ls.gpu_queue.clear();
+                                }
                                 st.active_cpu_stealers -= 1;
                                 if st.top_done
                                     && st.frontier.is_empty()
@@ -10555,11 +10972,12 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             }));
         }
         let res: Vec<(Vec<Vec<u32>>, u128)> = handles.into_iter().map(|h| h.join().unwrap()).collect();
-        if let Some(gh) = gpu_coord_handle {
-            gh.join().unwrap();
-        }
-        res
+        let gctx_ret = gpu_coord_handle.and_then(|gh| gh.join().unwrap());
+        (res, gctx_ret)
     });
+    if ctx.gpu_ctx.is_none() {
+        ctx.gpu_ctx = async_gctx_out;
+    }
 
     let mut survivors = Vec::new();
     let mut total_l1_hash: u128 = 0;
