@@ -176,3 +176,25 @@ Executed directly against the live deployed `HEAD = 4095d41` production binaries
 | `par_k20_p797` | 20 | 797 | 14 | `0` | `0` | `00000000000000000000000000000000` | **PASS** (`0.01s`) | **PASS** (`0.02s`) | **PASS** |
 | `par_k21_p941` | 21 | 941 | 16 | `0` | `0` | `00000000000000000000000000000000` | **PASS** (`0.01s`) | **PASS** (`0.01s`) | **PASS** |
 | **Summary** | | | | | | **100% Bit-Exact** | **`8/8 PASS`** | **`8/8 PASS`** | **`8/8 PASS`** |
+
+---
+
+## 6. Campaign C Follow-On Closeout (`>= +30%` Over `4095d41`, Deployed at `ded5d4b`)
+
+Campaign C stacked a second **`>= 1.30×` (`+30%`) TRUE pure steady-state wall-clock speedup** directly on top of Campaign B `4095d41` (`--baseline s6`, exact `PROD_SOLVER_ENV`, zero `--env` overrides, zero `-D` flags, untouched `build.rs`, `0` regressions on `8/8` primes across all 3 GPUs), bringing cumulative steady-state speedup over Wave S1 `c8cc88d` to **`~2.02×–2.07×` (`sm_120`)** and **`~2.00×–2.05×` (`sm_86`)**.
+
+- **Detailed Wave Reports:** Wave C2 Metal + Host Tail-Drain [`ideas/RESULTS_c2_metal_host.md`](RESULTS_c2_metal_host.md) (`de35773`) · Wave C2 CUDA Occupancy [`ideas/RESULTS_c2_cuda_algo_sass.md`](RESULTS_c2_cuda_algo_sass.md) (`7a78cca`) · Wave C3 Final `>= 1.30×` Breakthrough [`ideas/RESULTS_c3_break_130.md`](RESULTS_c3_break_130.md) (`ded5d4b`).
+
+| Platform (Hardware) | `4095d41` (`s6` Rec / Live) | **Campaign C Final (`ded5d4b`)** | **Campaign C vs `4095d41`** (`sum` / `gm`) | **Cumulative vs `c8cc88d`** (`B × C`) | Live Parity & Tests |
+|---|---:|---:|---:|---:|---|
+| **`cafe-1` / `cafe-2`** (`RTX 5060 Ti sm_120`) | `21.48s` / `21.630s` | **`16.01s`** live deployed *(iso: `15.970–16.373s`, `22.53 M/s` gm)* | **`1.342×` sum / `1.360×` gm** live *(`1.322×–1.354×` iso)* | **`~2.02×–2.07×`** | **`8/8 PASS`** live · **`72/72` CUDA** |
+| **`office-1`** (`RTX 3070 Ti sm_86`) | `28.92s` / `28.270s` | **`21.410s` / `21.430s`** iso *(`wall_gm 1.9163–1.9250s`)* | **`1.320×` live / `1.351×` rec** *(`1.305×–1.311×` gm)* | **`~2.00×–2.05×`** | **`8/8 PASS`** live |
+| **Apple M5 Max** (40-core Metal, `6T`) | `36.05s` / `36.62s` | **`30.25s` / `30.57s`** (`F_A_top3_rtv`) | **`1.200×` wall / `1.410×` `gpu_ms`** | **`~1.66×` wall / `~2.16×` `gpu_ms`** | **`8/8 PASS`** · **`99/99` local** |
+
+### Winning Campaign C Architecture & Live Deployed Manifest (`ded5d4b`)
+- **CUDA Kernel & Host Pipeline (`ded5d4b`):** `32w/SM` `nw12` (`64r`) & `28w/SM` `nw14/16` (`72r, 0 B` spills) on `sm_120`, `24w/SM` (`80r`) on `sm_86`; nearest-integer `u8` weight decay (`LR_C3_U8_ROUND=1`, `-3.26M` nodes, `0` extra regs/spills); runtime arch-aware SM dispatch (`lr_cuda_sm_major() >= 12`: `nw12_rem8=true`, `tail_floor=4096`, `rescue=2048` on `sm_120`; `nw12_rem8=false`, `tail_floor=8192`, `rescue=4096` on `sm_86`); `TOP_STEAL` + `OV_SPLIT` + `RESCUE` frontier pipeline; `CPU_TURBO` + `ADAPT=2` + `STEP_BOOST=1536`; coalesced lazy `d_legacy_slab` + async parallel `lr_cuda_prewarm` / `gpu_coord` startup overlap.
+- **Metal (`de35773`):** `F_A_top3_rtv` packed lane-private `u16` duals (`-408..-536 B/SG` SMEM), `reg_topv`, `no-cvu` dual-gain ordering, `B1-symdiff`, direct sibling lookahead, and `TOP3_EXTRACT`.
+- **Live Atomic Deployment (`LRFleetWorker --util-pct 95`, `0` warnings, `8/8` live `--parity` PASS on both GPUs):**
+  - `cafe-1` & `cafe-2` (`sm_120`): `C:\Users\user\lr-fleet\lr-solver-fast.exe` — SHA-256 `c71ee267...` (`31,193,088 B`; live isolated sanity **`16.01s`** = `1.342×` sum / `1.360×` gm vs `4095d41`).
+  - `office-1` (`sm_86`): `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` — SHA-256 `c71d3104...` (`16,719,872 B`).
+  - All 3 PCs (`x86-64-v3`): `lr_tree_pure.exe` (`fb3e42c` coupled multi-divisor dyadic `WShift`) — SHA-256 `83ba31bf...` (`446,976 B`).
