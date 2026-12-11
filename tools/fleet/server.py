@@ -39,7 +39,7 @@ DEFAULT_SOLVER_ENV: Dict[str, str] = {
     "LR_GPU_CPU_STEAL": "1",
     "LR_DOM_LIFT": "1",
     "LR_GPU": "1",
-    "LR_GPU_FLAGS": "2876485",
+    "LR_GPU_FLAGS": "1735124037",
     "LR_GPU_BATCH": "65536",
     "LR_GPU_STEPS": "1024",
 }
