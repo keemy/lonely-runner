@@ -62,7 +62,7 @@ Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel Campaign A (`Sta
 | **20** (`19`) | **`658.43`** | `+24.70` / `+3.61` (`37`) | **`nw14`** | `4.68y` (`1.68y` hyb) | **`~1.96×`** (`1.12×` × `1.75×`) | **`~2.4y`** | **`~10.5 mo`** (`0.88y`, `p ≥ 127`) |
 | **21** (`20`) | **`751.63`** | `+29.59` / `+7.32` (`37,41`) | **`nw14`–`nw16`** | `32.1y` (`13.3y` hyb) | **`~1.68×`** (`~1.91×` hyb) | **`~19.1y`** | **`~7.0y`** (`p ≥ 127`) |
 
-*Note: `k = 19` ETA above is conservative (pre-`p = 73` closure); adding closed `p = 73` (`+4.29` nats) plus queued `{53, 71}` (`+8.23` nats) shaves an additional `1–2` top primes.*
+*Notes: Both ETA columns are 100% **Track `G`** (`StagedCellsW15Sharp{17..21}`); **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference (free of `[127..199]` floor-prime exception variance), while **`Hybrid p ≥ 127/131`** is the practical production target. The `k = 19` ETA above is conservative (pre-`p = 73` closure); adding closed `p = 73` (`+4.29` nats) plus queued `{53, 71}` (`+8.23` nats) shaves an additional `1–2` top primes.*
 
 ---
 
