@@ -8003,10 +8003,18 @@ pub fn wgain_finish_pattab<const NW: usize>(
     } else {
         (w_cap_hard / 2).clamp(64, 512)
     };
+    static C1_WGAIN_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let c1_wgain = *C1_WGAIN_ON.get_or_init(|| {
+        std::env::var("LR_C1_WGAIN")
+            .map(|v| v != "0" && !v.is_empty())
+            .unwrap_or(false)
+    });
     let w0_cold: u16 = if u8_mode {
         24u16.min(w_rescale_thresh)
     } else if tight255_mode {
         48u16.min(w_rescale_thresh)
+    } else if c1_wgain {
+        256u16.min(w_rescale_thresh)
     } else {
         64u16.min(w_rescale_thresh)
     };
@@ -8467,6 +8475,10 @@ pub fn wgain_finish_pattab<const NW: usize>(
                 } else {
                     base_sh.min(max_sh)
                 }
+            } else if step_mode == 7 && c1_wgain && !u8_mode {
+                let bonus = (if best_gap < 64 { 1u32 } else { 0u32 })
+                    + (if best_gap < 20 { 1u32 } else { 0u32 });
+                (base_sh + bonus).min(6u32)
             } else if step_mode >= 1 && best_gap < 64 {
                 (base_sh + 1).min(max_sh)
             } else {
@@ -8882,10 +8894,24 @@ pub fn wgain_finish_pattab<const NW: usize>(
 
         let cur_gap = ((top_rem_sum - sum_w) << 10) / sum_w.max(1);
         if fast_exit >= 1 {
-            if round_del > 0 || cur_gap + 4 < best_gap {
+            let sthr = if step_mode == 7 && c1_wgain {
+                if best_gap < 24 {
+                    1u64
+                } else if best_gap < 64 {
+                    4u64
+                } else {
+                    8u64
+                }
+            } else {
+                5u64
+            };
+            if round_del > 0 || cur_gap + sthr <= best_gap {
                 best_gap = cur_gap;
                 stall_cnt = 0;
             } else {
+                if c1_wgain && cur_gap < best_gap {
+                    best_gap = cur_gap;
+                }
                 stall_cnt += 1;
                 if stall_cnt >= 3 {
                     break;

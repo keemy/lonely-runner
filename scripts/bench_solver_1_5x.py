@@ -7,7 +7,8 @@ Supports:
   --mode office-1  RTX 3070 Ti sm_86 over SSH (default --threads 19)
   --bin <path>     override solver binary path on target host
   --baseline <f>   compare wall-clock time against baseline JSON, 'builtin'
-                   (Phase-1 rem=8), or 'steady' (c8cc88d LR_GPU_REM=9 adaptive)
+                   (Phase-1 rem=8), 'steady' (c8cc88d LR_GPU_REM=9 adaptive),
+                   or 's6' (4095d41 S6-Algo-Core + SASS-Turbo anchor)
   --out <f>        write benchmark results JSON
   --parity         verify 100% bit-exact l1_hash / l1_covers / verdict vs --ref-cpu
                    on k=12..15 full primes and k=18..21 shards
@@ -313,6 +314,43 @@ STEADY_BASELINES: Dict[str, List[Dict[str, Any]]] = {
         {"id": "k20_p859", "bench_time_s": 2.37, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
         {"id": "k21_p881", "bench_time_s": 2.17, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
         {"id": "k21_p941", "bench_time_s": 1.10, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+}
+
+# Captured Wave S6 steady-state baselines (commit 4095d41, S6-Algo-Core + SASS-Turbo:
+# cafe-1 sm_120: 21.48s, office-1 sm_86: 28.92s from ideas/RESULTS_s6_cuda_algo_sass.md §4;
+# local M5 Max Metal 6T: 35.93s from ideas/RESULTS_s6_metal_cpu_algo.md §4.1).
+# Pass `--baseline s6` to measure Campaign C speedup strictly over deployed 4095d41.
+S6_BASELINES: Dict[str, List[Dict[str, Any]]] = {
+    "local": [
+        {"id": "k18_p647", "bench_time_s": 6.32, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 4.16, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 7.55, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 10.38, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 2.57, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 2.10, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 1.87, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 0.98, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+    "cafe-1": [
+        {"id": "k18_p647", "bench_time_s": 3.62, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 2.47, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 4.70, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 6.14, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 1.47, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 1.20, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 1.09, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 0.78, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+    "office-1": [
+        {"id": "k18_p647", "bench_time_s": 4.73, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 2.80, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 7.07, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 9.23, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 1.69, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 1.35, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 1.30, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 0.75, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
     ],
 }
 
@@ -636,6 +674,9 @@ def load_baseline(path: str, mode: str) -> Dict[str, Dict[str, Any]]:
     if path == "steady":
         rows = STEADY_BASELINES.get(mode, [])
         return {str(r["id"]): dict(r) for r in rows}
+    if path == "s6":
+        rows = S6_BASELINES.get(mode, [])
+        return {str(r["id"]): dict(r) for r in rows}
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     by_id: Dict[str, Dict[str, Any]] = {}
@@ -791,7 +832,7 @@ def main() -> int:
     ap.add_argument(
         "--baseline",
         default=None,
-        help="Baseline JSON path, 'builtin' (Phase-1 rem=8), or 'steady' (c8cc88d LR_GPU_REM=9 adaptive) for speedup comparison.",
+        help="Baseline JSON path, 'builtin' (Phase-1 rem=8), 'steady' (c8cc88d LR_GPU_REM=9 adaptive), or 's6' (4095d41 S6-Algo-Core) for speedup comparison.",
     )
     ap.add_argument(
         "--export-baseline",

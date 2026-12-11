@@ -91,7 +91,10 @@ pub static GPU_MODE: AtomicUsize = AtomicUsize::new(0);
 pub static GPU_REM: AtomicUsize = AtomicUsize::new(0);
 /// Max queued GPU work items per thread flush / batch size (`env LR_GPU_BATCH`, default `32768`).
 pub static GPU_BATCH: AtomicUsize = AtomicUsize::new(32_768);
-/// Step budget per GPU work item before overflow-splitting (`env LR_GPU_STEPS`, default `1024`).
+/// Step budget per GPU work item before overflow-splitting (`env LR_GPU_STEPS`, default `2048` on CUDA, `1024` on Metal).
+#[cfg(feature = "cuda")]
+pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(2_048);
+#[cfg(not(feature = "cuda"))]
 pub static GPU_STEPS: AtomicUsize = AtomicUsize::new(1_024);
 /// Allow idle CPU threads to steal fresh frontier items concurrently with GPU (`env LR_GPU_CPU_STEAL`, default `1`).
 pub static GPU_CPU_STEAL: AtomicUsize = AtomicUsize::new(1);
@@ -9559,6 +9562,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     if ctx.gpu_ctx.is_none() && threads > 1 && CPU_STEAL.load(Ordering::Relaxed) > 0 {
         ctx.cpu_steal = Some(Arc::new(CpuStealHub::new(threads)));
     }
+    #[cfg(feature = "cuda")]
+    let gpu_tail_floor: usize = std::env::var("LR_GPU_TAIL_FLOOR")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(32_768);
     let per_thread_out: Vec<(Vec<Vec<u32>>, u128)> = std::thread::scope(|s| {
         let mut gpu_coord_handle = None;
         if let (Some(gctx), Some(hub_arc)) = (ctx.gpu_ctx.as_ref(), ctx.gpu_hub.as_ref()) {
@@ -9711,22 +9719,16 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     (Vec::new(), launch_cfg)
                                 } else {
                                     let cap = effective_batch_cap;
+                                    #[allow(unused_mut)]
                                     let mut bcfg = launch_cfg;
                                     let take_n = if ctx_ref.gpu_cpu_steal > 0 {
                                         #[cfg(feature = "cuda")]
                                         {
                                             if st.top_done {
-                                                if flen < 32_768 {
-                                                    bcfg.step_budget = launch_cfg.step_budget.min(384);
-                                                }
-                                                if flen <= 4 {
+                                                if flen <= gpu_tail_floor {
                                                     flen.min(cap)
                                                 } else {
-                                                    let lo = if flen >= 4096 {
-                                                        2048usize.min(cap)
-                                                    } else {
-                                                        1
-                                                    };
+                                                    let lo = 2048usize.min(cap);
                                                     (flen * 3 / 4).clamp(lo, cap).min(flen)
                                                 }
                                             } else {
@@ -10368,7 +10370,18 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             } else {
                                 let back_rem = st.frontier.back().map(|it| it.rem as usize).unwrap_or(0);
                                 let min_frontier = if st.top_done && st.gpu_batches_launched > 0 {
-                                    1
+                                    #[cfg(feature = "cuda")]
+                                    {
+                                        if back_rem >= 7 {
+                                            gpu_tail_floor.max(1)
+                                        } else {
+                                            (gpu_tail_floor / 4).max(1)
+                                        }
+                                    }
+                                    #[cfg(not(feature = "cuda"))]
+                                    {
+                                        1
+                                    }
                                 } else if back_rem >= 8 {
                                     8
                                 } else if back_rem == 7 {

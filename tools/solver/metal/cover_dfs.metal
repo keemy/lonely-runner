@@ -2556,7 +2556,8 @@ struct FastSgScratch {
     uint32_t sigma_less[NW];
     uint32_t tau_less[NW];
     uint16_t acc[24];
-    uint16_t top_v[12];
+    // top_v[12] eliminated (-24 B SMEM): register-resident my_top_v via simd_shuffle supports rem<=32.
+    // w[MAX_H] eliminated (-384..-512 B SMEM): lane-private packed u16 w_pack[(NW+1)/2] in registers.
     uint16_t rho;
     uint16_t aux_cnt;
     atomic_int g[MAX_H];
@@ -2564,8 +2565,19 @@ struct FastSgScratch {
         uint32_t ch_pack[CH_CAP];
         uint32_t ch_packed[64];
     } u;
-    uint8_t w[MAX_H];
 };
+
+template<uint32_t NP>
+inline uint32_t w_pack_get(const thread uint32_t (&w_pack)[NP], uint32_t idx) {
+    return ((idx & 1u) != 0u) ? (w_pack[idx >> 1] >> 16) : (w_pack[idx >> 1] & 0xFFFFu);
+}
+
+template<uint32_t NP>
+inline void w_pack_set(thread uint32_t (&w_pack)[NP], uint32_t idx, uint32_t val) {
+    uint32_t p = w_pack[idx >> 1];
+    uint32_t v = val & 0xFFFFu;
+    w_pack[idx >> 1] = ((idx & 1u) != 0u) ? ((p & 0xFFFFu) | (v << 16)) : ((p & 0xFFFF0000u) | v);
+}
 
 inline uint32_t stk_get(const thread uint32_t (&arr)[MAX_STACK], int idx) {
     uint32_t out = arr[0];
@@ -2593,7 +2605,7 @@ inline uint32_t refresh_min_deg_only(
     uint32_t early_deg,
     device const uint32_t *lc_ld,
     device const uint16_t *lc_exp,
-    const threadgroup uint8_t *w_tie,
+    const thread uint32_t (&w_pack)[(NW + 1u) >> 1],
     bool use_w_tie
 ) {
     if (LOGC) {
@@ -2604,7 +2616,7 @@ inline uint32_t refresh_min_deg_only(
             if (w == 0u) valid_v &= ~1u;
             nf[w] = valid_v & ~forb[w];
         }
-        // packed = (deg << 20) | (tie << 10) | log time: tie is min w[t] (S6-Algo-Core) or legacy raw_t.
+        // packed = (deg << 20) | (tie << 10) | log time: tie is min w[t] (S6/C2) or legacy raw_t.
         uint32_t best_packed = 0xFFFFFFFFu;
         #pragma unroll
         for (uint32_t k = 0u; k < NW; k++) {
@@ -2621,7 +2633,8 @@ inline uint32_t refresh_min_deg_only(
                     }
                 }
                 uint32_t dc = min(d, 255u);
-                uint32_t tie = use_w_tie ? (uint32_t)w_tie[t] : (LR_LC_TIEPOS ? t : (uint32_t)lc_exp[t]);
+                uint32_t wk = w_pack_get(w_pack, k);
+                uint32_t tie = use_w_tie ? min(255u, wk >> 5) : (LR_LC_TIEPOS ? t : (uint32_t)lc_exp[t]);
                 uint32_t pk = (dc << 20) | (tie << 10) | t;
                 if (pk < best_packed) best_packed = pk;
             }
@@ -2654,7 +2667,8 @@ inline uint32_t refresh_min_deg_only(
                 }
             }
             uint32_t dc = min(d, 255u);
-            uint32_t pk = use_w_tie ? ((dc << 20) | ((uint32_t)w_tie[t] << 10) | t) : ((dc << 10) | t);
+            uint32_t wk = w_pack_get(w_pack, k);
+            uint32_t pk = use_w_tie ? ((dc << 20) | (min(255u, wk >> 5) << 10) | t) : ((dc << 10) | t);
             if (pk < best_packed) best_packed = pk;
         }
         if (early_deg != 0u && simd_any((best_packed >> (use_w_tie ? 20u : 10u)) <= early_deg)) {
@@ -2826,10 +2840,13 @@ inline void extract_top_rem_sparse(
     thread uint32_t &g_next_out,
     thread uint32_t &min_g_out,
     device const uint16_t *lc_exp,
-    device const uint16_t *lc_log
+    device const uint16_t *lc_log,
+    thread uint32_t &my_top_v_out
 ) {
+    if (write_top_v) my_top_v_out = 0u;
     uint32_t b1 = 0u;
     uint32_t b2 = 0u;
+    uint32_t b3 = 0u;
     uint32_t my_min_g = 0xFFFFFFFFu;
     #pragma unroll
     for (uint32_t k = 0u; k < NW; k++) {
@@ -2843,10 +2860,14 @@ inline void extract_top_rem_sparse(
             if (gv > 0) {
                 uint32_t key = (gvu << 10) | ((LOGC && !LR_LC_TIEPOS) ? lc_raw_speed(lc_exp, v) : v);
                 if (key > b1) {
+                    b3 = b2;
                     b2 = b1;
                     b1 = key;
                 } else if (key > b2) {
+                    b3 = b2;
                     b2 = key;
+                } else if (key > b3) {
+                    b3 = key;
                 }
             }
         }
@@ -2859,7 +2880,7 @@ inline void extract_top_rem_sparse(
         uint32_t g_best = simd_max(b1);
         uint32_t g_val = g_best >> 10;
         if (g_val == 0u) {
-            if (write_top_v && lane == 0u && r < 12u) sg.top_v[r] = 0u;
+            if (write_top_v && lane == r) my_top_v_out = 0u;
             kth_g = 0u;
             break;
         }
@@ -2867,9 +2888,7 @@ inline void extract_top_rem_sparse(
         if (LOGC && !LR_LC_TIEPOS) best_v = (uint32_t)lc_log[best_v] + 1u;
         uint32_t best_k = best_v >> 5;
         uint32_t best_lane = best_v & 31u;
-        if (write_top_v && lane == 0u && r < 12u) {
-            sg.top_v[r] = (uint16_t)best_v;
-        }
+        if (write_top_v && lane == r) my_top_v_out = best_v;
         tot_g += g_val;
         kth_g = g_val;
         if (tot_g + (rem - 1u - r) * g_val < sum_w) {
@@ -2881,13 +2900,15 @@ inline void extract_top_rem_sparse(
             used_k |= (1u << best_k);
             lane_wins += 1u;
             b1 = b2;
-            b2 = 0u;
+            b2 = b3;
+            b3 = 0u;
         }
-        bool need_refill = i_won && (lane_wins >= 2u);
+        bool need_refill = i_won && (lane_wins >= 3u);
         if (simd_any(need_refill)) {
             if (need_refill) {
                 uint32_t nb1 = 0u;
                 uint32_t nb2 = 0u;
+                uint32_t nb3 = 0u;
                 #pragma unroll
                 for (uint32_t k = 0u; k < NW; k++) {
                     uint32_t av = alive_w[k];
@@ -2898,16 +2919,21 @@ inline void extract_top_rem_sparse(
                         if (gv > 0) {
                             uint32_t key = ((uint32_t)gv << 10) | ((LOGC && !LR_LC_TIEPOS) ? lc_raw_speed(lc_exp, v) : v);
                             if (key > nb1) {
+                                nb3 = nb2;
                                 nb2 = nb1;
                                 nb1 = key;
                             } else if (key > nb2) {
+                                nb3 = nb2;
                                 nb2 = key;
+                            } else if (key > nb3) {
+                                nb3 = key;
                             }
                         }
                     }
                 }
                 b1 = nb1;
                 b2 = nb2;
+                b3 = nb3;
                 lane_wins = 0u;
             }
         }
@@ -2916,6 +2942,42 @@ inline void extract_top_rem_sparse(
     kth_g_out = kth_g;
     g_next_out = simd_max(b1) >> 10;
     min_g_out = simd_min(my_min_g);
+}
+
+template<uint32_t NW, uint32_t MAX_H, bool LOGC>
+inline uint32_t refresh_min_deg_regw(
+    const thread uint32_t (&uc)[NW],
+    const thread uint32_t (&alive_w)[NW],
+    uint32_t half_p,
+    uint lane,
+    uint32_t early_deg,
+    device const uint32_t *lc_ld,
+    const thread uint32_t (&w_pack)[(NW + 1u) >> 1]
+) {
+    uint32_t best_packed = 0xFFFFFFFFu;
+    #pragma unroll
+    for (uint32_t k = 0u; k < NW; k++) {
+        uint32_t uk = uc[k];
+        if (uk == 0u) continue;
+        uint32_t t = lane + (k << 5);
+        if (t < half_p && ((uk >> lane) & 1u) != 0u) {
+            uint32_t o = t + half_p - 1u;
+            uint32_t d = 0u;
+            #pragma unroll
+            for (uint32_t w = 0u; w < NW; w++) {
+                uint32_t aw = alive_w[w];
+                if (aw != 0u) d += popcount(lc_win(lc_ld, o + (w << 5)) & aw);
+            }
+            uint32_t dc = min(d, 255u);
+            uint32_t wk = w_pack_get(w_pack, k);
+            uint32_t tie = min(255u, wk >> 5);
+            uint32_t pk = (dc << 20) | (tie << 10) | t;
+            if (pk < best_packed) best_packed = pk;
+        }
+        if (early_deg != 0u && simd_any((best_packed >> 20) <= early_deg)) break;
+    }
+    uint32_t r = simd_min(best_packed);
+    return ((r >> 20) << 10) | (r & 1023u);
 }
 
 template<uint32_t NW, uint32_t MAX_H, uint32_t SGS_PER_TG, bool LOGC>
@@ -3064,6 +3126,13 @@ inline void cover_dfs_fast_impl(
         uint32_t iters = 0u;
         const uint32_t rho_lim = (uint32_t)sg.rho;
         bool w_warm = false;
+        uint32_t w_pack[(NW + 1u) >> 1];
+        #pragma unroll
+        for (uint32_t k = 0u; k < ((NW + 1u) >> 1); k++) w_pack[k] = (512u << 16) | 512u;
+        uint32_t g_uc_lane = 0u;
+        uint32_t g_sum_w = 0u;
+        bool g_valid = false;
+        uint32_t my_top_v = 0u;
         uint32_t uc[NW];
         uint32_t alive_w[NW];
         uint32_t alive_na = 0u;
@@ -3211,7 +3280,7 @@ inline void cover_dfs_fast_impl(
                                 uint32_t dummy_min_g = 0u;
                                 extract_top_rem_sparse<NW, MAX_H, LOGC>(
                                     alive_w, sg.g, (uint32_t)F.rem, pre_sum_w, true, lane, sg,
-                                    pre_tot_g, pre_kth_g, pre_g_next, dummy_min_g, lc_exp, lc_log
+                                    pre_tot_g, pre_kth_g, pre_g_next, dummy_min_g, lc_exp, lc_log, my_top_v
                                 );
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
                                 if (pre_tot_g < pre_sum_w) {
@@ -3260,49 +3329,92 @@ inline void cover_dfs_fast_impl(
 
                 if (!pre_r0_ok && !pre_prune_node && w_warm && use_warm_first && F.rem >= params.wgain_min_rem && F.rem >= 2u) {
                     bool pre_any_uc = false;
-                    uint32_t my_pre_sum = 0u;
                     uint32_t n_pre_ch = 0u;
-                    #pragma unroll
-                    for (uint32_t k = 0u; k < NW; k++) {
-                        atomic_store_explicit(&sg.g[lane + (k << 5)], 0, memory_order_relaxed);
-                    }
-                    simdgroup_barrier(mem_flags::mem_threadgroup);
-                    #pragma unroll
-                    for (uint32_t k = 0u; k < NW; k++) {
-                        uint32_t ukw = (k < nw32) ? (full_word(half_p, k) & ~cur_cov[k]) : 0u;
-                        uc[k] = ukw;
-                        uint32_t t = lane + (k << 5);
-                        bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
-                        if (ukw != 0u) pre_any_uc = true;
-                        uint32_t wt = is_uc ? max(1u, (uint32_t)sg.w[t]) : 0u;
-                        if (is_uc) {
-                            sg.w[t] = (uint8_t)wt;
-                            my_pre_sum += wt;
+                    if (g_valid) {
+                        int32_t my_pre_dsum = 0;
+                        #pragma unroll
+                        for (uint32_t k = 0u; k < NW; k++) {
+                            uint32_t ukw = (k < nw32) ? (full_word(half_p, k) & ~cur_cov[k]) : 0u;
+                            uc[k] = ukw;
+                            if (ukw != 0u) pre_any_uc = true;
+                            uint32_t old_ukw = simd_shuffle(g_uc_lane, (ushort)k);
+                            uint32_t add_w = ukw & ~old_ukw;
+                            uint32_t sub_w = old_ukw & ~ukw;
+                            uint32_t diff_w = add_w | sub_w;
+                            if (diff_w == 0u) continue;
+                            uint32_t t = lane + (k << 5);
+                            bool is_diff = (t < half_p) && (((diff_w >> lane) & 1u) != 0u);
+                            int32_t dwt = 0;
+                            if (is_diff) {
+                                uint32_t wt = max(1u, w_pack_get(w_pack, k));
+                                w_pack_set(w_pack, k, wt);
+                                dwt = (((add_w >> lane) & 1u) != 0u) ? (int32_t)wt : -(int32_t)wt;
+                                my_pre_dsum += dwt;
+                            }
+                            uint32_t off = simd_prefix_exclusive_sum(is_diff ? 1u : 0u);
+                            uint32_t cnt = simd_sum(is_diff ? 1u : 0u);
+                            if (is_diff) {
+                                sg.u.ch_pack[n_pre_ch + off] = ((uint32_t)(uint16_t)(int16_t)dwt << 16) | t;
+                            }
+                            n_pre_ch += cnt;
+                            if (n_pre_ch > CH_FLUSH_LIM) {
+                                flush_ch_pack_rare<false, MAX_H, LOGC>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                            }
                         }
-                        uint32_t off = simd_prefix_exclusive_sum(is_uc ? 1u : 0u);
-                        uint32_t cnt = simd_sum(is_uc ? 1u : 0u);
-                        if (is_uc) {
-                            sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
+                        g_uc_lane = (lane < NW) ? uc[lane] : 0u;
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                        pre_sum_w = (uint32_t)((int32_t)g_sum_w + simd_sum(my_pre_dsum));
+                        g_sum_w = pre_sum_w;
+                    } else {
+                        uint32_t my_pre_sum = 0u;
+                        #pragma unroll
+                        for (uint32_t k = 0u; k < NW; k++) {
+                            atomic_store_explicit(&sg.g[lane + (k << 5)], 0, memory_order_relaxed);
                         }
-                        n_pre_ch += cnt;
-                        if (n_pre_ch > CH_FLUSH_LIM) {
-                            flush_ch_pack_rare<false, MAX_H, LOGC>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
+                        #pragma unroll
+                        for (uint32_t k = 0u; k < NW; k++) {
+                            uint32_t ukw = (k < nw32) ? (full_word(half_p, k) & ~cur_cov[k]) : 0u;
+                            uc[k] = ukw;
+                            uint32_t t = lane + (k << 5);
+                            bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
+                            if (ukw != 0u) pre_any_uc = true;
+                            uint32_t wt = is_uc ? max(1u, w_pack_get(w_pack, k)) : 0u;
+                            if (is_uc) {
+                                w_pack_set(w_pack, k, wt);
+                                my_pre_sum += wt;
+                            }
+                            uint32_t off = simd_prefix_exclusive_sum(is_uc ? 1u : 0u);
+                            uint32_t cnt = simd_sum(is_uc ? 1u : 0u);
+                            if (is_uc) {
+                                sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
+                            }
+                            n_pre_ch += cnt;
+                            if (n_pre_ch > CH_FLUSH_LIM) {
+                                flush_ch_pack_rare<false, MAX_H, LOGC>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                            }
                         }
-                    }
-                    simdgroup_barrier(mem_flags::mem_threadgroup);
-                    if (pre_any_uc) {
+                        g_uc_lane = (lane < NW) ? uc[lane] : 0u;
+                        simdgroup_barrier(mem_flags::mem_threadgroup);
                         pre_sum_w = simd_sum(my_pre_sum);
+                        g_sum_w = pre_sum_w;
+                        g_valid = true;
+                    }
+                    if (!pre_any_uc) {
+                        if (n_pre_ch > 0u) g_valid = false;
+                    } else {
+                        if (n_pre_ch > 0u) {
+                            sparse_add_coverers_soa<false, MAX_H, LOGC>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                            n_pre_ch = 0u;
+                        }
                         alive_na = init_alive_w<NW>(cur_forb, half_p, alive_w);
                         if (alive_na < (uint32_t)F.rem) {
                             pre_prune_node = true;
                         } else {
-                            if (n_pre_ch > 0u) {
-                                sparse_add_coverers_soa<false, MAX_H, LOGC>(n_pre_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
-                            }
                             uint32_t pre_min_g = 0u;
                             extract_top_rem_sparse<NW, MAX_H, LOGC>(
                                 alive_w, sg.g, (uint32_t)F.rem, pre_sum_w, true, lane, sg,
-                                pre_tot_g, pre_kth_g, pre_g_next, pre_min_g, lc_exp, lc_log
+                                pre_tot_g, pre_kth_g, pre_g_next, pre_min_g, lc_exp, lc_log, my_top_v
                             );
                             simdgroup_barrier(mem_flags::mem_threadgroup);
                             if (pre_tot_g < pre_sum_w) {
@@ -3438,7 +3550,7 @@ inline void cover_dfs_fast_impl(
                             ? ((F.rem == 2u && use_fast_rem2 && !use_o4 && !use_o5) ? 3u : 1u)
                             : 0u;
                         uint32_t g_pk = refresh_min_deg_only<NW, MAX_H, LOGC>(
-                            uc, cur_forb, coverer_bits_soa, half_p, lane, early_d, lc_ld, lc_exp, sg.w, false
+                            uc, cur_forb, coverer_bits_soa, half_p, lane, early_d, lc_ld, lc_exp, w_pack, false
                         );
                         min_deg = g_pk >> 10;
                         chosen_bt = g_pk & 1023u;
@@ -3680,34 +3792,54 @@ inline void cover_dfs_fast_impl(
                             uint32_t n_ch = 0u;
                             if (wr == 0u || reset_cold_next) {
                                 uint32_t my_sum_w = 0u;
-                                const uint32_t w0_val = use_s6_algo ? 96u : 32u;
-                                if (reset_cold_next) {
+                                const uint32_t w0_val = 512u;
+                                if (reset_cold_next || !w_warm) {
                                     is_uniform_w = true;
-                                    #pragma unroll
-                                    for (uint32_t k = 0u; k < NW; k++) {
-                                        uint32_t ukw = uc[k];
-                                        if (ukw != 0u) {
-                                            uint32_t t = lane + (k << 5);
-                                            if (t < half_p && ((ukw >> lane) & 1u) != 0u) {
-                                                sg.w[t] = (uint8_t)w0_val;
-                                                my_sum_w += w0_val;
-                                            }
-                                        }
-                                    }
-                                    reset_cold_next = false;
-                                } else if (!w_warm) {
-                                    is_uniform_w = true;
+                                    g_valid = false;
                                     #pragma unroll
                                     for (uint32_t k = 0u; k < NW; k++) {
                                         uint32_t t = lane + (k << 5);
                                         if (t < half_p) {
-                                            sg.w[t] = (uint8_t)w0_val;
-                                            if (((uc[k] >> lane) & 1u) != 0u) {
-                                                my_sum_w += w0_val;
-                                            }
+                                            w_pack_set(w_pack, k, w0_val);
+                                            if (((uc[k] >> lane) & 1u) != 0u) my_sum_w += w0_val;
                                         }
                                     }
+                                    reset_cold_next = false;
                                     w_warm = true;
+                                    sum_w = simd_sum(my_sum_w);
+                                } else if (g_valid) {
+                                    int32_t my_dsum0 = 0;
+                                    #pragma unroll
+                                    for (uint32_t k = 0u; k < NW; k++) {
+                                        uint32_t ukw = uc[k];
+                                        uint32_t old_ukw = simd_shuffle(g_uc_lane, (ushort)k);
+                                        uint32_t add_w = ukw & ~old_ukw;
+                                        uint32_t sub_w = old_ukw & ~ukw;
+                                        uint32_t diff_w = add_w | sub_w;
+                                        if (diff_w == 0u) continue;
+                                        uint32_t t = lane + (k << 5);
+                                        bool is_diff = (t < half_p) && (((diff_w >> lane) & 1u) != 0u);
+                                        int32_t dwt = 0;
+                                        if (is_diff) {
+                                            uint32_t wt = max(1u, w_pack_get(w_pack, k));
+                                            w_pack_set(w_pack, k, wt);
+                                            dwt = (((add_w >> lane) & 1u) != 0u) ? (int32_t)wt : -(int32_t)wt;
+                                            my_dsum0 += dwt;
+                                        }
+                                        uint32_t off = simd_prefix_exclusive_sum(is_diff ? 1u : 0u);
+                                        uint32_t cnt = simd_sum(is_diff ? 1u : 0u);
+                                        if (is_diff) {
+                                            sg.u.ch_pack[n_ch + off] = ((uint32_t)(uint16_t)(int16_t)dwt << 16) | t;
+                                        }
+                                        n_ch += cnt;
+                                        if (n_ch > CH_FLUSH_LIM) {
+                                            flush_ch_pack_rare<false, MAX_H, LOGC>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                                        }
+                                    }
+                                    g_uc_lane = (lane < NW) ? uc[lane] : 0u;
+                                    sum_w = (uint32_t)((int32_t)g_sum_w + simd_sum(my_dsum0));
+                                    g_sum_w = sum_w;
+                                    did_warm_r0 = true;
                                 } else {
                                     #pragma unroll
                                     for (uint32_t k = 0u; k < NW; k++) {
@@ -3719,9 +3851,9 @@ inline void cover_dfs_fast_impl(
                                         uint32_t ukw = uc[k];
                                         uint32_t t = lane + (k << 5);
                                         bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
-                                        uint32_t wt = is_uc ? max(1u, (uint32_t)sg.w[t]) : 0u;
+                                        uint32_t wt = is_uc ? max(1u, w_pack_get(w_pack, k)) : 0u;
                                         if (is_uc) {
-                                            sg.w[t] = (uint8_t)wt;
+                                            w_pack_set(w_pack, k, wt);
                                             my_sum_w += wt;
                                         }
                                         uint32_t off = simd_prefix_exclusive_sum(is_uc ? 1u : 0u);
@@ -3734,19 +3866,22 @@ inline void cover_dfs_fast_impl(
                                             flush_ch_pack_rare<false, MAX_H, LOGC>(n_ch, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
                                         }
                                     }
+                                    g_uc_lane = (lane < NW) ? uc[lane] : 0u;
+                                    sum_w = simd_sum(my_sum_w);
+                                    g_sum_w = sum_w;
+                                    g_valid = true;
                                     did_warm_r0 = true;
                                 }
-                                sum_w = simd_sum(my_sum_w);
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
                             } else {
                                 uint32_t my_once = 0u;
                                 uint32_t my_multi = 0u;
                                 uint32_t my_ge3 = 0u;
-                                if (lane < NW) {
-                                    uint32_t ntop = min((uint32_t)F.rem, 12u);
+                                {
+                                    uint32_t ntop = min((uint32_t)F.rem, 32u);
                                     for (uint32_t r = 0u; r < ntop; r++) {
-                                        uint32_t tv = (uint32_t)sg.top_v[r];
-                                        if (tv > 0u) {
+                                        uint32_t tv = simd_shuffle(my_top_v, (ushort)r);
+                                        if (lane < NW && tv > 0u) {
                                             uint32_t m = LOGC ? lc_word(lc_ld, tv, half_p, lane) : masks[tv * NW + lane];
                                             my_ge3 |= (my_multi & m);
                                             my_multi |= (my_once & m);
@@ -3754,8 +3889,8 @@ inline void cover_dfs_fast_impl(
                                         }
                                     }
                                 }
-                                uint32_t base_sh = use_s6_algo ? (2u + (wr >> 2)) : (1u + (wr >> 1));
-                                uint32_t sh = (best_gap < 64u) ? min(base_sh + 1u, 4u) : min(base_sh, 4u);
+                                uint32_t base_sh = 2u + (wr >> 2);
+                                uint32_t sh = min(base_sh + ((best_gap < 64u) ? 1u : 0u) + ((best_gap < 20u) ? 1u : 0u), 6u);
                                 uint32_t my_mw = 0u;
                                 int32_t my_dsum = 0;
                                 #pragma unroll
@@ -3771,16 +3906,16 @@ inline void cover_dfs_fast_impl(
                                     uint32_t ch_tw = zw | mmw;
                                     int32_t dwt = 0;
                                     if (((ch_tw >> lane) & 1u) != 0u) {
-                                        uint32_t old_wt = max(1u, (uint32_t)sg.w[t]);
+                                        uint32_t old_wt = max(1u, w_pack_get(w_pack, tw));
                                         uint32_t new_wt = old_wt;
                                         if (((zw >> lane) & 1u) != 0u) {
-                                            new_wt = min(old_wt + max(1u, old_wt >> sh), 255u);
+                                            new_wt = min(old_wt + max(1u, old_wt >> sh), 16383u);
                                         } else {
                                             uint32_t d1 = old_wt >> (sh + 1u);
                                             uint32_t dec = d1 + ((((g3 >> lane) & 1u) != 0u) ? d1 : 0u);
                                             new_wt = (old_wt > dec + 1u) ? (old_wt - dec) : 1u;
                                         }
-                                        sg.w[t] = (uint8_t)new_wt;
+                                        w_pack_set(w_pack, tw, new_wt);
                                         dwt = (int32_t)new_wt - (int32_t)old_wt;
                                         my_dsum += dwt;
                                         if (new_wt > my_mw) my_mw = new_wt;
@@ -3797,7 +3932,7 @@ inline void cover_dfs_fast_impl(
                                     }
                                 }
                                 uint32_t g_mw = simd_max(my_mw);
-                                if (g_mw > (use_s6_algo ? 240u : 192u)) {
+                                if (g_mw > 12288u) {
                                     uint32_t my_sum_w = 0u;
                                     n_ch = 0u;
                                     #pragma unroll
@@ -3811,8 +3946,8 @@ inline void cover_dfs_fast_impl(
                                         bool is_uc = false;
                                         uint32_t wt = 0u;
                                         if (t < half_p) {
-                                            wt = max(1u, ((uint32_t)sg.w[t]) >> 1);
-                                            sg.w[t] = (uint8_t)wt;
+                                            wt = max(1u, w_pack_get(w_pack, tw) >> 1);
+                                            w_pack_set(w_pack, tw, wt);
                                             if (((uc[tw] >> lane) & 1u) != 0u) {
                                                 is_uc = true;
                                                 my_sum_w += wt;
@@ -3829,8 +3964,12 @@ inline void cover_dfs_fast_impl(
                                         }
                                     }
                                     sum_w = simd_sum(my_sum_w);
+                                    g_uc_lane = (lane < NW) ? uc[lane] : 0u;
+                                    g_sum_w = sum_w;
+                                    g_valid = true;
                                 } else {
                                     sum_w = (uint32_t)((int32_t)sum_w + simd_sum(my_dsum));
+                                    if (g_valid) g_sum_w = sum_w;
                                 }
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
                             }
@@ -3856,7 +3995,7 @@ inline void cover_dfs_fast_impl(
                                         }
                                         }
                                     }
-                                    atomic_store_explicit(&sg.g[v], (int32_t)(use_s6_algo ? (cnt * 96u) : (cnt << 5)), memory_order_relaxed);
+                                    atomic_store_explicit(&sg.g[v], (int32_t)(cnt * 512u), memory_order_relaxed);
                                 }
                                 simdgroup_barrier(mem_flags::mem_threadgroup);
                             } else if (n_ch > 0u) {
@@ -3866,7 +4005,7 @@ inline void cover_dfs_fast_impl(
                             uint32_t round_min_g = 0u;
                             extract_top_rem_sparse<NW, MAX_H, LOGC>(
                                 alive_w, sg.g, (uint32_t)F.rem, sum_w, true, lane, sg,
-                                tot_g, kth_g, g_next, round_min_g, lc_exp, lc_log
+                                tot_g, kth_g, g_next, round_min_g, lc_exp, lc_log, my_top_v
                             );
                             simdgroup_barrier(mem_flags::mem_threadgroup);
                             if (tot_g < sum_w) {
@@ -3930,9 +4069,9 @@ inline void cover_dfs_fast_impl(
                                 flush_alive_to_forb<NW>(alive_w, half_p, lane, cur_forb);
                             }
                             if (any_del_total || (use_b3_defer_up && casc == 0u)) {
-                                uint32_t g_pk2 = refresh_min_deg_only<NW, MAX_H, LOGC>(
-                                    uc, cur_forb, coverer_bits_soa, half_p, lane, use_fast_rem3 ? 1u : 0u, lc_ld, lc_exp, sg.w, use_s6_algo
-                                );
+                                uint32_t g_pk2 = LOGC
+                                    ? refresh_min_deg_regw<NW, MAX_H, LOGC>(uc, alive_w, half_p, lane, use_fast_rem3 ? 1u : 0u, lc_ld, w_pack)
+                                    : refresh_min_deg_only<NW, MAX_H, LOGC>(uc, cur_forb, coverer_bits_soa, half_p, lane, use_fast_rem3 ? 1u : 0u, lc_ld, lc_exp, w_pack, use_s6_algo);
                                 min_deg = g_pk2 >> 10;
                                 chosen_bt = g_pk2 & 1023u;
                                 if (min_deg == 0u) {
@@ -3980,23 +4119,9 @@ inline void cover_dfs_fast_impl(
                             if (is_cov && (base_m + off) < 32u) {
                                 uint32_t gv = (uint32_t)max(0, atomic_load_explicit(&sg.g[v], memory_order_relaxed));
                                 uint32_t drop_s = (gv > g_next) ? min(65535u, gv - g_next) : 0u;
-                                uint32_t cvu = 0u;
-                                if (LOGC) {
-                                    uint32_t o = v + half_p - 1u;
-                                    #pragma unroll
-                                    for (uint32_t w = 0u; w < NW; w++) {
-                                        uint32_t uw = uc[w];
-                                        if (uw != 0u) cvu += popcount(lc_win(lc_ld, o + (w << 5)) & uw);
-                                    }
-                                } else {
-                                #pragma unroll
-                                for (uint32_t w = 0u; w < NW; w++) {
-                                    uint32_t uw = uc[w];
-                                    if (uw != 0u) cvu += popcount(masks_soa[w * MAX_H + v] & uw);
-                                }
-                                }
+                                uint32_t g_key = min(gv >> 4, 131071u);
                                 uint32_t v_key = LOGC ? lc_raw_speed(lc_exp, v) : v;
-                                sg.u.ch_packed[base_m + off] = (cvu << 15) | (v_key << 5) | (base_m + off);
+                                sg.u.ch_packed[base_m + off] = (g_key << 15) | (v_key << 5) | (base_m + off);
                                 sg.u.ch_packed[32u + base_m + off] = (drop_s << 10) | v;
                             }
                             if (lane == 0u) sg.aux_cnt = (uint16_t)min(32u, base_m + cnt);
@@ -4020,13 +4145,9 @@ inline void cover_dfs_fast_impl(
                         simdgroup_barrier(mem_flags::mem_threadgroup);
                         if (use_b1_delta && F.rem >= 3u && m >= 1u) {
                             const bool skip_root_la = use_s6_algo && (sp == 0);
-                            int32_t g_bak[NW];
-                            if (!skip_root_la) {
-                                #pragma unroll
-                                for (uint32_t k = 0u; k < NW; k++) {
-                                    g_bak[k] = atomic_load_explicit(&sg.g[(k << 5) + lane], memory_order_relaxed);
-                                }
-                            }
+                            uint32_t gv_lane = (lane < m) ? (uint32_t)max(0, atomic_load_explicit(&sg.g[vd_lane & 1023u], memory_order_relaxed)) : 0u;
+                            uint32_t prev_sub_lane = 0u;
+                            uint32_t last_c_sum = sum_w;
                             uint32_t keep_mask = skip_root_la
                                 ? (((m >= 32u) ? 0xFFFFFFFFu : ((1u << m) - 1u)) & ~1u)
                                 : 0u;
@@ -4034,52 +4155,52 @@ inline void cover_dfs_fast_impl(
                             for (int si = skip_root_la ? 0 : ((int)m - 1); si >= 0; si--) {
                                 uint32_t vd = simd_shuffle(vd_lane, (ushort)si);
                                 uint32_t sv = vd & 1023u;
-                                uint32_t g_sv = (uint32_t)max(0, atomic_load_explicit(&sg.g[sv], memory_order_relaxed));
+                                uint32_t g_sv = simd_shuffle(gv_lane, (ushort)si);
                                 uint32_t c_sum_w = (sum_w > g_sv) ? (sum_w - g_sv) : 0u;
                                 bool pruned_sv = false;
                                 uint32_t c_tot = 0u;
                                 uint32_t c_kth = 0u;
                                 uint32_t c_g_next = 0u;
                                 if (c_sum_w > 0u) {
+                                    uint32_t cur_sub_lane = (lane < NW) ? (uc[lane] & (LOGC ? lc_word(lc_ld, sv, half_p, lane) : masks[sv * NW + lane])) : 0u;
+                                    uint32_t add_lane = prev_sub_lane & ~cur_sub_lane;
+                                    uint32_t chg_lane = prev_sub_lane ^ cur_sub_lane;
                                     uint32_t n_dwm = 0u;
                                     #pragma unroll
                                     for (uint32_t tw = 0u; tw < NW; tw++) {
-                                        uint32_t dm = uc[tw] & (LOGC ? lc_word(lc_ld, sv, half_p, tw) : masks[sv * NW + tw]);
-                                        if (dm == 0u) continue;
+                                        uint32_t chg_w = simd_shuffle(chg_lane, (ushort)tw);
+                                        if (chg_w == 0u) continue;
+                                        uint32_t add_w = simd_shuffle(add_lane, (ushort)tw);
                                         uint32_t t = lane + (tw << 5);
-                                        bool is_d = (t < half_p) && (((dm >> lane) & 1u) != 0u);
+                                        bool is_d = (t < half_p) && (((chg_w >> lane) & 1u) != 0u);
                                         uint32_t off = simd_prefix_exclusive_sum(is_d ? 1u : 0u);
                                         uint32_t cnt = simd_sum(is_d ? 1u : 0u);
                                         if (is_d) {
-                                            sg.u.ch_pack[n_dwm + off] = ((uint32_t)sg.w[t] << 16) | t;
+                                            int32_t ws = (((add_w >> lane) & 1u) != 0u) ? (int32_t)w_pack_get(w_pack, tw) : -(int32_t)w_pack_get(w_pack, tw);
+                                            sg.u.ch_pack[n_dwm + off] = ((uint32_t)(uint16_t)(int16_t)ws << 16) | t;
                                         }
                                         n_dwm += cnt;
                                         if (n_dwm > CH_FLUSH_LIM) {
-                                            flush_ch_pack_rare<true, MAX_H, LOGC>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                                            flush_ch_pack_rare<false, MAX_H, LOGC>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
                                         }
                                     }
                                     simdgroup_barrier(mem_flags::mem_threadgroup);
                                     if (n_dwm > 0u) {
-                                        sparse_add_coverers_soa<true, MAX_H, LOGC>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
+                                        sparse_add_coverers_soa<false, MAX_H, LOGC>(n_dwm, sg.u.ch_pack, coverers_soa, max_cov_deg, cov_uniform_deg, lane, sg.g, lc_L, half_p);
                                     }
+                                    prev_sub_lane = cur_sub_lane;
+                                    last_c_sum = c_sum_w;
                                     uint32_t c_rem = (uint32_t)F.rem - 1u;
                                     uint32_t c_dummy_min = 0u;
                                     extract_top_rem_sparse<NW, MAX_H, LOGC>(
                                         alive_w, sg.g, c_rem, c_sum_w, (use_child0_inh && si == 0), lane, sg,
-                                        c_tot, c_kth, c_g_next, c_dummy_min, lc_exp, lc_log
+                                        c_tot, c_kth, c_g_next, c_dummy_min, lc_exp, lc_log, my_top_v
                                     );
                                     if (use_child0_inh && si == 0) {
                                         simdgroup_barrier(mem_flags::mem_threadgroup);
                                     }
                                     if (c_tot < c_sum_w) {
                                         pruned_sv = true;
-                                    }
-                                    if (si > 0) {
-                                        #pragma unroll
-                                        for (uint32_t k = 0u; k < NW; k++) {
-                                            atomic_store_explicit(&sg.g[(k << 5) + lane], g_bak[k], memory_order_relaxed);
-                                        }
-                                        simdgroup_barrier(mem_flags::mem_threadgroup);
                                     }
                                 }
                                 if (pruned_sv) {
@@ -4106,6 +4227,10 @@ inline void cover_dfs_fast_impl(
                                         sv0_captured = true;
                                     }
                                 }
+                            }
+                            if (g_valid) {
+                                g_uc_lane = (lane < NW) ? (uc[lane] & ~prev_sub_lane) : 0u;
+                                g_sum_w = last_c_sum;
                             }
                             uint32_t out_m = popcount(keep_mask);
                             if (out_m == 0u) {
