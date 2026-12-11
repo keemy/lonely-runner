@@ -675,7 +675,7 @@ void *lr_metal_init(
         uint32_t max_fastlog = (uint32_t)((size_t)max_optin_smem / ctx->fastlog_scratch_bytes);
         if (max_simd > max_simd_wpb) max_simd = max_simd_wpb;
         if (max_fast > max_fast_wpb) max_fast = max_fast_wpb;
-        if (max_fastlog > max_fast_wpb) max_fastlog = max_fast_wpb;
+        if (max_fastlog > 16u) max_fastlog = 16u;
         if (max_simd < 1u) max_simd = 1u;
         if (max_fast < 1u) max_fast = 1u;
         if (max_fastlog < 1u) max_fastlog = 1u;
@@ -1172,6 +1172,29 @@ int lr_metal_set_logc(
         case 14u: fn = lr_fn_fastlog_nw14(); break;
         case 16u: fn = lr_fn_fastlog_nw16(); break;
         default:  fn = lr_fn_fastlog_nw20(); break;
+    }
+    // Match compiled __launch_bounds__ block geometry (e.g. 14w/blk on sm_120 nw14, 4w/blk on sm_86)
+    // while honoring any explicit LR_GPU_WARPS_PER_BLOCK override and opt-in SMEM limits.
+    {
+        cudaFuncAttributes fl_init_attr;
+        if (cudaFuncGetAttributes(&fl_init_attr, fn) == cudaSuccess && fl_init_attr.maxThreadsPerBlock >= 32) {
+            uint32_t compiled_wpb = (uint32_t)(fl_init_attr.maxThreadsPerBlock / 32);
+            if (compiled_wpb > 16u) compiled_wpb = 16u;
+            const char *wpb_env_fl = getenv("LR_GPU_WARPS_PER_BLOCK");
+            if (wpb_env_fl == nullptr || wpb_env_fl[0] == '\0') {
+                ctx->fastlog_sgs_per_tg = compiled_wpb;
+            } else if (ctx->fastlog_sgs_per_tg > compiled_wpb) {
+                ctx->fastlog_sgs_per_tg = compiled_wpb;
+            }
+            int max_optin_smem_fl = 49152;
+            cudaDeviceGetAttribute(&max_optin_smem_fl, cudaDevAttrMaxSharedMemoryPerBlockOptin, ctx->device_id);
+            if (max_optin_smem_fl < 49152) max_optin_smem_fl = 49152;
+            while (ctx->fastlog_sgs_per_tg > 1u && ctx->fastlog_sgs_per_tg * ctx->fastlog_scratch_bytes > (size_t)max_optin_smem_fl) {
+                ctx->fastlog_sgs_per_tg -= 1u;
+            }
+        } else {
+            (void)cudaGetLastError();
+        }
     }
     cudaError_t err = configure_smem(fn, ctx->fastlog_sgs_per_tg * ctx->fastlog_scratch_bytes);
     if (err != cudaSuccess) {

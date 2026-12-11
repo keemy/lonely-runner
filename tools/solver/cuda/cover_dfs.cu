@@ -21,9 +21,59 @@ static constexpr uint32_t FASTLOG_MAX_STACK = LR_CUDA_FASTLOG_MAX_STACK;
 static constexpr uint32_t FASTLOG_MAX_SIB = LR_CUDA_FASTLOG_MAX_SIB;
 static constexpr uint32_t FULL_MASK = 0xFFFFFFFFu;
 
-// Wave S6: algorithmic dual-convergence tuning (default ON; disabled by gpu_flags bit 1<<27 = 134217728).
+// Campaign C Wave C2: stacked microarchitecture + algorithmic dual-pruning switches (default ON).
+#ifndef LR_C2_W_REG
+#define LR_C2_W_REG 1
+#endif
+#ifndef LR_C2_W16
+#define LR_C2_W16 0
+#endif
+#ifndef LR_C2_F3_GAP_STEP
+#define LR_C2_F3_GAP_STEP 1
+#endif
+#ifndef LR_C2_REG_TOPV
+#define LR_C2_REG_TOPV 1
+#endif
+#ifndef LR_C2_NO_CVU
+#define LR_C2_NO_CVU 1
+#endif
+#ifndef LR_C2_LC_MIN
+#define LR_C2_LC_MIN 1
+#endif
+#ifndef LR_C2_LANEMASK
+#define LR_C2_LANEMASK 1
+#endif
+#ifndef LR_C2_HALFWARP_POS
+#define LR_C2_HALFWARP_POS 1
+#endif
+#ifndef LR_C2_B1_SYMDIFF
+#define LR_C2_B1_SYMDIFF 1
+#endif
+#ifndef LR_C2_TOP3_EXTRACT
+#define LR_C2_TOP3_EXTRACT 1
+#endif
+#ifndef LR_C2_BRANCHLESS_RMD
+#define LR_C2_BRANCHLESS_RMD 1
+#endif
+#ifndef LR_C2_SMEM_PACK
+#define LR_C2_SMEM_PACK 1
+#endif
+#ifndef LR_C2_RPROP
+#define LR_C2_RPROP 0
+#endif
+#ifndef LR_C2_PROP_STALL
+#define LR_C2_PROP_STALL 0
+#endif
+#ifndef LR_CUDA_FASTLOG_MAX_STACK_NW12
+#define LR_CUDA_FASTLOG_MAX_STACK_NW12 (LR_C2_SMEM_PACK ? 8u : LR_CUDA_FASTLOG_MAX_STACK)
+#endif
+#ifndef LR_CUDA_FASTLOG_MAX_STACK_NW14
+#define LR_CUDA_FASTLOG_MAX_STACK_NW14 (LR_C2_SMEM_PACK ? 8u : LR_CUDA_FASTLOG_MAX_STACK)
+#endif
+
+// Wave S6/C2: algorithmic dual-convergence tuning (default ON; disabled by gpu_flags bit 1<<27 = 134217728).
 #ifndef LR_CUDA_S6_SP1_CAP
-#define LR_CUDA_S6_SP1_CAP 12u
+#define LR_CUDA_S6_SP1_CAP 10u
 #endif
 
 // Wave S6: upload warp-uniform lc_L[0..max_cov_deg) into per-TU __constant__ memory (LDCU / LDC broadcast).
@@ -76,32 +126,48 @@ using FastLogG = int32_t;
 #endif
 
 // Architecture-split launch bounds for cover_dfs_fastlog_nw*:
-// sm_120 (Blackwell): 6 blks/SM x 4w (80r, 24w/SM=50.0%) on nw12, nw14, AND nw16 (MAX_STACK_NW16=5 -> 3,840 B/warp <= 3,968 B).
-// sm_86 (Ampere): 5 blks/SM x 4w (96r, 20w/SM=41.7%) on nw4..16.
+// sm_120 (Blackwell): 28w/SM (72r, 0 B spills): nw12 4w x 7, nw14 14w x 2 (non-4w SMEM metadata savings), nw16 4w x 7.
+// sm_86 (Ampere): 24w/SM (80r, UNROLL_SM86=2): nw4..16 4w x 6.
 #if LR_CUDA_FASTLOG_G16 || (LR_CUDA_FASTLOG_MAX_STACK_NW16 <= 5u)
 #define LR_CUDA_FASTLOG_NW16_4W 1
 #else
 #define LR_CUDA_FASTLOG_NW16_4W 0
 #endif
+#ifndef LR_CUDA_FASTLOG_TPB_NW12
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
+#define LR_CUDA_FASTLOG_TPB_NW12 256
+#else
+#define LR_CUDA_FASTLOG_TPB_NW12 128
+#endif
+#endif
+#ifndef LR_CUDA_FASTLOG_TPB_NW16
 #if LR_CUDA_FASTLOG_NW16_4W
 #define LR_CUDA_FASTLOG_TPB_NW16 128
 #else
 #define LR_CUDA_FASTLOG_TPB_NW16 64
 #endif
+#endif
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
 #define LR_FASTLOG_UNROLL_K _Pragma("unroll")
+#ifndef LR_CUDA_FASTLOG_TPB_NW14
+#define LR_CUDA_FASTLOG_TPB_NW14 448
+#endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL 7
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12 6
+#if LR_CUDA_FASTLOG_TPB_NW12 >= 256
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12 4
+#else
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12 7
+#endif
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW14
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW14 6
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW14 2
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW16
 #if LR_CUDA_FASTLOG_NW16_4W
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 6
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 7
 #else
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 11
 #endif
@@ -110,8 +176,11 @@ using FastLogG = int32_t;
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_LARGE 4
 #endif
 #else
+#ifndef LR_CUDA_FASTLOG_TPB_NW14
+#define LR_CUDA_FASTLOG_TPB_NW14 128
+#endif
 #ifndef LR_CUDA_FASTLOG_UNROLL_SM86
-#define LR_CUDA_FASTLOG_UNROLL_SM86 4
+#define LR_CUDA_FASTLOG_UNROLL_SM86 2
 #endif
 #if LR_CUDA_FASTLOG_UNROLL_SM86 == 4
 #define LR_FASTLOG_UNROLL_K _Pragma("unroll 4")
@@ -123,17 +192,17 @@ using FastLogG = int32_t;
 #define LR_FASTLOG_UNROLL_K _Pragma("unroll 1")
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL 5
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL 6
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12 5
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12 6
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW14
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW14 5
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW14 6
 #endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_NW16
 #if LR_CUDA_FASTLOG_NW16_4W
-#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 5
+#define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 6
 #else
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_NW16 10
 #endif
@@ -337,14 +406,19 @@ struct alignas(8) FastSgScratch {
 // Sizes at G16=0, MAX_STACK=9 (nw16=5), MAX_SIB=16: nw12=3,552 B, nw14=3,968 B, nw16=3,840 B (all 6 blks x 4w = 24w/SM on sm_120).
 template<uint32_t NW, uint32_t MAX_H>
 struct alignas(8) FastLogSgScratch {
-    static constexpr uint32_t MAX_STK = (NW == 16u) ? LR_CUDA_FASTLOG_MAX_STACK_NW16 : LR_CUDA_FASTLOG_MAX_STACK;
+    static constexpr uint32_t MAX_STK = (NW == 16u)
+        ? LR_CUDA_FASTLOG_MAX_STACK_NW16
+        : ((NW == 14u) ? LR_CUDA_FASTLOG_MAX_STACK_NW14
+                       : ((NW == 12u) ? LR_CUDA_FASTLOG_MAX_STACK_NW12 : LR_CUDA_FASTLOG_MAX_STACK));
     FastLogFrameMeta meta[MAX_STK];
     uint32_t cur_cov[NW];
     uint32_t cur_forb[NW];
     uint32_t uc[NW];
     uint32_t alive_w[NW];
     alignas(4) uint16_t acc[24];
+#if !LR_C2_REG_TOPV
     uint16_t top_v[12];
+#endif
     uint16_t rho;
     uint16_t aux_cnt;
     uint16_t sigma;
@@ -352,7 +426,7 @@ struct alignas(8) FastLogSgScratch {
     uint16_t tau;
     uint16_t t2;
     alignas(4) FastLogG g[MAX_H];
-    static constexpr uint32_t CH_CAP = (NW == 14u) ? 48u : 64u;
+    static constexpr uint32_t CH_CAP = LR_C2_SMEM_PACK ? 48u : ((NW == 14u) ? 48u : 64u);
     union {
         uint32_t ch_pack[CH_CAP];
         struct {
@@ -369,17 +443,164 @@ struct alignas(8) FastLogSgScratch {
     uint32_t stk_cov[MAX_STK - 1][NW];
     uint32_t stk_forb[MAX_STK - 1][NW];
     uint16_t stk_sib_vd[MAX_STK - 1][FASTLOG_MAX_SIB];
+#if !LR_C2_W_REG
     uint8_t w[MAX_H];
+#endif
+};
+
+// Lane-private register-resident dual weights (eliminates 100% of sg.w SMEM traffic):
+// - LR_C2_W16=1 (F3_u16): packed uint16_t (2 per u32, w0=512, max=16383, halve>12288)
+// - LR_C2_W16=0 (u8): packed uint8_t (4 per u32, w0=96, max=255, halve>240)
+// Scalar fields r0..r9 (never array-indexed) guarantee 100% register allocation in nvcc.
+template<uint32_t NW>
+struct FastLogWReg {
+#if LR_C2_W16
+    static constexpr uint32_t NREG = (NW + 1u) / 2u;
+    uint32_t r0, r1, r2, r3, r4, r5, r6, r7, r8, r9;
+
+    __device__ __forceinline__ uint32_t get_word(uint32_t wi) const {
+        if constexpr (NREG <= 1u) return r0;
+        else if constexpr (NREG == 2u) return (wi == 0u) ? r0 : r1;
+        else if constexpr (NREG == 3u) return (wi == 0u) ? r0 : ((wi == 1u) ? r1 : r2);
+        else if constexpr (NREG == 4u) return (wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi == 2u) ? r2 : r3);
+        else if constexpr (NREG == 5u) return (wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi < 4u) ? ((wi == 2u) ? r2 : r3) : r4);
+        else if constexpr (NREG == 6u) return (wi < 3u) ? ((wi == 0u) ? r0 : ((wi == 1u) ? r1 : r2))
+                                                        : ((wi == 3u) ? r3 : ((wi == 4u) ? r4 : r5));
+        else if constexpr (NREG == 7u) return (wi < 4u) ? ((wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi == 2u) ? r2 : r3))
+                                                        : ((wi == 4u) ? r4 : ((wi == 5u) ? r5 : r6));
+        else if constexpr (NREG == 8u) return (wi < 4u) ? ((wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi == 2u) ? r2 : r3))
+                                                        : ((wi < 6u) ? ((wi == 4u) ? r4 : r5) : ((wi == 6u) ? r6 : r7));
+        else return (wi < 5u)
+            ? ((wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi < 4u) ? ((wi == 2u) ? r2 : r3) : r4))
+            : ((wi < 7u) ? ((wi == 5u) ? r5 : r6) : ((wi < 9u) ? ((wi == 7u) ? r7 : r8) : r9));
+    }
+    __device__ __forceinline__ void set_word(uint32_t wi, uint32_t val) {
+        if (wi == 0u) r0 = val;
+        if constexpr (NREG >= 2u) { if (wi == 1u) r1 = val; }
+        if constexpr (NREG >= 3u) { if (wi == 2u) r2 = val; }
+        if constexpr (NREG >= 4u) { if (wi == 3u) r3 = val; }
+        if constexpr (NREG >= 5u) { if (wi == 4u) r4 = val; }
+        if constexpr (NREG >= 6u) { if (wi == 5u) r5 = val; }
+        if constexpr (NREG >= 7u) { if (wi == 6u) r6 = val; }
+        if constexpr (NREG >= 8u) { if (wi == 7u) r7 = val; }
+        if constexpr (NREG >= 9u) { if (wi == 8u) r8 = val; }
+        if constexpr (NREG >= 10u) { if (wi == 9u) r9 = val; }
+    }
+    __device__ __forceinline__ uint32_t get(uint32_t k) const {
+        uint32_t w = get_word(k >> 1);
+        return ((k & 1u) != 0u) ? (w >> 16) : (w & 0xFFFFu);
+    }
+    __device__ __forceinline__ void set(uint32_t k, uint32_t v) {
+        uint32_t wi = k >> 1;
+        uint32_t w = get_word(wi);
+        uint32_t vv = v & 0xFFFFu;
+        w = ((k & 1u) != 0u) ? ((w & 0x0000FFFFu) | (vv << 16)) : ((w & 0xFFFF0000u) | vv);
+        set_word(wi, w);
+    }
+    __device__ __forceinline__ void fill(uint32_t v) {
+        uint32_t vv = v & 0xFFFFu;
+        uint32_t p = vv | (vv << 16);
+        r0 = p;
+        if constexpr (NREG >= 2u) r1 = p;
+        if constexpr (NREG >= 3u) r2 = p;
+        if constexpr (NREG >= 4u) r3 = p;
+        if constexpr (NREG >= 5u) r4 = p;
+        if constexpr (NREG >= 6u) r5 = p;
+        if constexpr (NREG >= 7u) r6 = p;
+        if constexpr (NREG >= 8u) r7 = p;
+        if constexpr (NREG >= 9u) r8 = p;
+        if constexpr (NREG >= 10u) r9 = p;
+    }
+    static __device__ __forceinline__ uint32_t halve_u16x2(uint32_t w) {
+        uint32_t h = (w >> 1) & 0x7FFF7FFFu;
+        uint32_t z = ((~(h + 0x7FFF7FFFu)) & 0x80008000u) >> 15;
+        return h | z;
+    }
+    __device__ __forceinline__ void halve_all() {
+        r0 = halve_u16x2(r0);
+        if constexpr (NREG >= 2u) r1 = halve_u16x2(r1);
+        if constexpr (NREG >= 3u) r2 = halve_u16x2(r2);
+        if constexpr (NREG >= 4u) r3 = halve_u16x2(r3);
+        if constexpr (NREG >= 5u) r4 = halve_u16x2(r4);
+        if constexpr (NREG >= 6u) r5 = halve_u16x2(r5);
+        if constexpr (NREG >= 7u) r6 = halve_u16x2(r6);
+        if constexpr (NREG >= 8u) r7 = halve_u16x2(r7);
+        if constexpr (NREG >= 9u) r8 = halve_u16x2(r8);
+        if constexpr (NREG >= 10u) r9 = halve_u16x2(r9);
+    }
+    __device__ __forceinline__ uint32_t tie_u8(uint32_t k) const {
+        uint32_t t = get(k) >> 5;
+        return (t < 255u) ? t : 255u;
+    }
+#else
+    static constexpr uint32_t NREG = (NW + 3u) / 4u;
+    uint32_t r0, r1, r2, r3, r4;
+
+    __device__ __forceinline__ uint32_t get_word(uint32_t wi) const {
+        if constexpr (NREG <= 1u) return r0;
+        else if constexpr (NREG == 2u) return (wi == 0u) ? r0 : r1;
+        else if constexpr (NREG == 3u) return (wi == 0u) ? r0 : ((wi == 1u) ? r1 : r2);
+        else if constexpr (NREG == 4u) return (wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi == 2u) ? r2 : r3);
+        else return (wi < 2u) ? ((wi == 0u) ? r0 : r1) : ((wi < 4u) ? ((wi == 2u) ? r2 : r3) : r4);
+    }
+    __device__ __forceinline__ void set_word(uint32_t wi, uint32_t val) {
+        if (wi == 0u) r0 = val;
+        if constexpr (NREG >= 2u) { if (wi == 1u) r1 = val; }
+        if constexpr (NREG >= 3u) { if (wi == 2u) r2 = val; }
+        if constexpr (NREG >= 4u) { if (wi == 3u) r3 = val; }
+        if constexpr (NREG >= 5u) { if (wi == 4u) r4 = val; }
+    }
+    __device__ __forceinline__ uint32_t get(uint32_t k) const {
+        uint32_t w = get_word(k >> 2);
+        return (w >> ((k & 3u) << 3)) & 0xFFu;
+    }
+    __device__ __forceinline__ void set(uint32_t k, uint32_t v) {
+        uint32_t wi = k >> 2;
+        uint32_t sh = (k & 3u) << 3;
+        uint32_t w = get_word(wi);
+        w = (w & ~(0xFFu << sh)) | ((v & 0xFFu) << sh);
+        set_word(wi, w);
+    }
+    __device__ __forceinline__ void fill(uint32_t v) {
+        uint32_t p = (v & 0xFFu) * 0x01010101u;
+        r0 = p;
+        if constexpr (NREG >= 2u) r1 = p;
+        if constexpr (NREG >= 3u) r2 = p;
+        if constexpr (NREG >= 4u) r3 = p;
+        if constexpr (NREG >= 5u) r4 = p;
+    }
+    static __device__ __forceinline__ uint32_t halve_u8x4(uint32_t w) {
+        uint32_t h = (w >> 1) & 0x7F7F7F7Fu;
+        uint32_t z = ((~(h + 0x7F7F7F7Fu)) & 0x80808080u) >> 7;
+        return h | z;
+    }
+    __device__ __forceinline__ void halve_all() {
+        r0 = halve_u8x4(r0);
+        if constexpr (NREG >= 2u) r1 = halve_u8x4(r1);
+        if constexpr (NREG >= 3u) r2 = halve_u8x4(r2);
+        if constexpr (NREG >= 4u) r3 = halve_u8x4(r3);
+        if constexpr (NREG >= 5u) r4 = halve_u8x4(r4);
+    }
+    __device__ __forceinline__ uint32_t tie_u8(uint32_t k) const {
+        return get(k);
+    }
+#endif
 };
 
 static_assert(sizeof(FastLogFrameMeta) == 8u, "FastLogFrameMeta size mismatch");
 #if !LR_CUDA_FASTLOG_G16 && LR_CUDA_FASTLOG_MAX_STACK == 9u && LR_CUDA_FASTLOG_MAX_SIB == 16u
+#if LR_C2_W_REG && LR_C2_SMEM_PACK
+static_assert(sizeof(FastLogSgScratch<12u, 384u>) <= 2968u, "FastLogSgScratch<12> C2 28w/32w SMEM budget");
+static_assert(sizeof(FastLogSgScratch<14u, 448u>) <= 3368u, "FastLogSgScratch<14> C2 14wx2=28w SMEM budget");
+static_assert(sizeof(FastLogSgScratch<16u, 512u>) <= 3264u, "FastLogSgScratch<16> C2 4wx7=28w SMEM budget");
+#else
 static_assert(sizeof(FastLogSgScratch<12u, 384u>) <= 3584u, "FastLogSgScratch<12> 7-blk SMEM budget");
 static_assert(sizeof(FastLogSgScratch<14u, 448u>) <= 3968u, "FastLogSgScratch<14> 6-blk 24w/SM sm_120 SMEM budget");
 #if LR_CUDA_FASTLOG_NW16_4W
 static_assert(sizeof(FastLogSgScratch<16u, 512u>) <= 3968u, "FastLogSgScratch<16> 6-blk 24w/SM sm_120 SMEM budget");
 #else
 static_assert(sizeof(FastLogSgScratch<16u, 512u>) <= 4608u, "FastLogSgScratch<16> 11x2w SMEM budget");
+#endif
 #endif
 #endif
 
@@ -585,7 +806,13 @@ __device__ __forceinline__ float warp_sum_f32(float v) {
 
 __device__ __forceinline__ void warp_bool_scan(bool pred, uint32_t lane, uint32_t &off_out, uint32_t &cnt_out) {
     uint32_t mask = __ballot_sync(FULL_MASK, pred ? 1 : 0);
+#if LR_C2_LANEMASK
+    uint32_t lt_mask;
+    asm("mov.u32 %0, %%lanemask_lt;" : "=r"(lt_mask));
+    (void)lane;
+#else
     uint32_t lt_mask = (1u << lane) - 1u;
+#endif
     off_out = (uint32_t)__popc(mask & lt_mask);
     cnt_out = (uint32_t)__popc(mask);
 }
@@ -815,9 +1042,21 @@ __device__ __forceinline__ uint32_t lc_raw_speed(const LcTabs &lc, uint32_t v) {
 }
 
 __device__ __forceinline__ uint32_t lc_coverer(uint32_t l, uint32_t nj, uint32_t half_p) {
+#if LR_C2_LC_MIN
+    uint32_t x = l + nj;
+    uint32_t xm = x - half_p;
+    return min(x, xm) + 1u;
+#else
     uint32_t x = l + nj;
     x = (x >= half_p) ? (x - half_p) : x;
     return x + 1u;
+#endif
+}
+
+__device__ __forceinline__ uint32_t lc_coverer_fast(uint32_t l, uint32_t nj, uint32_t nj_m) {
+    uint32_t x = l + nj;
+    uint32_t xm = l + nj_m;
+    return min(x, xm) + 1u;
 }
 
 template<uint32_t NW>
@@ -4327,7 +4566,12 @@ __device__ void cover_dfs_fast_impl(
                             }
                             uint32_t gap = lr_fast_gap(tot_g - sum_w, sum_w);
                             if (use_fast_stall) {
+#if LR_C2_PROP_STALL
+                                uint32_t sthr = (best_gap < 24u) ? 1u : ((best_gap < 64u) ? 4u : 8u);
+                                if (any_del || gap + sthr <= best_gap) {
+#else
                                 if (any_del || gap + 4u < best_gap) {
+#endif
                                     best_gap = gap;
                                     stall_cnt = 0u;
                                 } else {
@@ -4842,7 +5086,7 @@ __device__ void cover_dfs_fast_impl(
 #endif
 
 #if LR_CUDA_CONST_LC_L
-__constant__ uint16_t c_lc_L[LR_CUDA_CONST_LC_L_CAP];
+__constant__ alignas(8) uint16_t c_lc_L[LR_CUDA_CONST_LC_L_CAP];
 #endif
 
 __device__ __forceinline__ uint32_t lr_load_lc_l_uniform(
@@ -4904,8 +5148,25 @@ LR_FASTLOG_SPARSE_ADD_ATTR void sparse_add_coverers_fastlog(
     // coverers(j) = (L[pos] - j) mod m + 1: |L| warp-uniform constants, zero table traffic.
     (void)alive_w;
     for (uint32_t base = 0u; base < n_ch; base += 32u) {
+#if LR_C2_HALFWARP_POS && !LR_CUDA_FASTLOG_G16
+        uint32_t rem_items = n_ch - base;
+        uint32_t p_start = 0u;
+        uint32_t p_end = max_cov_deg;
+        uint32_t sub_lane = lane;
+        if (rem_items <= 16u) {
+            sub_lane = lane & 15u;
+            uint32_t mid = (max_cov_deg >> 1) & ~3u;
+            p_start = (lane < 16u) ? 0u : mid;
+            p_end = (lane < 16u) ? mid : max_cov_deg;
+        }
+        uint32_t ci = base + sub_lane;
+        bool act = (sub_lane < rem_items);
+#else
         uint32_t ci = base + lane;
         bool act = (ci < n_ch);
+        uint32_t p_start = 0u;
+        uint32_t p_end = max_cov_deg;
+#endif
         uint32_t nj = 1u;
         int32_t dwt = 0;
         if (act) {
@@ -4942,10 +5203,23 @@ LR_FASTLOG_SPARSE_ADD_ATTR void sparse_add_coverers_fastlog(
 #endif
 #else
         // Native int32_t g[MAX_H]: 4x-unrolled fire-and-forget ATOMS.ADD with 0-way word/bank collision.
-        // Hoisting `if (act)` outside the pos loops removes BSSY/BRA/BSYNC from every inner iteration.
         if (act) {
-            uint32_t pos = 0u;
-            for (; pos + 4u <= max_cov_deg; pos += 4u) {
+#if LR_C2_LC_MIN
+            uint32_t nj_m = nj - half_p;
+#endif
+            uint32_t pos = p_start;
+            for (; pos + 4u <= p_end; pos += 4u) {
+#if LR_C2_LC_MIN && LR_CUDA_CONST_LC_L
+                uint64_t l0123 = reinterpret_cast<const uint64_t *>(c_lc_L)[pos >> 2];
+                uint32_t l0 = (uint32_t)(l0123 & 0xFFFFu);
+                uint32_t l1 = (uint32_t)((l0123 >> 16) & 0xFFFFu);
+                uint32_t l2 = (uint32_t)((l0123 >> 32) & 0xFFFFu);
+                uint32_t l3 = (uint32_t)(l0123 >> 48);
+                atomicAdd(&g_arr[lc_coverer_fast(l0, nj, nj_m)], dwt);
+                atomicAdd(&g_arr[lc_coverer_fast(l1, nj, nj_m)], dwt);
+                atomicAdd(&g_arr[lc_coverer_fast(l2, nj, nj_m)], dwt);
+                atomicAdd(&g_arr[lc_coverer_fast(l3, nj, nj_m)], dwt);
+#else
                 uint32_t l0 = lr_load_lc_l_uniform(lc_L, pos + 0u);
                 uint32_t l1 = lr_load_lc_l_uniform(lc_L, pos + 1u);
                 uint32_t l2 = lr_load_lc_l_uniform(lc_L, pos + 2u);
@@ -4954,10 +5228,15 @@ LR_FASTLOG_SPARSE_ADD_ATTR void sparse_add_coverers_fastlog(
                 atomicAdd(&g_arr[lc_coverer(l1, nj, half_p)], dwt);
                 atomicAdd(&g_arr[lc_coverer(l2, nj, half_p)], dwt);
                 atomicAdd(&g_arr[lc_coverer(l3, nj, half_p)], dwt);
+#endif
             }
-            for (; pos < max_cov_deg; pos++) {
+            for (; pos < p_end; pos++) {
                 uint32_t l0 = lr_load_lc_l_uniform(lc_L, pos);
+#if LR_C2_LC_MIN
+                atomicAdd(&g_arr[lc_coverer_fast(l0, nj, nj_m)], dwt);
+#else
                 atomicAdd(&g_arr[lc_coverer(l0, nj, half_p)], dwt);
+#endif
             }
         }
 #endif
@@ -5019,7 +5298,12 @@ LR_FASTLOG_HELPER_ATTR uint32_t fastlog_refresh_min_deg(
     uint32_t lane,
     uint32_t early_deg,
     const LcTabs &lc,
+#if LR_C2_W_REG
+    bool use_w_tie,
+    const FastLogWReg<NW> &wreg
+#else
     const uint8_t *w_tie
+#endif
 ) {
     uint32_t best_packed = 0xFFFFFFFFu;
     #pragma unroll 1
@@ -5033,14 +5317,24 @@ LR_FASTLOG_HELPER_ATTR uint32_t fastlog_refresh_min_deg(
             #pragma unroll
             for (uint32_t w = 0u; w < NW; w++) {
                 uint32_t nfw = alive_w[w];
+#if LR_C2_BRANCHLESS_RMD
+                d += lr_popcnt(lr_ldg(&ld_o[w << 5]) & nfw);
+#else
                 if (nfw != 0u) {
                     d += lr_popcnt(lr_ldg(&ld_o[w << 5]) & nfw);
                 }
+#endif
             }
             uint32_t dc = lr_min_u32(d, 255u);
+#if LR_C2_W_REG
+            uint32_t tie = use_w_tie
+                ? wreg.tie_u8(k)
+                : (LR_LC_TIEPOS ? t : (uint32_t)lr_ldg(&lc.ex[t]));
+#else
             uint32_t tie = (w_tie != nullptr)
                 ? (uint32_t)w_tie[t]
                 : (LR_LC_TIEPOS ? t : (uint32_t)lr_ldg(&lc.ex[t]));
+#endif
             uint32_t pk = (dc << 20) | (tie << 10) | t;
             if (pk < best_packed) best_packed = pk;
         }
@@ -5066,9 +5360,19 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
     uint32_t &g_next_out,
     uint32_t &min_g_out,
     const LcTabs &lc
+#if LR_C2_REG_TOPV
+    , uint32_t &my_top_v_out
+#endif
 ) {
+#if LR_C2_REG_TOPV
+    (void)sg;
+    if (write_top_v) my_top_v_out = 0u;
+#endif
     uint32_t b1 = 0u;
     uint32_t b2 = 0u;
+#if LR_C2_TOP3_EXTRACT
+    uint32_t b3 = 0u;
+#endif
     uint32_t my_min_g = 0xFFFFFFFFu;
     LR_FASTLOG_UNROLL_K
     for (uint32_t k = 0u; k < NW; k++) {
@@ -5082,11 +5386,22 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
             if (gvu > 0u) {
                 uint32_t key = (gvu << 10) | (LR_LC_TIEPOS ? v : lc_raw_speed(lc, v));
                 if (key > b1) {
+#if LR_C2_TOP3_EXTRACT
+                    b3 = b2;
+#endif
                     b2 = b1;
                     b1 = key;
                 } else if (key > b2) {
+#if LR_C2_TOP3_EXTRACT
+                    b3 = b2;
+#endif
                     b2 = key;
                 }
+#if LR_C2_TOP3_EXTRACT
+                else if (key > b3) {
+                    b3 = key;
+                }
+#endif
             }
         }
     }
@@ -5098,7 +5413,11 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
         uint32_t g_best = warp_max_u32(b1);
         uint32_t g_val = g_best >> 10;
         if (g_val == 0u) {
+#if LR_C2_REG_TOPV
+            if (write_top_v && lane == r) my_top_v_out = 0u;
+#else
             if (write_top_v && lane == 0u && r < 12u) sg.top_v[r] = 0u;
+#endif
             kth_g = 0u;
             break;
         }
@@ -5106,9 +5425,15 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
         if (!LR_LC_TIEPOS) best_v = (uint32_t)lr_ldg(&lc.lg[best_v]) + 1u;
         uint32_t best_k = best_v >> 5;
         uint32_t best_lane = best_v & 31u;
+#if LR_C2_REG_TOPV
+        if (write_top_v && lane == r) {
+            my_top_v_out = best_v;
+        }
+#else
         if (write_top_v && lane == 0u && r < 12u) {
             sg.top_v[r] = (uint16_t)best_v;
         }
+#endif
         tot_g += g_val;
         kth_g = g_val;
         if (tot_g + (rem - 1u - r) * g_val < sum_w) {
@@ -5120,13 +5445,25 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
             used_k |= (1u << best_k);
             lane_wins += 1u;
             b1 = b2;
+#if LR_C2_TOP3_EXTRACT
+            b2 = b3;
+            b3 = 0u;
+#else
             b2 = 0u;
+#endif
         }
+#if LR_C2_TOP3_EXTRACT
+        bool need_refill = i_won && (lane_wins >= 3u);
+#else
         bool need_refill = i_won && (lane_wins >= 2u);
+#endif
         if (warp_any(need_refill)) {
             if (need_refill) {
                 uint32_t nb1 = 0u;
                 uint32_t nb2 = 0u;
+#if LR_C2_TOP3_EXTRACT
+                uint32_t nb3 = 0u;
+#endif
                 #pragma unroll 1
                 for (uint32_t k = 0u; k < NW; k++) {
                     uint32_t av = alive_w[k];
@@ -5137,16 +5474,30 @@ LR_FASTLOG_HELPER_ATTR void extract_top_rem_fastlog(
                         if (gvi > 0) {
                             uint32_t key = ((uint32_t)gvi << 10) | (LR_LC_TIEPOS ? v : lc_raw_speed(lc, v));
                             if (key > nb1) {
+#if LR_C2_TOP3_EXTRACT
+                                nb3 = nb2;
+#endif
                                 nb2 = nb1;
                                 nb1 = key;
                             } else if (key > nb2) {
+#if LR_C2_TOP3_EXTRACT
+                                nb3 = nb2;
+#endif
                                 nb2 = key;
                             }
+#if LR_C2_TOP3_EXTRACT
+                            else if (key > nb3) {
+                                nb3 = key;
+                            }
+#endif
                         }
                     }
                 }
                 b1 = nb1;
                 b2 = nb2;
+#if LR_C2_TOP3_EXTRACT
+                b3 = nb3;
+#endif
                 lane_wins = 0u;
             }
         }
@@ -5467,6 +5818,9 @@ __device__ __noinline__ uint64_t fastlog_halve_weights(
     FastLogSgScratch<NW, MAX_H> *sg_ptr,
     uint32_t lane,
     const uint16_t * __restrict__ lc_L
+#if LR_C2_W_REG
+    , FastLogWReg<NW> wreg_halved
+#endif
 ) {
     FastLogSgScratch<NW, MAX_H> &sg = *sg_ptr;
     uint32_t my_sum_w = 0u;
@@ -5479,8 +5833,12 @@ __device__ __noinline__ uint64_t fastlog_halve_weights(
         bool is_uc = false;
         uint32_t wt = 0u;
         if (t < half_p) {
+#if LR_C2_W_REG
+            wt = wreg_halved.get(tw);
+#else
             wt = lr_max_u32(1u, ((uint32_t)sg.w[t]) >> 1);
             sg.w[t] = (uint8_t)wt;
+#endif
             if (((sg.uc[tw] >> lane) & 1u) != 0u) {
                 is_uc = true;
                 my_sum_w += wt;
@@ -5578,6 +5936,9 @@ LR_FASTLOG_PRER0_ATTR uint64_t fastlog_pre_r0_inh(
     uint32_t lane,
     const uint16_t * __restrict__ lc_ex,
     const uint16_t * __restrict__ lc_lg
+#if LR_C2_REG_TOPV
+    , uint32_t &my_top_v
+#endif
 ) {
     FastLogSgScratch<NW, MAX_H> &sg = *sg_ptr;
     const LcTabs lc = {nullptr, lc_ex, lc_lg, nullptr, nullptr};
@@ -5603,6 +5964,9 @@ LR_FASTLOG_PRER0_ATTR uint64_t fastlog_pre_r0_inh(
         extract_top_rem_fastlog<NW, MAX_H>(
             sg.alive_w, sg.g, rem, pre_sum_w, true, lane, sg,
             pre_tot_g, pre_kth_g, pre_g_next, dummy_min_g, lc
+#if LR_C2_REG_TOPV
+            , my_top_v
+#endif
         );
         __syncwarp(FULL_MASK);
         if (pre_tot_g < pre_sum_w) return ((uint64_t)alive_na << 32) | 3ull;
@@ -5655,6 +6019,15 @@ LR_FASTLOG_PRER0_ATTR uint64_t fastlog_pre_r0_warm(
     const uint16_t * __restrict__ lc_ex,
     const uint16_t * __restrict__ lc_lg,
     const uint16_t * __restrict__ lc_L
+#if LR_C2_W_REG
+    , FastLogWReg<NW> &wreg
+#endif
+#if LR_C2_B1_SYMDIFF
+    , uint32_t &g_uc_lane, uint32_t &g_valid_lane, uint32_t &g_sum_w
+#endif
+#if LR_C2_REG_TOPV
+    , uint32_t &my_top_v
+#endif
 ) {
     FastLogSgScratch<NW, MAX_H> &sg = *sg_ptr;
     const LcTabs lc = {nullptr, lc_ex, lc_lg, lc_L, nullptr};
@@ -5670,34 +6043,89 @@ LR_FASTLOG_PRER0_ATTR uint64_t fastlog_pre_r0_warm(
     uint32_t alive_na = init_alive_w<NW>(sg.cur_forb, half_p, lane, sg.alive_w);
     if (alive_na < rem) return ((uint64_t)alive_na << 32) | 3ull;
 
-    uint32_t my_pre_sum = 0u;
     uint32_t n_pre_ch = 0u;
-    fastlog_zero_g<NW, MAX_H>(sg.g, lane);
-    __syncwarp(FULL_MASK);
+    uint32_t pre_sum_w = 0u;
+#if LR_C2_B1_SYMDIFF
+    uint32_t al_lane = (lane < NW) ? sg.alive_w[lane] : 0u;
+    bool valid_all = (warp_or(al_lane & ~g_valid_lane) == 0u);
+    uint32_t diff_lane = uk_lane ^ g_uc_lane;
+    bool use_sd = valid_all && (warp_sum_u32(lr_popcnt(diff_lane)) < warp_sum_u32(lr_popcnt(uk_lane)));
+    if (!use_sd) {
+        fastlog_zero_g<NW, MAX_H>(sg.g, lane);
+        __syncwarp(FULL_MASK);
+    }
+    uint32_t chg_lane = use_sd ? diff_lane : uk_lane;
+    uint32_t add_lane = use_sd ? (uk_lane & ~g_uc_lane) : uk_lane;
+    int32_t my_dsum = 0;
     #pragma unroll 1
     for (uint32_t k = 0u; k < NW; k++) {
-        uint32_t ukw = sg.uc[k];
-        if (ukw == 0u) continue;
+        uint32_t chg_w = warp_shfl(chg_lane, k);
+        if (chg_w == 0u) continue;
+        uint32_t add_w = warp_shfl(add_lane, k);
         uint32_t t = lane + (k << 5);
-        bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
-        uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
-        if (is_uc) {
-            sg.w[t] = (uint8_t)wt;
-            my_pre_sum += wt;
+        bool is_d = (t < half_p) && (((chg_w >> lane) & 1u) != 0u);
+        int32_t w_signed = 0;
+        if (is_d) {
+#if LR_C2_W_REG
+            int32_t wt = (int32_t)lr_max_u32(1u, wreg.get(k));
+#else
+            int32_t wt = (int32_t)lr_max_u32(1u, (uint32_t)sg.w[t]);
+#endif
+            w_signed = (((add_w >> lane) & 1u) != 0u) ? wt : -wt;
+            my_dsum += w_signed;
         }
         uint32_t off, cnt;
-        warp_bool_scan(is_uc, lane, off, cnt);
+        warp_bool_scan(is_d, lane, off, cnt);
         if (n_pre_ch + cnt > FastLogSgScratch<NW, MAX_H>::CH_CAP) {
             fastlog_flush_full_warps<false>(n_pre_ch, sg.u.ch_pack, max_cov_deg, lane, sg.g, sg.alive_w, lc_L, half_p);
         }
-        if (is_uc) {
-            sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
+        if (is_d) {
+            sg.u.ch_pack[n_pre_ch + off] = ((uint32_t)(uint16_t)(int16_t)w_signed << 16) | t;
         }
         n_pre_ch += cnt;
     }
     __syncwarp(FULL_MASK);
-
-    uint32_t pre_sum_w = warp_sum_u32(my_pre_sum);
+    pre_sum_w = (uint32_t)((use_sd ? (int32_t)g_sum_w : 0) + warp_sum_i32(my_dsum));
+    g_uc_lane = uk_lane;
+    if (!use_sd) g_valid_lane = 0xFFFFFFFFu;
+    g_sum_w = pre_sum_w;
+#else
+    {
+        uint32_t my_pre_sum = 0u;
+        fastlog_zero_g<NW, MAX_H>(sg.g, lane);
+        __syncwarp(FULL_MASK);
+        #pragma unroll 1
+        for (uint32_t k = 0u; k < NW; k++) {
+            uint32_t ukw = sg.uc[k];
+            if (ukw == 0u) continue;
+            uint32_t t = lane + (k << 5);
+            bool is_uc = (t < half_p) && (((ukw >> lane) & 1u) != 0u);
+#if LR_C2_W_REG
+            uint32_t wt = is_uc ? lr_max_u32(1u, wreg.get(k)) : 0u;
+            if (is_uc) {
+                my_pre_sum += wt;
+            }
+#else
+            uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
+            if (is_uc) {
+                sg.w[t] = (uint8_t)wt;
+                my_pre_sum += wt;
+            }
+#endif
+            uint32_t off, cnt;
+            warp_bool_scan(is_uc, lane, off, cnt);
+            if (n_pre_ch + cnt > FastLogSgScratch<NW, MAX_H>::CH_CAP) {
+                fastlog_flush_full_warps<false>(n_pre_ch, sg.u.ch_pack, max_cov_deg, lane, sg.g, sg.alive_w, lc_L, half_p);
+            }
+            if (is_uc) {
+                sg.u.ch_pack[n_pre_ch + off] = (wt << 16) | t;
+            }
+            n_pre_ch += cnt;
+        }
+        __syncwarp(FULL_MASK);
+        pre_sum_w = warp_sum_u32(my_pre_sum);
+    }
+#endif
     if (n_pre_ch > 0u) {
         sparse_add_coverers_fastlog<false>(n_pre_ch, sg.u.ch_pack, max_cov_deg, lane, sg.g, sg.alive_w, lc_L, half_p);
     }
@@ -5705,6 +6133,9 @@ LR_FASTLOG_PRER0_ATTR uint64_t fastlog_pre_r0_warm(
     extract_top_rem_fastlog<NW, MAX_H>(
         sg.alive_w, sg.g, rem, pre_sum_w, true, lane, sg,
         pre_tot_g, pre_kth_g, pre_g_next, pre_min_g, lc
+#if LR_C2_REG_TOPV
+        , my_top_v
+#endif
     );
     __syncwarp(FULL_MASK);
     if (pre_tot_g < pre_sum_w) return ((uint64_t)alive_na << 32) | 3ull;
@@ -5765,6 +6196,15 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
     const uint16_t * __restrict__ lc_ex,
     const uint16_t * __restrict__ lc_lg,
     const uint16_t * __restrict__ lc_L
+#if LR_C2_W_REG
+    , const FastLogWReg<NW> &wreg
+#endif
+#if LR_C2_B1_SYMDIFF
+    , uint32_t &g_uc_lane, uint32_t &g_sum_w
+#endif
+#if LR_C2_REG_TOPV
+    , uint32_t &my_top_v
+#endif
 ) {
     FastLogSgScratch<NW, MAX_H> &sg = *sg_ptr;
     const LcTabs lc = {lc_ld, lc_ex, lc_lg, lc_L, nullptr};
@@ -5784,6 +6224,13 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
         warp_bool_scan(is_cov, lane, off, cnt);
         uint32_t base_m = (uint32_t)sg.aux_cnt;
         if (is_cov && (base_m + off) < 32u) {
+#if LR_C2_NO_CVU
+            int32_t gvi_c = (int32_t)sg.g[v];
+            uint32_t gv_s = (gvi_c > 0) ? (uint32_t)gvi_c : 0u;
+            uint32_t g_key = lr_min_u32(gv_s >> 4, 131071u);
+            uint32_t v_key = lc_raw_speed(lc, v);
+            sg.u.sib.sort_k[base_m + off] = (g_key << 15) | (v_key << 5) | (base_m + off);
+#else
             const uint32_t *ld_v = lc_ld + (v + half_p - 1u);
             uint32_t cvu = 0u;
             #pragma unroll
@@ -5793,6 +6240,7 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
             }
             uint32_t v_key = lc_raw_speed(lc, v);
             sg.u.sib.sort_k[base_m + off] = (cvu << 15) | (v_key << 5) | (base_m + off);
+#endif
             sg.u.sib.sib_v[base_m + off] = (uint16_t)v;
         }
         if (lane == 0u) sg.aux_cnt = (uint16_t)lr_min_u32(32u, base_m + cnt);
@@ -5802,10 +6250,16 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
     uint32_t sort_k = (lane < m) ? sg.u.sib.sort_k[lane] : 0u;
     uint32_t sorted_k = simd_bitonic_sort_desc_32(sort_k, lane);
     uint32_t v_lane = (lane < m) ? (uint32_t)sg.u.sib.sib_v[sorted_k & 31u] : 0u;
-    uint32_t gv_lane = (lane < m) ? (uint32_t)sg.g[v_lane] : 0u;
+    int32_t gvi_lane = (lane < m) ? (int32_t)sg.g[v_lane] : 0;
+    uint32_t gv_lane = (gvi_lane > 0) ? (uint32_t)gvi_lane : 0u;
     uint32_t drop_lane = (lane < m && gv_lane > g_next) ? lr_min_u32(65535u, gv_lane - g_next) : 0u;
     uint32_t vd_lane = (lane < m) ? ((drop_lane << 10) | v_lane) : 0u;
     uint32_t sib_slack_local = (tot_g >= sum_w) ? (tot_g - sum_w) : 0u;
+    if (sib_slack_local > 0x00FFFFFFu) {
+        drop_lane = 0u;
+        vd_lane = (lane < m) ? v_lane : 0u;
+        sib_slack_local = 0x00FFFFFFu;
+    }
     uint32_t prior_drop = warp_prefix_excl_u32(drop_lane, lane);
     uint32_t m_eff = lr_popcnt(warp_ballot(lane < m && prior_drop <= sib_slack_local));
     m = m_eff;
@@ -5858,9 +6312,14 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
                         fastlog_flush_full_warps<false>(n_dwm, sg.u.ch_pack, max_cov_deg, lane, sg.g, sg.alive_w, lc_L, half_p);
                     }
                     if (is_d) {
+#if LR_C2_W_REG
+                        int32_t wt = (int32_t)wreg.get(tw);
+                        int32_t w_signed = (((add_w >> lane) & 1u) != 0u) ? wt : -wt;
+#else
                         int32_t w_signed = (((add_w >> lane) & 1u) != 0u)
                             ? (int32_t)sg.w[t]
                             : -(int32_t)sg.w[t];
+#endif
                         sg.u.ch_pack[n_dwm + off] = ((uint32_t)(uint16_t)(int16_t)w_signed << 16) | t;
                     }
                     n_dwm += cnt;
@@ -5870,11 +6329,18 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
                     sparse_add_coverers_fastlog<false>(n_dwm, sg.u.ch_pack, max_cov_deg, lane, sg.g, sg.alive_w, lc_L, half_p);
                 }
                 prev_sub_lane = cur_sub_lane;
+#if LR_C2_B1_SYMDIFF
+                g_uc_lane = (lane < NW) ? (sg.uc[lane] & ~prev_sub_lane) : 0u;
+                g_sum_w = c_sum_w;
+#endif
                 uint32_t c_rem = f_rem - 1u;
                 uint32_t c_dummy_min = 0u;
                 extract_top_rem_fastlog<NW, MAX_H>(
                     sg.alive_w, sg.g, c_rem, c_sum_w, (use_child0_inh && si == 0), lane, sg,
                     c_tot, c_kth, c_g_next, c_dummy_min, lc
+#if LR_C2_REG_TOPV
+                    , my_top_v
+#endif
                 );
                 if (use_child0_inh && si == 0) {
                     __syncwarp(FULL_MASK);
@@ -5993,6 +6459,18 @@ __device__ void cover_dfs_fastlog_impl(
         uint32_t alive_na = 0u;
         bool inh_ready = false;
         bool inh_o3_dirty = false;
+#if LR_C2_W_REG
+        FastLogWReg<NW> wreg;
+        wreg.fill(LR_C2_W16 ? 512u : 96u);
+#endif
+#if LR_C2_B1_SYMDIFF
+        uint32_t g_uc_lane = 0u;
+        uint32_t g_valid_lane = 0u;
+        uint32_t g_sum_w = 0u;
+#endif
+#if LR_C2_REG_TOPV
+        uint32_t my_top_v = 0u;
+#endif
 
         while (sp >= 0) {
             FastLogFrameMeta &F = sg.meta[sp];
@@ -6003,7 +6481,8 @@ __device__ void cover_dfs_fastlog_impl(
             if (fresh) {
                 uint32_t do_spill_u = 0u;
                 if (lane == 0u) {
-                    bool spill = (iters >= params.step_budget) || (sp >= (int)(FastLogSgScratch<NW, MAX_H>::MAX_STK - 1u) && F.get_rem() >= 2u);
+                    bool fast_rem2_on = ((params.gpu_flags & 33554432u) != 0u);
+                    bool spill = (iters >= params.step_budget) || (sp >= (int)(FastLogSgScratch<NW, MAX_H>::MAX_STK - 1u) && F.get_rem() >= (fast_rem2_on ? 3u : 2u));
                     bool tight = (params.max_leaves < 4096u || params.max_overflow < 256u);
                     if (!spill && (tight || (iters & 15u) == 0u)) {
                         uint32_t cur_leaves = global_load_relaxed_u32(&ctrl[1]);
@@ -6049,6 +6528,9 @@ __device__ void cover_dfs_fastlog_impl(
                     uint64_t res = fastlog_pre_r0_inh<NW, MAX_H>(
                         params.half_p, params.nw32, cur_rem, was_o3_dirty,
                         &sg, lane, lc.ex, lc.lg
+#if LR_C2_REG_TOPV
+                        , my_top_v
+#endif
                     );
                     alive_na = (uint32_t)(res >> 32);
                     uint32_t st = (uint32_t)res;
@@ -6063,6 +6545,15 @@ __device__ void cover_dfs_fastlog_impl(
                     uint64_t res = fastlog_pre_r0_warm<NW, MAX_H>(
                         params.half_p, params.nw32, params.max_cov_deg, cur_rem,
                         &sg, lane, lc.ex, lc.lg, lc.L
+#if LR_C2_W_REG
+                        , wreg
+#endif
+#if LR_C2_B1_SYMDIFF
+                        , g_uc_lane, g_valid_lane, g_sum_w
+#endif
+#if LR_C2_REG_TOPV
+                        , my_top_v
+#endif
                     );
                     alive_na = (uint32_t)(res >> 32);
                     uint32_t st = (uint32_t)res;
@@ -6136,7 +6627,12 @@ __device__ void cover_dfs_fastlog_impl(
                         }
                         __syncwarp(FULL_MASK);
                         uint32_t g_pk = fastlog_refresh_min_deg<NW, MAX_H>(
-                            sg.uc, sg.alive_w, params.half_p, lane, early_d, lc, nullptr
+                            sg.uc, sg.alive_w, params.half_p, lane, early_d, lc,
+#if LR_C2_W_REG
+                            false, wreg
+#else
+                            nullptr
+#endif
                         );
                         min_deg = g_pk >> 10;
                         chosen_bt = g_pk & 1023u;
@@ -6219,8 +6715,15 @@ __device__ void cover_dfs_fastlog_impl(
                     uint32_t kth_g = 0u;
                     uint32_t g_next = 0u;
                     const bool s6_algo = (params.gpu_flags & 134217728u) == 0u;
+#if LR_C2_W_REG && LR_C2_W16
+                    const uint32_t w0 = s6_algo ? 512u : 256u;
+                    const uint32_t w_max = 16383u;
+                    const uint32_t halve_thr = 12288u;
+#else
                     const uint32_t w0 = s6_algo ? 96u : 32u;
+                    const uint32_t w_max = 255u;
                     const uint32_t halve_thr = s6_algo ? 240u : 192u;
+#endif
                     const uint32_t wg_rem = F.get_rem();
                     const uint32_t max_wr = lr_max_u32(1u, params.wgain_rounds);
                     uint32_t node_max_wr = max_wr;
@@ -6247,6 +6750,9 @@ __device__ void cover_dfs_fastlog_impl(
                         uint32_t best_gap = 0xFFFFFFFFu;
                         uint32_t stall_cnt = 0u;
                         uint32_t start_wr = 0u;
+#if LR_C2_RPROP
+                        uint32_t prev_dir_lane = 0u;
+#endif
                         if (pre_r0_ok && !forced_in_up && casc == 0u) {
                             sum_w = sg.u.inh.sum_w;
                             tot_g = sg.u.inh.tot_g;
@@ -6280,8 +6786,24 @@ __device__ void cover_dfs_fastlog_impl(
                             uint32_t n_ch = 0u;
                             if (wr == 0u || reset_cold_next) {
                                 uint32_t my_sum_w = 0u;
+#if LR_C2_RPROP
+                                prev_dir_lane = 0u;
+#endif
                                 if (reset_cold_next) {
                                     is_uniform_w = true;
+#if LR_C2_W_REG
+                                    #pragma unroll
+                                    for (uint32_t k = 0u; k < NW; k++) {
+                                        uint32_t ukw = sg.uc[k];
+                                        if (ukw != 0u) {
+                                            uint32_t t = lane + (k << 5);
+                                            if (t < params.half_p && ((ukw >> lane) & 1u) != 0u) {
+                                                wreg.set(k, w0);
+                                                my_sum_w += w0;
+                                            }
+                                        }
+                                    }
+#else
                                     #pragma unroll
                                     for (uint32_t k = 0u; k < NW; k++) {
                                         uint32_t ukw = sg.uc[k];
@@ -6293,9 +6815,16 @@ __device__ void cover_dfs_fastlog_impl(
                                             }
                                         }
                                     }
+#endif
                                     reset_cold_next = false;
+                                    sum_w = warp_sum_u32(my_sum_w);
                                 } else if (!w_warm) {
                                     is_uniform_w = true;
+#if LR_C2_W_REG
+                                    wreg.fill(w0);
+                                    uint32_t my_uc_cnt = (lane < NW) ? lr_popcnt(sg.uc[lane]) : 0u;
+                                    sum_w = warp_sum_u32(my_uc_cnt) * w0;
+#else
                                     #pragma unroll
                                     for (uint32_t k = 0u; k < NW; k++) {
                                         uint32_t t = lane + (k << 5);
@@ -6306,38 +6835,109 @@ __device__ void cover_dfs_fastlog_impl(
                                             }
                                         }
                                     }
+                                    sum_w = warp_sum_u32(my_sum_w);
+#endif
                                     w_warm = true;
                                 } else {
-                                    fastlog_zero_g<NW, MAX_H>(sg.g, lane);
-                                    __syncwarp(FULL_MASK);
+#if LR_C2_B1_SYMDIFF
+                                    uint32_t cur_uk_l = (lane < NW) ? sg.uc[lane] : 0u;
+                                    uint32_t cur_al_l = (lane < NW) ? sg.alive_w[lane] : 0u;
+                                    bool can_sd = (warp_or(cur_al_l & ~g_valid_lane) == 0u);
+                                    uint32_t diff_l = cur_uk_l ^ g_uc_lane;
+                                    bool use_sd = can_sd && (warp_sum_u32(lr_popcnt(diff_l)) < warp_sum_u32(lr_popcnt(cur_uk_l)));
+                                    if (!use_sd) {
+                                        fastlog_zero_g<NW, MAX_H>(sg.g, lane);
+                                        __syncwarp(FULL_MASK);
+                                    }
+                                    uint32_t chg_l = use_sd ? diff_l : cur_uk_l;
+                                    uint32_t add_l = use_sd ? (cur_uk_l & ~g_uc_lane) : cur_uk_l;
+                                    int32_t my_ds = 0;
                                     #pragma unroll 1
                                     for (uint32_t k = 0u; k < NW; k++) {
-                                        uint32_t ukw = sg.uc[k];
+                                        uint32_t chg_w = warp_shfl(chg_l, k);
+                                        if (chg_w == 0u) continue;
+                                        uint32_t add_w = warp_shfl(add_l, k);
                                         uint32_t t = lane + (k << 5);
-                                        bool is_uc = (t < params.half_p) && (((ukw >> lane) & 1u) != 0u);
-                                        uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
-                                        if (is_uc) {
-                                            sg.w[t] = (uint8_t)wt;
-                                            my_sum_w += wt;
+                                        bool is_d = (t < params.half_p) && (((chg_w >> lane) & 1u) != 0u);
+                                        int32_t w_signed = 0;
+                                        if (is_d) {
+#if LR_C2_W_REG
+                                            int32_t wt = (int32_t)lr_max_u32(1u, wreg.get(k));
+#else
+                                            int32_t wt = (int32_t)lr_max_u32(1u, (uint32_t)sg.w[t]);
+#endif
+                                            w_signed = (((add_w >> lane) & 1u) != 0u) ? wt : -wt;
+                                            my_ds += w_signed;
                                         }
                                         uint32_t off, cnt;
-                                        warp_bool_scan(is_uc, lane, off, cnt);
+                                        warp_bool_scan(is_d, lane, off, cnt);
                                         if (n_ch + cnt > FastLogSgScratch<NW, MAX_H>::CH_CAP) {
                                             fastlog_flush_full_warps<false>(n_ch, sg.u.ch_pack, params.max_cov_deg, lane, sg.g, sg.alive_w, lc.L, params.half_p);
                                         }
-                                        if (is_uc) {
-                                            sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
+                                        if (is_d) {
+                                            sg.u.ch_pack[n_ch + off] = ((uint32_t)(uint16_t)(int16_t)w_signed << 16) | t;
                                         }
                                         n_ch += cnt;
                                     }
+                                    sum_w = (uint32_t)((use_sd ? (int32_t)g_sum_w : 0) + warp_sum_i32(my_ds));
+                                    g_uc_lane = cur_uk_l;
+                                    if (!use_sd) g_valid_lane = 0xFFFFFFFFu;
+                                    g_sum_w = sum_w;
+#else
+                                    {
+                                        fastlog_zero_g<NW, MAX_H>(sg.g, lane);
+                                        __syncwarp(FULL_MASK);
+                                        #pragma unroll 1
+                                        for (uint32_t k = 0u; k < NW; k++) {
+                                            uint32_t ukw = sg.uc[k];
+                                            uint32_t t = lane + (k << 5);
+                                            bool is_uc = (t < params.half_p) && (((ukw >> lane) & 1u) != 0u);
+#if LR_C2_W_REG
+                                            uint32_t wt = is_uc ? lr_max_u32(1u, wreg.get(k)) : 0u;
+                                            if (is_uc) {
+                                                my_sum_w += wt;
+                                            }
+#else
+                                            uint32_t wt = is_uc ? lr_max_u32(1u, (uint32_t)sg.w[t]) : 0u;
+                                            if (is_uc) {
+                                                sg.w[t] = (uint8_t)wt;
+                                                my_sum_w += wt;
+                                            }
+#endif
+                                            uint32_t off, cnt;
+                                            warp_bool_scan(is_uc, lane, off, cnt);
+                                            if (n_ch + cnt > FastLogSgScratch<NW, MAX_H>::CH_CAP) {
+                                                fastlog_flush_full_warps<false>(n_ch, sg.u.ch_pack, params.max_cov_deg, lane, sg.g, sg.alive_w, lc.L, params.half_p);
+                                            }
+                                            if (is_uc) {
+                                                sg.u.ch_pack[n_ch + off] = (wt << 16) | t;
+                                            }
+                                            n_ch += cnt;
+                                        }
+                                        sum_w = warp_sum_u32(my_sum_w);
+                                    }
+#endif
                                     did_warm_r0 = true;
                                 }
-                                sum_w = warp_sum_u32(my_sum_w);
                                 __syncwarp(FULL_MASK);
                             } else {
                                 uint32_t my_once = 0u;
                                 uint32_t my_multi = 0u;
                                 uint32_t my_ge3 = 0u;
+#if LR_C2_REG_TOPV
+                                {
+                                    uint32_t ntop = lr_min_u32(wg_rem, 32u);
+                                    for (uint32_t r = 0u; r < ntop; r++) {
+                                        uint32_t tv = warp_shfl(my_top_v, r);
+                                        if (lane < NW && tv > 0u) {
+                                            uint32_t m = lc_word(lc, tv, params.half_p, lane);
+                                            my_ge3 |= (my_multi & m);
+                                            my_multi |= (my_once & m);
+                                            my_once |= m;
+                                        }
+                                    }
+                                }
+#else
                                 if (lane < NW) {
                                     uint32_t ntop = lr_min_u32(wg_rem, 12u);
                                     for (uint32_t r = 0u; r < ntop; r++) {
@@ -6350,8 +6950,17 @@ __device__ void cover_dfs_fastlog_impl(
                                         }
                                     }
                                 }
+#endif
                                 uint32_t base_sh = s6_algo ? (2u + (wr >> 2)) : (1u + (wr >> 1));
+#if LR_C2_F3_GAP_STEP
+                                uint32_t sh = s6_algo
+                                    ? lr_min_u32(
+                                          base_sh + ((best_gap < 64u) ? 1u : 0u) + ((best_gap < 20u) ? 1u : 0u),
+                                          (LR_C2_W_REG && LR_C2_W16) ? 6u : 5u)
+                                    : ((best_gap < 64u) ? lr_min_u32(base_sh + 1u, 4u) : lr_min_u32(base_sh, 4u));
+#else
                                 uint32_t sh = (best_gap < 64u) ? lr_min_u32(base_sh + 1u, 4u) : lr_min_u32(base_sh, 4u);
+#endif
                                 uint32_t my_mw = 0u;
                                 int32_t my_dsum = 0;
                                 #pragma unroll 1
@@ -6367,16 +6976,40 @@ __device__ void cover_dfs_fastlog_impl(
                                     uint32_t ch_tw = zw | mmw;
                                     int32_t dwt = 0;
                                     if (((ch_tw >> lane) & 1u) != 0u) {
+                                        bool is_up = (((zw >> lane) & 1u) != 0u);
+#if LR_C2_RPROP
+                                        uint32_t flip = (tw < 16u) ? (((is_up ? (prev_dir_lane >> 16) : prev_dir_lane) >> tw) & 1u) : 0u;
+                                        uint32_t eff_sh = sh + flip;
+                                        if (tw < 16u) {
+                                            uint32_t bit_up = 1u << tw;
+                                            uint32_t bit_dn = 1u << (tw + 16u);
+                                            if (is_up) {
+                                                prev_dir_lane = (prev_dir_lane | bit_up) & ~bit_dn;
+                                            } else {
+                                                prev_dir_lane = (prev_dir_lane | bit_dn) & ~bit_up;
+                                            }
+                                        }
+#else
+                                        uint32_t eff_sh = sh;
+#endif
+#if LR_C2_W_REG
+                                        uint32_t old_wt = lr_max_u32(1u, wreg.get(tw));
+#else
                                         uint32_t old_wt = lr_max_u32(1u, (uint32_t)sg.w[t]);
+#endif
                                         uint32_t new_wt = old_wt;
-                                        if (((zw >> lane) & 1u) != 0u) {
-                                            new_wt = lr_min_u32(old_wt + lr_max_u32(1u, old_wt >> sh), 255u);
+                                        if (is_up) {
+                                            new_wt = lr_min_u32(old_wt + lr_max_u32(1u, old_wt >> eff_sh), w_max);
                                         } else {
-                                            uint32_t d1 = old_wt >> (sh + 1u);
+                                            uint32_t d1 = old_wt >> (eff_sh + 1u);
                                             uint32_t dec = d1 + ((((g3 >> lane) & 1u) != 0u) ? d1 : 0u);
                                             new_wt = (old_wt > dec + 1u) ? (old_wt - dec) : 1u;
                                         }
+#if LR_C2_W_REG
+                                        wreg.set(tw, new_wt);
+#else
                                         sg.w[t] = (uint8_t)new_wt;
+#endif
                                         dwt = (int32_t)new_wt - (int32_t)old_wt;
                                         my_dsum += dwt;
                                         if (new_wt > my_mw) my_mw = new_wt;
@@ -6394,11 +7027,24 @@ __device__ void cover_dfs_fastlog_impl(
                                 }
                                 uint32_t g_mw = warp_max_u32(my_mw);
                                 if (g_mw > halve_thr) {
+#if LR_C2_W_REG
+                                    wreg.halve_all();
+                                    uint64_t hr = fastlog_halve_weights<NW, MAX_H>(params.half_p, params.max_cov_deg, &sg, lane, lc.L, wreg);
+#else
                                     uint64_t hr = fastlog_halve_weights<NW, MAX_H>(params.half_p, params.max_cov_deg, &sg, lane, lc.L);
+#endif
                                     sum_w = (uint32_t)hr;
                                     n_ch = (uint32_t)(hr >> 32);
+#if LR_C2_B1_SYMDIFF
+                                    g_uc_lane = (lane < NW) ? sg.uc[lane] : 0u;
+                                    g_valid_lane = 0xFFFFFFFFu;
+                                    g_sum_w = sum_w;
+#endif
                                 } else {
                                     sum_w = (uint32_t)((int32_t)sum_w + warp_sum_i32(my_dsum));
+#if LR_C2_B1_SYMDIFF
+                                    g_sum_w = sum_w;
+#endif
                                 }
                                 __syncwarp(FULL_MASK);
                             }
@@ -6418,6 +7064,11 @@ __device__ void cover_dfs_fastlog_impl(
                                     }
                                     sg.g[v] = (FastLogG)(cnt * w0);
                                 }
+#if LR_C2_B1_SYMDIFF
+                                g_uc_lane = (lane < NW) ? sg.uc[lane] : 0u;
+                                g_valid_lane = (lane < NW) ? sg.alive_w[lane] : 0u;
+                                g_sum_w = sum_w;
+#endif
                                 __syncwarp(FULL_MASK);
                             } else if (n_ch > 0u) {
                                 sparse_add_coverers_fastlog<false>(n_ch, sg.u.ch_pack, params.max_cov_deg, lane, sg.g, sg.alive_w, lc.L, params.half_p);
@@ -6427,6 +7078,9 @@ __device__ void cover_dfs_fastlog_impl(
                             extract_top_rem_fastlog<NW, MAX_H>(
                                 sg.alive_w, sg.g, wg_rem, sum_w, true, lane, sg,
                                 tot_g, kth_g, g_next, round_min_g, lc
+#if LR_C2_REG_TOPV
+                                , my_top_v
+#endif
                             );
                             __syncwarp(FULL_MASK);
                             if (tot_g < sum_w) {
@@ -6471,7 +7125,12 @@ __device__ void cover_dfs_fastlog_impl(
                             }
                             uint32_t gap = lr_fast_gap(tot_g - sum_w, sum_w);
                             if (use_fast_stall) {
+#if LR_C2_PROP_STALL
+                                uint32_t sthr = (best_gap < 24u) ? 1u : ((best_gap < 64u) ? 4u : 8u);
+                                if (any_del || gap + sthr <= best_gap) {
+#else
                                 if (any_del || gap + 4u < best_gap) {
+#endif
                                     best_gap = gap;
                                     stall_cnt = 0u;
                                 } else {
@@ -6495,7 +7154,12 @@ __device__ void cover_dfs_fastlog_impl(
                                 uint32_t g_pk2 = fastlog_refresh_min_deg<NW, MAX_H>(
                                     sg.uc, sg.alive_w, params.half_p, lane,
                                     ((params.gpu_flags & 1073741824u) != 0u) ? 1u : 0u,
-                                    lc, s6_algo ? sg.w : nullptr
+                                    lc,
+#if LR_C2_W_REG
+                                    s6_algo, wreg
+#else
+                                    s6_algo ? sg.w : nullptr
+#endif
                                 );
                                 min_deg = g_pk2 >> 10;
                                 chosen_bt = g_pk2 & 1023u;
@@ -6529,6 +7193,15 @@ __device__ void cover_dfs_fastlog_impl(
                             params.half_p, params.max_cov_deg, params.gpu_flags, params.wgain_min_rem,
                             &sg, sp, chosen_bt, sum_w, tot_g, g_next, alive_na, lane,
                             lc.ld, lc.ex, lc.lg, lc.L
+#if LR_C2_W_REG
+                            , wreg
+#endif
+#if LR_C2_B1_SYMDIFF
+                            , g_uc_lane, g_sum_w
+#endif
+#if LR_C2_REG_TOPV
+                            , my_top_v
+#endif
                         );
                         alive_na = (uint32_t)(sres >> 32);
                         uint32_t sflags = (uint32_t)sres;
@@ -6860,14 +7533,14 @@ DEFINE_CUDA_FAST_COVER_KERNEL(nw10, 10u, 320u, 128, LR_CUDA_FAST_MIN_BLOCKS_NW10
 DEFINE_CUDA_COVER_KERNEL(nw12, 12u, 384u, uint8_t,  64, 4)
 #endif
 #if !defined(LR_CUDA_SPLIT_TU) || defined(LR_CUDA_TU_FAST_NW12)
-DEFINE_CUDA_FAST_COVER_KERNEL(nw12, 12u, 384u, 128, LR_CUDA_FAST_MIN_BLOCKS_NW10_12, LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12)
+DEFINE_CUDA_FAST_COVER_KERNEL_TPB(nw12, 12u, 384u, 128, LR_CUDA_FAST_MIN_BLOCKS_NW10_12, LR_CUDA_FASTLOG_TPB_NW12, LR_CUDA_FASTLOG_MIN_BLOCKS_NW10_12)
 #endif
 
 #if !defined(LR_CUDA_SPLIT_TU) || defined(LR_CUDA_TU_SIMD_NW14)
 DEFINE_CUDA_COVER_KERNEL(nw14, 14u, 448u, uint8_t,  64, 4)
 #endif
 #if !defined(LR_CUDA_SPLIT_TU) || defined(LR_CUDA_TU_FAST_NW14)
-DEFINE_CUDA_FAST_COVER_KERNEL(nw14, 14u, 448u, 128, LR_CUDA_FAST_MIN_BLOCKS_MED, LR_CUDA_FASTLOG_MIN_BLOCKS_NW14)
+DEFINE_CUDA_FAST_COVER_KERNEL_TPB(nw14, 14u, 448u, 128, LR_CUDA_FAST_MIN_BLOCKS_MED, LR_CUDA_FASTLOG_TPB_NW14, LR_CUDA_FASTLOG_MIN_BLOCKS_NW14)
 #endif
 
 #if !defined(LR_CUDA_SPLIT_TU) || defined(LR_CUDA_TU_SIMD_NW16)
