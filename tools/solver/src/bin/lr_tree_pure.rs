@@ -13,6 +13,7 @@
 //!   lr_tree_pure <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--trace]
 
 use std::collections::HashSet;
+use std::hash::{BuildHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -134,11 +135,152 @@ impl Iterator for Mask256Iter {
     }
 }
 
+/// Compact 512-bit mask for level-`e` candidate residues (`r in 1..=half < 512`).
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+struct Mask512([u64; 8]);
+
+impl Mask512 {
+    #[inline(always)]
+    fn zero() -> Self {
+        Self([0; 8])
+    }
+
+    #[inline(always)]
+    fn set(&mut self, idx: usize) {
+        self.0[idx >> 6] |= 1u64 << (idx & 63);
+    }
+
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        (self.0[0] | self.0[1] | self.0[2] | self.0[3] | self.0[4] | self.0[5] | self.0[6] | self.0[7]) == 0
+    }
+
+    #[inline(always)]
+    fn and_assign(&mut self, other: &Self) {
+        for i in 0..8 {
+            self.0[i] &= other.0[i];
+        }
+    }
+
+    #[inline(always)]
+    fn and_not_words(&self, forb: &[u64; 8]) -> Self {
+        let mut out = [0u64; 8];
+        for i in 0..8 {
+            out[i] = self.0[i] & !forb[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn intersects(&self, other: &Self) -> bool {
+        ((self.0[0] & other.0[0])
+            | (self.0[1] & other.0[1])
+            | (self.0[2] & other.0[2])
+            | (self.0[3] & other.0[3])
+            | (self.0[4] & other.0[4])
+            | (self.0[5] & other.0[5])
+            | (self.0[6] & other.0[6])
+            | (self.0[7] & other.0[7]))
+            != 0
+    }
+
+    #[inline(always)]
+    fn iter_ones(&self) -> Mask512Iter {
+        Mask512Iter {
+            words: self.0,
+            word_idx: 0,
+        }
+    }
+}
+
+struct Mask512Iter {
+    words: [u64; 8],
+    word_idx: usize,
+}
+
+impl Iterator for Mask512Iter {
+    type Item = usize;
+
+    #[inline(always)]
+    fn next(&mut self) -> Option<usize> {
+        while self.word_idx < 8 {
+            let w = self.words[self.word_idx];
+            if w != 0 {
+                let tz = w.trailing_zeros() as usize;
+                self.words[self.word_idx] = w & (w - 1);
+                return Some((self.word_idx << 6) + tz);
+            }
+            self.word_idx += 1;
+        }
+        None
+    }
+}
+
+/// Fast non-cryptographic FxHash-style hasher for hot `SmallVec` orbit sets.
+#[derive(Clone, Copy, Default)]
+struct FastBuildHasher;
+
+struct FastHasher(u64);
+
+impl Hasher for FastHasher {
+    #[inline(always)]
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+
+    #[inline(always)]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+
+    #[inline(always)]
+    fn write_u8(&mut self, i: u8) {
+        self.0 = (self.0.rotate_left(5) ^ (i as u64)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline(always)]
+    fn write_u32(&mut self, i: u32) {
+        self.0 = (self.0.rotate_left(5) ^ (i as u64)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl BuildHasher for FastBuildHasher {
+    type Hasher = FastHasher;
+
+    #[inline(always)]
+    fn build_hasher(&self) -> Self::Hasher {
+        FastHasher(0x243f_6a88_85a3_08d3)
+    }
+}
+
+type FastHashSet<T> = HashSet<T, FastBuildHasher>;
+
 /// Fixed-capacity sorted vector of `len <= MAX_N` residues.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct SmallVec {
     data: [u32; MAX_N],
     len: u8,
+}
+
+impl PartialEq for SmallVec {
+    #[inline(always)]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
+impl Eq for SmallVec {}
+
+impl Hash for SmallVec {
+    #[inline(always)]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u8(self.len);
+        for &x in self.as_slice() {
+            state.write_u32(x);
+        }
+    }
 }
 
 impl SmallVec {
@@ -1507,6 +1649,7 @@ fn enumerate_minimal_covers(
     n: usize,
     q: u32,
     inv_tbl: &InvTables,
+    use_wgain: bool,
     stop: &AtomicBool,
     deadline: Instant,
 ) -> Result<Vec<SmallVec>, ()> {
@@ -1592,6 +1735,7 @@ fn enumerate_minimal_covers(
         covered: Mask256,
         twice: Mask256,
         mut avail: Mask256,
+        use_wgain: bool,
         orbits: &mut HashSet<SmallVec>,
         nodes: &mut u64,
         stop: &AtomicBool,
@@ -1654,7 +1798,7 @@ fn enumerate_minimal_covers(
         }
 
         // Adaptive (B)/(E) inverse-degree wgain pruning when branching (best_cnt > 1 && rem >= 2)
-        if best_cnt > 1 && rem >= 2 && u_len == uncov_cnt {
+        if use_wgain && best_cnt > 1 && rem >= 2 && u_len == uncov_cnt {
             let mut max_g = 0u32;
             let mut x_buf = [0usize; 256];
             let mut g_buf = [0u32; 256];
@@ -1758,6 +1902,7 @@ fn enumerate_minimal_covers(
                 new_cov,
                 new_twice,
                 avail,
+                use_wgain,
                 orbits,
                 nodes,
                 stop,
@@ -1822,6 +1967,7 @@ fn enumerate_minimal_covers(
             covered1,
             twice1,
             avail1,
+            use_wgain,
             &mut orbits,
             &mut nodes,
             stop,
@@ -2613,12 +2759,17 @@ fn lift_partial_mod_2m(
 
 /// Precomputed bitmask tables for zero-allocation Band-2+ `complete_at_level` (`num_t <= 256`, `m <= 1024`).
 struct CompleteLevelMasks {
-    half: usize,
     all_t: Mask256,
     /// `cov[r]` = odd times `t = 2*idx + 1 <= half` covered by residue `r` mod `m`.
     cov: Vec<Mask256>,
     /// `time_cands[ti]` = all valid residues `r in 1..=half` (`q ∤ r`) covering odd time `2*ti + 1`.
     time_cands: Vec<Vec<u16>>,
+    /// `cand_mask[ti]` = 512-bit mask of all valid residues `r in 1..=half` (`q ∤ r`) covering `ti`.
+    cand_mask: Vec<Mask512>,
+    /// All valid residues `r in 1..=half` (`q ∤ r`).
+    all_cands_mask: Mask512,
+    /// All valid odd residues `r in 1..=half` (`q ∤ r`, `r` odd).
+    odd_cands_mask: Mask512,
 }
 
 impl CompleteLevelMasks {
@@ -2631,11 +2782,18 @@ impl CompleteLevelMasks {
         let thresh = (m - 1) / ((n as u32) + 1);
         let mut cov = vec![Mask256::zero(); half + 1];
         let mut time_cands: Vec<Vec<u16>> = (0..num_t).map(|_| Vec::new()).collect();
+        let mut cand_mask = vec![Mask512::zero(); num_t];
+        let mut all_cands_mask = Mask512::zero();
+        let mut odd_cands_mask = Mask512::zero();
         let half32 = half as u32;
         for r in 1..=half {
             let r32 = r as u32;
             if r32 % q == 0 {
                 continue;
+            }
+            all_cands_mask.set(r);
+            if (r & 1) == 1 {
+                odd_cands_mask.set(r);
             }
             let step = {
                 let s = r32 + r32;
@@ -2648,6 +2806,7 @@ impl CompleteLevelMasks {
                 if d <= thresh {
                     mask.set(ti);
                     time_cands[ti].push(r as u16);
+                    cand_mask[ti].set(r);
                 }
                 cur += step;
                 if cur >= m {
@@ -2657,10 +2816,12 @@ impl CompleteLevelMasks {
             cov[r] = mask;
         }
         Some(Self {
-            half,
             all_t: Mask256::all_bits(num_t),
             cov,
             time_cands,
+            cand_mask,
+            all_cands_mask,
+            odd_cands_mask,
         })
     }
 }
@@ -2671,14 +2832,14 @@ const DEDUP_SHARDS: usize = 64;
 const DEDUP_MAX_PER_SHARD: usize = 65_536; // <= 4.19M entries per level
 
 struct ShardedOrbitDedup {
-    shards: Vec<Mutex<HashSet<SmallVec>>>,
+    shards: Vec<Mutex<FastHashSet<SmallVec>>>,
 }
 
 impl ShardedOrbitDedup {
     fn new() -> Self {
         Self {
             shards: (0..DEDUP_SHARDS)
-                .map(|_| Mutex::new(HashSet::new()))
+                .map(|_| Mutex::new(FastHashSet::default()))
                 .collect(),
         }
     }
@@ -2847,6 +3008,7 @@ struct TreeContext {
     lift_masks: Vec<Option<LiftLevelMasks>>,
     complete_masks: Vec<Option<CompleteLevelMasks>>,
     level_dedup: Vec<Option<ShardedOrbitDedup>>,
+    dedup_skip_e1: AtomicBool,
     tight_keys: Vec<Vec<SmallVec>>,
     tight_hists: Vec<Vec<[u8; 9]>>,
     max_odd_cov: Vec<usize>,
@@ -2934,6 +3096,7 @@ impl TreeContext {
             lift_masks,
             complete_masks,
             level_dedup,
+            dedup_skip_e1: AtomicBool::new(false),
             tight_keys,
             tight_hists,
             max_odd_cov,
@@ -2967,7 +3130,7 @@ impl TreeContext {
             return;
         }
         // Compact sharded per-level dedup for Band-2+ (`!band1`) at e = 1..=3
-        if !self.band1 {
+        if !self.band1 && !(e == 1 && self.dedup_skip_e1.load(Ordering::Relaxed)) {
             if let Some(ref dedup) = self.level_dedup[e] {
                 let cw = canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl);
                 if !dedup.try_insert(cw) {
@@ -3045,16 +3208,229 @@ impl TreeContext {
         scratch.level_children[e] = children;
     }
 
-    /// Zero-allocation bitmask `complete_at_level` fast path for `m <= 1024` (`CompleteLevelMasks`).
+    /// Fast zero-allocation lookahead: returns `true` iff full `n`-tuple `parent` at level `e`
+    /// (`m = q << e`) has at least one witness-free, non-all-even, non-`wshift`-closed lift at `2m`.
+    fn has_any_full_lift_mod_2m(&self, e: usize, parent: &[u32]) -> bool {
+        let lm = match self.lift_masks[e].as_ref() {
+            Some(lm) => lm,
+            None => return true,
+        };
+        let n = self.n;
+        let m = self.q << e;
+        let m2 = m << 1;
+        let all_vars = (1u32 << n) - 1;
+
+        let mut pv = [0usize; MAX_N];
+        let mut a0 = 0u32;
+        let mut a1 = 0u32;
+        for i in 0..n {
+            let v = parent[i];
+            pv[i] = v as usize;
+            if e >= 1 && a0 == 0 && (v & 1) == 1 {
+                a0 = 1u32 << i;
+            }
+        }
+
+        let neg = &lm.neg;
+        let pos = &lm.pos;
+        let any = &lm.any;
+        let all_t = lm.all_t;
+
+        let mut sat = Mask256::zero();
+        if a0 != 0 {
+            sat = neg[pv[a0.trailing_zeros() as usize]];
+        }
+        let mut unsat = all_t.and_not(&sat);
+
+        while !unsat.is_zero() {
+            let unass = all_vars & !(a0 | a1);
+            let mut seen1 = Mask256::zero();
+            let mut seen2 = Mask256::zero();
+            let mut u = unass;
+            while u != 0 {
+                let i = u.trailing_zeros() as usize;
+                u &= u - 1;
+                let am = any[pv[i]];
+                seen2 = seen2.union(&seen1.and(&am));
+                seen1 = seen1.union(&am);
+            }
+            if !unsat.and_not(&seen1).is_zero() {
+                return false;
+            }
+            let units = unsat.and_not(&seen2);
+            if units.is_zero() {
+                break;
+            }
+            let mut new_a0 = 0u32;
+            let mut new_a1 = 0u32;
+            let mut u2 = unass;
+            while u2 != 0 {
+                let i = u2.trailing_zeros() as usize;
+                u2 &= u2 - 1;
+                let v = pv[i];
+                let hit_n = !neg[v].and(&units).is_zero();
+                let hit_p = !pos[v].and(&units).is_zero();
+                if hit_n && hit_p {
+                    return false;
+                }
+                if hit_n {
+                    new_a0 |= 1u32 << i;
+                    sat = sat.union(&neg[v]);
+                } else if hit_p {
+                    new_a1 |= 1u32 << i;
+                    sat = sat.union(&pos[v]);
+                }
+            }
+            a0 |= new_a0;
+            a1 |= new_a1;
+            unsat = all_t.and_not(&sat);
+        }
+
+        let mut clauses = [SatClause { pos: 0, neg: 0 }; 256];
+        let mut c_len = 0usize;
+        if !unsat.is_zero() {
+            let unass = all_vars & !(a0 | a1);
+            let mut u_idx = [0usize; MAX_N];
+            let mut u_cnt = 0usize;
+            let mut u = unass;
+            while u != 0 {
+                u_idx[u_cnt] = u.trailing_zeros() as usize;
+                u_cnt += 1;
+                u &= u - 1;
+            }
+            for t in unsat.iter_ones() {
+                let mut p_mask = 0u32;
+                let mut g_mask = 0u32;
+                for k in 0..u_cnt {
+                    let i = u_idx[k];
+                    let v = pv[i];
+                    if neg[v].get(t) {
+                        g_mask |= 1u32 << i;
+                    } else if pos[v].get(t) {
+                        p_mask |= 1u32 << i;
+                    }
+                }
+                clauses[c_len] = SatClause {
+                    pos: p_mask,
+                    neg: g_mask,
+                };
+                c_len += 1;
+            }
+        }
+
+        fn sat_exists(
+            n: usize,
+            e_next: usize,
+            m: u32,
+            m2: u32,
+            parent: &[u32],
+            wshift: &WShiftTable,
+            clauses: &mut [SatClause],
+            mut act_len: usize,
+            all_vars: u32,
+            mut a0: u32,
+            mut a1: u32,
+        ) -> bool {
+            let mut pick_var = 0u32;
+            loop {
+                let mut propagated = false;
+                let mut best_len = u32::MAX;
+                let mut i = 0;
+                while i < act_len {
+                    let cl = clauses[i];
+                    if ((cl.pos & a1) | (cl.neg & a0)) != 0 {
+                        act_len -= 1;
+                        clauses.swap(i, act_len);
+                        continue;
+                    }
+                    let rem_pos = cl.pos & !a0;
+                    let rem_neg = cl.neg & !a1;
+                    let rem = rem_pos | rem_neg;
+                    if rem == 0 {
+                        return false;
+                    }
+                    if (rem & (rem - 1)) == 0 {
+                        if rem_pos != 0 {
+                            a1 |= rem_pos;
+                        } else {
+                            a0 |= rem_neg;
+                        }
+                        act_len -= 1;
+                        clauses.swap(i, act_len);
+                        propagated = true;
+                        continue;
+                    }
+                    let cnt = rem.count_ones();
+                    if cnt < best_len {
+                        best_len = cnt;
+                        pick_var = rem.trailing_zeros();
+                    }
+                    i += 1;
+                }
+                if !propagated {
+                    break;
+                }
+            }
+
+            let unassigned = all_vars & !(a0 | a1);
+            if unassigned == 0 {
+                let mut buf = [0u32; MAX_N];
+                let mut has_odd = false;
+                for i in 0..n {
+                    let v = if (a1 >> i) & 1 != 0 {
+                        parent[i] + m
+                    } else {
+                        parent[i]
+                    };
+                    let f = if v <= m { v } else { m2 - v };
+                    if (f & 1) == 1 {
+                        has_odd = true;
+                    }
+                    buf[i] = f;
+                }
+                return has_odd && !wshift.closes(n, e_next, &buf[..n], 0);
+            }
+
+            if act_len == 0 {
+                pick_var = unassigned.trailing_zeros();
+            }
+            let bit = 1u32 << pick_var;
+            sat_exists(n, e_next, m, m2, parent, wshift, clauses, act_len, all_vars, a0 | bit, a1)
+                || sat_exists(n, e_next, m, m2, parent, wshift, clauses, act_len, all_vars, a0, a1 | bit)
+        }
+
+        sat_exists(
+            n,
+            e + 1,
+            m,
+            m2,
+            parent,
+            &self.wshift,
+            &mut clauses[..c_len],
+            c_len,
+            all_vars,
+            a0,
+            a1,
+        )
+    }
+
+    /// Zero-allocation bitmask `complete_at_level` fast path for `m <= 1024` (`CompleteLevelMasks`)
+    /// with internal inclusion-minimality of added residues `Y`, `Mask512` `d_rem == 1` intersection,
+    /// pairwise-disjointness lower bound for `d_rem >= 2`, and `e == 1` full-tuple lookahead.
     #[allow(clippy::too_many_arguments)]
     fn complete_at_level_fast(
         &self,
         e: usize,
         w: SmallVec,
         covered: Mask256,
+        init_uncov: Mask256,
+        added_r: &mut [u16; MAX_N],
+        added_len: usize,
+        added_once: Mask256,
+        added_twice: Mask256,
         forb_bits: &mut [u64; 8],
         cm: &CompleteLevelMasks,
-        completed_at_e: &mut HashSet<SmallVec>,
+        completed_at_e: &mut FastHashSet<SmallVec>,
         scratch: &mut LiftScratch,
     ) {
         if self.check_timeout(scratch) {
@@ -3077,19 +3453,32 @@ impl TreeContext {
                 }
                 let mut next_buf = [0u32; MAX_N];
                 next_buf[..len].copy_from_slice(w.as_slice());
-                let mut r = 1usize;
-                while r <= cm.half {
-                    if (r as u32) % self.q != 0 && ((forb_bits[r >> 6] >> (r & 63)) & 1) == 0 {
-                        next_buf[len] = r as u32;
-                        completed_at_e.insert(canon_vec_fast(
-                            &next_buf[..len + 1],
-                            self.q,
-                            e,
-                            &self.inv_tbl,
-                        ));
+                let do_lookahead =
+                    len + 1 == self.n && e == 1 && e + 1 <= self.max_e && self.tight_keys[e].is_empty();
+                for r in cm.odd_cands_mask.iter_ones() {
+                    next_buf[len] = r as u32;
+                    if self.wshift.closes(self.n, e, &next_buf[..len + 1], self.n - (len + 1)) {
+                        scratch.local_closed_wshift += 1;
+                        continue;
                     }
-                    r += 2;
+                    if do_lookahead && !self.has_any_full_lift_mod_2m(e, &next_buf[..len + 1]) {
+                        continue;
+                    }
+                    completed_at_e.insert(canon_vec_fast(
+                        &next_buf[..len + 1],
+                        self.q,
+                        e,
+                        &self.inv_tbl,
+                    ));
                 }
+                return;
+            }
+            if len == self.n
+                && e == 1
+                && e + 1 <= self.max_e
+                && self.tight_keys[e].is_empty()
+                && !self.has_any_full_lift_mod_2m(e, w.as_slice())
+            {
                 return;
             }
             completed_at_e.insert(canon_vec_fast(w.as_slice(), self.q, e, &self.inv_tbl));
@@ -3102,6 +3491,80 @@ impl TreeContext {
         let uncov_cnt = uncov.count_ones() as usize;
         if uncov_cnt > d_rem * self.max_odd_cov[e] {
             return;
+        }
+
+        // Fast exact leaf intersection when d_rem == 1: single non-forbidden residue must cover all uncov!
+        if d_rem == 1 {
+            let mut free = cm.all_cands_mask.and_not_words(forb_bits);
+            for ti in uncov.iter_ones() {
+                free.and_assign(&cm.cand_mask[ti]);
+                if free.is_zero() {
+                    return;
+                }
+            }
+            let mut next_buf = [0u32; MAX_N];
+            next_buf[..len].copy_from_slice(w.as_slice());
+            let do_lookahead = e == 1 && e + 1 <= self.max_e && self.tight_keys[e].is_empty();
+            for r in free.iter_ones() {
+                // Internal inclusion-minimality of Y on init_uncov
+                if added_len > 0 {
+                    let cr = cm.cov[r].and(&init_uncov);
+                    let new_twice = added_twice.union(&added_once.and(&cr));
+                    let mut redundant = false;
+                    for k in 0..added_len {
+                        let ck = cm.cov[added_r[k] as usize].and(&init_uncov);
+                        if ck.and_not(&new_twice).is_zero() {
+                            redundant = true;
+                            break;
+                        }
+                    }
+                    if redundant {
+                        continue;
+                    }
+                }
+                next_buf[len] = r as u32;
+                if e >= 1 && is_all_even(&next_buf[..len + 1]) {
+                    scratch.local_closed_div += 1;
+                } else if e >= 1 && self.wshift.closes(self.n, e, &next_buf[..len + 1], 0) {
+                    scratch.local_closed_wshift += 1;
+                } else if do_lookahead && !self.has_any_full_lift_mod_2m(e, &next_buf[..len + 1]) {
+                    continue;
+                } else {
+                    completed_at_e.insert(canon_vec_fast(
+                        &next_buf[..len + 1],
+                        self.q,
+                        e,
+                        &self.inv_tbl,
+                    ));
+                }
+            }
+            return;
+        }
+
+        // Greedy pairwise-disjointness bound when d_rem >= 2 and uncov_cnt > d_rem
+        if uncov_cnt > d_rem {
+            let mut indep = [Mask512::zero(); MAX_N];
+            let mut n_ind = 0usize;
+            for ti in uncov.iter_ones() {
+                let m_ti = cm.cand_mask[ti].and_not_words(forb_bits);
+                if m_ti.is_zero() {
+                    return;
+                }
+                let mut disj = true;
+                for k in 0..n_ind {
+                    if m_ti.intersects(&indep[k]) {
+                        disj = false;
+                        break;
+                    }
+                }
+                if disj {
+                    if n_ind >= d_rem {
+                        return;
+                    }
+                    indep[n_ind] = m_ti;
+                    n_ind += 1;
+                }
+            }
         }
 
         // MRV over precomputed time_cands[ti] using stack forb_bits (zero heap allocation!)
@@ -3127,34 +3590,6 @@ impl TreeContext {
             }
         }
 
-        // Fast leaf check when d_rem == 1: single residue must cover all remaining uncov!
-        if d_rem == 1 {
-            let mut next_buf = [0u32; MAX_N];
-            next_buf[..len].copy_from_slice(w.as_slice());
-            for &r16 in &cm.time_cands[best_ti] {
-                let r = r16 as usize;
-                if ((forb_bits[r >> 6] >> (r & 63)) & 1) != 0 {
-                    continue;
-                }
-                if uncov.and_not(&cm.cov[r]).is_zero() {
-                    next_buf[len] = r as u32;
-                    if e >= 1 && is_all_even(&next_buf[..len + 1]) {
-                        scratch.local_closed_div += 1;
-                    } else if e >= 1 && self.wshift.closes(self.n, e, &next_buf[..len + 1], 0) {
-                        scratch.local_closed_wshift += 1;
-                    } else {
-                        completed_at_e.insert(canon_vec_fast(
-                            &next_buf[..len + 1],
-                            self.q,
-                            e,
-                            &self.inv_tbl,
-                        ));
-                    }
-                }
-            }
-            return;
-        }
-
         let mut next_buf = [0u32; MAX_N];
         next_buf[..len].copy_from_slice(w.as_slice());
         let mut set_bits = [0u16; 64];
@@ -3169,11 +3604,39 @@ impl TreeContext {
             if self.stop.load(Ordering::Relaxed) {
                 break;
             }
-            next_buf[len] = r as u32;
-            let mut next_w = SmallVec::from_slice(&next_buf[..len + 1]);
-            sort_small_u32(&mut next_w.data[..len + 1]);
-            let new_cov = covered.union(&cm.cov[r]);
-            self.complete_at_level_fast(e, next_w, new_cov, forb_bits, cm, completed_at_e, scratch);
+            // Internal inclusion-minimality of Y on init_uncov
+            let cr = cm.cov[r].and(&init_uncov);
+            let new_twice = added_twice.union(&added_once.and(&cr));
+            let new_once = added_once.union(&cr);
+            let mut redundant = false;
+            for k in 0..added_len {
+                let ck = cm.cov[added_r[k] as usize].and(&init_uncov);
+                if ck.and_not(&new_twice).is_zero() {
+                    redundant = true;
+                    break;
+                }
+            }
+            if !redundant {
+                added_r[added_len] = r16;
+                next_buf[len] = r as u32;
+                let mut next_w = SmallVec::from_slice(&next_buf[..len + 1]);
+                sort_small_u32(&mut next_w.data[..len + 1]);
+                let new_cov = covered.union(&cm.cov[r]);
+                self.complete_at_level_fast(
+                    e,
+                    next_w,
+                    new_cov,
+                    init_uncov,
+                    added_r,
+                    added_len + 1,
+                    new_once,
+                    new_twice,
+                    forb_bits,
+                    cm,
+                    completed_at_e,
+                    scratch,
+                );
+            }
 
             forb_bits[r >> 6] |= 1u64 << (r & 63);
             if n_set < set_bits.len() {
@@ -3193,6 +3656,718 @@ impl TreeContext {
         }
     }
 
+    /// Fused zero-allocation partial-tuple lift + completion from level `e` (`M = q << e`) to
+    /// level `e + 1` (`2M <= 1024`) using `CompleteLevelMasks`:
+    /// - For `d_rem == 1`: exact `Mask512` `free_cands` intersection + forced-literal unit propagation.
+    /// - For `d_rem >= 2`: greedy pairwise-disjointness bound + saturated forced-literal propagation +
+    ///   direct completion without dead-lift canonicalization.
+    fn lift_and_complete_partial_fast(
+        &self,
+        e: usize,
+        parent: &[u32],
+        cm: &CompleteLevelMasks,
+        completed_next: &mut FastHashSet<SmallVec>,
+        scratch: &mut LiftScratch,
+    ) {
+        #[derive(Clone, Copy)]
+        struct TimedClause {
+            pos: u32,
+            neg: u32,
+            ti: u16,
+        }
+
+        let len = parent.len();
+        let d_rem = self.n - len;
+        let m = self.q << e;
+        let m2 = m << 1;
+        let e_next = e + 1;
+
+        let num_t = build_odd_clauses(self.n, m, parent, scratch);
+
+        // Unit symmetry `u = 1 + M` for `e >= 1`: fix first odd coordinate to δ = 0
+        let mut a0 = 0u32;
+        let a1 = 0u32;
+        if e >= 1 {
+            for i in 0..len {
+                if (parent[i] & 1) == 1 {
+                    a0 |= 1u32 << i;
+                    break;
+                }
+            }
+        }
+        let all_vars = (1u32 << len) - 1;
+
+        // Duplicate-value symmetry: parent[i] == parent[i+1] => δ_i <= δ_{i+1}
+        let mut sym_clauses = [(0u32, 0u32); MAX_N];
+        let mut n_sym = 0usize;
+        for i in 0..len.saturating_sub(1) {
+            if parent[i] == parent[i + 1] {
+                sym_clauses[n_sym] = (1u32 << i, 1u32 << (i + 1));
+                n_sym += 1;
+            }
+        }
+
+        // Precompute exact e_next = e + 1 wshift upper-bound & forced-bit masks (e >= 1, e_next <= 10):
+        // Every i with 2^e ∤ parent[i] has invariant 2-adic cost; every i with 2^e | parent[i]
+        // has cost = cost[e_next][e] on one lift bit (keep_e_pos/keep_e_neg) and 0 on the other.
+        let (ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg) =
+            if e >= 1 && e_next <= 10 {
+                let d = 1u32 << e_next;
+                let k_odd = parent.iter().filter(|&&x| (x & 1) == 1).count();
+                let min_odd = if self.n >= 3 { 2 } else { 1 };
+                if k_odd + d_rem < min_odd {
+                    scratch.local_closed_wshift += 1;
+                    return;
+                }
+                let need_odd = min_odd.saturating_sub(k_odd);
+                let free_other = d_rem - need_odd;
+                let mut base_bad = (need_odd as u32) * self.wshift.cost[e_next][0]
+                    + (free_other as u32) * self.wshift.max_cost[e_next];
+                let mask_e = (1u32 << e) - 1;
+                let mut keep_pos = 0u32;
+                let mut keep_neg = 0u32;
+                for (i, &x) in parent.iter().enumerate() {
+                    if (x & mask_e) != 0 {
+                        let tz = x.trailing_zeros() as usize;
+                        base_bad += self.wshift.cost[e_next][tz];
+                    } else if ((x >> e) & 1) == 0 {
+                        // δ_i = 1 gives (x + q<<e) with bit e = 1 => tz == e (keeps cost_e)
+                        keep_pos |= 1u32 << i;
+                    } else {
+                        // δ_i = 0 gives x with bit e = 1 => tz == e (keeps cost_e)
+                        keep_neg |= 1u32 << i;
+                    }
+                }
+                let cost_e = self.wshift.cost[e_next][e];
+                let active = base_bad < d && cost_e > 0;
+                (active, d, cost_e, base_bad, keep_pos, keep_neg)
+            } else {
+                (false, 0, 0, 0, 0, 0)
+            };
+
+        let mut clauses = [TimedClause { pos: 0, neg: 0, ti: 0 }; 256];
+        let mut c_len = 0usize;
+
+        if d_rem == 1 {
+            let mut free_cands = cm.all_cands_mask;
+            let mut has_uncov = false;
+            for ti in 0..num_t {
+                let p = scratch.pos[ti];
+                let g = scratch.neg[ti];
+                if (p | g) == 0 {
+                    has_uncov = true;
+                    free_cands.and_assign(&cm.cand_mask[ti]);
+                    if free_cands.is_zero() {
+                        return;
+                    }
+                } else {
+                    clauses[c_len] = TimedClause {
+                        pos: p,
+                        neg: g,
+                        ti: ti as u16,
+                    };
+                    c_len += 1;
+                }
+            }
+
+            let do_lookahead =
+                e_next == 1 && e_next + 1 <= self.max_e && self.tight_keys[e_next].is_empty();
+
+            #[allow(clippy::too_many_arguments)]
+            fn dfs_d1(
+                ctx: &TreeContext,
+                len: usize,
+                e_next: usize,
+                m: u32,
+                m2: u32,
+                parent: &[u32],
+                cm: &CompleteLevelMasks,
+                sym_clauses: &[(u32, u32)],
+                clauses: &mut [TimedClause],
+                mut act_len: usize,
+                all_vars: u32,
+                mut a0: u32,
+                mut a1: u32,
+                mut free_cands: Mask512,
+                mut has_uncov: bool,
+                do_lookahead: bool,
+                ws_active: bool,
+                ws_d: u32,
+                ws_cost_e: u32,
+                ws_base_bad: u32,
+                ws_keep_pos: u32,
+                ws_keep_neg: u32,
+                completed_next: &mut FastHashSet<SmallVec>,
+                scratch: &mut LiftScratch,
+            ) {
+                if ctx.check_timeout(scratch) {
+                    return;
+                }
+                let mut hard_best_len;
+                let mut hard_pick_var = 0u32;
+                let mut soft_best_len;
+                let mut soft_pick_var = 0u32;
+                let mut soft_prefer_one = false;
+
+                loop {
+                    let mut propagated = false;
+                    // Exact wshift e_next subtree pruning & forced-bit propagation
+                    if ws_active {
+                        let alive = (ws_keep_pos & !a0) | (ws_keep_neg & !a1);
+                        let max_bad = ws_base_bad + alive.count_ones() * ws_cost_e;
+                        if max_bad < ws_d {
+                            scratch.local_closed_wshift += 1;
+                            return;
+                        }
+                        if max_bad - ws_d < ws_cost_e {
+                            let unass = all_vars & !(a0 | a1);
+                            let force1 = ws_keep_pos & unass;
+                            let force0 = ws_keep_neg & unass;
+                            if (force1 | force0) != 0 {
+                                a1 |= force1;
+                                a0 |= force0;
+                                propagated = true;
+                            }
+                        }
+                    }
+                    // Propagate duplicate symmetry clauses (δ_i <= δ_{i+1})
+                    for &(bi, bj) in sym_clauses {
+                        if (a1 & bi) != 0 {
+                            if (a0 & bj) != 0 {
+                                return;
+                            }
+                            if (a1 & bj) == 0 {
+                                a1 |= bj;
+                                propagated = true;
+                            }
+                        } else if (a0 & bj) != 0 && (a0 & bi) == 0 {
+                            a0 |= bi;
+                            propagated = true;
+                        }
+                    }
+
+                    hard_best_len = u32::MAX;
+                    soft_best_len = u32::MAX;
+                    let mut i = 0;
+                    while i < act_len {
+                        let cl = clauses[i];
+                        if ((cl.pos & a1) | (cl.neg & a0)) != 0 {
+                            act_len -= 1;
+                            clauses.swap(i, act_len);
+                            continue;
+                        }
+                        let rem_pos = cl.pos & !a0;
+                        let rem_neg = cl.neg & !a1;
+                        let rem = rem_pos | rem_neg;
+                        if rem == 0 {
+                            has_uncov = true;
+                            free_cands.and_assign(&cm.cand_mask[cl.ti as usize]);
+                            if free_cands.is_zero() {
+                                return;
+                            }
+                            act_len -= 1;
+                            clauses.swap(i, act_len);
+                            propagated = true;
+                            continue;
+                        }
+                        if !free_cands.intersects(&cm.cand_mask[cl.ti as usize]) {
+                            // Hard clause: no remaining free residue can cover cl.ti!
+                            if (rem & (rem - 1)) == 0 {
+                                if rem_pos != 0 {
+                                    a1 |= rem_pos;
+                                } else {
+                                    a0 |= rem_neg;
+                                }
+                                act_len -= 1;
+                                clauses.swap(i, act_len);
+                                propagated = true;
+                                continue;
+                            }
+                            let cnt = rem.count_ones();
+                            if cnt < hard_best_len {
+                                hard_best_len = cnt;
+                                hard_pick_var = rem.trailing_zeros();
+                            }
+                        } else if hard_best_len == u32::MAX {
+                            let cnt = rem.count_ones();
+                            if cnt < soft_best_len {
+                                soft_best_len = cnt;
+                                soft_pick_var = rem.trailing_zeros();
+                                soft_prefer_one = ((rem_pos >> soft_pick_var) & 1) != 0;
+                            }
+                        }
+                        i += 1;
+                    }
+                    if !propagated {
+                        break;
+                    }
+                }
+
+                let unassigned = all_vars & !(a0 | a1);
+                if unassigned == 0 {
+                    let mut z = [0u32; MAX_N];
+                    for i in 0..len {
+                        let v = if (a1 >> i) & 1 != 0 {
+                            parent[i] + m
+                        } else {
+                            parent[i]
+                        };
+                        z[i] = if v <= m { v } else { m2 - v };
+                    }
+                    if !has_uncov {
+                        if is_all_even(&z[..len]) {
+                            for r in cm.odd_cands_mask.iter_ones() {
+                                z[len] = r as u32;
+                                if ctx.wshift.closes(ctx.n, e_next, &z[..len + 1], 0) {
+                                    scratch.local_closed_wshift += 1;
+                                    continue;
+                                }
+                                if do_lookahead && !ctx.has_any_full_lift_mod_2m(e_next, &z[..len + 1]) {
+                                    continue;
+                                }
+                                completed_next.insert(canon_vec_fast(
+                                    &z[..len + 1],
+                                    ctx.q,
+                                    e_next,
+                                    &ctx.inv_tbl,
+                                ));
+                            }
+                        } else if ctx.wshift.closes(ctx.n, e_next, &z[..len], 1) {
+                            scratch.local_closed_wshift += 1;
+                        } else {
+                            completed_next.insert(canon_vec_fast(
+                                &z[..len],
+                                ctx.q,
+                                e_next,
+                                &ctx.inv_tbl,
+                            ));
+                        }
+                    } else {
+                        for r in free_cands.iter_ones() {
+                            z[len] = r as u32;
+                            if is_all_even(&z[..len + 1]) {
+                                scratch.local_closed_div += 1;
+                            } else if ctx.wshift.closes(ctx.n, e_next, &z[..len + 1], 0) {
+                                scratch.local_closed_wshift += 1;
+                            } else if do_lookahead && !ctx.has_any_full_lift_mod_2m(e_next, &z[..len + 1]) {
+                                continue;
+                            } else {
+                                completed_next.insert(canon_vec_fast(
+                                    &z[..len + 1],
+                                    ctx.q,
+                                    e_next,
+                                    &ctx.inv_tbl,
+                                ));
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                let (pick_var, prefer_one) = if hard_best_len != u32::MAX {
+                    (hard_pick_var, false)
+                } else if soft_best_len != u32::MAX {
+                    (soft_pick_var, soft_prefer_one)
+                } else {
+                    (unassigned.trailing_zeros(), false)
+                };
+                let bit = 1u32 << pick_var;
+                if prefer_one {
+                    dfs_d1(
+                        ctx, len, e_next, m, m2, parent, cm, sym_clauses, clauses, act_len,
+                        all_vars, a0, a1 | bit, free_cands, has_uncov, do_lookahead,
+                        ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                        completed_next, scratch,
+                    );
+                    if !ctx.stop.load(Ordering::Relaxed) {
+                        dfs_d1(
+                            ctx, len, e_next, m, m2, parent, cm, sym_clauses, clauses, act_len,
+                            all_vars, a0 | bit, a1, free_cands, has_uncov, do_lookahead,
+                            ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                            completed_next, scratch,
+                        );
+                    }
+                } else {
+                    dfs_d1(
+                        ctx, len, e_next, m, m2, parent, cm, sym_clauses, clauses, act_len,
+                        all_vars, a0 | bit, a1, free_cands, has_uncov, do_lookahead,
+                        ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                        completed_next, scratch,
+                    );
+                    if !ctx.stop.load(Ordering::Relaxed) {
+                        dfs_d1(
+                            ctx, len, e_next, m, m2, parent, cm, sym_clauses, clauses, act_len,
+                            all_vars, a0, a1 | bit, free_cands, has_uncov, do_lookahead,
+                            ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                            completed_next, scratch,
+                        );
+                    }
+                }
+            }
+
+            dfs_d1(
+                self,
+                len,
+                e_next,
+                m,
+                m2,
+                parent,
+                cm,
+                &sym_clauses[..n_sym],
+                &mut clauses[..c_len],
+                c_len,
+                all_vars,
+                a0,
+                a1,
+                free_cands,
+                has_uncov,
+                do_lookahead,
+                ws_active,
+                ws_d,
+                ws_cost_e,
+                ws_base_bad,
+                ws_keep_pos,
+                ws_keep_neg,
+                completed_next,
+                scratch,
+            );
+            return;
+        }
+
+        // Case d_rem >= 2: pairwise-disjointness bound + saturated forced-literal propagation + direct completion
+        let budget = d_rem * self.max_odd_cov[e_next];
+        let mut init_uncov = Mask256::zero();
+        let mut init_indep = [0u16; MAX_N];
+        let mut init_n_ind = 0usize;
+        let mut init_uncov_cnt = 0usize;
+
+        for ti in 0..num_t {
+            let p = scratch.pos[ti];
+            let g = scratch.neg[ti];
+            if (p | g) == 0 {
+                init_uncov.set(ti);
+                init_uncov_cnt += 1;
+                if init_uncov_cnt > budget {
+                    return;
+                }
+                let mut disj = true;
+                for k in 0..init_n_ind {
+                    if cm.cand_mask[ti].intersects(&cm.cand_mask[init_indep[k] as usize]) {
+                        disj = false;
+                        break;
+                    }
+                }
+                if disj {
+                    if init_n_ind >= d_rem {
+                        return;
+                    }
+                    init_indep[init_n_ind] = ti as u16;
+                    init_n_ind += 1;
+                }
+            } else {
+                clauses[c_len] = TimedClause {
+                    pos: p,
+                    neg: g,
+                    ti: ti as u16,
+                };
+                c_len += 1;
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn dfs_dge2(
+            ctx: &TreeContext,
+            len: usize,
+            d_rem: usize,
+            budget: usize,
+            e_next: usize,
+            m: u32,
+            m2: u32,
+            parent: &[u32],
+            cm: &CompleteLevelMasks,
+            sym_clauses: &[(u32, u32)],
+            clauses: &mut [TimedClause],
+            mut act_len: usize,
+            all_vars: u32,
+            mut a0: u32,
+            mut a1: u32,
+            mut uncov: Mask256,
+            mut uncov_cnt: usize,
+            mut indep: [u16; MAX_N],
+            mut n_ind: usize,
+            ws_active: bool,
+            ws_d: u32,
+            ws_cost_e: u32,
+            ws_base_bad: u32,
+            ws_keep_pos: u32,
+            ws_keep_neg: u32,
+            completed_next: &mut FastHashSet<SmallVec>,
+            scratch: &mut LiftScratch,
+        ) {
+            if ctx.check_timeout(scratch) {
+                return;
+            }
+            let mut hard_best_len;
+            let mut hard_pick_var = 0u32;
+            let mut soft_best_len;
+            let mut soft_pick_var = 0u32;
+            let mut soft_prefer_one = false;
+
+            loop {
+                let mut propagated = false;
+                if ws_active {
+                    let alive = (ws_keep_pos & !a0) | (ws_keep_neg & !a1);
+                    let max_bad = ws_base_bad + alive.count_ones() * ws_cost_e;
+                    if max_bad < ws_d {
+                        scratch.local_closed_wshift += 1;
+                        return;
+                    }
+                    if max_bad - ws_d < ws_cost_e {
+                        let unass = all_vars & !(a0 | a1);
+                        let force1 = ws_keep_pos & unass;
+                        let force0 = ws_keep_neg & unass;
+                        if (force1 | force0) != 0 {
+                            a1 |= force1;
+                            a0 |= force0;
+                            propagated = true;
+                        }
+                    }
+                }
+                for &(bi, bj) in sym_clauses {
+                    if (a1 & bi) != 0 {
+                        if (a0 & bj) != 0 {
+                            return;
+                        }
+                        if (a1 & bj) == 0 {
+                            a1 |= bj;
+                            propagated = true;
+                        }
+                    } else if (a0 & bj) != 0 && (a0 & bi) == 0 {
+                        a0 |= bi;
+                        propagated = true;
+                    }
+                }
+
+                hard_best_len = u32::MAX;
+                soft_best_len = u32::MAX;
+                let mut i = 0;
+                while i < act_len {
+                    let cl = clauses[i];
+                    if ((cl.pos & a1) | (cl.neg & a0)) != 0 {
+                        act_len -= 1;
+                        clauses.swap(i, act_len);
+                        continue;
+                    }
+                    let rem_pos = cl.pos & !a0;
+                    let rem_neg = cl.neg & !a1;
+                    let rem = rem_pos | rem_neg;
+                    if rem == 0 {
+                        let ti = cl.ti as usize;
+                        uncov.set(ti);
+                        uncov_cnt += 1;
+                        if uncov_cnt > budget {
+                            return;
+                        }
+                        let mut disj = true;
+                        for k in 0..n_ind {
+                            if cm.cand_mask[ti].intersects(&cm.cand_mask[indep[k] as usize]) {
+                                disj = false;
+                                break;
+                            }
+                        }
+                        if disj {
+                            if n_ind >= d_rem {
+                                return;
+                            }
+                            indep[n_ind] = cl.ti;
+                            n_ind += 1;
+                            if n_ind == d_rem {
+                                propagated = true;
+                            }
+                        }
+                        act_len -= 1;
+                        clauses.swap(i, act_len);
+                        continue;
+                    }
+                    if n_ind == d_rem {
+                        let ti = cl.ti as usize;
+                        let mut disj = true;
+                        for k in 0..n_ind {
+                            if cm.cand_mask[ti].intersects(&cm.cand_mask[indep[k] as usize]) {
+                                disj = false;
+                                break;
+                            }
+                        }
+                        if disj {
+                            if (rem & (rem - 1)) == 0 {
+                                if rem_pos != 0 {
+                                    a1 |= rem_pos;
+                                } else {
+                                    a0 |= rem_neg;
+                                }
+                                act_len -= 1;
+                                clauses.swap(i, act_len);
+                                propagated = true;
+                                continue;
+                            }
+                            let cnt = rem.count_ones();
+                            if cnt < hard_best_len {
+                                hard_best_len = cnt;
+                                hard_pick_var = rem.trailing_zeros();
+                            }
+                            i += 1;
+                            continue;
+                        }
+                    }
+                    if hard_best_len == u32::MAX {
+                        let cnt = rem.count_ones();
+                        if cnt < soft_best_len {
+                            soft_best_len = cnt;
+                            soft_pick_var = rem.trailing_zeros();
+                            soft_prefer_one = ((rem_pos >> soft_pick_var) & 1) != 0;
+                        }
+                    }
+                    i += 1;
+                }
+                if !propagated {
+                    break;
+                }
+            }
+
+            let unassigned = all_vars & !(a0 | a1);
+            if unassigned == 0 {
+                let mut z = [0u32; MAX_N];
+                for i in 0..len {
+                    let v = if (a1 >> i) & 1 != 0 {
+                        parent[i] + m
+                    } else {
+                        parent[i]
+                    };
+                    z[i] = if v <= m { v } else { m2 - v };
+                }
+                sort_small_u32(&mut z[..len]);
+                if ctx.wshift.closes(ctx.n, e_next, &z[..len], d_rem) {
+                    scratch.local_closed_wshift += 1;
+                    return;
+                }
+                if uncov.is_zero() {
+                    if is_all_even(&z[..len]) {
+                        for r in cm.odd_cands_mask.iter_ones() {
+                            z[len] = r as u32;
+                            if ctx.wshift.closes(ctx.n, e_next, &z[..len + 1], d_rem - 1) {
+                                scratch.local_closed_wshift += 1;
+                                continue;
+                            }
+                            completed_next.insert(canon_vec_fast(
+                                &z[..len + 1],
+                                ctx.q,
+                                e_next,
+                                &ctx.inv_tbl,
+                            ));
+                        }
+                    } else {
+                        completed_next.insert(canon_vec_fast(
+                            &z[..len],
+                            ctx.q,
+                            e_next,
+                            &ctx.inv_tbl,
+                        ));
+                    }
+                    return;
+                }
+                let child = SmallVec::from_slice(&z[..len]);
+                let init_cov = cm.all_t.and_not(&uncov);
+                let mut forb_bits = [0u64; 8];
+                let mut added_r = [0u16; MAX_N];
+                ctx.complete_at_level_fast(
+                    e_next,
+                    child,
+                    init_cov,
+                    uncov,
+                    &mut added_r,
+                    0,
+                    Mask256::zero(),
+                    Mask256::zero(),
+                    &mut forb_bits,
+                    cm,
+                    completed_next,
+                    scratch,
+                );
+                return;
+            }
+
+            let (pick_var, prefer_one) = if hard_best_len != u32::MAX {
+                (hard_pick_var, false)
+            } else if soft_best_len != u32::MAX {
+                (soft_pick_var, soft_prefer_one)
+            } else {
+                (unassigned.trailing_zeros(), false)
+            };
+            let bit = 1u32 << pick_var;
+            if prefer_one {
+                dfs_dge2(
+                    ctx, len, d_rem, budget, e_next, m, m2, parent, cm, sym_clauses, clauses,
+                    act_len, all_vars, a0, a1 | bit, uncov, uncov_cnt, indep, n_ind,
+                    ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                    completed_next, scratch,
+                );
+                if !ctx.stop.load(Ordering::Relaxed) {
+                    dfs_dge2(
+                        ctx, len, d_rem, budget, e_next, m, m2, parent, cm, sym_clauses, clauses,
+                        act_len, all_vars, a0 | bit, a1, uncov, uncov_cnt, indep, n_ind,
+                        ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                        completed_next, scratch,
+                    );
+                }
+            } else {
+                dfs_dge2(
+                    ctx, len, d_rem, budget, e_next, m, m2, parent, cm, sym_clauses, clauses,
+                    act_len, all_vars, a0 | bit, a1, uncov, uncov_cnt, indep, n_ind,
+                    ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                    completed_next, scratch,
+                );
+                if !ctx.stop.load(Ordering::Relaxed) {
+                    dfs_dge2(
+                        ctx, len, d_rem, budget, e_next, m, m2, parent, cm, sym_clauses, clauses,
+                        act_len, all_vars, a0, a1 | bit, uncov, uncov_cnt, indep, n_ind,
+                        ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                        completed_next, scratch,
+                    );
+                }
+            }
+        }
+
+        dfs_dge2(
+            self,
+            len,
+            d_rem,
+            budget,
+            e_next,
+            m,
+            m2,
+            parent,
+            cm,
+            &sym_clauses[..n_sym],
+            &mut clauses[..c_len],
+            c_len,
+            all_vars,
+            a0,
+            a1,
+            init_uncov,
+            init_uncov_cnt,
+            init_indep,
+            init_n_ind,
+            ws_active,
+            ws_d,
+            ws_cost_e,
+            ws_base_bad,
+            ws_keep_pos,
+            ws_keep_neg,
+            completed_next,
+            scratch,
+        );
+    }
+
     /// Collect all canonical minimal completions of a partial tuple `w` (`len < n`) at level `e`
     /// that cover all odd times mod `M = q << e`, deduplicating them in `completed_at_e` BEFORE
     /// lifting to `e + 1`.
@@ -3201,7 +4376,7 @@ impl TreeContext {
         e: usize,
         w: SmallVec,
         forbidden: &mut Vec<u32>,
-        completed_at_e: &mut HashSet<SmallVec>,
+        completed_at_e: &mut FastHashSet<SmallVec>,
         scratch: &mut LiftScratch,
     ) {
         if self.check_timeout(scratch) {
@@ -3355,7 +4530,7 @@ impl TreeContext {
             return;
         }
         // Compact sharded per-level dedup for Band-2+ partial orbits at e = 1..=3
-        if !self.band1 {
+        if !self.band1 && !(e == 1 && self.dedup_skip_e1.load(Ordering::Relaxed)) {
             if let Some(ref dedup) = self.level_dedup[e] {
                 if !dedup.try_insert(w) {
                     return;
@@ -3379,41 +4554,28 @@ impl TreeContext {
         }
 
         // Lift partial tuple from M to 2M, then complete & deduplicate all resulting orbits at e+1!
-        let mut lifted = Vec::new();
-        let budget = d_rem * self.max_odd_cov[e + 1];
-        lift_partial_mod_2m(
-            self.n,
-            self.q,
-            e,
-            w.as_slice(),
-            budget,
-            &self.inv_tbl,
-            scratch,
-            &mut lifted,
-        );
-
-        let mut completed_next: HashSet<SmallVec> = HashSet::new();
+        let mut completed_next: FastHashSet<SmallVec> = FastHashSet::default();
         if let Some(ref cm) = self.complete_masks[e + 1] {
-            for child in lifted {
-                if self.stop.load(Ordering::Relaxed) {
-                    return;
-                }
-                let mut init_cov = Mask256::zero();
-                for &v in child.as_slice() {
-                    init_cov = init_cov.union(&cm.cov[v as usize]);
-                }
-                let mut forb_bits = [0u64; 8];
-                self.complete_at_level_fast(
-                    e + 1,
-                    child,
-                    init_cov,
-                    &mut forb_bits,
-                    cm,
-                    &mut completed_next,
-                    scratch,
-                );
-            }
+            self.lift_and_complete_partial_fast(
+                e,
+                w.as_slice(),
+                cm,
+                &mut completed_next,
+                scratch,
+            );
         } else {
+            let mut lifted = Vec::new();
+            let budget = d_rem * self.max_odd_cov[e + 1];
+            lift_partial_mod_2m(
+                self.n,
+                self.q,
+                e,
+                w.as_slice(),
+                budget,
+                &self.inv_tbl,
+                scratch,
+                &mut lifted,
+            );
             let mut forb = Vec::new();
             for child in lifted {
                 if self.stop.load(Ordering::Relaxed) {
@@ -3444,6 +4606,27 @@ impl TreeContext {
 // Top-level Solve Driver
 // ============================================================================
 
+/// Controls whether Band-2 (`q > 2N`) work items are sharded at level `q` (`Level1`),
+/// expanded one dyadic step to deduplicated canonical `G_{2q}` orbits (`Level2`), or
+/// expanded automatically whenever the level-`q` cover count is small (`<= 256`, `Auto`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SplitLevel {
+    Auto,
+    Level1,
+    Level2,
+}
+
+fn parse_split_level(s: &str) -> SplitLevel {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "auto" => SplitLevel::Auto,
+        "1" | "q" => SplitLevel::Level1,
+        "2" | "2q" => SplitLevel::Level2,
+        other => panic!("invalid --split-level '{other}' (expected 1, 2, or auto)"),
+    }
+}
+
+const AUTO_SPLIT_2Q_ROOT_THRESHOLD: usize = 256;
+
 struct SolveReport {
     n: usize,
     q: u32,
@@ -3467,7 +4650,7 @@ struct SolveReport {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn solve_tree_pure_full(
+fn solve_tree_pure_full_ex(
     n: usize,
     q: u32,
     threads: usize,
@@ -3475,6 +4658,8 @@ fn solve_tree_pure_full(
     max_e_opt: Option<usize>,
     q0_opt: Option<u32>,
     shard: (usize, usize),
+    use_wgain: bool,
+    split_level: SplitLevel,
 ) -> SolveReport {
     let t0 = Instant::now();
     let q0 = q0_opt.unwrap_or_else(|| default_q0_for_prime(n as u32, q));
@@ -3515,7 +4700,7 @@ fn solve_tree_pure_full(
         }
         let orbits = Arc::new(shard_orbits);
         let next_idx = Arc::new(AtomicUsize::new(0));
-        let num_workers = threads.min(shard_len.max(1));
+        let num_workers = if shard_len == 0 { 0 } else { threads };
         let pool = Arc::new(WorkPool::new(num_workers));
 
         std::thread::scope(|s| {
@@ -3547,68 +4732,351 @@ fn solve_tree_pure_full(
         });
         (horn.horn_words_nonempty, shard_len, l1_hash, shard_len, total_items)
     } else {
-        match enumerate_minimal_covers(n, q, &ctx.inv_tbl, &ctx.stop, ctx.deadline) {
+        match enumerate_minimal_covers(n, q, &ctx.inv_tbl, use_wgain, &ctx.stop, ctx.deadline) {
             Ok(all_covers) => {
-                let total_items = all_covers.len();
-                let shard_covers: Vec<SmallVec> = if shard_total <= 1 {
-                    all_covers
-                } else {
-                    all_covers
-                        .into_iter()
-                        .enumerate()
-                        .filter_map(|(idx, c)| if idx % shard_total == shard_idx { Some(c) } else { None })
-                        .collect()
-                };
-                let shard_len = shard_covers.len();
-                if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
-                    eprintln!("SHARD {shard_idx}/{shard_total}: {shard_len} of {total_items} work items");
-                }
-                let mut l1_hash = 0u128;
-                for c in &shard_covers {
-                    l1_hash = l1_hash.wrapping_add(l1_tuple_hash128(q, c.as_slice()));
-                }
-                let covers = Arc::new(shard_covers);
-                let next_idx = Arc::new(AtomicUsize::new(0));
-                let num_workers = threads.min(shard_len.max(1));
-                let pool = Arc::new(WorkPool::new(num_workers));
-                std::thread::scope(|s| {
-                    for _ in 0..num_workers {
-                        let ctx = Arc::clone(&ctx);
-                        let covers = Arc::clone(&covers);
-                        let next_idx = Arc::clone(&next_idx);
-                        let pool = Arc::clone(&pool);
-                        s.spawn(move || {
-                            let mut scratch = LiftScratch::new(max_m, max_e);
-                            loop {
-                                if ctx.stop.load(Ordering::Relaxed) {
-                                    break;
-                                }
-                                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
-                                if idx < covers.len() {
-                                    // Process from largest s (s = n) down so fast full covers run first
-                                    let c = covers[covers.len() - 1 - idx];
-                                    if c.len as usize == n {
-                                        ctx.explore_full(0, c, &mut scratch, &pool);
-                                    } else {
-                                        ctx.explore_partial(0, c, &mut scratch, &pool);
+                let expand_2q = max_e >= 1
+                    && match split_level {
+                        SplitLevel::Level1 => false,
+                        SplitLevel::Level2 => true,
+                        SplitLevel::Auto => {
+                            all_covers.len() <= AUTO_SPLIT_2Q_ROOT_THRESHOLD
+                                && ctx.complete_masks[1].is_some()
+                        }
+                    };
+
+                if expand_2q {
+                    // Record any level-0 (e = 0) tight closures (L = 1 or C.2) on shard 0 and
+                    // expand remaining level-q canonical covers one dyadic step (q -> 2q) in
+                    // parallel, deduplicating globally under G_{2q} before applying --shard i/N.
+                    let mut expand_roots: Vec<SmallVec> = Vec::with_capacity(all_covers.len());
+                    for c in all_covers {
+                        if c.len as usize == n && !ctx.tight_keys[0].is_empty() {
+                            let h = two_adic_hist(c.as_slice(), 0);
+                            if ctx.tight_hists[0].contains(&h) && ctx.tight_keys[0].contains(&c) {
+                                if shard_idx == 0 {
+                                    ctx.closed_tight.fetch_add(1, Ordering::Relaxed);
+                                    let mut th = ctx.tight_hits.lock().unwrap();
+                                    if !th.contains(&(0, c)) {
+                                        th.push((0, c));
                                     }
-                                    continue;
                                 }
-                                if let Some(task) = pool.pop_or_wait(&ctx.stop, ctx.deadline) {
-                                    if task.is_full {
-                                        ctx.explore_full(task.e as usize, task.w, &mut scratch, &pool);
-                                    } else {
-                                        ctx.explore_partial(task.e as usize, task.w, &mut scratch, &pool);
-                                    }
-                                } else {
-                                    break;
-                                }
+                                continue;
                             }
-                            scratch.flush_to(&ctx);
-                        });
+                        }
+                        expand_roots.push(c);
                     }
-                });
-                (0u64, shard_len, l1_hash, shard_len, total_items)
+                    if shard_idx == 0 {
+                        ctx.level_orbits[0]
+                            .fetch_add(expand_roots.len() as u64, Ordering::Relaxed);
+                    }
+
+                    let exp_threads = threads.min(expand_roots.len().max(1));
+                    let next_r = AtomicUsize::new(0);
+                    const EXP_BUCKETS: usize = 64;
+                    let bucket_sets: Vec<Mutex<FastHashSet<SmallVec>>> = (0..EXP_BUCKETS)
+                        .map(|_| Mutex::new(FastHashSet::default()))
+                        .collect();
+                    let do_e1_lookahead = max_e >= 2 && ctx.tight_keys[1].is_empty();
+
+                    std::thread::scope(|s| {
+                        for _ in 0..exp_threads {
+                            let ctx = Arc::clone(&ctx);
+                            let expand_roots = &expand_roots;
+                            let next_r = &next_r;
+                            let bucket_sets = &bucket_sets;
+                            s.spawn(move || {
+                                let mut scratch = LiftScratch::new(max_m, max_e);
+                                let mut local_2q: FastHashSet<SmallVec> = FastHashSet::default();
+                                let mut children: Vec<SmallVec> = Vec::new();
+                                let mut flush_bufs: Vec<Vec<SmallVec>> =
+                                    (0..EXP_BUCKETS).map(|_| Vec::new()).collect();
+                                loop {
+                                    if ctx.stop.load(Ordering::Relaxed) {
+                                        break;
+                                    }
+                                    let idx = next_r.fetch_add(1, Ordering::Relaxed);
+                                    if idx >= expand_roots.len() {
+                                        break;
+                                    }
+                                    local_2q.clear();
+                                    let c = expand_roots[idx];
+                                    if c.len as usize == n {
+                                        lift_full_mod_2m(
+                                            n,
+                                            q,
+                                            0,
+                                            c.as_slice(),
+                                            true,
+                                            &ctx.inv_tbl,
+                                            ctx.lift_masks[0].as_ref(),
+                                            &mut scratch,
+                                            &mut children,
+                                        );
+                                        for &ch in &children {
+                                            if is_all_even(ch.as_slice()) {
+                                                scratch.local_closed_div += 1;
+                                                continue;
+                                            }
+                                            if ctx.wshift.closes(n, 1, ch.as_slice(), 0) {
+                                                scratch.local_closed_wshift += 1;
+                                                continue;
+                                            }
+                                            if do_e1_lookahead
+                                                && !ctx.has_any_full_lift_mod_2m(1, ch.as_slice())
+                                            {
+                                                continue;
+                                            }
+                                            local_2q.insert(ch);
+                                        }
+                                    } else if let Some(ref cm) = ctx.complete_masks[1] {
+                                        ctx.lift_and_complete_partial_fast(
+                                            0,
+                                            c.as_slice(),
+                                            cm,
+                                            &mut local_2q,
+                                            &mut scratch,
+                                        );
+                                    } else {
+                                        let mut lifted = Vec::new();
+                                        let budget = (n - c.len as usize) * ctx.max_odd_cov[1];
+                                        lift_partial_mod_2m(
+                                            n,
+                                            q,
+                                            0,
+                                            c.as_slice(),
+                                            budget,
+                                            &ctx.inv_tbl,
+                                            &mut scratch,
+                                            &mut lifted,
+                                        );
+                                        let mut forb = Vec::new();
+                                        for child in lifted {
+                                            if ctx.stop.load(Ordering::Relaxed) {
+                                                break;
+                                            }
+                                            forb.clear();
+                                            ctx.complete_at_level(
+                                                1,
+                                                child,
+                                                &mut forb,
+                                                &mut local_2q,
+                                                &mut scratch,
+                                            );
+                                        }
+                                    }
+                                    // Flush per-cover 2q orbits into 64 hash buckets in parallel
+                                    for o in local_2q.drain() {
+                                        let b = ShardedOrbitDedup::shard_idx(&o) & (EXP_BUCKETS - 1);
+                                        flush_bufs[b].push(o);
+                                    }
+                                    for b in 0..EXP_BUCKETS {
+                                        if !flush_bufs[b].is_empty() {
+                                            let mut g = bucket_sets[b].lock().unwrap();
+                                            g.extend(flush_bufs[b].drain(..));
+                                        }
+                                    }
+                                }
+                                scratch.flush_to(&ctx);
+                            });
+                        }
+                    });
+
+                    if ctx.stop.load(Ordering::Relaxed) {
+                        (0u64, 0, 0u128, 0, 0)
+                    } else {
+                        // Extract exact total_items & deterministic hash-partitioned shard_orbits
+                        // in parallel across the 64 buckets (zero single-threaded merge or full sort!).
+                        let next_b = AtomicUsize::new(0);
+                        let total_items_atom = AtomicUsize::new(0);
+                        let shard_chunks: Mutex<Vec<Vec<SmallVec>>> =
+                            Mutex::new(Vec::with_capacity(threads));
+                        std::thread::scope(|s| {
+                            for _ in 0..threads.min(EXP_BUCKETS) {
+                                let next_b = &next_b;
+                                let bucket_sets = &bucket_sets;
+                                let total_items_atom = &total_items_atom;
+                                let shard_chunks = &shard_chunks;
+                                s.spawn(move || {
+                                    let mut local_kept: Vec<SmallVec> = Vec::new();
+                                    let mut local_cnt = 0usize;
+                                    loop {
+                                        let b = next_b.fetch_add(1, Ordering::Relaxed);
+                                        if b >= EXP_BUCKETS {
+                                            break;
+                                        }
+                                        let set = std::mem::take(&mut *bucket_sets[b].lock().unwrap());
+                                        local_cnt += set.len();
+                                        if shard_total <= 1 {
+                                            local_kept.extend(set.into_iter());
+                                        } else {
+                                            for o in set {
+                                                let h = l1_tuple_hash128(q, o.as_slice());
+                                                if (h as usize) % shard_total == shard_idx {
+                                                    local_kept.push(o);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    total_items_atom.fetch_add(local_cnt, Ordering::Relaxed);
+                                    shard_chunks.lock().unwrap().push(local_kept);
+                                });
+                            }
+                        });
+                        let total_items = total_items_atom.load(Ordering::Relaxed);
+                        let mut shard_orbits: Vec<SmallVec> = Vec::new();
+                        for mut ch in shard_chunks.into_inner().unwrap() {
+                            shard_orbits.append(&mut ch);
+                        }
+                        // Sort kept shard by length (largest s first when popped from back)
+                        shard_orbits.sort_unstable_by(|a, b| {
+                            a.len.cmp(&b.len).then_with(|| a.as_slice().cmp(b.as_slice()))
+                        });
+                        let shard_len = shard_orbits.len();
+                        if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
+                            eprintln!(
+                                "SHARD {shard_idx}/{shard_total}: {shard_len} of {total_items} work items"
+                            );
+                        }
+                        let mut l1_hash = 0u128;
+                        for o in &shard_orbits {
+                            l1_hash = l1_hash.wrapping_add(l1_tuple_hash128(q, o.as_slice()));
+                        }
+
+                        // `orbits_2q` is already globally deduplicated under G_{2q}.
+                        ctx.dedup_skip_e1.store(true, Ordering::Relaxed);
+                        let orbits = Arc::new(shard_orbits);
+                        let next_idx = Arc::new(AtomicUsize::new(0));
+                        let num_workers = if shard_len == 0 { 0 } else { threads };
+                        let pool = Arc::new(WorkPool::new(num_workers));
+                        std::thread::scope(|s| {
+                            for _ in 0..num_workers {
+                                let ctx = Arc::clone(&ctx);
+                                let orbits = Arc::clone(&orbits);
+                                let next_idx = Arc::clone(&next_idx);
+                                let pool = Arc::clone(&pool);
+                                s.spawn(move || {
+                                    let mut scratch = LiftScratch::new(max_m, max_e);
+                                    loop {
+                                        if ctx.stop.load(Ordering::Relaxed) {
+                                            break;
+                                        }
+                                        let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                                        if idx < orbits.len() {
+                                            let o = orbits[orbits.len() - 1 - idx];
+                                            if o.len as usize == n {
+                                                ctx.explore_full(1, o, &mut scratch, &pool);
+                                            } else {
+                                                ctx.explore_partial(1, o, &mut scratch, &pool);
+                                            }
+                                            continue;
+                                        }
+                                        if let Some(task) = pool.pop_or_wait(&ctx.stop, ctx.deadline)
+                                        {
+                                            if task.is_full {
+                                                ctx.explore_full(
+                                                    task.e as usize,
+                                                    task.w,
+                                                    &mut scratch,
+                                                    &pool,
+                                                );
+                                            } else {
+                                                ctx.explore_partial(
+                                                    task.e as usize,
+                                                    task.w,
+                                                    &mut scratch,
+                                                    &pool,
+                                                );
+                                            }
+                                        } else {
+                                            break;
+                                        }
+                                    }
+                                    scratch.flush_to(&ctx);
+                                });
+                            }
+                        });
+                        (0u64, shard_len, l1_hash, shard_len, total_items)
+                    }
+                } else {
+                    let total_items = all_covers.len();
+                    let shard_covers: Vec<SmallVec> = if shard_total <= 1 {
+                        all_covers
+                    } else {
+                        all_covers
+                            .into_iter()
+                            .enumerate()
+                            .filter_map(|(idx, c)| {
+                                if idx % shard_total == shard_idx {
+                                    Some(c)
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect()
+                    };
+                    let shard_len = shard_covers.len();
+                    if std::env::var("LR_SHARD_INFO").is_ok() || shard_total > 1 {
+                        eprintln!(
+                            "SHARD {shard_idx}/{shard_total}: {shard_len} of {total_items} work items"
+                        );
+                    }
+                    let mut l1_hash = 0u128;
+                    for c in &shard_covers {
+                        l1_hash = l1_hash.wrapping_add(l1_tuple_hash128(q, c.as_slice()));
+                    }
+                    let covers = Arc::new(shard_covers);
+                    let next_idx = Arc::new(AtomicUsize::new(0));
+                    let num_workers = if shard_len == 0 { 0 } else { threads };
+                    let pool = Arc::new(WorkPool::new(num_workers));
+                    std::thread::scope(|s| {
+                        for _ in 0..num_workers {
+                            let ctx = Arc::clone(&ctx);
+                            let covers = Arc::clone(&covers);
+                            let next_idx = Arc::clone(&next_idx);
+                            let pool = Arc::clone(&pool);
+                            s.spawn(move || {
+                                let mut scratch = LiftScratch::new(max_m, max_e);
+                                loop {
+                                    if ctx.stop.load(Ordering::Relaxed) {
+                                        break;
+                                    }
+                                    let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                                    if idx < covers.len() {
+                                        // Process from largest s (s = n) down so fast full covers run first
+                                        let c = covers[covers.len() - 1 - idx];
+                                        if c.len as usize == n {
+                                            ctx.explore_full(0, c, &mut scratch, &pool);
+                                        } else {
+                                            ctx.explore_partial(0, c, &mut scratch, &pool);
+                                        }
+                                        continue;
+                                    }
+                                    if let Some(task) = pool.pop_or_wait(&ctx.stop, ctx.deadline) {
+                                        if task.is_full {
+                                            ctx.explore_full(
+                                                task.e as usize,
+                                                task.w,
+                                                &mut scratch,
+                                                &pool,
+                                            );
+                                        } else {
+                                            ctx.explore_partial(
+                                                task.e as usize,
+                                                task.w,
+                                                &mut scratch,
+                                                &pool,
+                                            );
+                                        }
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                scratch.flush_to(&ctx);
+                            });
+                        }
+                    });
+                    (0u64, shard_len, l1_hash, shard_len, total_items)
+                }
             }
             Err(()) => (0u64, 0, 0u128, 0, 0),
         }
@@ -3657,6 +5125,30 @@ fn solve_tree_pure_full(
         tight_hits,
         survivors,
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn solve_tree_pure_full(
+    n: usize,
+    q: u32,
+    threads: usize,
+    timeout_ms: u64,
+    max_e_opt: Option<usize>,
+    q0_opt: Option<u32>,
+    shard: (usize, usize),
+) -> SolveReport {
+    solve_tree_pure_full_ex(
+        n,
+        q,
+        threads,
+        timeout_ms,
+        max_e_opt,
+        q0_opt,
+        shard,
+        true,
+        SplitLevel::Auto,
+    )
 }
 
 #[cfg(test)]
@@ -3905,7 +5397,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--c2-only] [--no-wgain] [--trace]",
+            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--split-level 1|2|auto] [--c2-only] [--no-wgain] [--trace]",
             args[0]
         );
         std::process::exit(2);
@@ -3923,6 +5415,11 @@ fn main() {
         .ok()
         .map(|s| parse_shard_spec(&s))
         .unwrap_or((0, 1));
+    let mut split_level: SplitLevel = std::env::var("LR_SPLIT_LEVEL")
+        .ok()
+        .map(|s| parse_split_level(&s))
+        .unwrap_or(SplitLevel::Auto);
+    let mut use_wgain = true;
     let mut c2_only = false;
     let mut trace = false;
 
@@ -3949,11 +5446,15 @@ fn main() {
                 i += 1;
                 shard = parse_shard_spec(&args[i]);
             }
+            "--split-level" => {
+                i += 1;
+                split_level = parse_split_level(&args[i]);
+            }
             "--c2-only" => {
                 c2_only = true;
             }
             "--no-wgain" => {
-                // Accepted for uniform --ref-cpu CLI parity across engines
+                use_wgain = false;
             }
             "--trace" => {
                 trace = true;
@@ -3969,7 +5470,17 @@ fn main() {
     let rep = if c2_only {
         solve_c2_only(n, q, timeout_ms, max_e, q0)
     } else {
-        solve_tree_pure_full(n, q, threads, timeout_ms, max_e, q0, shard)
+        solve_tree_pure_full_ex(
+            n,
+            q,
+            threads,
+            timeout_ms,
+            max_e,
+            q0,
+            shard,
+            use_wgain,
+            split_level,
+        )
     };
 
     if trace {
@@ -4064,15 +5575,40 @@ mod tests {
 
     #[test]
     fn test_band2_o4_o5_wgain_exact_l1_hash() {
-        // Verify O4/O5 + (B)/(E) wgain cover enumeration matches exact baseline l1_covers & l1_hash
+        // Verify O4/O5 + (B)/(E) wgain cover enumeration matches exact baseline l1_covers & l1_hash,
+        // and verify by brute-force over all u in (Z/53Z)^x that all 60 covers are pairwise
+        // G_53-inequivalent canonical orbits.
         let inv_tbl = InvTables::new(53, 1);
         let stop = AtomicBool::new(false);
         let deadline = Instant::now() + Duration::from_secs(10);
-        let covers = enumerate_minimal_covers(18, 53, &inv_tbl, &stop, deadline).unwrap();
+        let covers = enumerate_minimal_covers(18, 53, &inv_tbl, true, &stop, deadline).unwrap();
+        let covers_ref =
+            enumerate_minimal_covers(18, 53, &inv_tbl, false, &stop, deadline).unwrap();
+        assert_eq!(covers, covers_ref);
         assert_eq!(covers.len(), 60);
         let mut h = 0u128;
+        let mut seen_orbit: HashSet<SmallVec> = HashSet::new();
         for c in &covers {
             h = h.wrapping_add(l1_tuple_hash128(53, c.as_slice()));
+            // Brute-force canonical rep over all u in 1..53
+            let mut best = [u32::MAX; MAX_N];
+            let len = c.len as usize;
+            let mut buf = [0u32; MAX_N];
+            for u in 1..53u32 {
+                for (i, &x) in c.as_slice().iter().enumerate() {
+                    buf[i] = fold_mod((u as u64) * (x as u64), 53);
+                }
+                sort_small_u32(&mut buf[..len]);
+                if buf[..len] < best[..len] {
+                    best[..len].copy_from_slice(&buf[..len]);
+                }
+            }
+            let brute = SmallVec::from_slice(&best[..len]);
+            assert_eq!(*c, brute, "canon_vec_fast mismatch vs brute-force G_53");
+            assert!(
+                seen_orbit.insert(brute),
+                "duplicate G_53 orbit found among 60 covers"
+            );
         }
         assert_eq!(h, 0x832a_627d_f1dd_90e6_ea0f_3aef_a1ab_dddau128);
     }
@@ -4286,6 +5822,44 @@ mod tests {
             assert_eq!(sum_l1, full.l1_roots);
             assert_eq!(sum_hash, full.l1_hash);
             assert_eq!(any_tight, full.verdict == "TIGHT");
+        }
+    }
+
+    #[test]
+    fn test_band2_split_level_parity_and_no_wgain() {
+        // Verify exact verdict/tightness parity between split-level 1, split-level 2 (auto),
+        // and 1T --no-wgain, plus exact additive l1_hash across 4 shards on Band-2 primes.
+        for &(n, q, max_e) in &[(6usize, 17u32, 6usize), (6, 23, 6), (6, 29, 6), (14, 59, 7)] {
+            let q0 = Some(default_q0_for_prime(n as u32, q));
+            let r_l1 = solve_tree_pure_full_ex(n, q, 4, 15_000, Some(max_e), q0, (0, 1), true, SplitLevel::Level1);
+            let r_l2 = solve_tree_pure_full_ex(n, q, 4, 15_000, Some(max_e), q0, (0, 1), true, SplitLevel::Level2);
+            let r_nw = solve_tree_pure_full_ex(n, q, 1, 15_000, Some(max_e), q0, (0, 1), false, SplitLevel::Level2);
+
+            assert!(r_l1.verdict == "EMPTY" || r_l1.verdict == "TIGHT");
+            assert_eq!(r_l1.verdict, r_l2.verdict, "n={n} q={q} split-level verdict mismatch");
+            assert_eq!(r_l1.closed_tight, r_l2.closed_tight);
+            assert_eq!(r_l1.survivors, 0);
+            assert_eq!(r_l2.survivors, 0);
+            assert_eq!(r_l2.verdict, r_nw.verdict);
+            assert_eq!(r_l2.total_work_items, r_nw.total_work_items);
+            assert_eq!(r_l2.l1_hash, r_nw.l1_hash);
+
+            let mut sum_items = 0usize;
+            let mut sum_hash = 0u128;
+            let mut any_tight = false;
+            for si in 0..4 {
+                let sh = solve_tree_pure_full_ex(n, q, 2, 15_000, Some(max_e), q0, (si, 4), true, SplitLevel::Level2);
+                assert_eq!(sh.total_work_items, r_l2.total_work_items);
+                assert_eq!(sh.survivors, 0);
+                if sh.verdict == "TIGHT" {
+                    any_tight = true;
+                }
+                sum_items += sh.work_items;
+                sum_hash = sum_hash.wrapping_add(sh.l1_hash);
+            }
+            assert_eq!(sum_items, r_l2.total_work_items);
+            assert_eq!(sum_hash, r_l2.l1_hash);
+            assert_eq!(any_tight, r_l2.verdict == "TIGHT");
         }
     }
 }
