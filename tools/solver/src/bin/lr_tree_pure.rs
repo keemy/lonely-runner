@@ -992,6 +992,8 @@ fn is_all_even(w: &[u32]) -> bool {
 struct WShiftTable {
     cost: [[u32; 11]; 11],
     max_cost: [u32; 11],
+    /// `max_cost_from[a][min_b]` = `max_{min_b <= t < a} cost[a][t]` (0 if `min_b >= a`).
+    max_cost_from: [[u32; 11]; 11],
 }
 
 impl WShiftTable {
@@ -999,6 +1001,7 @@ impl WShiftTable {
         let k = n + 1;
         let mut cost = [[0u32; 11]; 11];
         let mut max_cost = [0u32; 11];
+        let mut max_cost_from = [[0u32; 11]; 11];
         for a in 1..=10 {
             let d = 1u32 << a;
             let mut mc = 0u32;
@@ -1012,11 +1015,64 @@ impl WShiftTable {
                 }
             }
             max_cost[a] = mc;
+            let mut suf_max = 0u32;
+            for tz in (0..a).rev() {
+                if cost[a][tz] > suf_max {
+                    suf_max = cost[a][tz];
+                }
+                max_cost_from[a][tz] = suf_max;
+            }
         }
-        Self { cost, max_cost }
+        Self {
+            cost,
+            max_cost,
+            max_cost_from,
+        }
+    }
+
+    /// Exact coupled multi-divisor dyadic valuation search: returns `true` iff there exists a
+    /// nondecreasing capped 2-adic valuation tuple `(b_1 <= ... <= b_rem)` in `{min_b..=max_a}^rem`
+    /// such that `cur_bad[a] + sum_j cost[a][b_j] >= 2^a` simultaneously for all `2 <= a <= max_a`.
+    fn exists_valid_valuations(
+        &self,
+        max_a: usize,
+        rem: usize,
+        min_b: usize,
+        cur_bad: &[u32; 11],
+    ) -> bool {
+        let mut first_active = 0usize;
+        for a in 2..=max_a {
+            let d = 1u32 << a;
+            if cur_bad[a] < d {
+                if rem == 0 {
+                    return false;
+                }
+                if cur_bad[a] + (rem as u32) * self.max_cost_from[a][min_b] < d {
+                    return false;
+                }
+                if first_active == 0 {
+                    first_active = a;
+                }
+            }
+        }
+        if first_active == 0 {
+            return true;
+        }
+        for b in min_b..first_active {
+            let mut nxt = *cur_bad;
+            for a in (b + 1)..=max_a {
+                nxt[a] += self.cost[a][b];
+            }
+            if self.exists_valid_valuations(max_a, rem - 1, b, &nxt) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Division-free `closedLeaf d` (weighted shift `W`) + `divLeaf d` check for all `d = 2^a` (`1 <= a <= e`).
+    /// For `e >= 3` and `free_other >= 1`, performs exact coupled multi-divisor valuation checking
+    /// across all `d = 2^a` (`1 <= a <= e`) simultaneously (zero overhead on `e <= 2` or `free_other == 0`).
     #[inline(always)]
     fn closes(&self, n: usize, e: usize, w: &[u32], d_rem: usize) -> bool {
         if e == 0 {
@@ -1030,27 +1086,47 @@ impl WShiftTable {
         let need_odd = min_odd.saturating_sub(k_odd);
         let free_other = d_rem - need_odd;
         let max_a = e.min(10);
-        for a in 1..=max_a {
-            let d = 1u32 << a;
-            let mut bad =
-                (need_odd as u32) * self.cost[a][0] + (free_other as u32) * self.max_cost[a];
-            if bad >= d {
-                continue;
-            }
-            for &x in w {
-                let tz = (x.trailing_zeros() as usize).min(a);
-                if tz < a {
-                    bad += self.cost[a][tz];
-                    if bad >= d {
-                        break;
+        if max_a < 3 || free_other == 0 {
+            for a in 1..=max_a {
+                let d = 1u32 << a;
+                let mut bad =
+                    (need_odd as u32) * self.cost[a][0] + (free_other as u32) * self.max_cost[a];
+                if bad >= d {
+                    continue;
+                }
+                for &x in w {
+                    let tz = (x.trailing_zeros() as usize).min(a);
+                    if tz < a {
+                        bad += self.cost[a][tz];
+                        if bad >= d {
+                            break;
+                        }
                     }
                 }
+                if bad < d {
+                    return true;
+                }
             }
-            if bad < d {
-                return true;
+            return false;
+        }
+
+        let mut base_bad = [0u32; 11];
+        for &x in w {
+            let tz = (x.trailing_zeros() as usize).min(max_a);
+            for a in (tz + 1)..=max_a {
+                base_bad[a] += self.cost[a][tz];
             }
         }
-        false
+        let mut cur_bad = [0u32; 11];
+        for a in 2..=max_a {
+            let d = 1u32 << a;
+            let cb = base_bad[a] + (need_odd as u32) * self.cost[a][0];
+            if cb + (free_other as u32) * self.max_cost[a] < d {
+                return true;
+            }
+            cur_bad[a] = cb;
+        }
+        !self.exists_valid_valuations(max_a, free_other, 0, &cur_bad)
     }
 }
 
@@ -3814,16 +3890,20 @@ impl TreeContext {
                 if ok {
                     let need_odd1 = min_odd.saturating_sub(k_odd1);
                     let free_other1 = d_rem1 - need_odd1;
+                    let mut cur_bad = [0u32; 11];
                     for a in 1..=max_a {
                         let c_r = if tz < a { self.wshift.cost[a][tz] } else { 0 };
-                        let max_tot = bad_w[a]
-                            + c_r
-                            + (need_odd1 as u32) * self.wshift.cost[a][0]
-                            + (free_other1 as u32) * self.wshift.max_cost[a];
-                        if max_tot < (1u32 << a) {
+                        let cb = bad_w[a] + c_r + (need_odd1 as u32) * self.wshift.cost[a][0];
+                        if cb + (free_other1 as u32) * self.wshift.max_cost[a] < (1u32 << a) {
                             ok = false;
                             break;
                         }
+                        cur_bad[a] = cb;
+                    }
+                    if ok && max_a >= 3 && free_other1 >= 1 {
+                        ok = self
+                            .wshift
+                            .exists_valid_valuations(max_a, free_other1, 0, &cur_bad);
                     }
                 }
                 if ok {
@@ -6249,5 +6329,127 @@ mod tests {
             assert_eq!(sum_hash, r_l2.l1_hash);
             assert_eq!(any_tight, r_l2.verdict == "TIGHT");
         }
+    }
+
+    #[test]
+    fn test_coupled_wshift_soundness_and_partial_closure() {
+        // 1. Exhaustive brute-force equivalence check against all valuation tuples (b_1..b_{d_rem})
+        //    in {0..=e}^{d_rem} across multiple (n, e, d_rem) and valuation profiles.
+        fn brute_coupled_closes(ws: &WShiftTable, n: usize, e: usize, w: &[u32], d_rem: usize) -> bool {
+            if e == 0 {
+                return false;
+            }
+            let min_odd = if n >= 3 { 2 } else { 1 };
+            let k_odd = w.iter().filter(|&&x| (x & 1) == 1).count();
+            let mut base_bad = [0u32; 11];
+            for a in 1..=e {
+                for &x in w {
+                    let tz = (x.trailing_zeros() as usize).min(a);
+                    if tz < a {
+                        base_bad[a] += ws.cost[a][tz];
+                    }
+                }
+            }
+            let mut cur = [0usize; 4];
+            fn rec(
+                ws: &WShiftTable,
+                e: usize,
+                min_odd: usize,
+                k_odd: usize,
+                base_bad: &[u32; 11],
+                d_rem: usize,
+                idx: usize,
+                cur: &mut [usize; 4],
+            ) -> bool {
+                if idx == d_rem {
+                    let add_odd = cur[..d_rem].iter().filter(|&&b| b == 0).count();
+                    if k_odd + add_odd < min_odd {
+                        return false;
+                    }
+                    for a in 1..=e {
+                        let mut tot = base_bad[a];
+                        for &b in &cur[..d_rem] {
+                            if b < a {
+                                tot += ws.cost[a][b];
+                            }
+                        }
+                        if tot < (1u32 << a) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                for b in 0..=e {
+                    cur[idx] = b;
+                    if rec(ws, e, min_odd, k_odd, base_bad, d_rem, idx + 1, cur) {
+                        return true;
+                    }
+                }
+                false
+            }
+            !rec(ws, e, min_odd, k_odd, &base_bad, d_rem, 0, &mut cur)
+        }
+
+        let profiles: &[&[u32]] = &[
+            &[1, 3, 64, 128],
+            &[1, 2, 4, 32],
+            &[1, 15, 32, 64, 96],
+            &[2, 4, 8, 16],
+            &[1, 3, 5, 8, 16, 32],
+            &[1, 3, 4, 32, 64],
+            &[1, 2, 16, 32],
+        ];
+        for &n in &[2usize, 6, 14, 17, 18] {
+            let ws = WShiftTable::new(n as u32);
+            for e in 1..=5 {
+                for d_rem in 0..=3 {
+                    for &w in profiles {
+                        assert_eq!(
+                            ws.closes(n, e, w, d_rem),
+                            brute_coupled_closes(&ws, n, e, w, d_rem),
+                            "coupled WShift mismatch for n={n} e={e} d_rem={d_rem} w={w:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 2. Partial d_rem = 2 tuples from k=18 p=53 (len=15, n=17) and k=19 p=53 (len=16, n=18)
+        //    must close at e = 4 (while surviving e <= 3).
+        let ws17 = WShiftTable::new(17);
+        let k18_p53_e6_partial = [
+            1u32, 15, 64, 256, 384, 448, 576, 640, 704, 832, 960, 1024, 1088, 1536, 1600,
+        ];
+        assert!(!ws17.closes(17, 3, &k18_p53_e6_partial, 2));
+        assert!(ws17.closes(17, 4, &k18_p53_e6_partial, 2));
+        assert!(ws17.closes(17, 6, &k18_p53_e6_partial, 2));
+
+        let ws18 = WShiftTable::new(18);
+        let k19_p53_fam_a = [
+            1u32, 93, 128, 192, 256, 320, 448, 576, 704, 768, 896, 960, 1024, 1088, 1280, 1664,
+        ];
+        let k19_p53_fam_b = [
+            1u32, 32, 93, 192, 704, 736, 768, 800, 1024, 1088, 1120, 1248, 1280, 1376, 1440, 1568,
+        ];
+        for fam in [&k19_p53_fam_a, &k19_p53_fam_b] {
+            assert!(!ws18.closes(18, 3, fam, 2));
+            assert!(ws18.closes(18, 4, fam, 2));
+            assert!(ws18.closes(18, 6, fam, 2));
+        }
+
+        // 3. Partial d_rem = 3 tuple at k=19 (2 odds + 13 multiples of 32) closes at e = 5.
+        let k19_drem3 = [1u32, 93, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416];
+        assert!(!ws18.closes(18, 4, &k19_drem3, 3));
+        assert!(ws18.closes(18, 5, &k19_drem3, 3));
+
+        // 4. Genuine full-tuple (d_rem = 0) dyadic survivors on k=18 p=37/41 must NOT be closed.
+        let k18_p37_full = [
+            1u32, 3, 4, 13, 25, 28, 45, 59, 128, 320, 384, 512, 832, 896, 960, 1088, 1152,
+        ];
+        let k18_p41_full = [
+            1u32, 28, 128, 211, 269, 298, 312, 320, 384, 496, 512, 576, 896, 960, 1088, 1216, 1280,
+        ];
+        assert!(!ws17.closes(17, 6, &k18_p37_full, 0));
+        assert!(!ws17.closes(17, 6, &k18_p41_full, 0));
     }
 }
