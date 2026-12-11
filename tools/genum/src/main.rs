@@ -9,6 +9,7 @@ mod riesz;
 mod sha256;
 mod thmk;
 mod thmk_deg2;
+mod thmk_deg3;
 mod thmk_mout;
 
 use std::collections::BTreeMap;
@@ -154,7 +155,7 @@ fn refute_orbits_parallel<'a>(
                         Err(e) => Err(e),
                     }
                 } else if n >= 11 {
-                    match thmk_deg2::find_thmk_deg2_cert(n, r, a, &rep.sat.ker_basis)
+                    match thmk_deg3::find_thmk_deep_putinar_cert(n, r, a, &rep.sat.ker_basis)
                         .map(|(_, std_cert, obj)| (std_cert, obj))
                     {
                         Ok((cert, main_obj)) => Ok((
@@ -618,6 +619,14 @@ fn main() {
                 "MAXG_PRE={} MAXG_FINAL={} THMK_OK={} THMK_FAIL={}",
                 res.max_g_found, maxg_final, thmk_ok_cnt, thmk_fail_cnt
             );
+        }
+        "profiles" => {
+            let n: usize = args[2].parse().unwrap();
+            let r: usize = args[3].parse().unwrap();
+            let a: usize = args[4].parse().unwrap();
+            let g_min: u64 = args[5].parse().unwrap();
+            let profs = riesz::surviving_profiles(n, r, a, g_min);
+            println!("n={} ({},{}) gmin={}: {} profiles: {:?}", n, r, a, g_min, profs.len(), profs);
         }
         "crosscheck18" => {
             let mut threads = 12usize;
