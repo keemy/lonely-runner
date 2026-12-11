@@ -203,3 +203,29 @@ Measured fixed non-GPU Phase-1 overhead on `lr_hybrid.exe --gpu` is **`137–212
 | **`p ∈ [701..719]`** | `lr-solver` (`2,2` + `LR_Q0=p`, `nw12`) | `42 – 55 h` | **`512`** (`d = 3`) | `5 – 7 min` | `< 0.35%` |
 
 - **Ready `--shard-map` strings:** `hybrid --gpu` (`p ∈ [131..251]`): `--shard-map "0:4"`; `lr-solver` (`p ≥ 257`): `--shard-map "0:4,330:8,440:16,520:32,580:64,630:128,650:256,700:512"`.
+
+---
+
+## 5. Campaign B Deployed `lr-solver-fast.exe` (`4f59793`, `sm_120` / `sm_86` / Metal) Throughput & Track `G` 3-PC ETA Impact
+
+Full Campaign B closeout report: [`ideas/RESULTS_solver_speedup_1_5x.md`](../../ideas/RESULTS_solver_speedup_1_5x.md) (deployed atomically to `cafe-1` & `cafe-2` `sm_120` SHA-256 `17f24560...`, `office-1` `sm_86` SHA-256 `f477d5db...`; `72/72` CUDA unit tests PASS; live `8/8 PASS` bit-exact 128-bit `l1_hash` `--parity` on deployed `cafe-1`, `office-1`, and Metal).
+
+### 5.1 Deployed `4f59793` Steady-State Throughput (`--threads 19 --gpu-pct 95` CUDA / `--threads 6` Metal)
+
+| Kernel Width (`p` band) | **`cafe-1` / `cafe-2` (`sm_120`, RTX 5060 Ti)** | **`office-1` (`sm_86`, RTX 3070 Ti)** | **Apple M5 Max (Metal, `6T`)** | **`sm_86 / sm_120`** | **3-PC Cluster Mult (`sm_120`-eq)** |
+|---|---:|---:|---:|---:|---:|
+| **`nw12`** (`p ∈ [601..768]`) | **`17.7–20.3 M/s`** *(steady `19.75 M/s`, `24w/SM`, `0 B` spills)* | **`13.4–15.7 M/s`** *(steady `14.5 M/s`, `20w/SM`, `0 B` spills)* | **`10.5–11.2 M/s`** | `0.76×–0.82×` | **`~2.79×`** |
+| **`nw14`** (`p ∈ [769..896]`) | **`16.5–17.7 M/s`** *(`24w/SM`, `0 B` spills, `+24%` over pre-S2)* | **`13.6–15.2 M/s`** *(steady `14.8 M/s`, `20w/SM`, `unroll 4`)* | **`9.7–10.7 M/s`** | `0.81×–0.86×` | **`~2.84×`** |
+| **`nw16`** (`p ∈ [897..1024]`) | **`10.8–11.5 M/s`** *(`11.9–12.0 M/s` pure GPU, `20w/SM`, `0 B` spills)* | **`9.9–10.1 M/s`** *(`20w/SM`, `unroll 4`)* | **`7.6 M/s`** | `0.88×–0.92×` | **`~2.90×`** |
+| **8-Prime Track `G` Geomean vs `BUILTIN`** | **`3.578×`** *(`+16.3%` pure kernel over `rem=9`)* | **`5.856×`** *(`+16.6%` pure kernel over `rem=9`)* | **`2.192×`** | — | — |
+
+### 5.2 Updated `k = 18..21` Track `G` 3-PC Cluster ETA Impact (`cafe-1` + `cafe-2` + `office-1`, `@ 95%`)
+
+Strictly Track `G` (`k >= 13`) recalibrating Section 3C's Wave 11 `@ 95%` ETAs with deployed `4f59793` steady-state rates (`auto_gpu_rem=9` eliminating the `5.6×–36.3×` `k = 20..21` micro-batch cliff, plus `+14%–26%` steady-state `nw12`/`nw14`/`nw16` kernel speedups):
+
+| `k` (`n`) | Track `G` Regime (Wave 11 Suite) | Dominant `nw` Band | Pre-Campaign-B 3-PC `@ 95%` (Sec. 3C) | **Deployed `4f59793` Steady-State Boost** | **Updated 3-PC `@ 95%` ETA** |
+|---:|---|---|---:|---:|---:|
+| **18** (`17`) | `G_deg2` `safe_p211` (`77p [211..701]`) | `nw12` | `7.72d` | `~1.12×` (`+14%` `sm_120`, `+9%` `sm_86`) | **`~6.9d`** (`~2.7d` `hybrid_p131`) |
+| **19** (`18`) | `G_deg2` `p ≥ 211+[37]` (`90p [37..797]`) | `nw12`–`nw14` | `79.7d` | `~1.22×` (`rem=9` + `nw12/14` occ) | **`~65d`** (`~23d` `hybrid_p127`) |
+| **20** (`19`) | `G` `safe_p211` (`101p [211..859]`) | **`nw14`** | `4.68y` | **`~1.26×`** vs W11 model *(**`5.6×–20.7×`** vs pre-S1 live!)* | **`~3.7y`** (`~1.3y` `hybrid_p127`) |
+| **21** (`20`) | `G_deg2` `safe_p211` (`114p [211..983]`) | **`nw14`–`nw16`** | `32.1y` | **`~1.18×`** (`nw14/16`) *(**`11.1×–36.3×`** vs pre-S1 live!)* | **`~27.2y`** (`~10.7y` `hybrid_p127`, `nw14`-dom.) |
