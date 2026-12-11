@@ -93,7 +93,18 @@ using FastLogG = int32_t;
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_LARGE 4
 #endif
 #else
+#ifndef LR_CUDA_FASTLOG_UNROLL_SM86
+#define LR_CUDA_FASTLOG_UNROLL_SM86 4
+#endif
+#if LR_CUDA_FASTLOG_UNROLL_SM86 == 4
+#define LR_FASTLOG_UNROLL_K _Pragma("unroll 4")
+#elif LR_CUDA_FASTLOG_UNROLL_SM86 == 2
+#define LR_FASTLOG_UNROLL_K _Pragma("unroll 2")
+#elif LR_CUDA_FASTLOG_UNROLL_SM86 == 0
+#define LR_FASTLOG_UNROLL_K _Pragma("unroll")
+#else
 #define LR_FASTLOG_UNROLL_K _Pragma("unroll 1")
+#endif
 #ifndef LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL
 #define LR_CUDA_FASTLOG_MIN_BLOCKS_SMALL 5
 #endif
@@ -323,10 +334,13 @@ struct alignas(8) FastLogSgScratch {
     uint16_t tau;
     uint16_t t2;
     alignas(4) FastLogG g[MAX_H];
-    static constexpr uint32_t CH_CAP = 64u;
+    static constexpr uint32_t CH_CAP = (NW == 14u) ? 48u : 64u;
     union {
         uint32_t ch_pack[CH_CAP];
-        uint32_t ch_packed[64];
+        struct {
+            uint32_t sort_k[32];
+            uint16_t sib_v[32];
+        } sib;
         struct {
             uint32_t sum_w;
             uint32_t tot_g;
@@ -343,7 +357,7 @@ struct alignas(8) FastLogSgScratch {
 static_assert(sizeof(FastLogFrameMeta) == 8u, "FastLogFrameMeta size mismatch");
 #if !LR_CUDA_FASTLOG_G16 && LR_CUDA_FASTLOG_MAX_STACK == 9u && LR_CUDA_FASTLOG_MAX_SIB == 16u
 static_assert(sizeof(FastLogSgScratch<12u, 384u>) <= 3584u, "FastLogSgScratch<12> 7-blk SMEM budget");
-static_assert(sizeof(FastLogSgScratch<14u, 448u>) <= 4096u, "FastLogSgScratch<14> 6-blk SMEM budget");
+static_assert(sizeof(FastLogSgScratch<14u, 448u>) <= 3968u, "FastLogSgScratch<14> 6-blk 24w/SM sm_120 SMEM budget");
 static_assert(sizeof(FastLogSgScratch<16u, 512u>) <= 4608u, "FastLogSgScratch<16> 11x2w SMEM budget");
 #endif
 
@@ -5753,8 +5767,6 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
         warp_bool_scan(is_cov, lane, off, cnt);
         uint32_t base_m = (uint32_t)sg.aux_cnt;
         if (is_cov && (base_m + off) < 32u) {
-            uint32_t gv = (uint32_t)sg.g[v];
-            uint32_t drop_s = (gv > g_next) ? lr_min_u32(65535u, gv - g_next) : 0u;
             uint32_t cvu = 0u;
             #pragma unroll
             for (uint32_t w = 0u; w < NW; w++) {
@@ -5762,18 +5774,20 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
                 if (uw != 0u) cvu += lr_popcnt(lr_ldg(&lc_ld[v + half_p - 1u + (w << 5)]) & uw);
             }
             uint32_t v_key = lc_raw_speed(lc, v);
-            sg.u.ch_packed[base_m + off] = (cvu << 15) | (v_key << 5) | (base_m + off);
-            sg.u.ch_packed[32u + base_m + off] = (drop_s << 10) | v;
+            sg.u.sib.sort_k[base_m + off] = (cvu << 15) | (v_key << 5) | (base_m + off);
+            sg.u.sib.sib_v[base_m + off] = (uint16_t)v;
         }
         if (lane == 0u) sg.aux_cnt = (uint16_t)lr_min_u32(32u, base_m + cnt);
         __syncwarp(FULL_MASK);
     }
     uint32_t m = (uint32_t)sg.aux_cnt;
-    uint32_t sort_k = (lane < m) ? sg.u.ch_packed[lane] : 0u;
+    uint32_t sort_k = (lane < m) ? sg.u.sib.sort_k[lane] : 0u;
     uint32_t sorted_k = simd_bitonic_sort_desc_32(sort_k, lane);
-    uint32_t vd_lane = (lane < m) ? sg.u.ch_packed[32u + (sorted_k & 31u)] : 0u;
+    uint32_t v_lane = (lane < m) ? (uint32_t)sg.u.sib.sib_v[sorted_k & 31u] : 0u;
+    uint32_t gv_lane = (lane < m) ? (uint32_t)sg.g[v_lane] : 0u;
+    uint32_t drop_lane = (lane < m && gv_lane > g_next) ? lr_min_u32(65535u, gv_lane - g_next) : 0u;
+    uint32_t vd_lane = (lane < m) ? ((drop_lane << 10) | v_lane) : 0u;
     uint32_t sib_slack_local = (tot_g >= sum_w) ? (tot_g - sum_w) : 0u;
-    uint32_t drop_lane = (lane < m) ? (vd_lane >> 10) : 0u;
     uint32_t prior_drop = warp_prefix_excl_u32(drop_lane, lane);
     uint32_t m_eff = lr_popcnt(warp_ballot(lane < m && prior_drop <= sib_slack_local));
     m = m_eff;
@@ -5880,14 +5894,14 @@ LR_FASTLOG_SIB_ATTR uint64_t fastlog_sibling_build_and_lookahead(
         warp_bool_scan(kept, lane, k_off, k_cnt);
         (void)k_cnt;
         __syncwarp(FULL_MASK);
-        if (kept) sg.u.ch_packed[k_off] = vd_lane;
+        if (kept) sg.u.ch_pack[k_off] = vd_lane;
         if (lane == 0u) {
             F.set_w0(sib_slack_local, 0u, f_rem);
             F.set_w1(chosen_bt, 0u, f_dep, out_m);
         }
         __syncwarp(FULL_MASK);
         m = out_m;
-        vd_lane = (lane < m) ? sg.u.ch_packed[lane] : 0u;
+        vd_lane = (lane < m) ? sg.u.ch_pack[lane] : 0u;
         __syncwarp(FULL_MASK);
         if (inh_flag != 0u && lane == 0u) {
             sg.u.inh.sum_w = cap_sum_w;
