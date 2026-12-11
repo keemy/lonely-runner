@@ -135,7 +135,7 @@ impl Iterator for Mask256Iter {
     }
 }
 
-/// Compact 512-bit mask for level-`e` candidate residues (`r in 1..=half < 512`).
+/// Compact 512-bit mask for level-`e` odd times (`num_t <= 512`, `m <= 2048`).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 struct Mask512([u64; 8]);
 
@@ -146,8 +146,27 @@ impl Mask512 {
     }
 
     #[inline(always)]
+    fn all_bits(n: usize) -> Self {
+        let mut w = [0u64; 8];
+        let full = n / 64;
+        let rem = n % 64;
+        for i in 0..full {
+            w[i] = u64::MAX;
+        }
+        if rem > 0 {
+            w[full] = (1u64 << rem) - 1;
+        }
+        Self(w)
+    }
+
+    #[inline(always)]
     fn set(&mut self, idx: usize) {
         self.0[idx >> 6] |= 1u64 << (idx & 63);
+    }
+
+    #[inline(always)]
+    fn get(&self, idx: usize) -> bool {
+        (self.0[idx >> 6] >> (idx & 63)) & 1 != 0
     }
 
     #[inline(always)]
@@ -156,32 +175,30 @@ impl Mask512 {
     }
 
     #[inline(always)]
-    fn and_assign(&mut self, other: &Self) {
-        for i in 0..8 {
-            self.0[i] &= other.0[i];
-        }
-    }
-
-    #[inline(always)]
-    fn and_not_words(&self, forb: &[u64; 8]) -> Self {
+    fn union(&self, other: &Self) -> Self {
         let mut out = [0u64; 8];
         for i in 0..8 {
-            out[i] = self.0[i] & !forb[i];
+            out[i] = self.0[i] | other.0[i];
         }
         Self(out)
     }
 
     #[inline(always)]
-    fn intersects(&self, other: &Self) -> bool {
-        ((self.0[0] & other.0[0])
-            | (self.0[1] & other.0[1])
-            | (self.0[2] & other.0[2])
-            | (self.0[3] & other.0[3])
-            | (self.0[4] & other.0[4])
-            | (self.0[5] & other.0[5])
-            | (self.0[6] & other.0[6])
-            | (self.0[7] & other.0[7]))
-            != 0
+    fn and(&self, other: &Self) -> Self {
+        let mut out = [0u64; 8];
+        for i in 0..8 {
+            out[i] = self.0[i] & other.0[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn and_not(&self, other: &Self) -> Self {
+        let mut out = [0u64; 8];
+        for i in 0..8 {
+            out[i] = self.0[i] & !other.0[i];
+        }
+        Self(out)
     }
 
     #[inline(always)]
@@ -204,6 +221,149 @@ impl Iterator for Mask512Iter {
     #[inline(always)]
     fn next(&mut self) -> Option<usize> {
         while self.word_idx < 8 {
+            let w = self.words[self.word_idx];
+            if w != 0 {
+                let tz = w.trailing_zeros() as usize;
+                self.words[self.word_idx] = w & (w - 1);
+                return Some((self.word_idx << 6) + tz);
+            }
+            self.word_idx += 1;
+        }
+        None
+    }
+}
+
+/// Generic fixed-width bitmask (`W * 64` bits) for zero-allocation monomorphized `CompleteMasks<TW, CW>`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct BitMask<const W: usize>([u64; W]);
+
+impl<const W: usize> BitMask<W> {
+    #[inline(always)]
+    fn zero() -> Self {
+        Self([0u64; W])
+    }
+
+    #[inline(always)]
+    fn all_bits(n: usize) -> Self {
+        let mut w = [0u64; W];
+        let full = n / 64;
+        let rem = n % 64;
+        for i in 0..full {
+            w[i] = u64::MAX;
+        }
+        if rem > 0 {
+            w[full] = (1u64 << rem) - 1;
+        }
+        Self(w)
+    }
+
+    #[inline(always)]
+    fn set(&mut self, idx: usize) {
+        self.0[idx >> 6] |= 1u64 << (idx & 63);
+    }
+
+    #[inline(always)]
+    fn get(&self, idx: usize) -> bool {
+        (self.0[idx >> 6] >> (idx & 63)) & 1 != 0
+    }
+
+    #[inline(always)]
+    fn or_assign(&mut self, other: &Self) {
+        for i in 0..W {
+            self.0[i] |= other.0[i];
+        }
+    }
+
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        let mut acc = 0u64;
+        for i in 0..W {
+            acc |= self.0[i];
+        }
+        acc == 0
+    }
+
+    #[inline(always)]
+    fn union(&self, other: &Self) -> Self {
+        let mut out = [0u64; W];
+        for i in 0..W {
+            out[i] = self.0[i] | other.0[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn and(&self, other: &Self) -> Self {
+        let mut out = [0u64; W];
+        for i in 0..W {
+            out[i] = self.0[i] & other.0[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn and_not(&self, other: &Self) -> Self {
+        let mut out = [0u64; W];
+        for i in 0..W {
+            out[i] = self.0[i] & !other.0[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn and_assign(&mut self, other: &Self) {
+        for i in 0..W {
+            self.0[i] &= other.0[i];
+        }
+    }
+
+    #[inline(always)]
+    fn and_not_words(&self, forb: &[u64; W]) -> Self {
+        let mut out = [0u64; W];
+        for i in 0..W {
+            out[i] = self.0[i] & !forb[i];
+        }
+        Self(out)
+    }
+
+    #[inline(always)]
+    fn intersects(&self, other: &Self) -> bool {
+        let mut acc = 0u64;
+        for i in 0..W {
+            acc |= self.0[i] & other.0[i];
+        }
+        acc != 0
+    }
+
+    #[inline(always)]
+    fn count_ones(&self) -> u32 {
+        let mut c = 0u32;
+        for i in 0..W {
+            c += self.0[i].count_ones();
+        }
+        c
+    }
+
+    #[inline(always)]
+    fn iter_ones(&self) -> BitMaskIter<W> {
+        BitMaskIter {
+            words: self.0,
+            word_idx: 0,
+        }
+    }
+}
+
+struct BitMaskIter<const W: usize> {
+    words: [u64; W],
+    word_idx: usize,
+}
+
+impl<const W: usize> Iterator for BitMaskIter<W> {
+    type Item = usize;
+
+    #[inline(always)]
+    fn next(&mut self) -> Option<usize> {
+        while self.word_idx < W {
             let w = self.words[self.word_idx];
             if w != 0 {
                 let tz = w.trailing_zeros() as usize;
@@ -2209,30 +2369,30 @@ fn build_odd_clauses(n: usize, m: u32, parent: &[u32], scratch: &mut LiftScratch
 }
 
 /// Precomputed bit-parallel odd-time coverage masks for lifting `M = q << e` to `2M`.
-/// Covers all levels where `num_t = (M + 1) / 2 <= 256` (i.e. `M <= 512`), fitting in L1/L2 cache.
+/// Covers all levels where `num_t = (M + 1) / 2 <= 512` (i.e. `M <= 1024`, `2M <= 2048`), fitting in L2 cache.
 struct LiftLevelMasks {
-    all_t: Mask256,
+    all_t: Mask512,
     /// `neg[v]` = odd times `t` covered by `v` with `δ = 0` (`d <= thresh`).
-    neg: Vec<Mask256>,
+    neg: Vec<Mask512>,
     /// `pos[v]` = odd times `t` covered by `v` with `δ = 1` (`d >= m - thresh`).
-    pos: Vec<Mask256>,
+    pos: Vec<Mask512>,
     /// `any[v]` = `neg[v] | pos[v]`.
-    any: Vec<Mask256>,
+    any: Vec<Mask512>,
 }
 
 impl LiftLevelMasks {
     fn new(n: usize, m: u32) -> Option<Self> {
         let num_t = ((m + 1) / 2) as usize;
-        if num_t > MAX_H_WORDS * 64 {
+        if num_t > 512 {
             return None;
         }
         let m2 = 2 * m;
         let thresh = (m2 - 1) / ((n as u32) + 1);
         let hi_thresh = m - thresh;
         let max_v = (m / 2) as usize;
-        let mut neg = vec![Mask256::zero(); max_v + 1];
-        let mut pos = vec![Mask256::zero(); max_v + 1];
-        let mut any = vec![Mask256::zero(); max_v + 1];
+        let mut neg = vec![Mask512::zero(); max_v + 1];
+        let mut pos = vec![Mask512::zero(); max_v + 1];
+        let mut any = vec![Mask512::zero(); max_v + 1];
 
         for v in 0..=max_v {
             let v32 = v as u32;
@@ -2241,8 +2401,8 @@ impl LiftLevelMasks {
                 if s >= m2 { s - m2 } else { s }
             };
             let mut r = v32;
-            let mut nm = Mask256::zero();
-            let mut pm = Mask256::zero();
+            let mut nm = Mask512::zero();
+            let mut pm = Mask512::zero();
             for idx in 0..num_t {
                 let d = if r <= m { r } else { m2 - r };
                 if d <= thresh {
@@ -2261,7 +2421,7 @@ impl LiftLevelMasks {
         }
 
         Some(Self {
-            all_t: Mask256::all_bits(num_t),
+            all_t: Mask512::all_bits(num_t),
             neg,
             pos,
             any,
@@ -2320,7 +2480,7 @@ fn lift_full_mod_2m(
         let all_t = lm.all_t;
 
         // Bit-parallel fixed-point unit propagation + instant UNSAT detection
-        let mut sat = Mask256::zero();
+        let mut sat = Mask512::zero();
         if a0 != 0 {
             sat = neg[pv[a0.trailing_zeros() as usize]];
         }
@@ -2328,8 +2488,8 @@ fn lift_full_mod_2m(
 
         while !unsat.is_zero() {
             let unass = all_vars & !(a0 | a1);
-            let mut seen1 = Mask256::zero();
-            let mut seen2 = Mask256::zero();
+            let mut seen1 = Mask512::zero();
+            let mut seen2 = Mask512::zero();
             let mut u = unass;
             while u != 0 {
                 let i = u.trailing_zeros() as usize;
@@ -2613,13 +2773,50 @@ fn lift_partial_mod_2m(
     parent: &[u32],
     max_uncov_budget: usize,
     inv_tbl: &InvTables,
+    wshift: &WShiftTable,
     scratch: &mut LiftScratch,
     out_children: &mut Vec<SmallVec>,
 ) {
     out_children.clear();
     let len = parent.len();
+    let d_rem = n - len;
     let m = q << e;
     let m2 = m << 1;
+    let e_next = e + 1;
+
+    // Precompute exact e_next = e + 1 wshift upper-bound & forced-bit masks (e >= 1, e_next <= 10)
+    let (ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg) =
+        if e >= 1 && e_next <= 10 {
+            let d = 1u32 << e_next;
+            let k_odd = parent.iter().filter(|&&x| (x & 1) == 1).count();
+            let min_odd = if n >= 3 { 2 } else { 1 };
+            if k_odd + d_rem < min_odd {
+                scratch.local_closed_wshift += 1;
+                return;
+            }
+            let need_odd = min_odd.saturating_sub(k_odd);
+            let free_other = d_rem - need_odd;
+            let mut base_bad = (need_odd as u32) * wshift.cost[e_next][0]
+                + (free_other as u32) * wshift.max_cost[e_next];
+            let mask_e = (1u32 << e) - 1;
+            let mut keep_pos = 0u32;
+            let mut keep_neg = 0u32;
+            for (i, &x) in parent.iter().enumerate() {
+                if (x & mask_e) != 0 {
+                    let tz = x.trailing_zeros() as usize;
+                    base_bad += wshift.cost[e_next][tz];
+                } else if ((x >> e) & 1) == 0 {
+                    keep_pos |= 1u32 << i;
+                } else {
+                    keep_neg |= 1u32 << i;
+                }
+            }
+            let cost_e = wshift.cost[e_next][e];
+            let active = base_bad < d && cost_e > 0;
+            (active, d, cost_e, base_bad, keep_pos, keep_neg)
+        } else {
+            (false, 0, 0, 0, 0, 0)
+        };
 
     let num_t = build_odd_clauses(n, m, parent, scratch);
     scratch.clauses.clear();
@@ -2650,10 +2847,13 @@ fn lift_partial_mod_2m(
 
     let all_vars = (1u32 << len) - 1;
     let mut buf = [0u32; MAX_N];
+    let mut local_ws_closed = 0u64;
 
     #[allow(clippy::too_many_arguments)]
     fn partial_dfs(
+        n: usize,
         len: usize,
+        d_rem: usize,
         q: u32,
         e: usize,
         m: u32,
@@ -2661,14 +2861,66 @@ fn lift_partial_mod_2m(
         parent: &[u32],
         clauses: &[SatClause],
         all_vars: u32,
-        a0: u32,
-        a1: u32,
+        mut a0: u32,
+        mut a1: u32,
         base_uncov: usize,
         budget: usize,
+        ws_active: bool,
+        ws_d: u32,
+        ws_cost_e: u32,
+        ws_base_bad: u32,
+        ws_keep_pos: u32,
+        ws_keep_neg: u32,
         inv_tbl: &InvTables,
+        wshift: &WShiftTable,
         buf: &mut [u32; MAX_N],
+        local_ws_closed: &mut u64,
         out_children: &mut Vec<SmallVec>,
     ) {
+        if ws_active {
+            loop {
+                let alive = (ws_keep_pos & !a0) | (ws_keep_neg & !a1);
+                let max_bad = ws_base_bad + alive.count_ones() * ws_cost_e;
+                if max_bad < ws_d {
+                    *local_ws_closed += 1;
+                    return;
+                }
+                if max_bad - ws_d < ws_cost_e {
+                    let unass = all_vars & !(a0 | a1);
+                    let force1 = ws_keep_pos & unass;
+                    let force0 = ws_keep_neg & unass;
+                    if (force1 | force0) != 0 {
+                        a1 |= force1;
+                        a0 |= force0;
+                        // Propagate duplicate-value symmetry after forcing
+                        let mut changed = true;
+                        while changed {
+                            changed = false;
+                            for i in 0..len.saturating_sub(1) {
+                                if parent[i] == parent[i + 1] {
+                                    let bi = 1u32 << i;
+                                    let bj = 1u32 << (i + 1);
+                                    if (a1 & bi) != 0 {
+                                        if (a0 & bj) != 0 {
+                                            return;
+                                        }
+                                        if (a1 & bj) == 0 {
+                                            a1 |= bj;
+                                            changed = true;
+                                        }
+                                    } else if (a0 & bj) != 0 && (a0 & bi) == 0 {
+                                        a0 |= bi;
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+                break;
+            }
+        }
         let mut falsified = base_uncov;
         let mut best_var = u32::MAX;
         let mut best_len = u32::MAX;
@@ -2701,6 +2953,10 @@ fn lift_partial_mod_2m(
                 };
                 buf[i] = if v <= m { v } else { m2 - v };
             }
+            if wshift.closes(n, e + 1, &buf[..len], d_rem) {
+                *local_ws_closed += 1;
+                return;
+            }
             let c = canon_vec_fast(&buf[..len], q, e + 1, inv_tbl);
             out_children.push(c);
             return;
@@ -2722,20 +2978,24 @@ fn lift_partial_mod_2m(
 
         if can_0 {
             partial_dfs(
-                len, q, e, m, m2, parent, clauses, all_vars, a0 | bit, a1, base_uncov, budget,
-                inv_tbl, buf, out_children,
+                n, len, d_rem, q, e, m, m2, parent, clauses, all_vars, a0 | bit, a1, base_uncov,
+                budget, ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                inv_tbl, wshift, buf, local_ws_closed, out_children,
             );
         }
         if can_1 {
             partial_dfs(
-                len, q, e, m, m2, parent, clauses, all_vars, a0, a1 | bit, base_uncov, budget,
-                inv_tbl, buf, out_children,
+                n, len, d_rem, q, e, m, m2, parent, clauses, all_vars, a0, a1 | bit, base_uncov,
+                budget, ws_active, ws_d, ws_cost_e, ws_base_bad, ws_keep_pos, ws_keep_neg,
+                inv_tbl, wshift, buf, local_ws_closed, out_children,
             );
         }
     }
 
     partial_dfs(
+        n,
         len,
+        d_rem,
         q,
         e,
         m,
@@ -2747,44 +3007,54 @@ fn lift_partial_mod_2m(
         a1,
         base_uncov,
         max_uncov_budget,
+        ws_active,
+        ws_d,
+        ws_cost_e,
+        ws_base_bad,
+        ws_keep_pos,
+        ws_keep_neg,
         inv_tbl,
+        wshift,
         &mut buf,
+        &mut local_ws_closed,
         out_children,
     );
+    scratch.local_closed_wshift += local_ws_closed;
     if out_children.len() > 1 {
         out_children.sort_unstable_by(|a, b| a.as_slice().cmp(b.as_slice()));
         out_children.dedup();
     }
 }
 
-/// Precomputed bitmask tables for zero-allocation Band-2+ `complete_at_level` (`num_t <= 256`, `m <= 1024`).
-struct CompleteLevelMasks {
-    all_t: Mask256,
+/// Precomputed monomorphized bitmask tables for zero-allocation Band-2+ `complete_at_level`.
+struct CompleteMasks<const TW: usize, const CW: usize> {
+    all_t: BitMask<TW>,
     /// `cov[r]` = odd times `t = 2*idx + 1 <= half` covered by residue `r` mod `m`.
-    cov: Vec<Mask256>,
+    cov: Vec<BitMask<TW>>,
     /// `time_cands[ti]` = all valid residues `r in 1..=half` (`q ∤ r`) covering odd time `2*ti + 1`.
     time_cands: Vec<Vec<u16>>,
-    /// `cand_mask[ti]` = 512-bit mask of all valid residues `r in 1..=half` (`q ∤ r`) covering `ti`.
-    cand_mask: Vec<Mask512>,
+    /// `cand_mask[ti]` = bitmask of all valid residues `r in 1..=half` (`q ∤ r`) covering `ti`.
+    cand_mask: Vec<BitMask<CW>>,
     /// All valid residues `r in 1..=half` (`q ∤ r`).
-    all_cands_mask: Mask512,
+    all_cands_mask: BitMask<CW>,
     /// All valid odd residues `r in 1..=half` (`q ∤ r`, `r` odd).
-    odd_cands_mask: Mask512,
+    odd_cands_mask: BitMask<CW>,
+    /// `tz_mask[t]` = valid residues `r in 1..=half` (`q ∤ r`) with `r.trailing_zeros().min(11) == t`.
+    tz_mask: [BitMask<CW>; 12],
 }
 
-impl CompleteLevelMasks {
-    fn new(n: usize, q: u32, m: u32) -> Option<Self> {
+impl<const TW: usize, const CW: usize> CompleteMasks<TW, CW> {
+    fn build(n: usize, q: u32, m: u32) -> Self {
         let half = (m / 2) as usize;
         let num_t = (half + 1) / 2;
-        if num_t > MAX_H_WORDS * 64 || half >= 512 {
-            return None;
-        }
+        debug_assert!(num_t <= TW * 64 && half < CW * 64);
         let thresh = (m - 1) / ((n as u32) + 1);
-        let mut cov = vec![Mask256::zero(); half + 1];
+        let mut cov = vec![BitMask::<TW>::zero(); half + 1];
         let mut time_cands: Vec<Vec<u16>> = (0..num_t).map(|_| Vec::new()).collect();
-        let mut cand_mask = vec![Mask512::zero(); num_t];
-        let mut all_cands_mask = Mask512::zero();
-        let mut odd_cands_mask = Mask512::zero();
+        let mut cand_mask = vec![BitMask::<CW>::zero(); num_t];
+        let mut all_cands_mask = BitMask::<CW>::zero();
+        let mut odd_cands_mask = BitMask::<CW>::zero();
+        let mut tz_mask = [BitMask::<CW>::zero(); 12];
         let half32 = half as u32;
         for r in 1..=half {
             let r32 = r as u32;
@@ -2795,12 +3065,13 @@ impl CompleteLevelMasks {
             if (r & 1) == 1 {
                 odd_cands_mask.set(r);
             }
+            tz_mask[(r32.trailing_zeros() as usize).min(11)].set(r);
             let step = {
                 let s = r32 + r32;
                 if s >= m { s - m } else { s }
             };
             let mut cur = r32;
-            let mut mask = Mask256::zero();
+            let mut mask = BitMask::<TW>::zero();
             for ti in 0..num_t {
                 let d = if cur <= half32 { cur } else { m - cur };
                 if d <= thresh {
@@ -2815,14 +3086,39 @@ impl CompleteLevelMasks {
             }
             cov[r] = mask;
         }
-        Some(Self {
-            all_t: Mask256::all_bits(num_t),
+        Self {
+            all_t: BitMask::<TW>::all_bits(num_t),
             cov,
             time_cands,
             cand_mask,
             all_cands_mask,
             odd_cands_mask,
-        })
+            tz_mask,
+        }
+    }
+}
+
+/// Width-dispatched `CompleteMasks` covering `m <= 1024` (4/8 words), `m <= 2048` (8/16 words),
+/// and `m <= 4096` (16/32 words) with zero overhead on small levels.
+enum CompleteLevelMasks {
+    M1024(Box<CompleteMasks<4, 8>>),
+    M2048(Box<CompleteMasks<8, 16>>),
+    M4096(Box<CompleteMasks<16, 32>>),
+}
+
+impl CompleteLevelMasks {
+    fn new(n: usize, q: u32, m: u32) -> Option<Self> {
+        let half = (m / 2) as usize;
+        let num_t = (half + 1) / 2;
+        if num_t <= 256 && half < 512 {
+            Some(Self::M1024(Box::new(CompleteMasks::<4, 8>::build(n, q, m))))
+        } else if num_t <= 512 && half < 1024 {
+            Some(Self::M2048(Box::new(CompleteMasks::<8, 16>::build(n, q, m))))
+        } else if num_t <= 1024 && half < 2048 {
+            Some(Self::M4096(Box::new(CompleteMasks::<16, 32>::build(n, q, m))))
+        } else {
+            None
+        }
     }
 }
 
@@ -3046,7 +3342,7 @@ impl TreeContext {
             } else {
                 complete_masks.push(None);
             }
-            if !band1 && (1..=3).contains(&e) {
+            if !band1 && (1..=6).contains(&e) {
                 level_dedup.push(Some(ShardedOrbitDedup::new()));
             } else {
                 level_dedup.push(None);
@@ -3236,7 +3532,7 @@ impl TreeContext {
         let any = &lm.any;
         let all_t = lm.all_t;
 
-        let mut sat = Mask256::zero();
+        let mut sat = Mask512::zero();
         if a0 != 0 {
             sat = neg[pv[a0.trailing_zeros() as usize]];
         }
@@ -3244,8 +3540,8 @@ impl TreeContext {
 
         while !unsat.is_zero() {
             let unass = all_vars & !(a0 | a1);
-            let mut seen1 = Mask256::zero();
-            let mut seen2 = Mask256::zero();
+            let mut seen1 = Mask512::zero();
+            let mut seen2 = Mask512::zero();
             let mut u = unass;
             while u != 0 {
                 let i = u.trailing_zeros() as usize;
@@ -3414,22 +3710,22 @@ impl TreeContext {
         )
     }
 
-    /// Zero-allocation bitmask `complete_at_level` fast path for `m <= 1024` (`CompleteLevelMasks`)
-    /// with internal inclusion-minimality of added residues `Y`, `Mask512` `d_rem == 1` intersection,
+    /// Zero-allocation bitmask `complete_at_level` fast path for `m <= 4096` (`CompleteMasks<TW, CW>`)
+    /// with internal inclusion-minimality of added residues `Y`, `BitMask<CW>` `d_rem == 1` intersection,
     /// pairwise-disjointness lower bound for `d_rem >= 2`, and `e == 1` full-tuple lookahead.
     #[allow(clippy::too_many_arguments)]
-    fn complete_at_level_fast(
+    fn complete_at_level_fast<const TW: usize, const CW: usize>(
         &self,
         e: usize,
         w: SmallVec,
-        covered: Mask256,
-        init_uncov: Mask256,
+        covered: BitMask<TW>,
+        init_uncov: BitMask<TW>,
         added_r: &mut [u16; MAX_N],
         added_len: usize,
-        added_once: Mask256,
-        added_twice: Mask256,
-        forb_bits: &mut [u64; 8],
-        cm: &CompleteLevelMasks,
+        added_once: BitMask<TW>,
+        added_twice: BitMask<TW>,
+        forb_bits: &mut [u64; CW],
+        cm: &CompleteMasks<TW, CW>,
         completed_at_e: &mut FastHashSet<SmallVec>,
         scratch: &mut LiftScratch,
     ) {
@@ -3493,9 +3789,72 @@ impl TreeContext {
             return;
         }
 
+        // Exact WShift 2-adic valuation filter: any tz class whose addition leaves d_rem - 1 slots
+        // closed by WShift cannot appear in any non-WShift-closed completion of `w`.
+        let valid_cands = if e >= 1 {
+            let max_a = e.min(10);
+            let min_odd = if self.n >= 3 { 2 } else { 1 };
+            let mut k_odd_w = 0usize;
+            let mut bad_w = [0u32; 11];
+            for &x in w.as_slice() {
+                if (x & 1) == 1 {
+                    k_odd_w += 1;
+                }
+                let tz = (x.trailing_zeros() as usize).min(max_a);
+                for a in (tz + 1)..=max_a {
+                    bad_w[a] += self.wshift.cost[a][tz];
+                }
+            }
+            let d_rem1 = d_rem - 1;
+            let mut allowed = BitMask::<CW>::zero();
+            let mut all_ok = true;
+            for tz in 0..=max_a {
+                let k_odd1 = k_odd_w + usize::from(tz == 0);
+                let mut ok = k_odd1 + d_rem1 >= min_odd;
+                if ok {
+                    let need_odd1 = min_odd.saturating_sub(k_odd1);
+                    let free_other1 = d_rem1 - need_odd1;
+                    for a in 1..=max_a {
+                        let c_r = if tz < a { self.wshift.cost[a][tz] } else { 0 };
+                        let max_tot = bad_w[a]
+                            + c_r
+                            + (need_odd1 as u32) * self.wshift.cost[a][0]
+                            + (free_other1 as u32) * self.wshift.max_cost[a];
+                        if max_tot < (1u32 << a) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if ok {
+                    if tz < max_a {
+                        allowed.or_assign(&cm.tz_mask[tz]);
+                    } else {
+                        for t in max_a..12 {
+                            allowed.or_assign(&cm.tz_mask[t]);
+                        }
+                    }
+                } else {
+                    all_ok = false;
+                }
+            }
+            if all_ok {
+                cm.all_cands_mask.and_not_words(forb_bits)
+            } else {
+                let vc = allowed.and_not_words(forb_bits);
+                if vc.is_zero() {
+                    scratch.local_closed_wshift += 1;
+                    return;
+                }
+                vc
+            }
+        } else {
+            cm.all_cands_mask.and_not_words(forb_bits)
+        };
+
         // Fast exact leaf intersection when d_rem == 1: single non-forbidden residue must cover all uncov!
         if d_rem == 1 {
-            let mut free = cm.all_cands_mask.and_not_words(forb_bits);
+            let mut free = valid_cands;
             for ti in uncov.iter_ones() {
                 free.and_assign(&cm.cand_mask[ti]);
                 if free.is_zero() {
@@ -3525,8 +3884,6 @@ impl TreeContext {
                 next_buf[len] = r as u32;
                 if e >= 1 && is_all_even(&next_buf[..len + 1]) {
                     scratch.local_closed_div += 1;
-                } else if e >= 1 && self.wshift.closes(self.n, e, &next_buf[..len + 1], 0) {
-                    scratch.local_closed_wshift += 1;
                 } else if do_lookahead && !self.has_any_full_lift_mod_2m(e, &next_buf[..len + 1]) {
                     continue;
                 } else {
@@ -3543,10 +3900,10 @@ impl TreeContext {
 
         // Greedy pairwise-disjointness bound when d_rem >= 2 and uncov_cnt > d_rem
         if uncov_cnt > d_rem {
-            let mut indep = [Mask512::zero(); MAX_N];
+            let mut indep = [BitMask::<CW>::zero(); MAX_N];
             let mut n_ind = 0usize;
             for ti in uncov.iter_ones() {
-                let m_ti = cm.cand_mask[ti].and_not_words(forb_bits);
+                let m_ti = cm.cand_mask[ti].and(&valid_cands);
                 if m_ti.is_zero() {
                     return;
                 }
@@ -3567,17 +3924,11 @@ impl TreeContext {
             }
         }
 
-        // MRV over precomputed time_cands[ti] using stack forb_bits (zero heap allocation!)
+        // MRV over precomputed time_cands[ti] using valid_cands (zero heap allocation!)
         let mut best_ti = usize::MAX;
         let mut best_cnt = usize::MAX;
         for ti in uncov.iter_ones() {
-            let mut cnt = 0usize;
-            for &r16 in &cm.time_cands[ti] {
-                let r = r16 as usize;
-                if ((forb_bits[r >> 6] >> (r & 63)) & 1) == 0 {
-                    cnt += 1;
-                }
-            }
+            let cnt = cm.cand_mask[ti].and(&valid_cands).count_ones() as usize;
             if cnt == 0 {
                 return;
             }
@@ -3598,7 +3949,7 @@ impl TreeContext {
 
         for &r16 in &cm.time_cands[best_ti] {
             let r = r16 as usize;
-            if ((forb_bits[r >> 6] >> (r & 63)) & 1) != 0 {
+            if !valid_cands.get(r) {
                 continue;
             }
             if self.stop.load(Ordering::Relaxed) {
@@ -3657,15 +4008,33 @@ impl TreeContext {
     }
 
     /// Fused zero-allocation partial-tuple lift + completion from level `e` (`M = q << e`) to
-    /// level `e + 1` (`2M <= 1024`) using `CompleteLevelMasks`:
-    /// - For `d_rem == 1`: exact `Mask512` `free_cands` intersection + forced-literal unit propagation.
-    /// - For `d_rem >= 2`: greedy pairwise-disjointness bound + saturated forced-literal propagation +
-    ///   direct completion without dead-lift canonicalization.
+    /// level `e + 1` (`2M <= 4096`) using width-dispatched `CompleteLevelMasks`.
     fn lift_and_complete_partial_fast(
         &self,
         e: usize,
         parent: &[u32],
         cm: &CompleteLevelMasks,
+        completed_next: &mut FastHashSet<SmallVec>,
+        scratch: &mut LiftScratch,
+    ) {
+        match cm {
+            CompleteLevelMasks::M1024(m) => {
+                self.lift_and_complete_partial_fast_impl(e, parent, m, completed_next, scratch)
+            }
+            CompleteLevelMasks::M2048(m) => {
+                self.lift_and_complete_partial_fast_impl(e, parent, m, completed_next, scratch)
+            }
+            CompleteLevelMasks::M4096(m) => {
+                self.lift_and_complete_partial_fast_impl(e, parent, m, completed_next, scratch)
+            }
+        }
+    }
+
+    fn lift_and_complete_partial_fast_impl<const TW: usize, const CW: usize>(
+        &self,
+        e: usize,
+        parent: &[u32],
+        cm: &CompleteMasks<TW, CW>,
         completed_next: &mut FastHashSet<SmallVec>,
         scratch: &mut LiftScratch,
     ) {
@@ -3745,7 +4114,7 @@ impl TreeContext {
                 (false, 0, 0, 0, 0, 0)
             };
 
-        let mut clauses = [TimedClause { pos: 0, neg: 0, ti: 0 }; 256];
+        let mut clauses = [TimedClause { pos: 0, neg: 0, ti: 0 }; 1024];
         let mut c_len = 0usize;
 
         if d_rem == 1 {
@@ -3774,21 +4143,21 @@ impl TreeContext {
                 e_next == 1 && e_next + 1 <= self.max_e && self.tight_keys[e_next].is_empty();
 
             #[allow(clippy::too_many_arguments)]
-            fn dfs_d1(
+            fn dfs_d1<const TW: usize, const CW: usize>(
                 ctx: &TreeContext,
                 len: usize,
                 e_next: usize,
                 m: u32,
                 m2: u32,
                 parent: &[u32],
-                cm: &CompleteLevelMasks,
+                cm: &CompleteMasks<TW, CW>,
                 sym_clauses: &[(u32, u32)],
                 clauses: &mut [TimedClause],
                 mut act_len: usize,
                 all_vars: u32,
                 mut a0: u32,
                 mut a1: u32,
-                mut free_cands: Mask512,
+                mut free_cands: BitMask<CW>,
                 mut has_uncov: bool,
                 do_lookahead: bool,
                 ws_active: bool,
@@ -4036,7 +4405,7 @@ impl TreeContext {
 
         // Case d_rem >= 2: pairwise-disjointness bound + saturated forced-literal propagation + direct completion
         let budget = d_rem * self.max_odd_cov[e_next];
-        let mut init_uncov = Mask256::zero();
+        let mut init_uncov = BitMask::<TW>::zero();
         let mut init_indep = [0u16; MAX_N];
         let mut init_n_ind = 0usize;
         let mut init_uncov_cnt = 0usize;
@@ -4075,7 +4444,7 @@ impl TreeContext {
         }
 
         #[allow(clippy::too_many_arguments)]
-        fn dfs_dge2(
+        fn dfs_dge2<const TW: usize, const CW: usize>(
             ctx: &TreeContext,
             len: usize,
             d_rem: usize,
@@ -4084,14 +4453,14 @@ impl TreeContext {
             m: u32,
             m2: u32,
             parent: &[u32],
-            cm: &CompleteLevelMasks,
+            cm: &CompleteMasks<TW, CW>,
             sym_clauses: &[(u32, u32)],
             clauses: &mut [TimedClause],
             mut act_len: usize,
             all_vars: u32,
             mut a0: u32,
             mut a1: u32,
-            mut uncov: Mask256,
+            mut uncov: BitMask<TW>,
             mut uncov_cnt: usize,
             mut indep: [u16; MAX_N],
             mut n_ind: usize,
@@ -4277,7 +4646,7 @@ impl TreeContext {
                 }
                 let child = SmallVec::from_slice(&z[..len]);
                 let init_cov = cm.all_t.and_not(&uncov);
-                let mut forb_bits = [0u64; 8];
+                let mut forb_bits = [0u64; CW];
                 let mut added_r = [0u16; MAX_N];
                 ctx.complete_at_level_fast(
                     e_next,
@@ -4286,8 +4655,8 @@ impl TreeContext {
                     uncov,
                     &mut added_r,
                     0,
-                    Mask256::zero(),
-                    Mask256::zero(),
+                    BitMask::<TW>::zero(),
+                    BitMask::<TW>::zero(),
                     &mut forb_bits,
                     cm,
                     completed_next,
@@ -4573,6 +4942,7 @@ impl TreeContext {
                 w.as_slice(),
                 budget,
                 &self.inv_tbl,
+                &self.wshift,
                 scratch,
                 &mut lifted,
             );
@@ -4647,6 +5017,7 @@ struct SolveReport {
     closed_tight: u64,
     tight_hits: Vec<(usize, SmallVec)>,
     survivors: usize,
+    survivor_samples: Vec<(usize, SmallVec)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4846,6 +5217,7 @@ fn solve_tree_pure_full_ex(
                                             c.as_slice(),
                                             budget,
                                             &ctx.inv_tbl,
+                                            &ctx.wshift,
                                             &mut scratch,
                                             &mut lifted,
                                         );
@@ -5084,6 +5456,10 @@ fn solve_tree_pure_full_ex(
 
     let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let timed_out = ctx.stop.load(Ordering::Relaxed);
+    let survivor_samples: Vec<(usize, SmallVec)> = {
+        let sv = ctx.survivors.lock().unwrap();
+        sv.iter().take(12).copied().collect()
+    };
     let survivors = ctx.survivors.lock().unwrap().len();
     let tight_hits = ctx.tight_hits.lock().unwrap().clone();
     let closed_tight = ctx.closed_tight.load(Ordering::Relaxed);
@@ -5124,6 +5500,7 @@ fn solve_tree_pure_full_ex(
         closed_tight,
         tight_hits,
         survivors,
+        survivor_samples,
     }
 }
 
@@ -5390,6 +5767,7 @@ fn solve_c2_only(
         closed_tight,
         tight_hits,
         survivors,
+        survivor_samples: Vec::new(),
     }
 }
 
@@ -5521,6 +5899,16 @@ fn main() {
                 e,
                 rep.q,
                 rep.q << e,
+                v.as_slice()
+            );
+        }
+        for (e, v) in &rep.survivor_samples {
+            eprintln!(
+                "  survivor at 2^{}*{} = {} (len={}): {:?}",
+                e,
+                rep.q,
+                rep.q << e,
+                v.len,
                 v.as_slice()
             );
         }
