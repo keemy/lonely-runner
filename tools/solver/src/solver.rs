@@ -75,7 +75,7 @@ pub static GPU_WGAIN: AtomicUsize = AtomicUsize::new(usize::MAX);
 pub static GPU_WGAIN_ROUNDS: AtomicUsize = AtomicUsize::new(0);
 /// Metal GPU wgain min_rem (`0` = inherit `wgain_min_rem`; env `LR_GPU_WGAIN_MIN_REM`).
 pub static GPU_WGAIN_MIN_REM: AtomicUsize = AtomicUsize::new(0);
-/// Metal GPU feature flags bitmask (1=argmax, 2=HW-(E), 4=UP-cascade, 32=tier, 64=casc-warm, 128=O4, 256=stall2, 512=stall3, 1024=warm-stack, 2048=ovlcore, 4096=warm-first, 8192=skip-hw1, 16384=w0-64, 32768=skip-cap-wgain, 65536=step1, 131072=branch4-cpu, 524288=B1-delta, 2097152=B3-defer-UP, 4194304=child0-inh, 8388608=O5, 16777216=fast-adap, 33554432=fast-rem2, 67108864=fast-stall, 536870912=tail-spill, 1073741824=fast-early-deg; default 1735124037; env `LR_GPU_FLAGS`).
+/// Metal/CUDA GPU feature flags bitmask (1=argmax, 2=HW-(E), 4=UP-cascade, 32=tier, 64=casc-warm, 128=O4, 256=stall2, 512=stall3, 1024=warm-stack, 2048=ovlcore, 4096=warm-first, 8192=skip-hw1, 16384=w0-64, 32768=skip-cap-wgain, 65536=step1, 131072=branch4-cpu, 524288=B1-delta, 2097152=B3-defer-UP, 4194304=child0-inh, 8388608=O5, 16777216=fast-adap, 33554432=fast-rem2, 67108864=fast-stall, 134217728=no-s6-algo, 536870912=tail-spill, 1073741824=fast-early-deg; default 1735124037; env `LR_GPU_FLAGS`).
 pub static GPU_FLAGS: AtomicUsize = AtomicUsize::new(1_735_124_037);
 /// Forced-speed unit propagation (`deg[t] == 1`) in `cover_dfs`: 0 = off, 1 = on, 2 = auto (on when `wgain > 0 || cap >= 2`; env `LR_UNIT_PROP`).
 pub static UNIT_PROP: AtomicUsize = AtomicUsize::new(2);
@@ -7072,6 +7072,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 None
             };
             let need_final_top_v = use_wgain_force || ctx.branch_mode == 7;
+            let prefer_s6_steal_step = stats.in_gpu_steal && (ctx.gpu_flags & 134_217_728) == 0;
             let wst = crate::wgain::wgain_finish_pattab::<NW>(
                 ct,
                 &uncov,
@@ -7087,6 +7088,7 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 pre_opt,
                 !ctx.wgain_warm_persist,
                 need_final_top_v,
+                prefer_s6_steal_step,
                 &mut deg_local,
                 wgain_scr,
             );
