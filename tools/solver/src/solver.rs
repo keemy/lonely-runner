@@ -1222,7 +1222,10 @@ impl ChainContext {
                     }
                 }
             } else {
-                raw_rem.clamp(2, 9)
+                // MAX_STACK = 10 on both CUDA (stk_*[MAX_STACK-1], explicit spill at sp>=9 && rem>=2)
+                // and Metal (stk_*[MAX_STACK]); rem==1 is always solved inline (max sp=9, max stk=8),
+                // and with fast_rem2 active rem==2 is solved inline (max sp=8, <= 9 frames).
+                raw_rem.clamp(2, 10)
             };
             let is_prime_p = crate::math::is_prime(p);
             let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
@@ -9615,14 +9618,25 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                         }
                     }
 
+                    let idle_min_batch = 2048usize.min(effective_batch_cap);
+                    let overlap_min_batch = 4096usize.min(effective_batch_cap);
                     let should_skip_launch =
                         |st: &GpuHubState, flen: usize, has_other_in_flight: bool| -> bool {
                             if flen == 0 {
                                 true
+                            } else if !st.top_done {
+                                // While CPU prefix workers are still producing items, avoid firing
+                                // micro-batches: require >= 4096 when a GPU slot is already active,
+                                // or >= 2048 when the GPU is idle. Once st.top_done becomes true,
+                                // remaining items flush cleanly with zero deadlock risk.
+                                let min_batch = if has_other_in_flight {
+                                    overlap_min_batch
+                                } else {
+                                    idle_min_batch
+                                };
+                                flen < min_batch
                             } else if ctx_ref.gpu_cpu_steal > 0 {
-                                if st.gpu_batches_launched == 0 && !st.top_done && flen < 2048 {
-                                    true
-                                } else if st.gpu_batches_launched > 0 && st.top_done {
+                                if st.gpu_batches_launched > 0 {
                                     #[cfg(feature = "cuda")]
                                     {
                                         // Keep CUDA GPU engaged down to the tail (scalar x86_64
@@ -9640,7 +9654,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     false
                                 }
                             } else {
-                                st.gpu_batches_launched == 0 && !st.top_done && flen < 2048
+                                has_other_in_flight && flen < overlap_min_batch
                             }
                         };
 
