@@ -6,7 +6,8 @@ Supports:
   --mode cafe-1    RTX 5060 Ti sm_120 over SSH (default --threads 19)
   --mode office-1  RTX 3070 Ti sm_86 over SSH (default --threads 19)
   --bin <path>     override solver binary path on target host
-  --baseline <f>   compare wall-clock time against baseline JSON (per-prime + geomean)
+  --baseline <f>   compare wall-clock time against baseline JSON, 'builtin'
+                   (Phase-1 rem=8), or 'steady' (c8cc88d LR_GPU_REM=9 adaptive)
   --out <f>        write benchmark results JSON
   --parity         verify 100% bit-exact l1_hash / l1_covers / verdict vs --ref-cpu
                    on k=12..15 full primes and k=18..21 shards
@@ -275,6 +276,43 @@ BUILTIN_BASELINES: Dict[str, List[Dict[str, Any]]] = {
         {"id": "k20_p859", "bench_time_s": 40.0542, "total_nodes": 38044524, "gpu_batches": 11070, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
         {"id": "k21_p881", "bench_time_s": 40.5241, "total_nodes": 36984729, "gpu_batches": 12601, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
         {"id": "k21_p941", "bench_time_s": 36.4350, "total_nodes": 16778954, "gpu_batches": 13495, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+}
+
+# Captured Wave S1 steady-state baselines (commit c8cc88d, adaptive auto_gpu_rem=9:
+# k=18:8 / k>=19:9 on CUDA, k<=19:8 / k>=20:9 on Metal; per-prime values from
+# ideas/RESULTS_solver_speedup_1_5x.md §2: cafe-1 32.22s, office-1 40.14s, local 50.09s).
+# Pass `--baseline steady` to measure TRUE pure steady-state speedup over c8cc88d.
+STEADY_BASELINES: Dict[str, List[Dict[str, Any]]] = {
+    "local": [
+        {"id": "k18_p647", "bench_time_s": 8.49, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 5.29, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 10.86, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 14.76, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 3.80, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 2.93, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 2.64, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 1.31, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+    "cafe-1": [
+        {"id": "k18_p647", "bench_time_s": 5.31, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 3.76, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 6.67, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 8.97, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 2.66, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 1.97, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 1.90, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 0.98, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+    ],
+    "office-1": [
+        {"id": "k18_p647", "bench_time_s": 7.26, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k18_p701", "bench_time_s": 4.45, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p683", "bench_time_s": 8.28, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k19_p701", "bench_time_s": 11.43, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p797", "bench_time_s": 3.08, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k20_p859", "bench_time_s": 2.37, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p881", "bench_time_s": 2.17, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
+        {"id": "k21_p941", "bench_time_s": 1.10, "l1_covers": 0, "l1_hash": "00000000000000000000000000000000", "verdict": "EMPTY"},
     ],
 }
 
@@ -595,6 +633,9 @@ def load_baseline(path: str, mode: str) -> Dict[str, Dict[str, Any]]:
     if path == "builtin":
         rows = BUILTIN_BASELINES.get(mode, [])
         return {str(r["id"]): dict(r) for r in rows}
+    if path == "steady":
+        rows = STEADY_BASELINES.get(mode, [])
+        return {str(r["id"]): dict(r) for r in rows}
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     by_id: Dict[str, Dict[str, Any]] = {}
@@ -750,7 +791,7 @@ def main() -> int:
     ap.add_argument(
         "--baseline",
         default=None,
-        help="Baseline JSON path (or 'builtin' for Phase-1 live baseline) for speedup comparison.",
+        help="Baseline JSON path, 'builtin' (Phase-1 rem=8), or 'steady' (c8cc88d LR_GPU_REM=9 adaptive) for speedup comparison.",
     )
     ap.add_argument(
         "--export-baseline",

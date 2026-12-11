@@ -7927,6 +7927,7 @@ pub fn wgain_finish_pattab<const NW: usize>(
     pre_r0: Option<WarmR0State>,
     warm_is_private: bool,
     need_final_top_v: bool,
+    prefer_s6_steal_step: bool,
     deg: &mut [u16],
     scratch: &mut WGainScratch,
 ) -> WGainStats {
@@ -8057,7 +8058,12 @@ pub fn wgain_finish_pattab<const NW: usize>(
     } else {
         base_max_rounds
     };
-    let step_mode = WGAIN_STEP_MODE.load(Ordering::Relaxed);
+    let raw_step_mode = WGAIN_STEP_MODE.load(Ordering::Relaxed);
+    let step_mode = if prefer_s6_steal_step && raw_step_mode == 1 {
+        7
+    } else {
+        raw_step_mode
+    };
     let dead_chk = WGAIN_DEAD_CHK.load(Ordering::Relaxed);
     let b2_mode = WGAIN_B2.load(Ordering::Relaxed);
     let ext_extra: u32 = match step_mode {
@@ -8447,6 +8453,8 @@ pub fn wgain_finish_pattab<const NW: usize>(
             }
             let base_sh = if step_mode == 2 && used_warm_r0 {
                 2 + (round >> 1)
+            } else if step_mode == 7 {
+                2 + (round >> 2)
             } else {
                 1 + (round >> 1)
             };
