@@ -4,6 +4,7 @@
 
 #include "cover_dfs.cu"
 
+#include <condition_variable>
 #include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,6 +104,7 @@ struct LrCudaCtx {
     uint16_t *d_lc_log;
     uint16_t *d_lc_l;
     uint16_t *d_lc_o3;
+    int lc_l_bucket;
 
     int debug;
     int gpu_util;
@@ -152,6 +154,7 @@ struct LrCudaCtx {
           d_lc_log(nullptr),
           d_lc_l(nullptr),
           d_lc_o3(nullptr),
+          lc_l_bucket(-1),
           debug(0),
           gpu_util(85),
           blocking_sync(1),
@@ -212,6 +215,39 @@ static void free_slot(LrCudaSlot *S) {
     S->pending = 0;
 }
 
+static std::mutex g_lc_l_mu;
+static std::condition_variable g_lc_l_cv;
+static const LrCudaCtx *g_lc_l_owner[9] = {
+    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr
+};
+
+static int lc_l_bucket_for_nw(uint32_t kernel_nw) {
+    switch (kernel_nw) {
+        case 4u:  return 0;
+        case 5u:  return 1;
+        case 7u:  return 2;
+        case 8u:  return 3;
+        case 10u: return 4;
+        case 12u: return 5;
+        case 14u: return 6;
+        case 16u: return 7;
+        default:  return 8;
+    }
+}
+
+static void release_lc_l_bucket(LrCudaCtx *ctx) {
+    if (ctx && ctx->lc_l_bucket >= 0) {
+        {
+            std::lock_guard<std::mutex> guard(g_lc_l_mu);
+            if (g_lc_l_owner[ctx->lc_l_bucket] == ctx) {
+                g_lc_l_owner[ctx->lc_l_bucket] = nullptr;
+            }
+        }
+        g_lc_l_cv.notify_all();
+        ctx->lc_l_bucket = -1;
+    }
+}
+
 static void free_ctx(LrCudaCtx *ctx) {
     if (!ctx) return;
     cudaSetDevice(ctx->device_id);
@@ -219,6 +255,7 @@ static void free_ctx(LrCudaCtx *ctx) {
         std::lock_guard<std::mutex> guard(ctx->slots[s].lock);
         free_slot(&ctx->slots[s]);
     }
+    release_lc_l_bucket(ctx);
     if (ctx->d_masks) cudaFree(ctx->d_masks);
     if (ctx->d_coverer_bits) cudaFree(ctx->d_coverer_bits);
     if (ctx->d_coverers_flat) cudaFree(ctx->d_coverers_flat);
@@ -1117,6 +1154,12 @@ int lr_metal_set_logc(
         return -1;
     }
 #endif
+#if LR_CUDA_CONST_LC_L
+    if (l_len > LR_CUDA_CONST_LC_L_CAP) {
+        write_err(err_buf, err_len, "CUDA LogCDFS __constant__ c_lc_L requires |L| <= 640");
+        return -1;
+    }
+#endif
     cudaSetDevice(ctx->device_id);
     const void *fn = nullptr;
     switch (ctx->kernel_nw) {
@@ -1158,6 +1201,36 @@ int lr_metal_set_logc(
         write_cuda_err(err_buf, err_len, "LogCDFS table upload", err);
         return -1;
     }
+#if LR_CUDA_CONST_LC_L
+    {
+        int bucket = lc_l_bucket_for_nw(ctx->kernel_nw);
+        {
+            std::unique_lock<std::mutex> lk(g_lc_l_mu);
+            g_lc_l_cv.wait(lk, [&]() {
+                return g_lc_l_owner[bucket] == nullptr || g_lc_l_owner[bucket] == ctx;
+            });
+            g_lc_l_owner[bucket] = ctx;
+        }
+        ctx->lc_l_bucket = bucket;
+        cudaError_t c_err = cudaSuccess;
+        switch (ctx->kernel_nw) {
+            case 4u:  c_err = lr_set_lc_l_nw4(l_tab, l_len);  break;
+            case 5u:  c_err = lr_set_lc_l_nw5(l_tab, l_len);  break;
+            case 7u:  c_err = lr_set_lc_l_nw7(l_tab, l_len);  break;
+            case 8u:  c_err = lr_set_lc_l_nw8(l_tab, l_len);  break;
+            case 10u: c_err = lr_set_lc_l_nw10(l_tab, l_len); break;
+            case 12u: c_err = lr_set_lc_l_nw12(l_tab, l_len); break;
+            case 14u: c_err = lr_set_lc_l_nw14(l_tab, l_len); break;
+            case 16u: c_err = lr_set_lc_l_nw16(l_tab, l_len); break;
+            default:  c_err = lr_set_lc_l_nw20(l_tab, l_len); break;
+        }
+        if (c_err != cudaSuccess) {
+            release_lc_l_bucket(ctx);
+            write_cuda_err(err_buf, err_len, "LogCDFS __constant__ c_lc_L upload", c_err);
+            return -1;
+        }
+    }
+#endif
     ctx->fastlog_kernel_ptr = fn;
     if (ctx->debug) {
         cudaFuncAttributes fl_attr;
