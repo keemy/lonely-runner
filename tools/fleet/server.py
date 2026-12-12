@@ -527,30 +527,38 @@ class FleetStore:
         threads: Optional[int] = None,
         os_name: Optional[str] = None,
         run_id: Optional[str] = None,
+        cpu_only: bool = False,
+        engines: Optional[List[str]] = None,
     ) -> Optional[Dict[str, Any]]:
         now = time.time()
         with self.lock:
             self._reap_expired_locked(now)
             self._touch_worker_locked(worker_id, now, hostname, gpu_name, threads, os_name)
+            clauses = ["status = 'pending'"]
+            params: List[Any] = []
             if run_id:
-                row = self.conn.execute(
-                    """
-                    SELECT * FROM tasks
-                     WHERE status = 'pending' AND run_id = ?
-                     ORDER BY priority DESC, p DESC, shard_idx ASC
-                     LIMIT 1
-                    """,
-                    (run_id,),
-                ).fetchone()
-            else:
-                row = self.conn.execute(
-                    """
-                    SELECT * FROM tasks
-                     WHERE status = 'pending'
-                     ORDER BY priority DESC, p DESC, shard_idx ASC
-                     LIMIT 1
-                    """
-                ).fetchone()
+                clauses.append("run_id = ?")
+                params.append(run_id)
+            if cpu_only:
+                clauses.append("use_gpu = 0")
+            if engines is not None:
+                eng_list = [str(e).strip() for e in engines if str(e).strip()]
+                if not eng_list:
+                    self.conn.commit()
+                    return None
+                placeholders = ",".join("?" for _ in eng_list)
+                clauses.append(f"engine IN ({placeholders})")
+                params.extend(eng_list)
+            where_sql = " AND ".join(clauses)
+            row = self.conn.execute(
+                f"""
+                SELECT * FROM tasks
+                 WHERE {where_sql}
+                 ORDER BY priority DESC, p DESC, shard_idx ASC
+                 LIMIT 1
+                """,
+                params,
+            ).fetchone()
             if row is None:
                 self.conn.commit()
                 return None
@@ -870,6 +878,24 @@ def make_handler(store: FleetStore, auth_token: Optional[str]):
             if data is None:
                 return
             if parsed.path == "/claim":
+                raw_engines = data.get("engines")
+                engines_arg: Optional[List[str]] = None
+                if raw_engines is not None:
+                    if isinstance(raw_engines, str):
+                        engines_arg = [e.strip() for e in raw_engines.split(",") if e.strip()]
+                    elif isinstance(raw_engines, list):
+                        engines_arg = [str(e).strip() for e in raw_engines if str(e).strip()]
+                    else:
+                        self._send_json(
+                            400,
+                            {"error": "engines must be a list of strings or comma-separated string"},
+                        )
+                        return
+                raw_cpu_only = data.get("cpu_only", False)
+                if isinstance(raw_cpu_only, str):
+                    cpu_only_arg = raw_cpu_only.strip().lower() in ("1", "true", "yes")
+                else:
+                    cpu_only_arg = bool(raw_cpu_only)
                 task = store.claim(
                     worker_id=str(data.get("worker_id", "unknown")),
                     hostname=data.get("hostname"),
@@ -877,6 +903,8 @@ def make_handler(store: FleetStore, auth_token: Optional[str]):
                     threads=data.get("threads"),
                     os_name=data.get("os_name"),
                     run_id=data.get("run_id"),
+                    cpu_only=cpu_only_arg,
+                    engines=engines_arg,
                 )
                 self._send_json(200, {"task": task})
             elif parsed.path == "/heartbeat":
