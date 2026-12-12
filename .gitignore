@@ -7,3 +7,5 @@ tools/*/target/
 scripts/staged_cells_w*_data.json
 *.db-shm
 *.db-wal
+
+tools/fleet/fleet.db*
