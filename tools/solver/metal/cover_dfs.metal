@@ -3003,6 +3003,7 @@ inline void cover_dfs_fast_impl(
     device const uint16_t *lc_log,
     device const uint16_t *lc_L,
     device const uint16_t *lc_o3,
+    device const uint8_t *warm_w_buf,
     threadgroup FastSgScratch<NW, MAX_H> &sg,
     uint tg_idx,
     uint lane,
@@ -3125,10 +3126,25 @@ inline void cover_dfs_fast_impl(
         int sp = 0;
         uint32_t iters = 0u;
         const uint32_t rho_lim = (uint32_t)sg.rho;
-        bool w_warm = false;
+        uint32_t wwid = (uint32_t)items[item_idx]._pad;
+        bool w_warm = (LOGC && wwid < 0xFFFEu);
         uint32_t w_pack[(NW + 1u) >> 1];
-        #pragma unroll
-        for (uint32_t k = 0u; k < ((NW + 1u) >> 1); k++) w_pack[k] = (512u << 16) | 512u;
+        if (w_warm) {
+            device const uint8_t *wp = warm_w_buf + (wwid << 9);
+            #pragma unroll
+            for (uint32_t k = 0u; k < NW; k++) {
+                uint32_t j = (k << 5) + lane;
+                uint32_t wv = 512u;
+                if (j < half_p) {
+                    uint32_t raw_t = (uint32_t)lc_exp[j] - 1u;
+                    wv = max(1u, (uint32_t)wp[raw_t]) << 2;
+                }
+                w_pack_set(w_pack, k, wv);
+            }
+        } else {
+            #pragma unroll
+            for (uint32_t k = 0u; k < ((NW + 1u) >> 1); k++) w_pack[k] = (512u << 16) | 512u;
+        }
         uint32_t g_uc_lane = 0u;
         uint32_t g_sum_w = 0u;
         bool g_valid = false;
@@ -3238,7 +3254,7 @@ inline void cover_dfs_fast_impl(
                                 overflow_out[dst].rho = sg.rho;
                                 overflow_out[dst].sigma = item_sigma;
                                 overflow_out[dst].t1 = item_t1;
-                                overflow_out[dst]._pad = 0u;
+                                overflow_out[dst]._pad = 0xFFFFu;
                             }
                         }
                     }
@@ -4541,7 +4557,7 @@ kernel void NAME( \
         params, masks, coverer_bits, coverers_flat, coverers_off, \
         items, overflow_out, leaves_out, ctrl, out_sg_stats, \
         o3_rfwd, o3_rinv, inv_mod_p, coverer_bits_soa, masks_soa, coverers_soa, \
-        masks, coverers_soa, coverers_soa, coverers_soa, coverers_soa, \
+        masks, coverers_soa, coverers_soa, coverers_soa, coverers_soa, (device const uint8_t *)masks, \
         tg_mem[sg_id], tg_idx, lane, sg_id); \
 }
 
@@ -4565,6 +4581,7 @@ kernel void NAME( \
     device const uint16_t *lc_log [[buffer(20)]], \
     device const uint16_t *lc_L [[buffer(21)]], \
     device const uint16_t *lc_o3 [[buffer(22)]], \
+    device const uint8_t *warm_w_buf [[buffer(23)]], \
     uint tg_idx [[threadgroup_position_in_grid]], \
     uint lane [[thread_index_in_simdgroup]], \
     uint sg_id [[simdgroup_index_in_threadgroup]] \
@@ -4574,7 +4591,7 @@ kernel void NAME( \
         params, masks, coverer_bits, coverers_flat, coverers_off, \
         items, overflow_out, leaves_out, ctrl, out_sg_stats, \
         o3_rfwd, o3_rinv, inv_mod_p, masks, masks, coverers_flat, \
-        lc_ld, lc_exp, lc_log, lc_L, lc_o3, \
+        lc_ld, lc_exp, lc_log, lc_L, lc_o3, warm_w_buf, \
         tg_mem[sg_id], tg_idx, lane, sg_id); \
 }
 

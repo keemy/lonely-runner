@@ -476,6 +476,10 @@ struct LocalStats {
     nogood_learns: u64,
     o4_events: u64,
     gpu_queue: Vec<crate::metal_gpu::GpuWorkItem>,
+    gpu_warm_w: Vec<u8>,
+    cur_parent_warm_w: Vec<u8>,
+    cur_parent_warm_w_ready: bool,
+    cur_parent_warm_w_pushed_id: u32,
     gpu_nodes: u64,
     gpu_prunes: u64,
     gpu_batches: u64,
@@ -485,6 +489,9 @@ struct LocalStats {
     in_gpu_steal: bool,
     steal_root_depth: usize,
     steal_dualinh_rem: usize,
+    pbr_cvu_valid: bool,
+    pbr_parent_uncov: BitSet,
+    pbr_parent_cvu: Vec<u16>,
     tmp_y: Vec<f64>,
     tmp_loads: Vec<f64>,
     cg_cols: Vec<Vec<u64>>,
@@ -552,11 +559,35 @@ const MAX_GPU_FRONTIER: usize = 524_288;
 struct GpuHubState {
     frontier: VecDeque<crate::metal_gpu::GpuWorkItem>,
     leaves: VecDeque<Vec<crate::metal_gpu::GpuLeaf>>,
+    warm_w_pool: Vec<u8>,
     active_top_workers: usize,
     active_gpu_batches: usize,
     gpu_batches_launched: usize,
     active_cpu_stealers: usize,
     top_done: bool,
+}
+
+impl GpuHubState {
+    fn extend_with_warm(
+        &mut self,
+        buf: &mut Vec<crate::metal_gpu::GpuWorkItem>,
+        warm_buf: &mut Vec<u8>,
+    ) {
+        if !warm_buf.is_empty() {
+            let base_id = (self.warm_w_pool.len() / 512) as u32;
+            let n_local = (warm_buf.len() / 512) as u32;
+            self.warm_w_pool.extend_from_slice(warm_buf);
+            warm_buf.clear();
+            for it in buf.iter_mut() {
+                if it.warm_w_id < n_local {
+                    it.warm_w_id = base_id + it.warm_w_id;
+                } else {
+                    it.warm_w_id = u32::MAX;
+                }
+            }
+        }
+        self.frontier.extend(buf.drain(..));
+    }
 }
 
 struct GpuWorkHub {
@@ -572,6 +603,7 @@ impl GpuWorkHub {
             mu: Mutex::new(GpuHubState {
                 frontier: VecDeque::with_capacity(65_536),
                 leaves: VecDeque::with_capacity(64),
+                warm_w_pool: Vec::new(),
                 active_top_workers: top_workers,
                 active_gpu_batches: 0,
                 gpu_batches_launched: 0,
@@ -593,6 +625,7 @@ impl GpuWorkHub {
         let mut st = self.mu.lock().unwrap();
         st.frontier.clear();
         st.leaves.clear();
+        st.warm_w_pool.clear();
         st.active_top_workers = top_workers;
         st.active_gpu_batches = 0;
         st.gpu_batches_launched = 0;
@@ -604,7 +637,18 @@ impl GpuWorkHub {
     }
 
     fn push_frontier(&self, buf: &mut Vec<crate::metal_gpu::GpuWorkItem>, stop: &AtomicBool) {
+        let mut empty_warm = Vec::new();
+        self.push_frontier_with_warm(buf, &mut empty_warm, stop);
+    }
+
+    fn push_frontier_with_warm(
+        &self,
+        buf: &mut Vec<crate::metal_gpu::GpuWorkItem>,
+        warm_buf: &mut Vec<u8>,
+        stop: &AtomicBool,
+    ) {
         if buf.is_empty() {
+            warm_buf.clear();
             return;
         }
         let mut st = self.mu.lock().unwrap();
@@ -612,7 +656,7 @@ impl GpuWorkHub {
             st = self.cv.wait_timeout(st, Duration::from_millis(5)).unwrap().0;
         }
         let should_notify = st.frontier.len() < 8192 || st.active_gpu_batches < 2;
-        st.frontier.extend(buf.drain(..));
+        st.extend_with_warm(buf, warm_buf);
         self.frontier_len.store(st.frontier.len(), Ordering::Relaxed);
         if should_notify {
             self.cv.notify_all();
@@ -1407,7 +1451,25 @@ impl ChainContext {
         } else {
             (Vec::new(), 0, 0)
         };
-        match crate::metal_gpu::MetalDfsContext::new_with_orderly_util(
+        const FAST_FORBID: u32 = 2 | 8 | 32 | 256 | 512 | 2048 | 262_144;
+        const FAST_REQ: u32 = 1 | 4 | 64 | 1024 | 16_384 | 32_768 | 65_536 | 131_072;
+        let fast_kernel_on = std::env::var("LR_GPU_FAST_KERNEL")
+            .map(|v| v != "0" && !v.is_empty())
+            .unwrap_or(true);
+        let wintab_on = std::env::var("LR_GPU_LC_WINTAB")
+            .map(|v| v != "0" && !v.is_empty())
+            .unwrap_or(true);
+        let logc_only = cfg!(feature = "cuda")
+            && fast_kernel_on
+            && wintab_on
+            && self.gpu_wgain == 4
+            && self.gpu_hw == 0
+            && self.gpu_unit_prop
+            && self.gpu_branch4
+            && (self.gpu_flags & FAST_FORBID) == 0
+            && (self.gpu_flags & FAST_REQ) == FAST_REQ
+            && (self.gpu_flags & (128 | 8_388_608)) == 0;
+        match crate::metal_gpu::MetalDfsContext::new_with_orderly_util_fast(
             &self.ct,
             &o3_rfwd,
             &o3_rinv,
@@ -1416,6 +1478,7 @@ impl ChainContext {
             rank1_stride,
             num_rho,
             self.gpu_util,
+            logc_only,
         ) {
             Ok(gctx) => (target_rem, Some(gctx)),
             Err(err) => {
@@ -3712,9 +3775,9 @@ fn handle_rem2_small<const NW: usize>(
                 let b = uw.trailing_zeros() as usize;
                 uw &= uw - 1;
                 let u = (wi << 6) + b;
+                let mut cand2 = cur_avail;
                 cur_avail.w[wi] &= !(1u64 << b);
                 acc[depth] = u as u32;
-                let mut cand2 = cur_avail;
                 if ctx.orderly_lvl >= 3 {
                     cand2 = cand2.and_not_bitset(&stats.of[u]);
                     if cand2.is_zero() {
@@ -3790,9 +3853,9 @@ fn handle_rem2_small<const NW: usize>(
             let b = uw.trailing_zeros() as usize;
             uw &= uw - 1;
             let u = (wi << 6) + b;
-            cur_avail.w[wi] &= !(1u64 << b);
             let rem_u = uncov.and_not_bitset(&ct.masks[u]);
             let mut cand2 = cur_avail;
+            cur_avail.w[wi] &= !(1u64 << b);
             if !rem_u.is_zero() {
                 'intersect: for w2 in 0..NW {
                     let mut rw = rem_u.w[w2];
@@ -7038,11 +7101,18 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         }
         let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
             compute_gpu_item_orderly(ctx, acc, depth, stats);
-        stats
-            .gpu_queue
-            .push(crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
-                rem, &covered, &forb, acc, depth,
-            ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2));
+        let mut gitem = crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
+            rem, &covered, &forb, acc, depth,
+        ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2);
+        if stats.cur_parent_warm_w_ready {
+            if stats.cur_parent_warm_w_pushed_id == u32::MAX {
+                let lid = (stats.gpu_warm_w.len() / 512) as u32;
+                stats.gpu_warm_w.extend_from_slice(&stats.cur_parent_warm_w);
+                stats.cur_parent_warm_w_pushed_id = lid;
+            }
+            gitem.warm_w_id = stats.cur_parent_warm_w_pushed_id;
+        }
+        stats.gpu_queue.push(gitem);
         stats.gpu_items += 1;
         let flush_thresh = if ctx
             .gpu_hub
@@ -7057,7 +7127,8 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         };
         if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
-                hub.push_frontier(&mut stats.gpu_queue, stop);
+                hub.push_frontier_with_warm(&mut stats.gpu_queue, &mut stats.gpu_warm_w, stop);
+                stats.cur_parent_warm_w_pushed_id = u32::MAX;
             }
         }
         return true;
@@ -7237,8 +7308,12 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 None
             };
             let need_final_top_v = use_wgain_force || ctx.branch_mode == 7;
-            let prefer_s6_steal_step = (stats.in_gpu_steal || c3_gpu_host) && (ctx.gpu_flags & 134_217_728) == 0;
-            let eff_fast_exit = if c3_gpu_host && ctx.wgain_fast_exit == 0 {
+            let prefer_s6_steal_step =
+                (stats.in_gpu_steal || c3_gpu_host || (ctx.gpu_rem > 0 && rem == ctx.gpu_rem + 1))
+                    && (ctx.gpu_flags & 134_217_728) == 0;
+            let eff_fast_exit = if (c3_gpu_host || (ctx.gpu_rem > 0 && rem == ctx.gpu_rem + 1))
+                && ctx.wgain_fast_exit == 0
+            {
                 1u8
             } else {
                 ctx.wgain_fast_exit
@@ -7554,11 +7629,18 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     {
         let (item_rho, item_sigma, item_t1, item_tau, item_t2) =
             compute_gpu_item_orderly(ctx, acc, depth, stats);
-        stats
-            .gpu_queue
-            .push(crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
-                rem, &covered, &forb, acc, depth,
-            ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2));
+        let mut gitem = crate::metal_gpu::GpuWorkItem::from_state_small::<NW>(
+            rem, &covered, &forb, acc, depth,
+        ).with_o5(item_rho, item_sigma, item_t1, item_tau, item_t2);
+        if stats.cur_parent_warm_w_ready {
+            if stats.cur_parent_warm_w_pushed_id == u32::MAX {
+                let lid = (stats.gpu_warm_w.len() / 512) as u32;
+                stats.gpu_warm_w.extend_from_slice(&stats.cur_parent_warm_w);
+                stats.cur_parent_warm_w_pushed_id = lid;
+            }
+            gitem.warm_w_id = stats.cur_parent_warm_w_pushed_id;
+        }
+        stats.gpu_queue.push(gitem);
         stats.gpu_items += 1;
         let flush_thresh = if ctx
             .gpu_hub
@@ -7573,7 +7655,8 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         };
         if stats.gpu_queue.len() >= flush_thresh {
             if let Some(hub) = ctx.gpu_hub.as_ref() {
-                hub.push_frontier(&mut stats.gpu_queue, stop);
+                hub.push_frontier_with_warm(&mut stats.gpu_queue, &mut stats.gpu_warm_w, stop);
+                stats.cur_parent_warm_w_pushed_id = u32::MAX;
             }
         }
         return true;
@@ -7616,6 +7699,21 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
     let use_dual_branch = (ctx.branch_mode == 6 || ctx.branch_mode == 7 || ctx.branch_mode == 8)
         && wg_ran
         && can_smart_branch;
+    // Wave E2 CPU-prefix branching (P18 2-step O3+O4 + P19 O(K)-scatter super-coverer amputation + CAND8)
+    let e2_tcap: usize = if cfg!(feature = "cuda") { 24 } else { 8 };
+    let use_e2_prefix = !stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && rem > ctx.gpu_rem
+        && can_smart_branch
+        && ctx.branch_mode != 7
+        && ctx.branch_mode != 8
+        && !use_dual_branch;
+    let mut e2_cvu_arr = [0u16; 640];
+    let mut e2_cvu_ready = false;
+    let mut e2_low_mask = SmallBitSet::<NW>::ZERO;
+    let mut e2_low_mask_ready = false;
+    let mut e2_save_parent_cvu = false;
+
     let mut best_t = usize::MAX;
     if ctx.branch_mode == 7 && wg_gains_valid && can_smart_branch && parent_g_next < u16::MAX && parent_top_sum >= parent_sum_w {
         let slack = parent_top_sum - parent_sum_w;
@@ -7721,6 +7819,281 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
             }
             w += 1;
         }
+    } else if use_e2_prefix {
+        let is_hi = rem >= ctx.gpu_rem + 2;
+        {
+            let alive_now = SmallBitSet::<NW>::and_not_from_bitset(&ctx.allowed_full, &forb);
+            let mut v_alive = [0u16; 640];
+            let mut vn = 0usize;
+            let mut hist = [0u16; 128];
+            let mut max_cv = 0usize;
+
+            // Compute cvu[v] = |uncov & mask[v]| incrementally from rem==gpu_rem+2 parent when available.
+            let mut used_inc = false;
+            if !is_hi && stats.pbr_cvu_valid && stats.pbr_parent_cvu.len() > ct.half {
+                let mut delta_cnt = 0u32;
+                let mut delta_w = [0u64; NW];
+                for wi in 0..NW {
+                    let d = stats.pbr_parent_uncov.w[wi] & !uncov.w[wi];
+                    delta_w[wi] = d;
+                    delta_cnt += d.count_ones();
+                }
+                if delta_cnt <= 48 {
+                    e2_cvu_arr[..=ct.half].copy_from_slice(&stats.pbr_parent_cvu[..=ct.half]);
+                    for wi in 0..NW {
+                        let mut bits = delta_w[wi];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            let t = (wi << 6) + b;
+                            for &v16 in &ct.coverers[t] {
+                                let v = v16 as usize;
+                                e2_cvu_arr[v] = e2_cvu_arr[v].wrapping_sub(1);
+                            }
+                        }
+                    }
+                    for wi in 0..NW {
+                        let mut bits = alive_now.w[wi];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            let v = (wi << 6) + b;
+                            let c = (e2_cvu_arr[v] as usize).min(127);
+                            hist[c] += 1;
+                            if c > max_cv {
+                                max_cv = c;
+                            }
+                            v_alive[vn] = v as u16;
+                            vn += 1;
+                        }
+                    }
+                    used_inc = true;
+                }
+            }
+            if !used_inc {
+                for wi in 0..NW {
+                    let mut bits = alive_now.w[wi];
+                    while bits != 0 {
+                        let b = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let v = (wi << 6) + b;
+                        let c = uncov.count_and_bitset(&ct.masks[v]) as usize;
+                        e2_cvu_arr[v] = c as u16;
+                        let cb = c.min(127);
+                        hist[cb] += 1;
+                        if cb > max_cv {
+                            max_cv = cb;
+                        }
+                        v_alive[vn] = v as u16;
+                        vn += 1;
+                    }
+                }
+            }
+            e2_cvu_ready = true;
+            if rem == ctx.gpu_rem + 2 {
+                e2_save_parent_cvu = true;
+            }
+
+            // O(V) counting-bucket Top-K (K=32) super-coverers + O(K) excess scatter into exc_t
+            let mut topk_list = [(0u16, 0u16); 32];
+            let mut topk_n = 0usize;
+            let mut exc_t = [0u16; 640];
+            let k_want = 32usize.min(vn);
+            if k_want > 0 {
+                let mut acc_k = 0usize;
+                let mut c_hi = max_cv;
+                let topk_thresh: u16 = loop {
+                    acc_k += hist[c_hi] as usize;
+                    if acc_k >= k_want || c_hi == 0 {
+                        break c_hi as u16;
+                    }
+                    c_hi -= 1;
+                };
+                let base_thr = topk_thresh.saturating_sub(1);
+                for &v16 in &v_alive[..vn] {
+                    let v = v16 as usize;
+                    let cv = e2_cvu_arr[v];
+                    if cv > topk_thresh && topk_n < 32 {
+                        let ex = cv - base_thr;
+                        topk_list[topk_n] = (ex, v16);
+                        topk_n += 1;
+                        let mv = &ct.masks[v];
+                        for wi in 0..NW {
+                            let mut bits = uncov.w[wi] & mv.w[wi];
+                            while bits != 0 {
+                                let b = bits.trailing_zeros() as usize;
+                                bits &= bits - 1;
+                                exc_t[(wi << 6) + b] = exc_t[(wi << 6) + b].saturating_add(ex);
+                            }
+                        }
+                    }
+                }
+                if topk_thresh > 0 && topk_n < k_want {
+                    let ex = topk_thresh - base_thr;
+                    if ex > 0 {
+                        for &v16 in &v_alive[..vn] {
+                            if topk_n >= k_want {
+                                break;
+                            }
+                            let v = v16 as usize;
+                            if e2_cvu_arr[v] == topk_thresh {
+                                topk_list[topk_n] = (ex, v16);
+                                topk_n += 1;
+                                let mv = &ct.masks[v];
+                                for wi in 0..NW {
+                                    let mut bits = uncov.w[wi] & mv.w[wi];
+                                    while bits != 0 {
+                                        let b = bits.trailing_zeros() as usize;
+                                        bits &= bits - 1;
+                                        exc_t[(wi << 6) + b] = exc_t[(wi << 6) + b].saturating_add(ex);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if is_hi {
+                // P18: Pre-filtered exact 2-step O3+O4 + excess-cvu GPU hardness (PAD=5, alpha=20)
+                let deg_cap = min_deg.saturating_add(5);
+                let hi3_cap = if cfg!(feature = "cuda") { 64usize } else { 16usize };
+                let tcap = if rem >= ctx.gpu_rem + 3 { hi3_cap } else { e2_tcap.min(640) };
+                let mut t_scored = [(0i32, 0u16); 640];
+                let mut ts_n = 0usize;
+                let low_cap = min_deg.saturating_add(2);
+                for wi in 0..NW {
+                    let mut u = uncov.w[wi];
+                    while u != 0 {
+                        let bit = u.trailing_zeros() as usize;
+                        u &= u - 1;
+                        let t = (wi << 6) + bit;
+                        let d = deg_local[t] as u32;
+                        if d <= low_cap {
+                            e2_low_mask.w[wi] |= 1u64 << bit;
+                        }
+                        if d <= deg_cap && ts_n < 640 {
+                            let sc = (d as i32) * 100 - 25 * (exc_t[t] as i32);
+                            t_scored[ts_n] = (sc, t as u16);
+                            ts_n += 1;
+                        }
+                    }
+                }
+                e2_low_mask_ready = true;
+                if ts_n > tcap {
+                    t_scored[..ts_n].select_nth_unstable_by(tcap - 1, |a, b| a.cmp(b));
+                    ts_n = tcap;
+                }
+                // Sort pre-filtered candidates by scatter score ASC so branch-and-bound prunes aggressively!
+                t_scored[..ts_n].sort_unstable_by(|a, b| a.cmp(b));
+
+                let do_o4 = ctx.orderly_lvl >= 4 && depth + 1 >= 3;
+                let mut sim_acc = *acc;
+                let mut best_score: i64 = i64::MAX;
+                for &(_, t16) in &t_scored[..ts_n] {
+                    let t = t16 as usize;
+                    let cov = alive_now.and_bitset(&ct.coverer_bits[t]);
+                    let mut ctmp = [(0u16, 0u16); 64];
+                    let mut cm = 0usize;
+                    for wi in 0..NW {
+                        let mut bits = cov.w[wi];
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            let v = (wi << 6) + b;
+                            if cm < 64 {
+                                let ld = e2_low_mask.count_and_bitset(&ct.masks[v]) as u16;
+                                ctmp[cm] = (e2_cvu_arr[v] + 2 * ld, v as u16);
+                                cm += 1;
+                            }
+                        }
+                    }
+                    ctmp[..cm].sort_unstable_by(|a, b| b.cmp(a));
+                    let mut sim_alive = alive_now;
+                    let mut total_cost: i64 = 0;
+                    for ci in 0..cm {
+                        let v = ctmp[ci].1 as usize;
+                        if !sim_alive.test(v) {
+                            continue;
+                        }
+                        let ch_uncov = uncov.and_not_bitset(&ct.masks[v]);
+                        if ch_uncov.is_zero() {
+                            sim_alive.w[v >> 6] &= !(1u64 << (v & 63));
+                            continue;
+                        }
+                        let mut ch_alive = sim_alive;
+                        ch_alive.w[v >> 6] &= !(1u64 << (v & 63));
+                        if ctx.orderly_lvl >= 3 {
+                            ch_alive = ch_alive.and_not_bitset(&stats.of[v]);
+                            if do_o4 {
+                                sim_acc[depth] = v as u32;
+                                let mut o4f = [0u64; NW];
+                                collect_o4_forb_words(ctx, &sim_acc, depth + 1, false, &mut o4f);
+                                for wi2 in 0..NW {
+                                    ch_alive.w[wi2] &= !o4f[wi2];
+                                }
+                            }
+                        }
+                        let mut md = u32::MAX;
+                        'md_scan_e2: for wi2 in 0..NW {
+                            let mut u2 = ch_uncov.w[wi2];
+                            while u2 != 0 {
+                                let b2 = u2.trailing_zeros() as usize;
+                                u2 &= u2 - 1;
+                                let t2 = (wi2 << 6) + b2;
+                                let d2 = ch_alive.count_and_bitset(&ct.coverer_bits[t2]);
+                                if d2 < md {
+                                    md = d2;
+                                    if md == 0 {
+                                        break 'md_scan_e2;
+                                    }
+                                }
+                            }
+                        }
+                        if md > 0 && md < u32::MAX {
+                            let mut exc_rem: i64 = 0;
+                            for ki in 0..topk_n {
+                                let (ex, kv) = topk_list[ki];
+                                if ch_alive.test(kv as usize) {
+                                    exc_rem += ex as i64;
+                                }
+                            }
+                            total_cost += (md as i64) * (128 + 20 * exc_rem);
+                            if total_cost >= best_score {
+                                break;
+                            }
+                        }
+                        sim_alive.w[v >> 6] &= !(1u64 << (v & 63));
+                    }
+                    if total_cost < best_score {
+                        best_score = total_cost;
+                        best_t = t;
+                    }
+                }
+            } else {
+                // P19: O(K)-Scatter Excess-CVU Super-Coverer Amputation at rem == gpu_rem + 1 (PAD=3, alpha=35)
+                let deg_cap = min_deg.saturating_add(3);
+                let wg_weights = wgain_scr.weights_u16();
+                let mut best_score: i64 = i64::MAX;
+                for wi in 0..NW {
+                    let mut u = uncov.w[wi];
+                    while u != 0 {
+                        let bit = u.trailing_zeros() as usize;
+                        u &= u - 1;
+                        let t = (wi << 6) + bit;
+                        let d = deg_local[t] as u32;
+                        if d <= deg_cap {
+                            let wt = if wg_ran { wg_weights[t] as i64 } else { 0 };
+                            let sc = ((d as i64) * 100 - 35 * (exc_t[t] as i64)) * 4096 + (wt << 2) + (t as i64);
+                            if sc < best_score {
+                                best_score = sc;
+                                best_t = t;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     } else {
         let mut w = 0;
         while w < NW {
@@ -7758,6 +8131,46 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 bits &= bits - 1;
                 let v = (wi << 6) + b;
                 cand[m] = (wg_gains[v], v as u16);
+                m += 1;
+            }
+            wi += 1;
+        }
+        cand[..m].sort_unstable_by(|a, b| b.cmp(a));
+    } else if use_e2_prefix {
+        // CAND8: cvu + 2*lowDeg DESC on rem >= gpu_rem + 2; cvu DESC on rem == gpu_rem + 1
+        let use_ld = rem >= ctx.gpu_rem + 2;
+        if use_ld && !e2_low_mask_ready {
+            let low_cap = min_deg.saturating_add(2);
+            for wi2 in 0..NW {
+                let mut u2 = uncov.w[wi2];
+                while u2 != 0 {
+                    let b2 = u2.trailing_zeros() as usize;
+                    u2 &= u2 - 1;
+                    let t2 = (wi2 << 6) + b2;
+                    if (deg_local[t2] as u32) <= low_cap {
+                        e2_low_mask.w[wi2] |= 1u64 << b2;
+                    }
+                }
+            }
+        }
+        let mut wi = 0;
+        while wi < NW {
+            let mut bits = cov_t.w[wi] & ctx.allowed_full.w[wi] & !forb.w[wi];
+            while bits != 0 {
+                let b = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                let v = (wi << 6) + b;
+                let cv = if e2_cvu_ready {
+                    e2_cvu_arr[v]
+                } else {
+                    uncov.count_and_bitset(&ct.masks[v]) as u16
+                };
+                let key = if use_ld {
+                    cv + 2 * (e2_low_mask.count_and_bitset(&ct.masks[v]) as u16)
+                } else {
+                    cv
+                };
+                cand[m] = (key, v as u16);
                 m += 1;
             }
             wi += 1;
@@ -7860,6 +8273,49 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
         }
     }
 
+    let saved_pbr_cvu_valid = stats.pbr_cvu_valid;
+    if e2_save_parent_cvu {
+        if stats.pbr_parent_cvu.len() <= ct.half {
+            stats.pbr_parent_cvu.resize(ct.half + 1, 0);
+        }
+        stats.pbr_parent_cvu[..=ct.half].copy_from_slice(&e2_cvu_arr[..=ct.half]);
+        stats.pbr_parent_uncov = small_to_bitset(&uncov);
+        stats.pbr_cvu_valid = true;
+    }
+    let saved_warm_ready = stats.cur_parent_warm_w_ready;
+    let saved_warm_pushed = stats.cur_parent_warm_w_pushed_id;
+    if !stats.in_gpu_steal
+        && ctx.gpu_rem > 0
+        && rem == ctx.gpu_rem + 1
+        && wg_ran
+        && ctx.wgain_warm
+        && !ctx.wgain_warm_persist
+        && ctx.gpu_hub.is_some()
+        && ct.half <= 512
+    {
+        let w = small_stack.warm_u16_at(orig_depth);
+        let lim = ct.half.min(w.len());
+        let mut max_w = 1u16;
+        for &x in &w[..lim] {
+            if x > max_w {
+                max_w = x;
+            }
+        }
+        if stats.cur_parent_warm_w.len() != 512 {
+            stats.cur_parent_warm_w.resize(512, 96u8);
+        }
+        let mw = max_w as u64;
+        let recip = ((240u64 << 16) + (mw >> 1)) / mw;
+        for i in 0..lim {
+            let sc = ((w[i] as u64) * recip + 32768u64) >> 16;
+            stats.cur_parent_warm_w[i] = sc.clamp(1, 240) as u8;
+        }
+        for b in &mut stats.cur_parent_warm_w[lim..512] {
+            *b = 96u8;
+        }
+        stats.cur_parent_warm_w_ready = true;
+        stats.cur_parent_warm_w_pushed_id = u32::MAX;
+    }
     let mut cur_forb = forb;
     for (ci, &(_, v16)) in cand[..m].iter().enumerate() {
         let v = v16 as usize;
@@ -8035,6 +8491,9 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
                 max_surv,
                 deadline,
             ) {
+                stats.pbr_cvu_valid = saved_pbr_cvu_valid;
+                stats.cur_parent_warm_w_ready = saved_warm_ready;
+                stats.cur_parent_warm_w_pushed_id = saved_warm_pushed;
                 return false;
             }
         }
@@ -8048,6 +8507,9 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
             }
         }
     }
+    stats.pbr_cvu_valid = saved_pbr_cvu_valid;
+    stats.cur_parent_warm_w_ready = saved_warm_ready;
+    stats.cur_parent_warm_w_pushed_id = saved_warm_pushed;
     true
 }
 
@@ -9626,6 +10088,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         .min(100);
     #[cfg(feature = "cuda")]
     let mut prewarm_jh = if gpu_mode_now > 0 && gpu_util_now > 0 && cfg.n >= 5 {
+        // Cache SM major via fast cudaDeviceGetAttribute BEFORE background cudaFree(0) acquires WDDM init lock.
+        let _ = unsafe { lr_cuda_sm_major() };
         Some(std::thread::spawn(|| unsafe { lr_cuda_prewarm() }))
     } else {
         None
@@ -9921,7 +10385,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 gpu_flags: ctx_ref.gpu_flags,
             };
             gpu_coord_handle = Some(s.spawn(move || -> Option<crate::metal_gpu::MetalDfsContext> {
-                use crate::metal_gpu::{DEFAULT_MAX_LEAVES, SlotCollectStatus, SlotTicket};
+                use crate::metal_gpu::{SlotCollectStatus, SlotTicket};
                 let owned_gctx: Option<crate::metal_gpu::MetalDfsContext> = if ctx_ref.gpu_ctx.is_none() {
                     #[cfg(feature = "cuda")]
                     if let Some(jh) = prewarm_for_coord {
@@ -9959,6 +10423,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 let mut next_collect_slot: usize = 0;
                 let mut tmp_leaves = Vec::with_capacity(65_536);
                 let mut tmp_ov = Vec::with_capacity(16_384);
+                let mut packed_warm_w: Vec<u8> = Vec::new();
+                let mut warm_remap: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
 
                 loop {
                     if let Some(dl) = deadline {
@@ -10107,8 +10573,37 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     st.active_gpu_batches += 1;
                                     st.gpu_batches_launched += 1;
                                     let mut b = Vec::with_capacity(take_n);
+                                    packed_warm_w.clear();
+                                    warm_remap.clear();
+                                    let pool_n = (st.warm_w_pool.len() / 512) as u32;
+                                    let mut last_gid = u32::MAX;
+                                    let mut last_loc = 0xFFFFu16;
+                                    let mut next_loc = 0u16;
                                     for _ in 0..take_n {
-                                        if let Some(it) = st.frontier.pop_front() {
+                                        if let Some(mut it) = st.frontier.pop_front() {
+                                            let gid = it.warm_w_id;
+                                            if gid != u32::MAX && gid < pool_n {
+                                                if gid == last_gid {
+                                                    it._pad = last_loc;
+                                                } else if let Some(&loc) = warm_remap.get(&gid) {
+                                                    it._pad = loc;
+                                                    last_gid = gid;
+                                                    last_loc = loc;
+                                                } else if next_loc < 65_534 {
+                                                    let loc = next_loc;
+                                                    next_loc += 1;
+                                                    warm_remap.insert(gid, loc);
+                                                    let off = (gid as usize) * 512;
+                                                    packed_warm_w.extend_from_slice(&st.warm_w_pool[off..off + 512]);
+                                                    it._pad = loc;
+                                                    last_gid = gid;
+                                                    last_loc = loc;
+                                                } else {
+                                                    it._pad = 0xFFFF;
+                                                }
+                                            } else {
+                                                it._pad = 0xFFFF;
+                                            }
                                             b.push(it);
                                         }
                                     }
@@ -10122,7 +10617,9 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 }
                             };
                             if !batch.is_empty() {
-                                let max_ov = (batch.len() * 16 + 8192).min(4_194_304) as u32;
+                                gctx.set_slot_warm_w(slot, &packed_warm_w);
+                                let max_ov = (batch.len() + 16_384).clamp(32_768, 131_072) as u32;
+                                let max_lf = 65_536u32;
                                 let was_idle = in_flight[0].is_none() && in_flight[1].is_none();
                                 let t_launch = Instant::now();
                                 if ctx_ref.gpu_util < 100 && was_idle {
@@ -10134,7 +10631,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                         slot,
                                         &batch,
                                         batch_cfg,
-                                        DEFAULT_MAX_LEAVES,
+                                        max_lf,
                                         max_ov,
                                     )
                                     .expect("GPU launch_slot failed");
@@ -10588,7 +11085,8 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     loop {
                         if let Some(ghub) = hub_opt.as_ref() {
                             if !ls.gpu_queue.is_empty() && !stop_ref.load(Ordering::Relaxed) {
-                                ghub.push_frontier(&mut ls.gpu_queue, stop_ref);
+                                ghub.push_frontier_with_warm(&mut ls.gpu_queue, &mut ls.gpu_warm_w, stop_ref);
+                                ls.cur_parent_warm_w_pushed_id = u32::MAX;
                             }
                         }
                         if stop_ref.load(Ordering::Relaxed) {
@@ -10723,9 +11221,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     {
                         let mut st = hub.mu.lock().unwrap();
                         if !ls.gpu_queue.is_empty() && !stop_ref.load(Ordering::Relaxed) {
-                            st.frontier.extend(ls.gpu_queue.drain(..));
+                            st.extend_with_warm(&mut ls.gpu_queue, &mut ls.gpu_warm_w);
+                            ls.cur_parent_warm_w_pushed_id = u32::MAX;
                         } else {
                             ls.gpu_queue.clear();
+                            ls.gpu_warm_w.clear();
                         }
                         st.active_top_workers -= 1;
                         if st.active_top_workers == 0 {

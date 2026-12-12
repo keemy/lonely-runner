@@ -52,6 +52,8 @@ typedef struct {
     size_t leaves_cap;
     id<MTLBuffer> sg_stats_buf;
     size_t sg_stats_cap;
+    id<MTLBuffer> warm_w_buf;
+    size_t warm_w_cap;
     id<MTLCommandBuffer> pending_cmd;
     uint32_t pending_total_sgs;
     uint32_t pending_num_items;
@@ -424,6 +426,9 @@ void *lr_metal_init(
         for (int s = 0; s < 2; s++) {
             ctx->slots[s].params_buf = [device newBufferWithLength:sizeof(GpuParams) options:MTLResourceStorageModeShared];
             ctx->slots[s].ctrl_buf = [device newBufferWithLength:8 * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+            ctx->slots[s].warm_w_buf = [device newBufferWithLength:4096 options:MTLResourceStorageModeShared];
+            ctx->slots[s].warm_w_cap = 4096;
+            memset([ctx->slots[s].warm_w_buf contents], 0, 4096);
             pthread_mutex_init(&ctx->slots[s].lock, NULL);
         }
 
@@ -581,6 +586,7 @@ int lr_metal_slot_commit(
             [enc setBuffer:ctx->lc_log_buf offset:0 atIndex:20];
             [enc setBuffer:ctx->lc_l_buf offset:0 atIndex:21];
             [enc setBuffer:ctx->lc_o3_buf offset:0 atIndex:22];
+            [enc setBuffer:S->warm_w_buf offset:0 atIndex:23];
         }
 
         MTLSize tg_size = MTLSizeMake(threads_per_tg, 1, 1);
@@ -696,6 +702,35 @@ void lr_metal_destroy(void *ctx_ptr) {
             if (ctx->msl_copy) free(ctx->msl_copy);
             free(ctx);
         }
+    }
+}
+
+int lr_metal_slot_set_warm_w(
+    void *ctx_ptr,
+    uint32_t slot,
+    const uint8_t *data,
+    size_t len
+) {
+    @autoreleasepool {
+        if (!ctx_ptr || slot >= 2) return -1;
+        LrMetalCtx *ctx = (LrMetalCtx *)ctx_ptr;
+        LrMetalSlot *S = &ctx->slots[slot];
+        pthread_mutex_lock(&S->lock);
+        if (S->pending_cmd != nil) {
+            [S->pending_cmd waitUntilCompleted];
+            S->pending_cmd = nil;
+        }
+        size_t req = len > 0 ? len : 64;
+        if (req > S->warm_w_cap) {
+            size_t new_cap = req < 65536 ? 65536 : req * 2;
+            S->warm_w_buf = [ctx->device newBufferWithLength:new_cap options:MTLResourceStorageModeShared];
+            S->warm_w_cap = new_cap;
+        }
+        if (data && len > 0) {
+            memcpy([S->warm_w_buf contents], data, len);
+        }
+        pthread_mutex_unlock(&S->lock);
+        return 0;
     }
 }
 

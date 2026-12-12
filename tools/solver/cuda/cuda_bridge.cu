@@ -32,6 +32,13 @@ struct LrCudaSlot {
     uint32_t *h_ctrl;
     uint32_t *d_ctrl;
 
+    uint8_t *h_warm_w;
+    uint8_t *d_warm_w;
+    size_t warm_w_cap;
+    size_t warm_w_bytes;
+
+    int zc_ov;
+    int zc_leaves;
     int pending;
     uint32_t pending_total_sgs;
     uint32_t pending_num_items;
@@ -56,6 +63,12 @@ struct LrCudaSlot {
           leaves_cap(0),
           h_ctrl(nullptr),
           d_ctrl(nullptr),
+          h_warm_w(nullptr),
+          d_warm_w(nullptr),
+          warm_w_cap(0),
+          warm_w_bytes(0),
+          zc_ov(0),
+          zc_leaves(0),
           pending(0),
           pending_total_sgs(0),
           pending_num_items(0),
@@ -113,6 +126,7 @@ struct LrCudaCtx {
     uint8_t *d_lc_slab;
     int lc_l_bucket;
 
+    int legacy_kernels_inited;
     int debug;
     int gpu_util;
     int blocking_sync;
@@ -166,6 +180,7 @@ struct LrCudaCtx {
           d_lc_o3(nullptr),
           d_lc_slab(nullptr),
           lc_l_bucket(-1),
+          legacy_kernels_inited(0),
           debug(0),
           gpu_util(85),
           blocking_sync(1),
@@ -197,12 +212,16 @@ static void free_slot(LrCudaSlot *S) {
     }
     if (S->h_items) { cudaFreeHost(S->h_items); S->h_items = nullptr; }
     if (S->d_items) { cudaFree(S->d_items); S->d_items = nullptr; }
-    if (S->h_ov) { cudaFreeHost(S->h_ov); S->h_ov = nullptr; }
-    if (S->d_ov) { cudaFree(S->d_ov); S->d_ov = nullptr; }
-    if (S->h_leaves) { cudaFreeHost(S->h_leaves); S->h_leaves = nullptr; }
-    if (S->d_leaves) { cudaFree(S->d_leaves); S->d_leaves = nullptr; }
+    if (S->d_ov && !S->zc_ov) { cudaFree(S->d_ov); } S->d_ov = nullptr;
+    if (S->h_ov) { cudaFreeHost(S->h_ov); S->h_ov = nullptr; } S->zc_ov = 0;
+    if (S->d_leaves && !S->zc_leaves) { cudaFree(S->d_leaves); } S->d_leaves = nullptr;
+    if (S->h_leaves) { cudaFreeHost(S->h_leaves); S->h_leaves = nullptr; } S->zc_leaves = 0;
     if (S->h_ctrl) { cudaFreeHost(S->h_ctrl); S->h_ctrl = nullptr; }
     if (S->d_ctrl) { cudaFree(S->d_ctrl); S->d_ctrl = nullptr; }
+    if (S->h_warm_w) { cudaFreeHost(S->h_warm_w); S->h_warm_w = nullptr; }
+    if (S->d_warm_w) { cudaFree(S->d_warm_w); S->d_warm_w = nullptr; }
+    S->warm_w_cap = 0;
+    S->warm_w_bytes = 0;
     if (S->ev_start) { cudaEventDestroy(S->ev_start); S->ev_start = nullptr; }
     if (S->ev_end) { cudaEventDestroy(S->ev_end); S->ev_end = nullptr; }
     if (S->ev_done) { cudaEventDestroy(S->ev_done); S->ev_done = nullptr; }
@@ -328,7 +347,8 @@ static void launch_selected_kernel(
         ctx->d_lc_exp, \
         ctx->d_lc_log, \
         ctx->d_lc_l, \
-        ctx->d_lc_o3 \
+        ctx->d_lc_o3, \
+        (S->warm_w_bytes > 0u ? S->d_warm_w : nullptr) \
     )
 #define LR_LAUNCH_SIMD(SUFFIX) \
     lr_launch_simd_##SUFFIX( \
@@ -463,21 +483,37 @@ void *lr_metal_init(
     if (spin_env != nullptr && spin_env[0] != '\0' && atoi(spin_env) != 0) {
         blocking_sync = 0;
     }
-    if (blocking_sync) {
-        // Avoid 100%-CPU busy-spin in host sync calls so hybrid CPU workers & OS stay uncontended.
+    {
+        // Enable mapped zero-copy host buffers (eliminates post-kernel WDDM D2H roundtrip)
+        // and blocking sync by default so hybrid CPU workers & OS stay uncontended.
         // Ignore cudaErrorSetOnActiveProcess if the primary context is already active; per-slot
         // cudaEventBlockingSync events still enforce blocking waits in all cases.
-        cudaError_t ferr = cudaSetDeviceFlags(cudaDeviceScheduleBlockingSync);
+        unsigned int dev_flags = (blocking_sync ? cudaDeviceScheduleBlockingSync : cudaDeviceScheduleAuto)
+            | cudaDeviceMapHost;
+        cudaError_t ferr = cudaSetDeviceFlags(dev_flags);
         if (ferr != cudaSuccess) {
             (void)cudaGetLastError();
         }
     }
 
+    int dbg_flag = (getenv("LR_GPU_DEBUG") != nullptr) ? 1 : 0;
     cudaDeviceProp prop;
-    err = cudaGetDeviceProperties(&prop, dev_id);
-    if (err != cudaSuccess) {
-        write_cuda_err(err_buf, err_len, "cudaGetDeviceProperties", err);
-        return nullptr;
+    memset(&prop, 0, sizeof(prop));
+    if (dbg_flag) {
+        err = cudaGetDeviceProperties(&prop, dev_id);
+        if (err != cudaSuccess) {
+            write_cuda_err(err_buf, err_len, "cudaGetDeviceProperties", err);
+            return nullptr;
+        }
+    } else {
+        int sms = 0;
+        err = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev_id);
+        if (err != cudaSuccess || sms <= 0) {
+            write_cuda_err(err_buf, err_len, "cudaDeviceGetAttribute(SMs)", err);
+            return nullptr;
+        }
+        prop.multiProcessorCount = sms;
+        snprintf(prop.name, sizeof(prop.name), "CUDA-GPU");
     }
     int max_optin_smem = 49152;
     cudaDeviceGetAttribute(&max_optin_smem, cudaDevAttrMaxSharedMemoryPerBlockOptin, dev_id);
@@ -493,7 +529,7 @@ void *lr_metal_init(
 
     LrCudaCtx *ctx = new LrCudaCtx();
     ctx->device_id = dev_id;
-    ctx->debug = (getenv("LR_GPU_DEBUG") != nullptr) ? 1 : 0;
+    ctx->debug = dbg_flag;
     ctx->gpu_util = (int)(gpu_util > 100u ? 100u : gpu_util);
     ctx->blocking_sync = blocking_sync;
     int use_low_prio = (ctx->gpu_util < 100 && least_prio != greatest_prio) ? 1 : 0;
@@ -678,41 +714,44 @@ void *lr_metal_init(
         ctx->fastlog_sgs_per_tg -= 1u;
     }
 
-    err = configure_smem(ctx->simd_kernel_ptr, ctx->sgs_per_tg * ctx->simd_scratch_bytes);
-    if (err != cudaSuccess) {
-        write_cuda_err(err_buf, err_len, "configure_smem(simd)", err);
-        free_ctx(ctx);
-        return nullptr;
-    }
-    err = configure_smem(ctx->fast_kernel_ptr, ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes);
-    if (err != cudaSuccess) {
-        write_cuda_err(err_buf, err_len, "configure_smem(fast)", err);
-        free_ctx(ctx);
-        return nullptr;
-    }
-
     const char *fk_env = getenv("LR_GPU_FAST_KERNEL");
     ctx->use_fast_kernel = (fk_env != nullptr) ? (atoi(fk_env) != 0 ? 1 : 0) : 1;
 
     // Exact resident persistent grid via cudaOccupancyMaxActiveBlocksPerMultiprocessor:
     // avoids 2.4x-3.0x oversubscription so tail-spill (`(done_w << 2) >= tot_warps`) triggers at
     // 25% idle resident warps instead of 60%-75%, with zero wave-2/3 empty block launches.
-    int simd_blks_sm = 0, fast_blks_sm = 0;
-    cudaError_t oerr_simd = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-        &simd_blks_sm, ctx->simd_kernel_ptr, (int)(ctx->sgs_per_tg * 32u),
-        ctx->sgs_per_tg * ctx->simd_scratch_bytes
-    );
-    if (oerr_simd != cudaSuccess || simd_blks_sm <= 0) {
-        (void)cudaGetLastError();
-        simd_blks_sm = 2;
-    }
-    cudaError_t oerr_fast = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-        &fast_blks_sm, ctx->fast_kernel_ptr, (int)(ctx->fast_sgs_per_tg * 32u),
-        ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes
-    );
-    if (oerr_fast != cudaSuccess || fast_blks_sm <= 0) {
-        (void)cudaGetLastError();
-        fast_blks_sm = 4;
+    // On LogCDFS-only init (masks_len == 0), skip configuring unused legacy simd/fast kernels.
+    int simd_blks_sm = 2, fast_blks_sm = 4;
+    if (masks_len > 0u) {
+        err = configure_smem(ctx->simd_kernel_ptr, ctx->sgs_per_tg * ctx->simd_scratch_bytes);
+        if (err != cudaSuccess) {
+            write_cuda_err(err_buf, err_len, "configure_smem(simd)", err);
+            free_ctx(ctx);
+            return nullptr;
+        }
+        err = configure_smem(ctx->fast_kernel_ptr, ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes);
+        if (err != cudaSuccess) {
+            write_cuda_err(err_buf, err_len, "configure_smem(fast)", err);
+            free_ctx(ctx);
+            return nullptr;
+        }
+        cudaError_t oerr_simd = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+            &simd_blks_sm, ctx->simd_kernel_ptr, (int)(ctx->sgs_per_tg * 32u),
+            ctx->sgs_per_tg * ctx->simd_scratch_bytes
+        );
+        if (oerr_simd != cudaSuccess || simd_blks_sm <= 0) {
+            (void)cudaGetLastError();
+            simd_blks_sm = 2;
+        }
+        cudaError_t oerr_fast = cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+            &fast_blks_sm, ctx->fast_kernel_ptr, (int)(ctx->fast_sgs_per_tg * 32u),
+            ctx->fast_sgs_per_tg * ctx->fast_scratch_bytes
+        );
+        if (oerr_fast != cudaSuccess || fast_blks_sm <= 0) {
+            (void)cudaGetLastError();
+            fast_blks_sm = 4;
+        }
+        ctx->legacy_kernels_inited = 1;
     }
     ctx->simd_max_sgs = (uint32_t)(prop.multiProcessorCount * simd_blks_sm * (int)ctx->sgs_per_tg);
     ctx->fast_max_sgs = (uint32_t)(prop.multiProcessorCount * fast_blks_sm * (int)ctx->fast_sgs_per_tg);
@@ -757,7 +796,8 @@ void *lr_metal_init(
     }
 
     // Coalesce all 12 legacy tables into a single WDDM cudaMalloc + single cudaMemcpy.
-    {
+    // Skipped on LogCDFS-only init (masks_len == 0).
+    if (masks_len > 0u) {
         size_t sz[12] = {
             (masks_len > 0 ? masks_len : 1) * sizeof(uint32_t),
             (coverer_bits_len > 0 ? coverer_bits_len : 1) * sizeof(uint32_t),
@@ -869,7 +909,7 @@ int lr_metal_slot_prepare(
 
     size_t req_items = num_items > 0 ? (size_t)num_items : 1;
     if (req_items > S->items_cap) {
-        size_t new_cap = req_items < 4096 ? 4096 : req_items * 2;
+        size_t new_cap = req_items <= 65536 ? 65536 : req_items;
         if (S->h_items) { cudaFreeHost(S->h_items); S->h_items = nullptr; }
         if (S->d_items) { cudaFree(S->d_items); S->d_items = nullptr; }
         S->items_cap = 0;
@@ -885,27 +925,45 @@ int lr_metal_slot_prepare(
 
     size_t req_ov = max_overflow > 0 ? (size_t)max_overflow : 1;
     if (req_ov > S->ov_cap) {
-        size_t new_cap = req_ov < 8192 ? 8192 : req_ov;
+        size_t new_cap = req_ov < 32768 ? 32768 : req_ov;
+        if (S->d_ov && !S->zc_ov) { cudaFree(S->d_ov); } S->d_ov = nullptr;
         if (S->h_ov) { cudaFreeHost(S->h_ov); S->h_ov = nullptr; }
-        if (S->d_ov) { cudaFree(S->d_ov); S->d_ov = nullptr; }
+        S->zc_ov = 0;
         S->ov_cap = 0;
-        if ((err = cudaHostAlloc((void **)&S->h_ov, new_cap * item_bytes, cudaHostAllocDefault)) != cudaSuccess
-            || (err = cudaMalloc((void **)&S->d_ov, new_cap * item_bytes)) != cudaSuccess) {
-            write_cuda_err(err_buf, err_len, "alloc overflow buffers", err);
-            return -1;
+        if ((err = cudaHostAlloc((void **)&S->h_ov, new_cap * item_bytes, cudaHostAllocMapped)) == cudaSuccess
+            && (err = cudaHostGetDevicePointer((void **)&S->d_ov, S->h_ov, 0)) == cudaSuccess) {
+            S->zc_ov = 1;
+        } else {
+            (void)cudaGetLastError();
+            if (S->h_ov) { cudaFreeHost(S->h_ov); S->h_ov = nullptr; }
+            S->d_ov = nullptr;
+            if ((err = cudaHostAlloc((void **)&S->h_ov, new_cap * item_bytes, cudaHostAllocDefault)) != cudaSuccess
+                || (err = cudaMalloc((void **)&S->d_ov, new_cap * item_bytes)) != cudaSuccess) {
+                write_cuda_err(err_buf, err_len, "alloc overflow buffers", err);
+                return -1;
+            }
         }
         S->ov_cap = new_cap;
     }
 
     size_t req_leaves = max_leaves > 0 ? (size_t)max_leaves : 1;
     if (req_leaves > S->leaves_cap) {
+        if (S->d_leaves && !S->zc_leaves) { cudaFree(S->d_leaves); } S->d_leaves = nullptr;
         if (S->h_leaves) { cudaFreeHost(S->h_leaves); S->h_leaves = nullptr; }
-        if (S->d_leaves) { cudaFree(S->d_leaves); S->d_leaves = nullptr; }
+        S->zc_leaves = 0;
         S->leaves_cap = 0;
-        if ((err = cudaHostAlloc((void **)&S->h_leaves, req_leaves * sizeof(GpuLeaf), cudaHostAllocDefault)) != cudaSuccess
-            || (err = cudaMalloc((void **)&S->d_leaves, req_leaves * sizeof(GpuLeaf))) != cudaSuccess) {
-            write_cuda_err(err_buf, err_len, "alloc leaves buffers", err);
-            return -1;
+        if ((err = cudaHostAlloc((void **)&S->h_leaves, req_leaves * sizeof(GpuLeaf), cudaHostAllocMapped)) == cudaSuccess
+            && (err = cudaHostGetDevicePointer((void **)&S->d_leaves, S->h_leaves, 0)) == cudaSuccess) {
+            S->zc_leaves = 1;
+        } else {
+            (void)cudaGetLastError();
+            if (S->h_leaves) { cudaFreeHost(S->h_leaves); S->h_leaves = nullptr; }
+            S->d_leaves = nullptr;
+            if ((err = cudaHostAlloc((void **)&S->h_leaves, req_leaves * sizeof(GpuLeaf), cudaHostAllocDefault)) != cudaSuccess
+                || (err = cudaMalloc((void **)&S->d_leaves, req_leaves * sizeof(GpuLeaf))) != cudaSuccess) {
+                write_cuda_err(err_buf, err_len, "alloc leaves buffers", err);
+                return -1;
+            }
         }
         S->leaves_cap = req_leaves;
     }
@@ -953,6 +1011,10 @@ int lr_metal_slot_commit(
     int pick_log = pick_fast && ctx->fastlog_kernel_ptr != nullptr
         && ((params_in->gpu_flags & (128u | 8388608u)) == 0u);
 
+    if (!pick_log && !ctx->legacy_kernels_inited) {
+        write_err(err_buf, err_len, "legacy CUDA kernel requested on LogCDFS-only context");
+        return -1;
+    }
     if (!pick_log && !ctx->d_legacy_slab) {
         std::lock_guard<std::mutex> lguard(ctx->legacy_mu);
         if (!ctx->d_legacy_slab && ctx->h_legacy_stage && ctx->legacy_slab_bytes > 0) {
@@ -1000,6 +1062,7 @@ int lr_metal_slot_commit(
 
     cudaError_t err = cudaSuccess;
     if ((err = cudaMemcpyAsync(S->d_items, S->h_items, (size_t)num_items * ctx->item_bytes, cudaMemcpyHostToDevice, S->stream)) != cudaSuccess
+        || (pick_log && S->warm_w_bytes > 0u && (err = cudaMemcpyAsync(S->d_warm_w, S->h_warm_w, S->warm_w_bytes, cudaMemcpyHostToDevice, S->stream)) != cudaSuccess)
         || (err = cudaMemsetAsync(S->d_ctrl, 0, 8 * sizeof(uint32_t), S->stream)) != cudaSuccess) {
         (void)cudaStreamSynchronize(S->stream);
         S->pending = 0;
@@ -1092,7 +1155,7 @@ int lr_metal_slot_wait(
 
     if (!truncated) {
         int need_sync2 = 0;
-        if (raw_leaves > 0u) {
+        if (raw_leaves > 0u && !S->zc_leaves) {
             err = cudaMemcpyAsync(
                 S->h_leaves,
                 S->d_leaves,
@@ -1106,7 +1169,7 @@ int lr_metal_slot_wait(
             }
             need_sync2 = 1;
         }
-        if (raw_ov > 0u) {
+        if (raw_ov > 0u && !S->zc_ov) {
             err = cudaMemcpyAsync(
                 S->h_ov,
                 S->d_ov,
@@ -1170,6 +1233,47 @@ void lr_metal_destroy(void *ctx_ptr) {
     if (ctx_ptr) {
         free_ctx((LrCudaCtx *)ctx_ptr);
     }
+}
+
+int lr_metal_slot_set_warm_w(
+    void *ctx_ptr,
+    uint32_t slot,
+    const uint8_t *data,
+    size_t len
+) {
+    if (!ctx_ptr || slot >= 2u) return -1;
+    LrCudaCtx *ctx = (LrCudaCtx *)ctx_ptr;
+    cudaSetDevice(ctx->device_id);
+    LrCudaSlot *S = &ctx->slots[slot];
+    std::lock_guard<std::mutex> guard(S->lock);
+    if (S->pending) {
+        (void)(S->ev_done ? cudaEventSynchronize(S->ev_done) : cudaStreamSynchronize(S->stream));
+        S->pending = 0;
+    }
+    if (!data || len == 0u) {
+        S->warm_w_bytes = 0;
+        return 0;
+    }
+    if (len > S->warm_w_cap) {
+        size_t new_cap = len < 262144u ? 262144u : len + (len >> 1);
+        if (S->h_warm_w) { cudaFreeHost(S->h_warm_w); S->h_warm_w = nullptr; }
+        if (S->d_warm_w) { cudaFree(S->d_warm_w); S->d_warm_w = nullptr; }
+        S->warm_w_cap = 0;
+        S->warm_w_bytes = 0;
+        cudaError_t err = cudaHostAlloc((void **)&S->h_warm_w, new_cap, cudaHostAllocWriteCombined);
+        if (err == cudaSuccess) {
+            err = cudaMalloc((void **)&S->d_warm_w, new_cap);
+        }
+        if (err != cudaSuccess) {
+            if (S->h_warm_w) { cudaFreeHost(S->h_warm_w); S->h_warm_w = nullptr; }
+            if (S->d_warm_w) { cudaFree(S->d_warm_w); S->d_warm_w = nullptr; }
+            return -1;
+        }
+        S->warm_w_cap = new_cap;
+    }
+    memcpy(S->h_warm_w, data, len);
+    S->warm_w_bytes = len;
+    return 0;
 }
 
 // LogCDFS (B1): upload the discrete-log Hankel tables (sliding-window table `ld`) and arm

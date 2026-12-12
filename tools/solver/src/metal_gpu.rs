@@ -62,6 +62,7 @@ pub struct GpuWorkItem {
     pub sigma: u16,
     pub t1: u16,
     pub _pad: u16,
+    pub warm_w_id: u32,
 }
 
 impl GpuWorkItem {
@@ -127,7 +128,8 @@ impl GpuWorkItem {
             rho: 0,
             sigma: 0xFFFF,
             t1: 0xFFFF,
-            _pad: 0,
+            _pad: 0xFFFF,
+            warm_w_id: u32::MAX,
         }
     }
 
@@ -163,7 +165,8 @@ impl GpuWorkItem {
             rho: 0,
             sigma: 0xFFFF,
             t1: 0xFFFF,
-            _pad: 0,
+            _pad: 0xFFFF,
+            warm_w_id: u32::MAX,
         }
     }
 
@@ -255,6 +258,13 @@ unsafe extern "C" {
     ) -> c_int;
 
     fn lr_metal_destroy(ctx: *mut c_void);
+
+    fn lr_metal_slot_set_warm_w(
+        ctx: *mut c_void,
+        slot: u32,
+        data: *const u8,
+        len: usize,
+    ) -> c_int;
 
     fn lr_metal_set_logc(
         ctx: *mut c_void,
@@ -542,9 +552,33 @@ impl MetalDfsContext {
         num_rho: usize,
         gpu_util: usize,
     ) -> Result<Self, String> {
+        Self::new_with_orderly_util_fast(
+            ct,
+            o3_rfwd,
+            o3_rinv,
+            inv_mod_p,
+            rank1_flat,
+            rank1_stride,
+            num_rho,
+            gpu_util,
+            false,
+        )
+    }
+
+    pub fn new_with_orderly_util_fast(
+        ct: &CoverTables,
+        o3_rfwd: &[u16],
+        o3_rinv: &[u16],
+        inv_mod_p: &[u16],
+        rank1_flat: &[u16],
+        rank1_stride: usize,
+        num_rho: usize,
+        gpu_util: usize,
+        logc_only: bool,
+    ) -> Result<Self, String> {
         #[cfg(not(any(target_os = "macos", feature = "cuda")))]
         {
-            let _ = (ct, o3_rfwd, o3_rinv, inv_mod_p, rank1_flat, rank1_stride, num_rho, gpu_util);
+            let _ = (ct, o3_rfwd, o3_rinv, inv_mod_p, rank1_flat, rank1_stride, num_rho, gpu_util, logc_only);
             Err("GPU DFS requires macOS (Metal) or --features cuda".to_string())
         }
         #[cfg(any(target_os = "macos", feature = "cuda"))]
@@ -554,62 +588,77 @@ impl MetalDfsContext {
             let cov_nw32 = ((ct.half + 1 + 31) / 32).max(1) as u32;
             let kernel_nw = select_kernel_nw(ct.half, cov_nw32);
             let item_bytes = 8 * kernel_nw + 64;
-            let mut masks = vec![0u32; (ct.half + 1) * kernel_nw];
-            let max_h = 32 * kernel_nw;
-            let mut masks_soa = vec![0u32; kernel_nw * max_h];
-            for v in 0..=ct.half {
-                let words = bitset_to_u32_20(&ct.masks[v]);
-                masks[v * kernel_nw..(v + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
-                if v >= 1 {
-                    for w in 0..kernel_nw {
-                        masks_soa[w * max_h + v] = words[w];
-                    }
-                }
-            }
             let max_cov_deg = ct.coverers.iter().map(|c| c.len()).max().unwrap_or(0);
             let min_cov_deg = ct.coverers.iter().map(|c| c.len()).min().unwrap_or(0);
             let cov_uniform_deg = if max_cov_deg > 0 && min_cov_deg == max_cov_deg { 1u32 } else { 0u32 };
-            let mut coverers_soa = vec![0u16; max_cov_deg.max(1) * max_h];
-            let p_u64 = ct.p as u64;
-            let half_u64 = (ct.p / 2) as u64;
-            let mut tmp_cov: Vec<(u32, u16)> = Vec::with_capacity(max_cov_deg);
-            for t in 0..ct.half {
-                tmp_cov.clear();
-                let s = (t + 1) as u64;
-                for &v in &ct.coverers[t] {
-                    let prod = ((v as u64) * s) % p_u64;
-                    let r = if prod <= half_u64 { prod } else { p_u64 - prod } as u32;
-                    tmp_cov.push((r, v));
+            let pre_logc = if cfg!(feature = "cuda") && logc_only && logc_enabled_env() && cov_uniform_deg == 1 {
+                build_logc_tables(ct, kernel_nw).filter(|lt| lt.l.len() == max_cov_deg)
+            } else {
+                None
+            };
+            let skip_legacy = cfg!(feature = "cuda") && pre_logc.is_some();
+            let (masks, masks_soa, coverers_soa, coverer_bits, coverer_bits_soa, coverers_flat, coverers_off, inv4096) = if skip_legacy {
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            } else {
+                let mut masks = vec![0u32; (ct.half + 1) * kernel_nw];
+                let max_h = 32 * kernel_nw;
+                let mut masks_soa = vec![0u32; kernel_nw * max_h];
+                for v in 0..=ct.half {
+                    let words = bitset_to_u32_20(&ct.masks[v]);
+                    masks[v * kernel_nw..(v + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
+                    if v >= 1 {
+                        for w in 0..kernel_nw {
+                            masks_soa[w * max_h + v] = words[w];
+                        }
+                    }
                 }
-                tmp_cov.sort_unstable();
-                for (pos, &(_, v)) in tmp_cov.iter().enumerate() {
-                    coverers_soa[pos * max_h + t] = v;
+                let mut coverers_soa = vec![0u16; max_cov_deg.max(1) * max_h];
+                let p_u64 = ct.p as u64;
+                let half_u64 = (ct.p / 2) as u64;
+                let mut tmp_cov: Vec<(u32, u16)> = Vec::with_capacity(max_cov_deg);
+                for t in 0..ct.half {
+                    tmp_cov.clear();
+                    let s = (t + 1) as u64;
+                    for &v in &ct.coverers[t] {
+                        let prod = ((v as u64) * s) % p_u64;
+                        let r = if prod <= half_u64 { prod } else { p_u64 - prod } as u32;
+                        tmp_cov.push((r, v));
+                    }
+                    tmp_cov.sort_unstable();
+                    for (pos, &(_, v)) in tmp_cov.iter().enumerate() {
+                        coverers_soa[pos * max_h + t] = v;
+                    }
                 }
-            }
-            let mut coverer_bits = vec![0u32; ct.half * kernel_nw];
-            let mut coverer_bits_soa = vec![0u32; kernel_nw * max_h];
-            for t in 0..ct.half {
-                let words = bitset_to_u32_20(&ct.coverer_bits[t]);
-                coverer_bits[t * kernel_nw..(t + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
-                for w in 0..kernel_nw {
-                    coverer_bits_soa[w * max_h + t] = words[w];
+                let mut coverer_bits = vec![0u32; ct.half * kernel_nw];
+                let mut coverer_bits_soa = vec![0u32; kernel_nw * max_h];
+                for t in 0..ct.half {
+                    let words = bitset_to_u32_20(&ct.coverer_bits[t]);
+                    coverer_bits[t * kernel_nw..(t + 1) * kernel_nw].copy_from_slice(&words[..kernel_nw]);
+                    for w in 0..kernel_nw {
+                        coverer_bits_soa[w * max_h + t] = words[w];
+                    }
                 }
-            }
-            let mut coverers_flat = Vec::new();
-            let mut coverers_off = Vec::with_capacity(ct.half + 1);
-            for t in 0..ct.half {
+                let mut coverers_flat = Vec::new();
+                let mut coverers_off = Vec::with_capacity(ct.half + 1);
+                for t in 0..ct.half {
+                    coverers_off.push(coverers_flat.len() as u32);
+                    coverers_flat.extend_from_slice(&ct.coverers[t]);
+                }
                 coverers_off.push(coverers_flat.len() as u32);
-                coverers_flat.extend_from_slice(&ct.coverers[t]);
-            }
-            coverers_off.push(coverers_flat.len() as u32);
 
-            let mut inv4096 = Vec::with_capacity(ct.half + 2);
-            inv4096.push(4096u16);
-            for d in 1..=(ct.half + 1) {
-                inv4096.push((4096 / d).max(1) as u16);
-            }
+                let mut inv4096 = Vec::with_capacity(ct.half + 2);
+                inv4096.push(4096u16);
+                for d in 1..=(ct.half + 1) {
+                    inv4096.push((4096 / d).max(1) as u16);
+                }
+                (masks, masks_soa, coverers_soa, coverer_bits, coverer_bits_soa, coverers_flat, coverers_off, inv4096)
+            };
 
-            let c_src = CString::new(MSL_SOURCE).map_err(|e| e.to_string())?;
+            let c_src = if cfg!(feature = "cuda") {
+                CString::new("").unwrap()
+            } else {
+                CString::new(MSL_SOURCE).map_err(|e| e.to_string())?
+            };
             let mut err_buf = [0 as c_char; 512];
             let mut dev_buf = [0 as c_char; 128];
 
@@ -658,7 +707,7 @@ impl MetalDfsContext {
                 .into_owned();
             let mut logc = false;
             if logc_enabled_env() && cov_uniform_deg == 1 {
-                if let Some(lt) = build_logc_tables(ct, kernel_nw) {
+                if let Some(lt) = pre_logc.or_else(|| build_logc_tables(ct, kernel_nw)) {
                     if lt.l.len() == max_cov_deg {
                         let o3_log = logc_o3_table(&lt, ct.p, o3_rfwd, o3_rinv);
                         let ld_up = if logc_wintab_env() { logc_window_table(&lt.ld) } else { lt.ld.clone() };
@@ -706,6 +755,15 @@ impl MetalDfsContext {
                 logc,
             })
         }
+    }
+
+    pub fn set_slot_warm_w(&self, slot: usize, data: &[u8]) {
+        #[cfg(any(target_os = "macos", feature = "cuda"))]
+        unsafe {
+            let _ = lr_metal_slot_set_warm_w(self.raw, slot as u32, data.as_ptr(), data.len());
+        }
+        #[cfg(not(any(target_os = "macos", feature = "cuda")))]
+        let _ = (slot, data);
     }
 
     pub fn launch_slot(
@@ -936,7 +994,8 @@ impl MetalDfsContext {
                             rho: tail[6],
                             sigma: tail[7],
                             t1: tail[8],
-                            _pad: tail[9],
+                            _pad: 0xFFFF,
+                            warm_w_id: u32::MAX,
                         });
                     }
                 }
