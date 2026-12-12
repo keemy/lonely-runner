@@ -153,17 +153,17 @@ Every hypothesis was implemented, parity-verified, and empirically A/B-tested on
 
 ### 5.1 Final Production Cluster Build & Atomic Deployment (`HEAD = 4095d41`)
 
-Built cleanly from `HEAD = 4095d41` (`C:\Users\user\lr-deploy-s7` on `cafe-1`, `RUSTFLAGS="-C target-cpu=x86-64-v3"`, CUDA 13.5, **`0` errors, `0` warnings** for both `sm_120` and `sm_86`), verified with **`98/98`** local Metal/CPU unit tests PASS + **`72/72`** CUDA release unit tests PASS (`71/72` parallel under live fleet load + `1/1` `test_timeout_reports_timeout_with_partial_survivors` standalone `0.06s`, `3` ignored benchmarks, `0` failed), and deployed atomically (`lr-solver-fast.exe.new` → `Move-Item -Force`) with **zero interruption** to the active `lr_tree_pure.exe 18 71` cherry campaign and `LRFleetWorker --util-pct 95` daemons:
+Built cleanly from `HEAD = 4095d41` (`%USERPROFILE%\lr-deploy-s7` on `cafe-1`, `RUSTFLAGS="-C target-cpu=x86-64-v3"`, CUDA 13.5, **`0` errors, `0` warnings** for both `sm_120` and `sm_86`), verified with **`98/98`** local Metal/CPU unit tests PASS + **`72/72`** CUDA release unit tests PASS (`71/72` parallel under live fleet load + `1/1` `test_timeout_reports_timeout_with_partial_survivors` standalone `0.06s`, `3` ignored benchmarks, `0` failed), and deployed atomically (`lr-solver-fast.exe.new` → `Move-Item -Force`) with **zero interruption** to the active `lr_tree_pure.exe 18 71` cherry campaign and `LRFleetWorker --util-pct 95` daemons:
 
 | Node | GPU (`Arch`) | Deployed Binary Path | SHA-256 (Verified Live) | `LRFleetWorker` Status |
 |---|---|---|---|---|
-| **`cafe-1`** | RTX 5060 Ti (`sm_120`) | `C:\Users\user\lr-fleet\lr-solver-fast.exe` | `3954c20ff8d2b9184b22995e24898011f1195d3ae46263be16f1eb773e970015` | **Running** (`--util-pct 95`, `19T`, zero interruption) |
-| **`cafe-2`** | RTX 5060 Ti (`sm_120`) | `C:\Users\user\lr-fleet\lr-solver-fast.exe` | `3954c20ff8d2b9184b22995e24898011f1195d3ae46263be16f1eb773e970015` *(exact match)* | **Running** (`--util-pct 95`, `19T`, zero interruption) |
+| **`cafe-1`** | RTX 5060 Ti (`sm_120`) | `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` | `3954c20ff8d2b9184b22995e24898011f1195d3ae46263be16f1eb773e970015` | **Running** (`--util-pct 95`, `19T`, zero interruption) |
+| **`cafe-2`** | RTX 5060 Ti (`sm_120`) | `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` | `3954c20ff8d2b9184b22995e24898011f1195d3ae46263be16f1eb773e970015` *(exact match)* | **Running** (`--util-pct 95`, `19T`, zero interruption) |
 | **`office-1`** | RTX 3070 Ti (`sm_86`) | `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` | `c24301efac76e35d7d5fb3155b886ce8e16d7eb1452724e889e6dd2877609fc0` | **Running** (`--util-pct 95`, `19T`, zero interruption) |
 
 ### 5.2 Live Deployed Bit-Exact `--parity` (`scripts/bench_solver_1_5x.py --parity` vs `--ref-cpu`)
 
-Executed directly against the live deployed `HEAD = 4095d41` production binaries on `cafe-1` (`C:\Users\user\lr-fleet\lr-solver-fast.exe`) and `office-1` (`%USERPROFILE%\lr-fleet\lr-solver-fast.exe`), plus Apple M5 Max Metal:
+Executed directly against the live deployed `HEAD = 4095d41` production binaries on `cafe-1` (`%USERPROFILE%\lr-fleet\lr-solver-fast.exe`) and `office-1` (`%USERPROFILE%\lr-fleet\lr-solver-fast.exe`), plus Apple M5 Max Metal:
 
 | Case | `k` | `p` | `nw` | `ref_l1` | `cand_l1` | Exact 128-bit `l1_hash` | Deployed `cafe-1 sm_120` | Deployed `office-1 sm_86` | Metal M5 Max |
 |---|---:|---:|---:|---:|---:|---|---|---|---|
@@ -195,6 +195,22 @@ Campaign C stacked a second **`>= 1.30×` (`+30%`) TRUE pure steady-state wall-c
 - **CUDA Kernel & Host Pipeline (`ded5d4b`):** `32w/SM` `nw12` (`64r`) & `28w/SM` `nw14/16` (`72r, 0 B` spills) on `sm_120`, `24w/SM` (`80r`) on `sm_86`; nearest-integer `u8` weight decay (`LR_C3_U8_ROUND=1`, `-3.26M` nodes, `0` extra regs/spills); runtime arch-aware SM dispatch (`lr_cuda_sm_major() >= 12`: `nw12_rem8=true`, `tail_floor=4096`, `rescue=2048` on `sm_120`; `nw12_rem8=false`, `tail_floor=8192`, `rescue=4096` on `sm_86`); `TOP_STEAL` + `OV_SPLIT` + `RESCUE` frontier pipeline; `CPU_TURBO` + `ADAPT=2` + `STEP_BOOST=1536`; coalesced lazy `d_legacy_slab` + async parallel `lr_cuda_prewarm` / `gpu_coord` startup overlap.
 - **Metal (`de35773`):** `F_A_top3_rtv` packed lane-private `u16` duals (`-408..-536 B/SG` SMEM), `reg_topv`, `no-cvu` dual-gain ordering, `B1-symdiff`, direct sibling lookahead, and `TOP3_EXTRACT`.
 - **Live Atomic Deployment (`LRFleetWorker --util-pct 95`, `0` warnings, `8/8` live `--parity` PASS on both GPUs):**
-  - `cafe-1` & `cafe-2` (`sm_120`): `C:\Users\user\lr-fleet\lr-solver-fast.exe` — SHA-256 `c71ee267...` (`31,193,088 B`; live isolated sanity **`16.01s`** = `1.342×` sum / `1.360×` gm vs `4095d41`).
+  - `cafe-1` & `cafe-2` (`sm_120`): `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` — SHA-256 `c71ee267...` (`31,193,088 B`; live isolated sanity **`16.01s`** = `1.342×` sum / `1.360×` gm vs `4095d41`).
   - `office-1` (`sm_86`): `%USERPROFILE%\lr-fleet\lr-solver-fast.exe` — SHA-256 `c71d3104...` (`16,719,872 B`).
   - All 3 PCs (`x86-64-v3`): `lr_tree_pure.exe` (`fb3e42c` coupled multi-divisor dyadic `WShift`) — SHA-256 `83ba31bf...` (`446,976 B`).
+
+---
+
+## 7. Campaign E Follow-On Closeout (`+39%` to `+48%` Over `ded5d4b`, Deployed at `7f7e327`)
+
+Campaign E Wave E2 (`HEAD = 7f7e327`, zero `--env` overrides, zero `-D` compile flags, untouched `build.rs`) stacked Wave E1 CUDA/WDDM microarchitecture (`e1_champ`) directly with the net-winning Wave E1 algorithmic levers (`FAST_REM2` parity fix + incremental-`cvu` `P18 + P19 + CAND8` CPU prefix + lock-free thread-local parent-deduplicated `CPU_WARM_W` + `PRE_STEP7`, dropping `RPROP1` after live ablation showed spill/ALU regressions across all 3 GPUs). Cumulative TRUE pure steady-state speedup over Wave S1 `c8cc88d` now reaches **`~2.91×` (`sm_120`)**, **`~2.61×` ad / `~2.89×` r9 (`sm_86`)**, and **`~1.84×` wall / `~2.71×` GPU (Metal)** across the expanded **5-PC GPU fleet** (`cafe-1..4` + `office-1`).
+
+- **Full Campaign E Report:** [`ideas/RESULTS_e2_solver_20pct.md`](RESULTS_e2_solver_20pct.md) (Wave E1 blueprints: [`ideas/RESEARCH_e1_cuda_20pct.md`](RESEARCH_e1_cuda_20pct.md) `5e02af6`, [`ideas/RESEARCH_e1_algo_20pct.md`](RESEARCH_e1_algo_20pct.md) `c1d97d7`).
+
+| Platform (Hardware) | `ded5d4b` (C3 Rec / Live Iso) | **Campaign E Final (`7f7e327`)** | **Campaign E vs `ded5d4b`** (`wall_sum` / `wall_gm`) | **Cumulative vs `c8cc88d`** (`B × C × E`) | Parity & Unit Tests |
+|---|---:|---:|---:|---:|---|
+| **`cafe-1..4`** (`RTX 5060 Ti sm_120`, 19T) | `16.366s` / `16.292s` (`16.01s` live) | **`11.087s` med / `11.142s` live** (`-12.3%` nodes) | **`1.476×` / `1.485×`** *(vs live iso `1.470×`)* | **`~2.91×`** | **`8/8 PASS`** · **`93/93` CUDA** |
+| **`office-1`** (`RTX 3070 Ti sm_86`, 19T) | `21.410s` / `21.951s` | **`15.408s` med / `15.699s` live** (`-10.2%` nodes) | **`1.390×`–`1.425×` / `1.463×`–`1.512×`** | **`~2.61×` ad / `~2.89×` r9** | **`8/8 PASS`** |
+| **Apple M5 Max** (40-core Metal, `6T`) | `31.642s` (interleaved) | **`28.637s`** (`29.379s` GPU, `-12.4%` nodes) | **`1.105×` wall / `1.254×` GPU** | **`~1.84×` wall / `~2.71×` GPU** | **`16/16 PASS`** · **`99/99` local** |
+
+- **Key Winning Levers (`7f7e327`):** `SM86_28W` (`28w/SM`, `72r`, `+16.7%` Ampere SM occupancy) + `LOCAL_IN_SMEM`; `WREG_BALLOT` + SWAR halving; `SPARSE_V4 + SPARSE_T4` (`uint4` constant loads, `#pragma unroll 1`); `EXTRACT_FAST + EX_BRANCHLESS` + `TOPV2X` + `CH_CAP=64`; WDDM zero-copy `ZC_OUT` + `SMALL_BUF` + unit-test-safe `FAST_INIT`; `FAST_REM2` `{u, u}` multiset parity fix; incremental-`cvu` `P18 + P19 + CAND8`; lock-free `CPU_WARM_W` (`0 B` `GpuWorkItem` growth, `0` extra GPU registers/spills) + Metal `PRE_STEP7`; **`32/32 PASS`** live 128-bit `l1_hash` parity (`8/8` `cafe-1`, `8/8` `office-1`, `8/8` Metal default, `8/8` Metal `LR_FAST_REM2=1`).
