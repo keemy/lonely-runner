@@ -2,7 +2,7 @@
   "schema": "lr-genum-caps-v1",
   "k": 14,
   "n": 13,
-  "track": "G_deg2",
+  "track": "G",
   "genum_required": true,
   "algo_version": "lr-genum-v2.0.0",
   "section_key": "n13",

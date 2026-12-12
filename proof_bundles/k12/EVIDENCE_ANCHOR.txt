@@ -1,57 +1,57 @@
 ================================================================================
-LONELY RUNNER PROOF EVIDENCE ANCHOR — k12_wsqrt_track_p (k = 12, n = 11)
+LONELY RUNNER PROOF EVIDENCE ANCHOR — k12_w17sound_hybrid_track_p (k = 12, n = 11)
 ================================================================================
 Schema Version     : lr-proof-bundle-v2
-Created (UTC)      : 2026-12-10T16:11:29Z
+Created (UTC)      : 2026-12-12T22:18:52Z
 Audit Verdict      : NO GAP
-Git Commit SHA     : 7f3e8937083277d6dd4df49cd8f1badf8e9acb3b
-Solver Binary SHA  : b915eecc91ff56a7a553573b75652fe0b074ecb01b7ec6048f91f7f05b0d0ee7
-Manifest SHA-256   : d2e8ffd1ac1f380bc0aaa4f95ffdb4533592af0a66a833def419244e239cfef6
+Git Commit SHA     : ded5d4b2c96b4e5e740fe3405a794848497da15d
+Solver Binary SHA  : 6ddc0ea5d72388053c911f373d4992b326e1df76b074241b0feda9d8eb2c95b3
+Manifest SHA-256   : 614bc057cf349c389f711674fd6cd5f0781b40bdc989944e7a15df4930e0ff15
 
 THEOREM & TRUST BOUNDARY
 ------------------------
 Target Conjecture  : LonelyRunnerConjecture 12 (n = 11 moving runners)
 Geometry Track     : Track P
-Lean Module        : LonelyRunner.Sieve.StagedCellsWSqrt12
-Lean Theorem       : LonelyRunner.StagedCellsWSqrt12.tables_11_P_baseLcm_all_ok
+Lean Module        : LonelyRunner.Sieve.StagedCellsW17Sound12
+Lean Theorem       : LonelyRunner.lonelyRunnerConjecture_12_W17
 Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
-Lean Closure Files : 39 modules (hashes in inputs/lean_manifest.json)
-Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustEmptyLog_sound
-Tight-Lift Mode    : {"mode": "not_needed_empty"}
+Lean Closure Files : 229 modules (hashes in inputs/lean_manifest.json)
+Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustTightLog_sound
+Tight-Lift Mode    : {"mode": "composite_k_tight_lift", "k_is_prime": false, "q0": null, "lean_module": "LonelyRunner.Sieve.CompositeTightK12"}
 
 DIVISOR CAPACITY & 90-DIGIT THRESHOLD
 -------------------------------------
 Base LCM           : 27720 (2^3 * 3^2 * 5 * 7 * 11)
 Prime-Power Gates  : []
 Effective Base D0  : 27720 (2^3 * 3^2 * 5 * 7 * 11)
-Sieve Primes       : 34 primes [47..251]
-Factored D         : 2^3 * 3^2 * 5 * 7 * 11 * prod(34 primes in [47..251])
-Geometry Bound B   : 176.8471
-ln(D) (90-digit)   : 177.8711160994353148675895630267255233455178478543853745188245701044426166494795465536645
-Margin (90-digit)  : 1.0240160994353148675895630267255233455178478543853745188245701044426166494795465536645
+Sieve Primes       : 33 primes [47..239]
+Factored D         : 2^3 * 3^2 * 5 * 7 * 11 * prod(33 primes in [47..239])
+Geometry Bound B   : 166.28
+ln(D) (90-digit)   : 172.3456631603035309813709777877172701042385022388016365831888766270081752422013408185751
+Margin (90-digit)  : 6.0656631603035309813709777877172701042385022388016365831888766270081752422013408185751
 
 SIEVE EXECUTION LEDGER
 ----------------------
-Lift Chain         : [2,2,3] (ell = 12)
-Expectation        : EMPTY
-Shards Completed   : 34 across 34 primes
-Total L1 Covers    : 4,347,852
-Total L1 Hash128   : ee6456af94f16be15aca0f47b083a4dd
-Total Lifts        : 37,225,899
+Lift Chain         : [2] (ell = 2)
+Expectation        : TIGHT
+Shards Completed   : 33 across 33 primes
+Total L1 Covers    : 2,660,749
+Total L1 Hash128   : 59e756917b34dd94b0599f1c3d7410c1
+Total Lifts        : 1,792,913
 Survivors Stored   : 0
-Ref-CPU Replays    : 3/3 PASS
+Ref-CPU Replays    : 4/4 PASS
 
 NON-SIEVE PROOF DEPENDENCIES (inputs/)
 --------------------------------------
 Genum Caps         : NOT REQUIRED (Track P pure-kernel proof)
 Relation Caps      : NOT REQUIRED (At n = 11, Track P uses GenumCapsLow / RelationRankLow directly without scCap13..20.)
-W-Bounds Scenario  : mode=N/A (inputs/wbounds_scenario.json)
+W-Bounds Scenario  : mode=pure_kernel_w17sound_quartic (inputs/wbounds_scenario.json)
 Input File Hashes  :
   inputs/genum_caps.json         80e9693a3f4c9492be84e2cf901ce50784bad392ff1ea94fe3af1fe9730483cb
-  inputs/lean_manifest.json      954512332dde6f56f52d34c7eb9b9929a3a941f88b9f43507a8561d138122277
-  inputs/prime_power_gates.json  c7328da881b3301511744648ca8932b591ebdcc1dc82984eb5db4e221e208e21
+  inputs/lean_manifest.json      a84f03e08f96c85a3155d50097be217577242f70e68d1eecc18a9c2a0bf089fb
+  inputs/prime_power_gates.json  7678861c688eae05ba01688647c9daf8513b32809f1bd3ddc4ecc97703bfabb0
   inputs/relation_caps.json      a4a074e1d6f6ecd09098beffb237cfc8772567b3a3dfb65e41a92a81634e360c
-  inputs/wbounds_scenario.json   dfe601f12c751525c2c7d7d3f91d149b46e004f110ca0a1ed0fae978d8daa2f7
+  inputs/wbounds_scenario.json   583d7dcba5f74f76d8d02412d00fa637c303dc4640795a446c9dae5a4b5484d8
 
 OFFLINE VERIFICATION COMMANDS
 -----------------------------

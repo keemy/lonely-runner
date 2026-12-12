@@ -155,10 +155,11 @@ def audit_run(
     replay_rate: float,
     replay_count: Optional[int],
     replay_max_wall_s: Optional[float],
-    seed: int,
-    threads: int,
-    replay_gpu: bool,
-    skip_replay: bool,
+    replay_fastest_k: Optional[int] = None,
+    seed: int = 20261208,
+    threads: int = 4,
+    replay_gpu: bool = True,
+    skip_replay: bool = False,
     strict_lifts: bool = False,
     ref_cpu: bool = False,
     engine_override: str = "auto",
@@ -294,12 +295,29 @@ def audit_run(
     replays_out: List[Dict[str, Any]] = []
     if not skip_replay and done_rows:
         candidates = list(done_rows)
-        if replay_max_wall_s is not None:
-            filtered = [r for r in candidates if (r["wall_s"] or 0.0) <= replay_max_wall_s]
-            if filtered:
-                candidates = filtered
         rng = random.Random(seed)
         target_n = replay_count if replay_count is not None else max(1, int(math.ceil(len(done_rows) * replay_rate)))
+        if replay_fastest_k is not None and replay_fastest_k > 0:
+            candidates = sorted(
+                candidates,
+                key=lambda r: (r["wall_s"] if r["wall_s"] is not None else float("inf"), r["p"], r["shard_idx"]),
+            )[:max(target_n, replay_fastest_k)]
+        if replay_max_wall_s is not None:
+            filtered = [r for r in candidates if (r["wall_s"] or 0.0) <= replay_max_wall_s]
+            if len(filtered) >= target_n:
+                candidates = filtered
+            else:
+                pool_k = max(target_n, replay_fastest_k if (replay_fastest_k and replay_fastest_k > 0) else 50)
+                sorted_cands = sorted(
+                    candidates,
+                    key=lambda r: (r["wall_s"] if r["wall_s"] is not None else float("inf"), r["p"], r["shard_idx"]),
+                )
+                candidates = sorted_cands[:pool_k]
+                print(
+                    f"[audit:{run_id}] Only {len(filtered)}<{target_n} shards <= {replay_max_wall_s}s; "
+                    f"sampling from fastest {len(candidates)} shards",
+                    flush=True,
+                )
         target_n = min(target_n, len(candidates))
         sampled = rng.sample(candidates, target_n)
         sampled.sort(key=lambda r: (r["p"], r["shard_idx"]))
@@ -419,11 +437,18 @@ def main() -> None:
     ap.add_argument("--replay-rate", type=float, default=0.01, help="Fraction of shards to replay (default 0.01 = 1%%)")
     ap.add_argument("--replay-count", type=int, default=None, help="Override exact number of shards to replay")
     ap.add_argument("--replay-max-wall-s", type=float, default=None, help="Optional cap on original shard wall time when sampling")
+    ap.add_argument(
+        "--replay-fastest-k",
+        type=int,
+        default=50,
+        help="Sample replays only from the fastest K completed shards by wall_s (default 50; <=0 disables cap)",
+    )
     ap.add_argument("--seed", type=int, default=20261208)
     ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 4))
     gpu_grp = ap.add_mutually_exclusive_group()
-    gpu_grp.add_argument("--replay-cpu", "--no-gpu", dest="replay_cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of GPU")
-    gpu_grp.add_argument("--gpu", dest="replay_cpu", action="store_false", help="Replay on GPU (LR_GPU=1) for lr-solver/hybrid (default unless --replay-cpu/--ref-cpu)")
+    gpu_grp.add_argument("--replay-cpu", "--no-gpu", dest="replay_cpu", action="store_true", help="Replay on CPU (LR_GPU=0) instead of GPU (default unless --gpu/--ref-cpu)")
+    gpu_grp.add_argument("--gpu", dest="replay_cpu", action="store_false", help="Replay on GPU (LR_GPU=1) for lr-solver/hybrid")
+    ap.set_defaults(replay_cpu=True)
     ap.add_argument("--ref-cpu", action="store_true", help="Minimal scalar CPU reference replay (disables GPU, WGAIN, HW, CLIQUE, BRANCH, DUALINH, IRRED, NOGOOD)")
     ap.add_argument("--strict-lifts", action="store_true", help="Also require exact lifts equality (only valid for same-kernel no-steal replay)")
     ap.add_argument("--skip-replay", action="store_true", help="Check completeness/partition/threshold only")
@@ -451,6 +476,7 @@ def main() -> None:
             replay_rate=args.replay_rate,
             replay_count=args.replay_count,
             replay_max_wall_s=args.replay_max_wall_s,
+            replay_fastest_k=args.replay_fastest_k,
             seed=args.seed,
             threads=args.threads,
             replay_gpu=not args.replay_cpu and not args.ref_cpu,

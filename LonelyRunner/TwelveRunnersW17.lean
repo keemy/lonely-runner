@@ -13,8 +13,8 @@ Zero `hcell`, zero `hcone`, zero `HasRelationCellCaps`: wires
 - `StagedCellsW17Sound12.lonelyRunnerPosInt_W17Sound_11` (pure-kernel `HKZ-3`, sound coloop-bounded
   `R++` with `s = 0` always checked, `r_hi = 8`, `B_target = 166.28 ≤ 166.30`, Track `P` via
   pure-kernel `SpecConeSound.hadamardCap11_sound` + `RelationCapsSpecCone`),
-- `RustTrustV2.bundleCert_W17_k12` (`33` audited `EMPTY` primes at `ell = 12`, `D = 27720`,
-  `B_cert = 168.9807`), and
+- `RustTrustV2.bundleCert_W17_k12` (`32` audited mixed `TIGHT`/`EMPTY` primes `[47..233]` from
+  `proof_bundles/k12`, `ell ∈ {12, 32}`, `D = 27720`, `B_cert = 166.28`), and
 - `ElevenRunners` (`k ≤ 11`).
 -/
 
@@ -75,6 +75,10 @@ ZERO `hcell`, ZERO `hcone`, ZERO `HasRelationCellCaps`. -/
 theorem lonelyRunnerPosInt_11_W17_of_prev
     (hprev : ∀ m < 11, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1))) :
     LonelyRunnerPosInt 11 ((1 : ℝ) / (11 + 1)) := by
+  have hpc := LinearMetricW.checkPrimeCert_sound
+    bundleCert_W17_k12.D bundleCert_W17_k12.B_cert bundleCert_W17_k12.primes
+    bundleCert_W17_k12.m_c bundleCert_W17_k12.k_c bundleCert_W17_k12.c_c
+    bundleCert_W17_k12.d_c bundleCert_W17_k12.modulus bundleCert_W17_k12_check
   refine StagedCellsW17Sound12.lonelyRunnerPosInt_W17Sound_11 hprev
     bundleCert_W17_k12 bundleCert_W17_k12_check rfl bundleCert_W17_k12_B_pdd_le ?_ ?_
   · intro v hv _
@@ -82,12 +86,16 @@ theorem lonelyRunnerPosInt_11_W17_of_prev
     exact WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
   · intro v hv _ q hq
     have hmem : q ∈ bundleCert_W17_k12.primes := List.mem_toFinset.mp hq
-    have hqpos : 0 < q := by
-      have hall : ∀ p ∈ bundleCert_W17_k12.primes, 0 < p := by decide
-      exact hall q hmem
-    exact dvd_speedProd_of_rustEmptyV2 (bundleCert_W17_k12_mem_log q hmem)
-      (by omega) (by omega) hqpos hprev
-      (injective_of_counterexample_of_prev_W17 hprev hv) hv.1 hv.2
+    have hq_prime : Nat.Prime q := (hpc.2.1 q hq).1
+    rcases bundleCert_W17_k12_mem_mixed q hmem with ⟨ell, hell_mem, hlog⟩ | ⟨ell, hell_mem, hlog, hQ0⟩
+    · have hell : 0 < ell := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hell_mem; omega
+      exact dvd_speedProd_of_rustEmptyV2 hlog (by omega) hell hq_prime.pos hprev
+        (injective_of_counterexample_of_prev_W17 hprev hv) hv.1 hv.2
+    · have hell : 0 < ell := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hell_mem; omega
+      exact dvd_speedProd_twelve_of_rustTightLiftV2 hlog hell hq_prime hQ0 hprev
+        (injective_of_counterexample_of_prev_W17 hprev hv) hv.1 hv.2
 
 /-- **Modular `k = 12` Lonely Runner Conjecture parameterized only on `hprev`.** -/
 theorem lonelyRunnerConjecture_12_W17_of_prev

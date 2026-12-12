@@ -1,29 +1,29 @@
 {
   "schema_version": "lr-proof-bundle-v2",
-  "bundle_id": "k12_wsqrt_track_p",
-  "created_utc": "2026-12-10T16:11:29Z",
+  "bundle_id": "k12_w17sound_hybrid_track_p",
+  "created_utc": "2026-12-12T22:18:52Z",
   "k": 12,
   "n": 11,
   "track": "P",
-  "bound_log_b": 176.8471,
-  "bound_log_b_str": "176.8471",
-  "lean_theorem": "LonelyRunner.StagedCellsWSqrt12.tables_11_P_baseLcm_all_ok",
-  "lean_module": "LonelyRunner.Sieve.StagedCellsWSqrt12",
+  "bound_log_b": 166.28,
+  "bound_log_b_str": "166.28",
+  "lean_theorem": "LonelyRunner.lonelyRunnerConjecture_12_W17",
+  "lean_module": "LonelyRunner.Sieve.StagedCellsW17Sound12",
   "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
-  "lean_files_count": 39,
+  "lean_files_count": 229,
   "lean_axiom_footprint": [
     "propext",
     "Classical.choice",
     "Quot.sound",
-    "LonelyRunner.rustEmptyLog_sound"
+    "LonelyRunner.rustTightLog_sound"
   ],
   "base_lcm": 27720,
   "prime_power_gates": [],
   "effective_base_d": 27720,
   "effective_base_d_factored": "2^3 * 3^2 * 5 * 7 * 11",
-  "d_factored": "2^3 * 3^2 * 5 * 7 * 11 * prod(34 primes in [47..251])",
-  "exact_modulus_d": "177192041543894454135475214512349388958959482184352542312145912748396802848280",
-  "primes_count": 34,
+  "d_factored": "2^3 * 3^2 * 5 * 7 * 11 * prod(33 primes in [47..239])",
+  "exact_modulus_d": "705944388621093442770817587698603143262786781610966304032453835650983278280",
+  "primes_count": 33,
   "primes": [
     47,
     67,
@@ -57,18 +57,20 @@
     223,
     227,
     233,
-    239,
-    251
+    239
   ],
-  "ln_d": 177.871116,
-  "margin": 1.024016,
-  "ln_d_exact_90": "177.8711160994353148675895630267255233455178478543853745188245701044426166494795465536645",
-  "margin_exact_90": "1.0240160994353148675895630267255233455178478543853745188245701044426166494795465536645",
-  "chain": "2,2,3",
-  "ell": 12,
-  "expect": "EMPTY",
+  "ln_d": 172.345663,
+  "margin": 6.065663,
+  "ln_d_exact_90": "172.3456631603035309813709777877172701042385022388016365831888766270081752422013408185751",
+  "margin_exact_90": "6.0656631603035309813709777877172701042385022388016365831888766270081752422013408185751",
+  "chain": "2",
+  "ell": 2,
+  "expect": "TIGHT",
   "tight_lift_info": {
-    "mode": "not_needed_empty"
+    "mode": "composite_k_tight_lift",
+    "k_is_prime": false,
+    "q0": null,
+    "lean_module": "LonelyRunner.Sieve.CompositeTightK12"
   },
   "genum_required": false,
   "relation_caps_required": false,
@@ -80,14 +82,23 @@
     "inputs/wbounds_scenario.json"
   ],
   "audit_verdict": "NO GAP",
-  "git_sha": "7f3e8937083277d6dd4df49cd8f1badf8e9acb3b",
-  "solver_binary_sha256": "b915eecc91ff56a7a553573b75652fe0b074ecb01b7ec6048f91f7f05b0d0ee7",
-  "total_shards": 34,
-  "total_l1_covers": 4347852,
-  "total_l1_hash": "ee6456af94f16be15aca0f47b083a4dd",
-  "total_lifts": 37225899,
-  "total_wall_s": 13.6782,
+  "git_sha": "ded5d4b2c96b4e5e740fe3405a794848497da15d",
+  "solver_binary_sha256": "6ddc0ea5d72388053c911f373d4992b326e1df76b074241b0feda9d8eb2c95b3",
+  "total_shards": 33,
+  "total_l1_covers": 2660749,
+  "total_l1_hash": "59e756917b34dd94b0599f1c3d7410c1",
+  "total_lifts": 1792913,
+  "total_wall_s": 8.7842,
   "survivors_count": 0,
-  "ref_replays_total": 3,
-  "ref_replays_passed": 3
+  "ref_replays_total": 4,
+  "ref_replays_passed": 4,
+  "engine": "mixed",
+  "engines_used": [
+    "hybrid",
+    "lr-solver"
+  ],
+  "source_run_ids": [
+    "k12_w17hyb_hyb",
+    "k12_w17hyb_main"
+  ]
 }

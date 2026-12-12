@@ -469,7 +469,11 @@ def verify_bundle(
             errors.append("prime_power_gate bundle must have non-empty prime_power_gates")
         expected_moduli = sorted(pp_gates)
     else:
-        expected_moduli = primes
+        in_bundle_pp = [int(q) for q in manifest.get("in_bundle_pp_gates", [])]
+        for m in in_bundle_pp:
+            if m not in pp_gates:
+                errors.append(f"in_bundle_pp_gates modulus {m} not listed in prime_power_gates")
+        expected_moduli = sorted(set(primes) | set(in_bundle_pp))
 
     exact_d_int = d_eff * math.prod(primes)
     if str(exact_d_int) != str(manifest.get("exact_modulus_d")):
@@ -533,13 +537,20 @@ def verify_bundle(
         for r in rows:
             v = r.get("verdict")
             verdicts.add(v)
+            sh_expect = r.get("expect") or expect
+            if manifest.get("engine") == "mixed":
+                sh_eng_check = r.get("engine")
+                if sh_eng_check not in ("lr-solver", "hybrid", "tree-pure"):
+                    errors.append(
+                        f"p={p} shard={r['shard_idx']}: mixed bundle missing valid shard engine ({sh_eng_check!r})"
+                    )
             ok_v = (
                 (v == "EMPTY")
-                or (expect == "TIGHT" and v == "TIGHT" and r.get("non_tight") in (None, 0))
-                or (expect == "TIGHT" and v == "SURVIVOR" and r.get("tight_only") == 1 and r.get("non_tight") == 0)
+                or (sh_expect == "TIGHT" and v == "TIGHT" and r.get("non_tight") in (None, 0))
+                or (sh_expect == "TIGHT" and v == "SURVIVOR" and r.get("tight_only") == 1 and r.get("non_tight") == 0)
             )
             if not ok_v:
-                errors.append(f"p={p} shard={r['shard_idx']}: invalid verdict {v} (expect={expect})")
+                errors.append(f"p={p} shard={r['shard_idx']}: invalid verdict {v} (expect={sh_expect})")
 
         p_verdict = "EMPTY" if verdicts == {"EMPTY"} else "TIGHT"
         p_l1 = sum(int(r.get("l1_covers") or 0) for r in rows)
@@ -644,6 +655,9 @@ def verify_bundle(
         )
         for sh in sampled:
             sh_engine = sh.get("engine") or manifest.get("engine") or "lr-solver"
+            if sh_engine == "mixed":
+                errors.append(f"p={sh['p']} shard={sh['shard_idx']}: missing per-shard engine in mixed bundle")
+                continue
             if engine_override != "auto":
                 sh_engine = engine_override
             bin_path = _resolve_engine_bin(solver_bin, sh_engine, solver_hybrid, solver_tree_pure)

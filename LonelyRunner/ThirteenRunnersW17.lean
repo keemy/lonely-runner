@@ -13,8 +13,8 @@ Zero `hcell`, zero `hcone`: wires
 - `StagedCellsW17Sound13.lonelyRunnerPosInt_W17Sound_12` (pure-kernel `HKZ-3`, sound coloop-bounded
   `R++` with `s = 0` always checked, `r_hi = 9`, `B_target = 205.42 ≤ 205.45`, Track `G` via
   `SpecConeSound.scCapCone12Full_sound` + `GenumCapsDeg2Low.genumCaps12_deg2`),
-- `RustTrustV2.bundleCert_W17_k13` (`36` audited `TIGHT` primes at `ell = 16`, `D = 360360`,
-  `B_cert = 208.2371`), and
+- `RustTrustV2.bundleCert_W17_k13` (`37` audited `TIGHT` primes `[97..307]` at `ell = 16`,
+  `D = 360360`, `B_cert = 205.42`, wired via `rustTightLiftLogV2` + `hasLR_tightLift12_ge144`), and
 - `TwelveRunnersW17` (`k ≤ 12`).
 -/
 
@@ -50,9 +50,9 @@ theorem lonelyRunnerPosInt_12_W17_of_prev
   · intro v hv _ q hq
     have hmem : q ∈ bundleCert_W17_k13.primes := List.mem_toFinset.mp hq
     have hq_prime : Nat.Prime q := (hpc.2.1 q hq).1
-    exact dvd_speedProd_thirteen_of_rustTightV2 (bundleCert_W17_k13_mem_tightLog q hmem)
-      (by omega) bundleCert_W17_k13_coprime_ell hq_prime
-      (bundleCert_W17_k13_linPatterns_ok q hmem) hprev
+    exact dvd_speedProd_thirteen_of_rustTightLiftV2
+      (bundleCert_W17_k13_mem_tightLiftLog q hmem)
+      (by omega) hq_prime (bundleCert_W17_k13_Q0_ok q hmem) hprev
       (injective_of_counterexample_of_prev_W17 hprev hv) hv.1 hv.2
 
 /-- **Modular `k = 13` Lonely Runner Conjecture parameterized only on `hprev` and `hgen12`.** -/

@@ -5,6 +5,10 @@
   "track": "P",
   "divisor_key": "baseLcm",
   "effective_base_d": 27720,
-  "bound_log_b": 176.8471,
-  "lean_module": "LonelyRunner.Sieve.StagedCellsWSqrt12"
+  "bound_log_b": 166.28,
+  "lean_module": "LonelyRunner.Sieve.StagedCellsW17Sound12",
+  "lean_certs_file": "LonelyRunner/Sieve/StagedCellsW17Sound12.lean",
+  "lean_certs_sha256": "e563b4af2a4dea4e977d72f4db6980344b6671bc767a818e5c2e88cda65ff495",
+  "mode": "pure_kernel_w17sound_quartic",
+  "B_target": 166.28
 }

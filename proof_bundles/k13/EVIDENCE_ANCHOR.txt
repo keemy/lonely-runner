@@ -1,22 +1,22 @@
 ================================================================================
-LONELY RUNNER PROOF EVIDENCE ANCHOR — k13_wsqrt_track_g (k = 13, n = 12)
+LONELY RUNNER PROOF EVIDENCE ANCHOR — k13_w17sound_hybrid_track_g (k = 13, n = 12)
 ================================================================================
 Schema Version     : lr-proof-bundle-v2
-Created (UTC)      : 2026-12-10T16:12:03Z
+Created (UTC)      : 2026-12-12T22:19:03Z
 Audit Verdict      : NO GAP
-Git Commit SHA     : 7f3e8937083277d6dd4df49cd8f1badf8e9acb3b
-Solver Binary SHA  : 7e0c5ef8d46b4247f6a8864fa4ef5332e1c57e6e13a0048d923e585460d77229
-Manifest SHA-256   : 592f52fdef1290a33d2c77a7298c9fe1a26b20b5d75e44290dc501913f49703a
+Git Commit SHA     : ded5d4b2c96b4e5e740fe3405a794848497da15d
+Solver Binary SHA  : 6ddc0ea5d72388053c911f373d4992b326e1df76b074241b0feda9d8eb2c95b3
+Manifest SHA-256   : b632f64a655a0575068c2b320a75876c923caeda751c83121e6e527d456bb368
 
 THEOREM & TRUST BOUNDARY
 ------------------------
 Target Conjecture  : LonelyRunnerConjecture 13 (n = 12 moving runners)
 Geometry Track     : Track G
-Lean Module        : LonelyRunner.Sieve.StagedCellsWSqrt13
-Lean Theorem       : LonelyRunner.StagedCellsWSqrt13.lonelyRunnerPosInt_WSqrtHkz_12_G_baseLcm_B157
+Lean Module        : LonelyRunner.Sieve.StagedCellsW17Sound13
+Lean Theorem       : LonelyRunner.lonelyRunnerConjecture_13_W17
 Lean Toolchain     : leanprover/lean4:v4.37.0-rc1
-Lean Closure Files : 51 modules (hashes in inputs/lean_manifest.json)
-Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustTightLog_sound, GenumCaps.HasRelationCellCaps 12 GenumCapsLow.genumCaps12_clean
+Lean Closure Files : 229 modules (hashes in inputs/lean_manifest.json)
+Axiom Footprint    : propext, Classical.choice, Quot.sound, LonelyRunner.rustTightLog_sound, GenumCaps.HasRelationCellCaps 12 GenumCapsLow.genumCaps12
 Tight-Lift Mode    : {"mode": "prime_k_tight_orbit_mod_p", "k_is_prime": true, "lean_module": "LonelyRunner.Sieve.TightOrbit"}
 
 DIVISOR CAPACITY & 90-DIGIT THRESHOLD
@@ -24,34 +24,34 @@ DIVISOR CAPACITY & 90-DIGIT THRESHOLD
 Base LCM           : 360360 (2^3 * 3^2 * 5 * 7 * 11 * 13)
 Prime-Power Gates  : []
 Effective Base D0  : 360360 (2^3 * 3^2 * 5 * 7 * 11 * 13)
-Sieve Primes       : 37 primes [157..389]
-Factored D         : 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(37 primes in [157..389])
-Geometry Bound B   : 216.5542
-ln(D) (90-digit)   : 217.2218248189960658363055956952059167234627626334697654811898937730038265762439058176292
-Margin (90-digit)  : 0.6676248189960658363055956952059167234627626334697654811898937730038265762439058176292
+Sieve Primes       : 37 primes [97..307]
+Factored D         : 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(37 primes in [97..307])
+Geometry Bound B   : 205.42
+ln(D) (90-digit)   : 206.6844114940826895995053038189243670680662963988369635397577631677230589872926886073143
+Margin (90-digit)  : 1.2644114940826895995053038189243670680662963988369635397577631677230589872926886073143
 
 SIEVE EXECUTION LEDGER
 ----------------------
-Lift Chain         : [2,2,2,2] (ell = 16)
+Lift Chain         : [2] (ell = 2)
 Expectation        : TIGHT
-Shards Completed   : 46 across 37 primes
-Total L1 Covers    : 12,591,950
-Total L1 Hash128   : 0c2969401c87c874c0822b0cb1659cc9
-Total Lifts        : 15,778,569
-Survivors Stored   : 296
-Ref-CPU Replays    : 3/3 PASS
+Shards Completed   : 37 across 37 primes
+Total L1 Covers    : 18,201,410
+Total L1 Hash128   : 57aca7bde12fe3f35b8aa80ddb565c7c
+Total Lifts        : 21,244,168
+Survivors Stored   : 216
+Ref-CPU Replays    : 4/4 PASS
 
 NON-SIEVE PROOF DEPENDENCIES (inputs/)
 --------------------------------------
 Genum Caps         : REQUIRED (25 cells, 12 nonzero, 0 surviving orbits, algo=lr-genum-v2.0.0)
 Relation Caps      : NOT REQUIRED (At n = 12, Track G uses GenumCapsLow / RelationRankLow directly without scCap13..20.)
-W-Bounds Scenario  : mode=N/A (inputs/wbounds_scenario.json)
+W-Bounds Scenario  : mode=pure_kernel_w17sound_quartic (inputs/wbounds_scenario.json)
 Input File Hashes  :
   inputs/genum_caps.json         693185241ef397b3d3d5a0c53b9e3116b1297e608fbc1af24fc4da803ee877ab
-  inputs/lean_manifest.json      f513df025af41c8c8c346dbdc12664804a6f679bfc2236b1168eabc8355fd9cc
-  inputs/prime_power_gates.json  a672fa8de408dd75847893cb663bd7d96e8437d83ca7911c93e2b6556196ce5e
+  inputs/lean_manifest.json      454dad5e6837a5edc4357bb5bd3c8ae9ea7feabb5d0e085177c6cbbe93447880
+  inputs/prime_power_gates.json  e0ee186ab5dae2aa1659b8534a6d879920f06ea25bd075655cc15bf8d7dd3925
   inputs/relation_caps.json      871be6ea9f88d4301cd1fa27437aca4a764a541ca48ecd1558a28fc0aa5e944f
-  inputs/wbounds_scenario.json   012b245d126561fb3b0b5e5f96a44fcc3ea181d99d2ee95b9d220955f284304b
+  inputs/wbounds_scenario.json   fc32510449c07aeb9358d499ce300469887cf88c264bd461f7433d13da3ca4e0
 
 OFFLINE VERIFICATION COMMANDS
 -----------------------------

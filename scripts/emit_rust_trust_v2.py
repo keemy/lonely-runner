@@ -244,20 +244,24 @@ def load_pp_gate_bundles(bundles_root: Path) -> List[dict]:
     return entries
 
 
-def parse_w17_quartic_target(repo_root: Path, k: int) -> Optional[Tuple[str, Fraction]]:
-    """Parse (def_name, Fraction(num, den)) of B_target from StagedCellsW17Quartic{k}.lean."""
-    lean_path = repo_root / "LonelyRunner" / "Sieve" / ("StagedCellsW17Quartic%d.lean" % k)
-    if not lean_path.is_file():
-        return None
-    text = lean_path.read_text(encoding="utf-8")
-    m = re.search(
-        r"^def\s+(B_target_\w+)\s*:\s*ℚ\s*:=\s*\((\d+)\s*:\s*ℚ\)\s*/\s*(\d+)",
-        text,
-        flags=re.MULTILINE,
-    )
-    if not m:
-        raise ValueError("Could not find B_target definition in %s" % lean_path)
-    return m.group(1), Fraction(int(m.group(2)), int(m.group(3)))
+def parse_w17_quartic_target(repo_root: Path, k: int) -> Optional[Tuple[str, str, Fraction]]:
+    """Parse (module_stem, def_name, Fraction(num, den)) of B_target from StagedCellsW17Sound{k}.lean
+    (falling back to legacy StagedCellsW17Quartic{k}.lean if the Sound module is absent)."""
+    for prefix in ("StagedCellsW17Sound", "StagedCellsW17Quartic"):
+        module_stem = "%s%d" % (prefix, k)
+        lean_path = repo_root / "LonelyRunner" / "Sieve" / ("%s.lean" % module_stem)
+        if not lean_path.is_file():
+            continue
+        text = lean_path.read_text(encoding="utf-8")
+        m = re.search(
+            r"^def\s+(B_target_\w+)\s*:\s*ℚ\s*:=\s*\((\d+)\s*:\s*ℚ\)\s*/\s*(\d+)",
+            text,
+            flags=re.MULTILINE,
+        )
+        if not m:
+            raise ValueError("Could not find B_target definition in %s" % lean_path)
+        return module_stem, m.group(1), Fraction(int(m.group(2)), int(m.group(3)))
+    return None
 
 
 def find_prime_cert_params(
@@ -390,7 +394,7 @@ def emit_lean(
         target_info = parse_w17_quartic_target(repo_root, k)
         if target_info is None:
             continue
-        b_target_name, b_target_frac = target_info
+        b_target_module, b_target_name, b_target_frac = target_info
         D = b["effective_base_d"]
         all_primes = [r["p"] for r in b["rows"]]
         sel_primes, (m_c, k_c, c_c, d_c, modulus) = select_w17_subset(D, b_target_frac, all_primes)
@@ -422,6 +426,7 @@ def emit_lean(
                 "expect": b["expect"],
                 "D": D,
                 "base_lcm": b["base_lcm"],
+                "b_target_module": b_target_module,
                 "b_target_name": b_target_name,
                 "b_target_frac": b_target_frac,
                 "all_primes_count": len(all_primes),
@@ -449,7 +454,7 @@ def emit_lean(
     lines.append("public import LonelyRunner.Sieve.PrimePowerGateHigh")
     lines.append("public import LonelyRunner.Sieve.QuarticColoopBridge")
     for ci in cert_infos:
-        lines.append("public import LonelyRunner.Sieve.StagedCellsW17Quartic%d" % ci["k"])
+        lines.append("public import LonelyRunner.Sieve.%s" % ci["b_target_module"])
     lines.append("")
     lines.append("@[expose] public section")
     lines.append("")
@@ -684,7 +689,7 @@ def emit_lean(
         ell = ci["ell"]
         D = ci["D"]
         frac = ci["b_target_frac"]
-        b_full = "StagedCellsW17Quartic%d.%s" % (k, ci["b_target_name"])
+        b_full = "%s.%s" % (ci["b_target_module"], ci["b_target_name"])
         sel = ci["sel_primes"]
         dropped = ci["dropped_primes"]
         primes_str = "[" + ", ".join(str(p) for p in sel) + "]"
