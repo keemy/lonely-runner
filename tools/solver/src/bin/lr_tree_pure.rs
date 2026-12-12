@@ -3381,6 +3381,8 @@ struct TreeContext {
     complete_masks: Vec<Option<CompleteLevelMasks>>,
     level_dedup: Vec<Option<ShardedOrbitDedup>>,
     dedup_skip_e1: AtomicBool,
+    e1_shard: (usize, usize),
+    e1_sub_stats: Mutex<(usize, usize, u128)>,
     tight_keys: Vec<Vec<SmallVec>>,
     tight_hists: Vec<Vec<[u8; 9]>>,
     max_odd_cov: Vec<usize>,
@@ -3469,6 +3471,8 @@ impl TreeContext {
             complete_masks,
             level_dedup,
             dedup_skip_e1: AtomicBool::new(false),
+            e1_shard: (0, 1),
+            e1_sub_stats: Mutex::new((0, 0, 0)),
             tight_keys,
             tight_hists,
             max_odd_cov,
@@ -3563,6 +3567,42 @@ impl TreeContext {
             scratch,
             &mut children,
         );
+        if !self.band1 && e == 0 && self.e1_shard.1 > 1 {
+            let (sub_idx, sub_tot) = self.e1_shard;
+            let total = children.len();
+            let mut kept: Vec<SmallVec> = Vec::with_capacity(total / sub_tot + 4);
+            let mut sub_hash = 0u128;
+            for &ch in &children {
+                let cw = canon_vec_fast(ch.as_slice(), self.q, 1, &self.inv_tbl);
+                let h = l1_tuple_hash128(self.q << 1, cw.as_slice());
+                if (h as usize) % sub_tot == sub_idx {
+                    sub_hash = sub_hash.wrapping_add(h);
+                    kept.push(ch);
+                }
+            }
+            {
+                let mut st = self.e1_sub_stats.lock().unwrap();
+                st.0 += kept.len();
+                st.1 += total;
+                st.2 = st.2.wrapping_add(sub_hash);
+            }
+            scratch.level_children[e] = children;
+            if kept.is_empty() {
+                return;
+            }
+            if kept.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
+                pool.push_slice(e + 1, true, &kept[1..]);
+                self.explore_full(e + 1, kept[0], scratch, pool);
+                return;
+            }
+            for &child in &kept {
+                if self.stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                self.explore_full(e + 1, child, scratch, pool);
+            }
+            return;
+        }
         if children.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
             // Dynamically share sibling subtrees with idle workers (eliminates tail stragglers!)
             pool.push_slice(e + 1, true, &children[1..]);
@@ -5036,6 +5076,45 @@ impl TreeContext {
             }
         }
 
+        if !self.band1 && e == 0 && self.e1_shard.1 > 1 {
+            let (sub_idx, sub_tot) = self.e1_shard;
+            let total = completed_next.len();
+            let mut kept_vec: Vec<SmallVec> = Vec::with_capacity(total / sub_tot + 16);
+            let mut sub_hash = 0u128;
+            for o in completed_next {
+                let h = l1_tuple_hash128(self.q << 1, o.as_slice());
+                if (h as usize) % sub_tot == sub_idx {
+                    sub_hash = sub_hash.wrapping_add(h);
+                    kept_vec.push(o);
+                }
+            }
+            {
+                let mut st = self.e1_sub_stats.lock().unwrap();
+                st.0 += kept_vec.len();
+                st.1 += total;
+                st.2 = st.2.wrapping_add(sub_hash);
+            }
+            if kept_vec.is_empty() {
+                return;
+            }
+            // Place smallest-len (heaviest d_rem) orbits at the back of the LIFO WorkPool so
+            // all worker threads process the hardest partial orbits first (LPT scheduling).
+            kept_vec.sort_unstable_by(|a, b| b.len.cmp(&a.len));
+            if kept_vec.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
+                let first = kept_vec.pop().unwrap();
+                pool.push_slice(e + 1, false, &kept_vec);
+                self.explore_partial(e + 1, first, scratch, pool);
+                return;
+            }
+            for next_w in kept_vec.into_iter().rev() {
+                if self.stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                self.explore_partial(e + 1, next_w, scratch, pool);
+            }
+            return;
+        }
+
         if completed_next.len() >= 2 && e + 1 < self.max_e && pool.has_idle() {
             let next_vec: Vec<SmallVec> = completed_next.into_iter().collect();
             pool.push_slice(e + 1, false, &next_vec[1..]);
@@ -5088,6 +5167,9 @@ struct SolveReport {
     l1_hash: u128,
     work_items: usize,
     total_work_items: usize,
+    e1_sub_items: usize,
+    e1_total_items: usize,
+    e1_hash: u128,
     verdict: &'static str,
     wall_ms: f64,
     nodes: u64,
@@ -5100,6 +5182,7 @@ struct SolveReport {
     survivor_samples: Vec<(usize, SmallVec)>,
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn solve_tree_pure_full_ex(
     n: usize,
@@ -5109,6 +5192,33 @@ fn solve_tree_pure_full_ex(
     max_e_opt: Option<usize>,
     q0_opt: Option<u32>,
     shard: (usize, usize),
+    use_wgain: bool,
+    split_level: SplitLevel,
+) -> SolveReport {
+    solve_tree_pure_full_ex_sub(
+        n,
+        q,
+        threads,
+        timeout_ms,
+        max_e_opt,
+        q0_opt,
+        shard,
+        (0, 1),
+        use_wgain,
+        split_level,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_tree_pure_full_ex_sub(
+    n: usize,
+    q: u32,
+    threads: usize,
+    timeout_ms: u64,
+    max_e_opt: Option<usize>,
+    q0_opt: Option<u32>,
+    shard: (usize, usize),
+    e1_shard: (usize, usize),
     use_wgain: bool,
     split_level: SplitLevel,
 ) -> SolveReport {
@@ -5124,7 +5234,9 @@ fn solve_tree_pure_full_ex(
     let max_e = max_e_opt.unwrap_or(default_max_e);
     let cap_n = (n + 1) as u32;
     let band1 = q > cap_n && q < 2 * cap_n;
-    let ctx = Arc::new(TreeContext::new(n, q, q0, max_e, timeout_ms, band1));
+    let mut ctx_raw = TreeContext::new(n, q, q0, max_e, timeout_ms, band1);
+    ctx_raw.e1_shard = e1_shard;
+    let ctx = Arc::new(ctx_raw);
     let threads = threads.max(1);
     let max_m = (q as usize) << max_e;
     let (shard_idx, shard_total) = shard;
@@ -5560,6 +5672,8 @@ fn solve_tree_pure_full_ex(
         .map(|a| a.load(Ordering::Relaxed))
         .collect();
 
+    let (e1_sub_items, e1_total_items, e1_hash) = *ctx.e1_sub_stats.lock().unwrap();
+
     SolveReport {
         n,
         q,
@@ -5571,6 +5685,9 @@ fn solve_tree_pure_full_ex(
         l1_hash,
         work_items,
         total_work_items,
+        e1_sub_items,
+        e1_total_items,
+        e1_hash,
         verdict,
         wall_ms,
         nodes: ctx.nodes_visited.load(Ordering::Relaxed),
@@ -5838,6 +5955,9 @@ fn solve_c2_only(
         l1_hash,
         work_items: 1,
         total_work_items: 1,
+        e1_sub_items: 0,
+        e1_total_items: 0,
+        e1_hash: 0,
         verdict,
         wall_ms,
         nodes,
@@ -5855,7 +5975,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--split-level 1|2|auto] [--c2-only] [--no-wgain] [--trace]",
+            "Usage: {} <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--q0 Q0] [--shard i/N] [--e1-shard j/M] [--split-level 1|2|auto] [--c2-only] [--no-wgain] [--trace]",
             args[0]
         );
         std::process::exit(2);
@@ -5870,6 +5990,10 @@ fn main() {
     let mut max_e: Option<usize> = None;
     let mut q0: Option<u32> = None;
     let mut shard: (usize, usize) = std::env::var("LR_SHARD")
+        .ok()
+        .map(|s| parse_shard_spec(&s))
+        .unwrap_or((0, 1));
+    let mut e1_shard: (usize, usize) = std::env::var("LR_E1_SHARD")
         .ok()
         .map(|s| parse_shard_spec(&s))
         .unwrap_or((0, 1));
@@ -5904,6 +6028,10 @@ fn main() {
                 i += 1;
                 shard = parse_shard_spec(&args[i]);
             }
+            "--e1-shard" => {
+                i += 1;
+                e1_shard = parse_shard_spec(&args[i]);
+            }
             "--split-level" => {
                 i += 1;
                 split_level = parse_split_level(&args[i]);
@@ -5928,7 +6056,12 @@ fn main() {
     let rep = if c2_only {
         solve_c2_only(n, q, timeout_ms, max_e, q0)
     } else {
-        solve_tree_pure_full_ex(
+        let eff_split = if e1_shard.1 > 1 {
+            SplitLevel::Level1
+        } else {
+            split_level
+        };
+        solve_tree_pure_full_ex_sub(
             n,
             q,
             threads,
@@ -5936,8 +6069,9 @@ fn main() {
             max_e,
             q0,
             shard,
+            e1_shard,
             use_wgain,
-            split_level,
+            eff_split,
         )
     };
 
@@ -5963,6 +6097,12 @@ fn main() {
             );
         } else {
             eprintln!("  Minimal covers (s<=n): l1_orbits={}", rep.l1_roots);
+        }
+        if e1_shard.1 > 1 {
+            eprintln!(
+                "  e1_shard={}/{}: kept={} of {} total_e1_orbits e1_hash={:032x}",
+                e1_shard.0, e1_shard.1, rep.e1_sub_items, rep.e1_total_items, rep.e1_hash
+            );
         }
         for (e, &cnt) in rep.level_orbits.iter().enumerate() {
             if cnt > 0 {
@@ -5994,23 +6134,46 @@ fn main() {
         }
     }
 
-    println!(
-        "{{\"verdict\":\"{}\",\"q0\":{},\"max_e\":{},\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
-        rep.verdict,
-        rep.q0,
-        rep.max_e,
-        rep.wall_ms,
-        rep.nodes,
-        rep.l1_roots,
-        rep.l1_hash,
-        rep.work_items,
-        rep.total_work_items,
-        rep.horn_words,
-        rep.survivors,
-        rep.closed_tight,
-        rep.closed_wshift,
-        rep.closed_div
-    );
+    if e1_shard.1 > 1 {
+        println!(
+            "{{\"verdict\":\"{}\",\"q0\":{},\"max_e\":{},\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"e1_sub_items\":{},\"e1_total_items\":{},\"e1_hash\":\"{:032x}\",\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
+            rep.verdict,
+            rep.q0,
+            rep.max_e,
+            rep.wall_ms,
+            rep.nodes,
+            rep.l1_roots,
+            rep.l1_hash,
+            rep.work_items,
+            rep.total_work_items,
+            rep.e1_sub_items,
+            rep.e1_total_items,
+            rep.e1_hash,
+            rep.horn_words,
+            rep.survivors,
+            rep.closed_tight,
+            rep.closed_wshift,
+            rep.closed_div
+        );
+    } else {
+        println!(
+            "{{\"verdict\":\"{}\",\"q0\":{},\"max_e\":{},\"wall_ms\":{:.2},\"nodes\":{},\"l1_covers\":{},\"l1_hash\":\"{:032x}\",\"work_items\":{},\"total_work_items\":{},\"horn_words\":{},\"survivors\":{},\"closed_tight\":{},\"closed_wshift\":{},\"closed_div\":{}}}",
+            rep.verdict,
+            rep.q0,
+            rep.max_e,
+            rep.wall_ms,
+            rep.nodes,
+            rep.l1_roots,
+            rep.l1_hash,
+            rep.work_items,
+            rep.total_work_items,
+            rep.horn_words,
+            rep.survivors,
+            rep.closed_tight,
+            rep.closed_wshift,
+            rep.closed_div
+        );
+    }
 }
 
 // ============================================================================
@@ -6451,5 +6614,58 @@ mod tests {
         ];
         assert!(!ws17.closes(17, 6, &k18_p37_full, 0));
         assert!(!ws17.closes(17, 6, &k18_p41_full, 0));
+    }
+
+    #[test]
+    fn test_e1_subshard_partition_parity() {
+        // Verify exact partition & additive 128-bit e1_hash across --e1-shard j/M on Band-2 primes.
+        for &(n, q, max_e) in &[(6usize, 29u32, 6usize), (14, 59, 7)] {
+            let q0 = Some(default_q0_for_prime(n as u32, q));
+            let r_full = solve_tree_pure_full_ex(n, q, 4, 15_000, Some(max_e), q0, (0, 1), true, SplitLevel::Level1);
+            assert!(r_full.verdict == "EMPTY" || r_full.verdict == "TIGHT");
+            assert_eq!(r_full.survivors, 0);
+
+            let mut sum_items_2 = 0usize;
+            let mut sum_hash_2 = 0u128;
+            let mut tot_2 = None;
+            let mut any_tight_2 = false;
+            for j in 0..2 {
+                let r = solve_tree_pure_full_ex_sub(n, q, 2, 15_000, Some(max_e), q0, (0, 1), (j, 2), true, SplitLevel::Level1);
+                assert!(r.verdict == "EMPTY" || r.verdict == "TIGHT");
+                assert_eq!(r.survivors, 0);
+                assert_eq!(r.l1_hash, r_full.l1_hash);
+                if let Some(t) = tot_2 {
+                    assert_eq!(r.e1_total_items, t);
+                } else {
+                    tot_2 = Some(r.e1_total_items);
+                }
+                sum_items_2 += r.e1_sub_items;
+                sum_hash_2 = sum_hash_2.wrapping_add(r.e1_hash);
+                if r.verdict == "TIGHT" {
+                    any_tight_2 = true;
+                }
+            }
+            assert_eq!(sum_items_2, tot_2.unwrap());
+            assert!(sum_items_2 > 0);
+            assert_eq!(any_tight_2, r_full.verdict == "TIGHT");
+
+            let mut sum_items_4 = 0usize;
+            let mut sum_hash_4 = 0u128;
+            let mut any_tight_4 = false;
+            for j in 0..4 {
+                let r = solve_tree_pure_full_ex_sub(n, q, 2, 15_000, Some(max_e), q0, (0, 1), (j, 4), true, SplitLevel::Level1);
+                assert!(r.verdict == "EMPTY" || r.verdict == "TIGHT");
+                assert_eq!(r.survivors, 0);
+                assert_eq!(r.e1_total_items, tot_2.unwrap());
+                sum_items_4 += r.e1_sub_items;
+                sum_hash_4 = sum_hash_4.wrapping_add(r.e1_hash);
+                if r.verdict == "TIGHT" {
+                    any_tight_4 = true;
+                }
+            }
+            assert_eq!(sum_items_4, sum_items_2);
+            assert_eq!(sum_hash_4, sum_hash_2);
+            assert_eq!(any_tight_4, any_tight_2);
+        }
     }
 }
