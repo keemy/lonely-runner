@@ -361,6 +361,16 @@ def build_wbounds_scenario_input(
         "lean_module": lean_module,
     }
 
+    if lean_module.startswith("LonelyRunner.Sieve.StagedCellsW17Sound"):
+        cert_rel = lean_module.replace(".", "/") + ".lean"
+        cert_abs = os.path.join(REPO_ROOT, cert_rel)
+        doc["lean_certs_file"] = cert_rel
+        if os.path.exists(cert_abs):
+            doc["lean_certs_sha256"] = sha256_file(cert_abs)
+        doc["mode"] = "pure_kernel_w17sound_quartic"
+        doc["B_target"] = bound_log_b
+        return doc
+
     # Special pure r=0 Lean W-cert files for k=12 and k=13 Track P
     if lean_module == "LonelyRunner.TwelveRunnersStaged" and track.upper() == "P":
         cert_rel = "LonelyRunner/Sieve/TwelveWCerts.lean"
@@ -711,6 +721,8 @@ def write_bundle(
     tight_q0: Optional[int] = None,
     bundle_kind: str = "prime_sieve",
     engine: str = "lr-solver",
+    engines_used: Optional[List[str]] = None,
+    source_run_ids: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     os.makedirs(out_dir, exist_ok=True)
     inputs_dir = os.path.join(out_dir, "inputs")
@@ -741,10 +753,18 @@ def write_bundle(
                 raise ValueError(f"Prime-power modulus {m} must exceed k={k}")
         prime_power_gates = pp_sorted
     else:
-        primes = all_moduli
-        for p in primes:
-            if not is_prime(p):
-                raise ValueError(f"Non-prime modulus {p} in prime_sieve bundle")
+        primes = [m for m in all_moduli if is_prime(m)]
+        in_bundle_pp = [m for m in all_moduli if not is_prime(m)]
+        for m in in_bundle_pp:
+            if parse_prime_power(m) is None:
+                raise ValueError(f"Non-prime, non-prime-power modulus {m} in prime_sieve bundle")
+            if m <= k:
+                raise ValueError(f"Prime-power modulus {m} must exceed k={k}")
+        if in_bundle_pp:
+            prime_power_gates = sorted(set(prime_power_gates) | set(in_bundle_pp))
+            for sh in shards:
+                if int(sh["p"]) in in_bundle_pp:
+                    sh["modulus_kind"] = "prime_power"
         for m in prime_power_gates:
             if parse_prime_power(m) is None:
                 raise ValueError(f"Invalid prime-power gate {m} (expected q^e with q prime, e >= 2)")
@@ -772,6 +792,24 @@ def write_bundle(
             rows = sorted(by_p[p], key=lambda r: int(r["shard_idx"]))
             p_chain = str(rows[0].get("chain") or chain)
             p_ell = parse_chain_ell(p_chain)
+            sh_eng0 = str(rows[0].get("engine") or engine)
+            if sh_eng0 in ("hybrid", "tree-pure"):
+                max_e_val: Optional[int] = None
+                sh_env0 = rows[0].get("env") or {}
+                if sh_env0.get("LR_MAX_E"):
+                    try:
+                        max_e_val = int(sh_env0["LR_MAX_E"])
+                    except (TypeError, ValueError):
+                        max_e_val = None
+                if max_e_val is None and rows[0].get("stdout_line"):
+                    try:
+                        st_doc = json.loads(str(rows[0]["stdout_line"]).strip())
+                        if isinstance(st_doc, dict) and st_doc.get("max_e") is not None:
+                            max_e_val = int(st_doc["max_e"])
+                    except Exception:
+                        pass
+                if max_e_val is not None and max_e_val >= 0:
+                    p_ell = max(p_ell, 1 << max_e_val)
             verdicts = {r["verdict"] for r in rows}
             p_verdict = (
                 "EMPTY"
@@ -779,7 +817,12 @@ def write_bundle(
                 else (
                     "TIGHT"
                     if all(
-                        verdict_ok(expect, r["verdict"], r.get("tight_only"), r.get("non_tight"))
+                        verdict_ok(
+                            str(r.get("expect") or expect),
+                            r["verdict"],
+                            r.get("tight_only"),
+                            r.get("non_tight"),
+                        )
                         for r in rows
                     )
                     else "FAIL"
@@ -965,8 +1008,14 @@ def write_bundle(
     if bundle_kind != "prime_sieve":
         manifest["bundle_kind"] = bundle_kind
         manifest["pp_gates_count"] = len(prime_power_gates)
+    elif in_bundle_pp:
+        manifest["in_bundle_pp_gates"] = sorted(in_bundle_pp)
     if engine != "lr-solver":
         manifest["engine"] = engine
+    if engines_used and len(engines_used) > 1:
+        manifest["engines_used"] = engines_used
+    if source_run_ids and len(source_run_ids) > 1:
+        manifest["source_run_ids"] = source_run_ids
 
     # 1. manifest.json
     manifest_path = os.path.join(out_dir, "manifest.json")
@@ -1416,27 +1465,68 @@ def cmd_run(args: argparse.Namespace) -> None:
 def cmd_export(args: argparse.Namespace) -> None:
     conn = sqlite3.connect(args.db)
     conn.row_factory = sqlite3.Row
-    rr = conn.execute("SELECT * FROM runs WHERE run_id = ?", (args.run_id,)).fetchone()
-    if rr is None:
-        raise SystemExit(f"run_id '{args.run_id}' not found in {args.db}")
-    rows = conn.execute(
-        "SELECT * FROM tasks WHERE run_id = ? ORDER BY p ASC, shard_idx ASC",
-        (args.run_id,),
-    ).fetchall()
-    not_done = [r for r in rows if r["status"] != "done"]
-    if not_done:
-        raise SystemExit(f"run_id '{args.run_id}' has {len(not_done)} non-done shards.")
+    run_ids = [x.strip() for x in str(args.run_id).split(",") if x.strip()]
+    if not run_ids:
+        raise SystemExit("No --run-id provided")
 
-    cols = set(rows[0].keys()) if rows else set()
-    run_cols = set(rr.keys())
-    run_engine = rr["engine"] if "engine" in run_cols and rr["engine"] else "lr-solver"
-    if getattr(args, "engine", "auto") != "auto":
-        run_engine = args.engine
+    run_rows: List[sqlite3.Row] = []
+    all_task_rows: List[Tuple[str, sqlite3.Row, sqlite3.Row]] = []
+    for rid in run_ids:
+        rr = conn.execute("SELECT * FROM runs WHERE run_id = ?", (rid,)).fetchone()
+        if rr is None:
+            raise SystemExit(f"run_id '{rid}' not found in {args.db}")
+        rows = conn.execute(
+            "SELECT * FROM tasks WHERE run_id = ? ORDER BY p ASC, shard_idx ASC",
+            (rid,),
+        ).fetchall()
+        not_done = [r for r in rows if r["status"] != "done"]
+        if not_done:
+            raise SystemExit(f"run_id '{rid}' has {len(not_done)} non-done shards.")
+        run_rows.append(rr)
+        for r in rows:
+            all_task_rows.append((rid, rr, r))
+
+    rr0 = run_rows[0]
+    k_val = int(rr0["k"])
+    n_val = int(rr0["n"])
+    d_val = int(rr0["d_val"])
+    for rr in run_rows[1:]:
+        if int(rr["k"]) != k_val or int(rr["n"]) != n_val or int(rr["d_val"]) != d_val:
+            raise SystemExit(
+                f"Merged runs must share (k, n, d_val): {rr0['run_id']}=({k_val},{n_val},{d_val}) "
+                f"vs {rr['run_id']}=({rr['k']},{rr['n']},{rr['d_val']})"
+            )
+
+    bound_val = (
+        float(args.bound)
+        if getattr(args, "bound", None) is not None
+        else min(float(rr["bound"]) for rr in run_rows)
+    )
+    merged_expect = "TIGHT" if any(rr["expect"] == "TIGHT" for rr in run_rows) else "EMPTY"
     solver_hybrid = getattr(args, "solver_hybrid", None)
     solver_tree_pure = getattr(args, "solver_tree_pure", None)
+
+    seen_moduli: Dict[Tuple[int, str], str] = {}
+    engines_seen: List[str] = []
     shards: List[Dict[str, Any]] = []
-    for r in rows:
-        sh_eng = r["engine"] if "engine" in cols and r["engine"] else run_engine
+    mod_kinds = set()
+    for rid, rr, r in all_task_rows:
+        cols = set(r.keys())
+        run_cols = set(rr.keys())
+        rr_engine = rr["engine"] if "engine" in run_cols and rr["engine"] else "lr-solver"
+        if getattr(args, "engine", "auto") != "auto" and len(run_ids) == 1:
+            rr_engine = args.engine
+        sh_eng = r["engine"] if "engine" in cols and r["engine"] else rr_engine
+        if sh_eng not in engines_seen:
+            engines_seen.append(sh_eng)
+        mkind = r["modulus_kind"] if "modulus_kind" in cols and r["modulus_kind"] else "prime"
+        mod_kinds.add(mkind)
+        mkey = (int(r["p"]), mkind)
+        if mkey in seen_moduli and seen_moduli[mkey] != rid:
+            raise SystemExit(
+                f"Duplicate modulus p={r['p']} ({mkind}) across merged runs: {seen_moduli[mkey]} and {rid}"
+            )
+        seen_moduli[mkey] = rid
         sh_dict: Dict[str, Any] = {
             "p": r["p"],
             "n": r["n"],
@@ -1462,39 +1552,55 @@ def cmd_export(args: argparse.Namespace) -> None:
             "env": json.loads(r["env_json"]),
             "stdout_line": r["stdout_line"],
         }
-        if sh_eng != "lr-solver":
+        if sh_eng != "lr-solver" or len(run_ids) > 1:
             sh_dict["engine"] = sh_eng
+        if len(run_ids) > 1:
+            sh_dict["source_run_id"] = rid
         shards.append(sh_dict)
 
+    engines_used = sorted(set(engines_seen))
+    run_engine = "mixed" if len(engines_used) > 1 else (engines_used[0] if engines_used else "lr-solver")
+    if len(engines_used) > 1:
+        for sh in shards:
+            if "engine" not in sh:
+                sh["engine"] = "lr-solver"
+
     git_sha = next((s["git_sha"] for s in shards if s.get("git_sha")), detect_git_sha())
-    eff_bin = resolve_engine_binary(args.solver, run_engine, solver_hybrid, solver_tree_pure)
+    primary_eng = "lr-solver" if run_engine == "mixed" else run_engine
+    eff_bin = resolve_engine_binary(args.solver, primary_eng, solver_hybrid, solver_tree_pure)
     bin_sha = next((s["binary_sha256"] for s in shards if s.get("binary_sha256")), file_sha256(eff_bin))
     replays: List[Dict[str, Any]] = []
-    if args.audit_json and os.path.exists(args.audit_json):
-        aj = json.load(open(args.audit_json, encoding="utf-8"))
-        for rp in aj.get("replays", []):
-            replays.append({
-                "p": rp["p"],
-                "shard": rp["shard"],
-                "mode": "ref_cpu" if rp.get("ref_cpu") else "replay",
-                "prod_wall_s": rp.get("worker_wall_s"),
-                "ref_wall_s": rp.get("replay_wall_s"),
-                "verdict": rp.get("verdict"),
-                "l1_covers": rp.get("l1_covers"),
-                "prod_l1_hash": rp.get("recorded_l1_hash"),
-                "ref_l1_hash": rp.get("replay_l1_hash"),
-                "l1_hash_match": rp.get("recorded_l1_hash") == rp.get("replay_l1_hash"),
-                "match": rp.get("match"),
-                "diffs": rp.get("diffs", []),
-            })
+    if args.audit_json:
+        for aj_path in [x.strip() for x in str(args.audit_json).split(",") if x.strip()]:
+            if os.path.exists(aj_path):
+                aj = json.load(open(aj_path, encoding="utf-8"))
+                for rp in aj.get("replays", []):
+                    replays.append({
+                        "p": rp["p"],
+                        "shard": rp["shard"],
+                        "mode": "ref_cpu" if rp.get("ref_cpu") else "replay",
+                        "prod_wall_s": rp.get("worker_wall_s"),
+                        "ref_wall_s": rp.get("replay_wall_s"),
+                        "verdict": rp.get("verdict"),
+                        "l1_covers": rp.get("l1_covers"),
+                        "prod_l1_hash": rp.get("recorded_l1_hash"),
+                        "ref_l1_hash": rp.get("replay_l1_hash"),
+                        "l1_hash_match": rp.get("recorded_l1_hash") == rp.get("replay_l1_hash"),
+                        "match": rp.get("match"),
+                        "diffs": rp.get("diffs", []),
+                    })
 
     pp_gates = [int(x.strip()) for x in args.pp_gates.split(",") if x.strip()] if args.pp_gates else []
-    if not pp_gates and "pp_gates" in run_cols and rr["pp_gates"]:
-        pp_gates = [int(x.strip()) for x in str(rr["pp_gates"]).split(",") if x.strip()]
-    mod_kinds = {
-        (r["modulus_kind"] if "modulus_kind" in cols and r["modulus_kind"] else "prime")
-        for r in rows
-    }
+    if not pp_gates:
+        pp_set: List[int] = []
+        for rr in run_rows:
+            if "pp_gates" in set(rr.keys()) and rr["pp_gates"]:
+                for x in str(rr["pp_gates"]).split(","):
+                    if x.strip():
+                        v = int(x.strip())
+                        if v not in pp_set:
+                            pp_set.append(v)
+        pp_gates = sorted(pp_set)
     bundle_kind = "prime_power_gate" if mod_kinds == {"prime_power"} else "prime_sieve"
     if bundle_kind == "prime_power_gate":
         for sh in shards:
@@ -1511,7 +1617,7 @@ def cmd_export(args: argparse.Namespace) -> None:
     lean_module = args.lean_module or (
         "LonelyRunner.Sieve.PrimePowerGate"
         if bundle_kind == "prime_power_gate"
-        else ("LonelyRunner.Sieve.HybridRoute" if run_engine in ("hybrid", "tree-pure") else "")
+        else ("LonelyRunner.Sieve.HybridRoute" if run_engine in ("hybrid", "tree-pure", "mixed") else "")
     )
     lean_theorem = args.lean_theorem or (
         args.pp_theorem or "LonelyRunner.dvd_speedProd_of_no_extImproper_prime_pow"
@@ -1528,8 +1634,11 @@ def cmd_export(args: argparse.Namespace) -> None:
     )
 
     survivors: List[Dict[str, Any]] = []
-    if getattr(args, "collect_survivors", False) and rr["expect"] == "TIGHT":
-        surv_shards = [sh for sh in shards if sh.get("verdict") == "SURVIVOR"]
+    if getattr(args, "collect_survivors", False) and merged_expect == "TIGHT":
+        surv_shards = [
+            sh for sh in shards
+            if sh.get("expect") == "TIGHT" and sh.get("verdict") == "SURVIVOR"
+        ]
         print(
             f"[export] Collecting tight survivors for {len(surv_shards)}/{len(shards)} SURVIVOR shards...",
             flush=True,
@@ -1539,15 +1648,17 @@ def cmd_export(args: argparse.Namespace) -> None:
                 p = int(sh["p"])
                 s_idx = int(sh["shard_idx"])
                 s_tot = int(sh["shard_total"])
+                sh_exp = str(sh.get("expect") or merged_expect)
+                sh_eng = str(sh.get("engine") or primary_eng)
                 surv_file = os.path.join(tmpdir, f"surv_{p}_{s_idx}.txt")
                 sh_env = dict(sh.get("env") or {})
                 sh_use_gpu = bool(getattr(args, "gpu", 1))
                 res = run_solver_shard(
                     solver_bin=args.solver,
-                    n=rr["n"],
+                    n=n_val,
                     p=p,
                     chain=sh["chain"],
-                    expect=rr["expect"],
+                    expect=sh_exp,
                     split_depth=int(sh["split_depth"]),
                     shard_idx=s_idx,
                     shard_total=s_tot,
@@ -1556,11 +1667,11 @@ def cmd_export(args: argparse.Namespace) -> None:
                     use_gpu=sh_use_gpu,
                     ref_cpu=False,
                     surv_dump_path=surv_file,
-                    engine=sh.get("engine", run_engine),
+                    engine=sh_eng,
                     solver_hybrid=solver_hybrid,
                     solver_tree_pure=solver_tree_pure,
                 )
-                if not verdict_ok(rr["expect"], res["verdict"], res["tight_only"], res["non_tight"]):
+                if not verdict_ok(sh_exp, res["verdict"], res["tight_only"], res["non_tight"]):
                     raise RuntimeError(f"Survivor collection verdict mismatch p={p} shard={s_idx}/{s_tot}: {res}")
                 if res.get("l1_covers") != sh.get("l1_covers") or (
                     sh.get("l1_hash") is not None and res.get("l1_hash") != sh.get("l1_hash")
@@ -1585,15 +1696,15 @@ def cmd_export(args: argparse.Namespace) -> None:
 
     manifest = write_bundle(
         out_dir=args.out,
-        bundle_id=args.bundle_id or args.run_id,
-        k=rr["k"],
-        n=rr["n"],
+        bundle_id=args.bundle_id or (run_ids[0] if len(run_ids) == 1 else f"k{k_val}_merged"),
+        k=k_val,
+        n=n_val,
         track=args.track,
-        bound_log_b=rr["bound"],
-        base_lcm=rr["d_val"],
+        bound_log_b=bound_val,
+        base_lcm=d_val,
         prime_power_gates=pp_gates,
-        chain=rr["chain"],
-        expect=rr["expect"],
+        chain=rr0["chain"],
+        expect=merged_expect,
         lean_theorem=lean_theorem,
         lean_module=lean_module,
         git_sha=git_sha,
@@ -1609,9 +1720,11 @@ def cmd_export(args: argparse.Namespace) -> None:
         tight_q0=args.tight_q0,
         bundle_kind=bundle_kind,
         engine=run_engine,
+        engines_used=engines_used,
+        source_run_ids=run_ids,
     )
     print(
-        f"Exported {args.run_id} (v2) to {args.out}: {manifest['primes_count']}p, "
+        f"Exported {','.join(run_ids)} (v2, engine={run_engine}) to {args.out}: {manifest['primes_count']}p, "
         f"{manifest['total_shards']} shards, lean_files={manifest['lean_files_count']}, "
         f"inputs={len(manifest['inputs_included'])}, audit={manifest['audit_verdict']}"
     )
@@ -1679,12 +1792,13 @@ def main() -> None:
     p_run.add_argument("--worker-id", default=None)
     add_common_metadata_args(p_run)
 
-    p_exp = sub.add_parser("export", help="Export a completed fleet.db run into a v2 proof bundle")
+    p_exp = sub.add_parser("export", help="Export one or more completed fleet.db runs (comma-separated) into a v2 proof bundle")
     p_exp.add_argument("--db", default="tools/fleet/fleet.db")
-    p_exp.add_argument("--run-id", required=True)
+    p_exp.add_argument("--run-id", required=True, help="Single run_id or comma-separated run_ids to merge across engines (e.g. main,hyb,cherry)")
     p_exp.add_argument("--bundle-id", default=None)
     p_exp.add_argument("--track", default="G")
-    p_exp.add_argument("--audit-json", default=None)
+    p_exp.add_argument("--bound", type=float, default=None, help="Optional bound log B override (default: min bound across merged runs)")
+    p_exp.add_argument("--audit-json", default=None, help="Single audit JSON or comma-separated audit JSONs")
     p_exp.add_argument(
         "--engine",
         choices=("auto", "lr-solver", "hybrid", "tree-pure"),

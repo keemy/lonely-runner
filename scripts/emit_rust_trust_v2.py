@@ -132,7 +132,9 @@ def load_prime_bundles(bundles_root: Path) -> List[dict]:
                 "%s: expect=%r not in %r" % (manifest_path, expect, VALID_VERDICTS)
             )
 
+        in_bundle_pp = set(int(x) for x in manifest.get("in_bundle_pp_gates", []))
         rows: List[dict] = []
+        in_bundle_pp_rows: List[dict] = []
         with tsv_path.open("r", encoding="utf-8", newline="") as fh:
             reader = csv.DictReader(fh, delimiter="\t")
             for row in reader:
@@ -144,10 +146,16 @@ def load_prime_bundles(bundles_root: Path) -> List[dict]:
                     )
                 p = int(row["p"])
                 ell = int(row["ell"])
-                if not is_prime(p):
-                    raise ValueError("%s: non-prime p=%d" % (tsv_path, p))
                 if ell <= 0:
                     raise ValueError("%s: non-positive ell=%d" % (tsv_path, ell))
+                if p in in_bundle_pp:
+                    q_base, q_exp = factor_prime_power(p)
+                    in_bundle_pp_rows.append(
+                        {"name": "%s_pp%d" % (bdir.name, p), "k": k, "n": n, "ell": ell, "q": q_base, "a": q_exp, "qa": p}
+                    )
+                    continue
+                if not is_prime(p):
+                    raise ValueError("%s: non-prime p=%d" % (tsv_path, p))
                 rows.append({"n": n, "k": k, "ell": ell, "p": p, "verdict": verdict})
 
         tsv_primes = [r["p"] for r in rows]
@@ -386,11 +394,13 @@ def emit_lean(
         D = b["effective_base_d"]
         all_primes = [r["p"] for r in b["rows"]]
         sel_primes, (m_c, k_c, c_c, d_c, modulus) = select_w17_subset(D, b_target_frac, all_primes)
-        # Map prime -> ell for selected primes
-        ell_set = sorted(set(r["ell"] for r in b["rows"] if r["p"] in set(sel_primes)))
-        if len(ell_set) != 1:
-            raise ValueError("k=%d: expected uniform ell in bundle, got %r" % (k, ell_set))
-        ell = ell_set[0]
+        # Map prime -> (ell, verdict) for selected primes
+        sel_set = set(sel_primes)
+        sel_rows = [r for r in b["rows"] if r["p"] in sel_set]
+        ell_set = sorted(set(r["ell"] for r in sel_rows))
+        verdict_set = sorted(set(r["verdict"] for r in sel_rows))
+        is_mixed_cert = (len(ell_set) > 1) or (len(verdict_set) > 1)
+        ell = ell_set[0] if len(ell_set) == 1 else 0
         # Find pp_gate entry if bundle uses prime_power_gates
         pp_used: List[dict] = []
         for qa in b["prime_power_gates"]:
@@ -406,6 +416,9 @@ def emit_lean(
                 "k": k,
                 "n": b["n"],
                 "ell": ell,
+                "ell_set": ell_set,
+                "is_mixed_cert": is_mixed_cert,
+                "sel_rows": sel_rows,
                 "expect": b["expect"],
                 "D": D,
                 "base_lcm": b["base_lcm"],
@@ -709,7 +722,18 @@ def emit_lean(
         lines.append("  decide +kernel")
         lines.append("")
 
-        if ci["expect"] == "EMPTY":
+        if ci.get("is_mixed_cert"):
+            q0_req = TIGHT_LIFT_Q0_BY_K[k]
+            ells_lit = "[" + ", ".join(str(x) for x in ci["ell_set"]) + "]"
+            lines.append(
+                "theorem bundleCert_W17_k%d_mem_mixed : ∀ p ∈ bundleCert_W17_k%d.primes, "
+                "(∃ ell ∈ (%s : List ℕ), (%d, ell, p) ∈ rustEmptyLogV2) ∨ "
+                "(∃ ell ∈ (%s : List ℕ), (%d, ell, p) ∈ rustTightLiftLogV2 ∧ %d ≤ ell * p) := by"
+                % (k, k, ells_lit, n, ells_lit, n, q0_req)
+            )
+            lines.append("  decide")
+            lines.append("")
+        elif ci["expect"] == "EMPTY":
             lines.append(
                 "theorem bundleCert_W17_k%d_mem_log : ∀ p ∈ bundleCert_W17_k%d.primes, (%d, %d, p) ∈ rustEmptyLogV2 := by"
                 % (k, k, n, ell)
