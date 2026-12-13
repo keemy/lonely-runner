@@ -32,19 +32,19 @@ Every prime in `[127..263]` was probed with unbiased round-robin sharding (`idx 
 
 | `p` | `ln(p)` | `max_e` | Probe Shard (`wi/tot`) | Wall (`P1 / P2`) | Verdict | `tree_covers` (shard) | Est. 1-GPU Sum | Est. 5-PC Wall | `s/nat` (1-GPU) | Decision & Exact Reason |
 |---:|---:|---:|---|---:|---|---:|---:|---:|---:|---|
-| `127` | `4.844` | `6` | `31/128` (`1/123`) | `>28.5s` (`0.24s / 28.3s`) | `TIMEOUT` | `62,312` | `>3,650s` | `>12m` | `>753` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck on `62k` tree covers/shard (even 1 work item >28s) |
-| `131` | `4.875` | `6` | `31/128` (`1/126`) | `>25.1s` (`0.27s / 24.8s`) | `TIMEOUT` | `78,239` | `>3,210s` | `>11m` | `>659` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck (`78k` tree covers on 1 work item) |
-| `137` | `4.920` | `6` | `31/128` (`1/134`) | `>25.0s` (`0.26s / 24.8s`) | `TIMEOUT` | `59,249` | `>3,200s` | `>11m` | `>651` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck (`59k` tree covers on 1 work item) |
+| `127` | `4.844` | `6` | `31/128` (`1/123`) | `>100.6s` (`0.27s / 100.4s`) | `TIMEOUT` | `62,312` | `>12,880s` | `>43m` | `>2,659` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,659 s/nat`) |
+| `131` | `4.875` | `6` | `31/128` (`1/126`) | `>107.3s` (`0.32s / 107.0s`) | `TIMEOUT` | `78,239` | `>13,740s` | `>46m` | `>2,818` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,818 s/nat`) |
+| `137` | `4.920` | `6` | `31/128` (`1/134`) | `>100.4s` (`0.27s / 100.1s`) | `TIMEOUT` | `59,249` | `>12,850s` | `>43m` | `>2,612` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,612 s/nat`) |
 | **`139`** | **`4.934`** | **`6`** | **`31/128` (`1/144`)** | **`13.48s` (`0.24s / 13.2s`)** | **`EMPTY`** | **`14,706`** | **`~1,725s` (`28.8m`)** | **`~5.8m`** | **`350`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY`, low `14.7k` tree covers, `~10×` cheaper than top primes |
-| `149` | `5.004` | `6` | `31/128` (`2/194`) | `>25.0s` (`0.28s / 24.8s`) | `TIMEOUT` | `59,330` | `>3,200s` | `>11m` | `>640` | **DISCARD** — Phase-2 CPU `tree_half` timeout (`59k` tree covers/shard) |
-| `151` | `5.017` | `6` | `31/128` (`2/168`) | `>25.3s` (`0.33s / 24.9s`) | `TIMEOUT` | `143,292` | `>3,240s` | `>11m` | `>645` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`143k` tree covers/shard) |
-| `157` | `5.056` | `6` | `31/128` (`2/206`) | `>25.0s` (`0.41s / 24.6s`) | `TIMEOUT` | `120,231` | `>3,200s` | `>11m` | `>633` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`120k` tree covers/shard) |
+| `149` | `5.004` | `6` | `31/128` (`2/194`) | `>100.1s` (`0.27s / 99.8s`) | `TIMEOUT` | `59,330` | `>12,810s` | `>43m` | `>2,560` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,560 s/nat`) |
+| `151` | `5.017` | `6` | `31/128` (`2/168`) | `>100.1s` (`0.35s / 99.8s`) | `TIMEOUT` | `143,292` | `>12,815s` | `>43m` | `>2,554` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,554 s/nat`) |
+| `157` | `5.056` | `6` | `31/128` (`2/206`) | `>100.7s` (`0.38s / 100.3s`) | `TIMEOUT` | `120,231` | `>12,890s` | `>43m` | `>2,550` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,550 s/nat`) |
 | `163` | `5.094` | `6` | `31/128` (`2/252`) | `>25.0s` (`1.43s / 23.6s`) | `TIMEOUT` | `924,571` | `>>3,200s` | `>>11m` | `>>629` | **DISCARD** — severe Phase-2 explosion (`925k` tree covers in 1/128 shard) |
 | `167` | `5.118` | `6` | `31/128` (`3/290`) | `>25.0s` (`1.10s / 23.9s`) | `TIMEOUT` | `412,246` | `>>3,200s` | `>>11m` | `>>626` | **DISCARD** — severe Phase-2 explosion (`412k` tree covers/shard) |
-| `173` | `5.153` | `6` | `31/128` (`2/272`) | `>25.0s` (`0.75s / 24.3s`) | `TIMEOUT` | `200,596` | `>3,200s` | `>11m` | `>621` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`201k` tree covers/shard) |
+| `173` | `5.153` | `6` | `31/128` (`2/272`) | `>100.0s` (`0.76s / 99.3s`) | `TIMEOUT` | `200,596` | `>12,800s` | `>43m` | `>2,485` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,485 s/nat`) |
 | **`179`** | **`5.187`** | **`6`** | **`31/64` (`4/282`)** | **`21.61s` (`0.77s / 20.8s`)** | **`EMPTY`** | **`83,474`** | **`~1,383s` (`23.1m`)** | **`~4.6m`** | **`267`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY` on `31/64`, `267 s/nat` |
 | `181` | `5.198` | `6` | `31/128` (`3/405`) | `>25.2s` (`5.85s / 19.4s`) | `TIMEOUT` | `4,322,052` | `>>>3,200s` | `>>>11m` | `>>>621` | **DISCARD** — massive Phase-2 blowup (`4.32M` tree covers in 1/128 shard!) |
-| `191` | `5.252` | `6` | `31/128` (`3/383`) | `>25.7s` (`1.48s / 24.2s`) | `TIMEOUT` | `202,685` | `>3,290s` | `>11m` | `>626` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`203k` tree covers/shard) |
+| `191` | `5.252` | `6` | `31/128` (`3/383`) | `>107.2s` (`1.46s / 105.7s`) | `TIMEOUT` | `202,685` | `>13,720s` | `>46m` | `>2,612` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,612 s/nat`) |
 | **`193`** | **`5.263`** | **`6`** | **`31/128` (`3/373`)** | **`14.87s` (`0.77s / 14.1s`)** | **`EMPTY`** | **`51,136`** | **`~1,903s` (`31.7m`)** | **`~6.3m`** | **`362`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY`, `362 s/nat` |
 | **`197`** | **`5.283`** | **`6`** | **`31/64` (`6/411`)** | **`8.61s` (`2.06s / 6.55s`)** | **`EMPTY`** | **`49,460`** | **`~551s` (`9.2m`)** | **`~1.8m`** | **`104`** | **KEEP (`k18_fs_hyb`, 16 sh)** — #2 fastest prime (`104 s/nat`!) |
 | `199` | `5.293` | `6` | `31/128` (`4/514`) | `>25.0s` (`8.87s / 16.1s`) | `TIMEOUT` | `2,154,465` | `>>>3,200s` | `>>>11m` | `>>>605` | **DISCARD** — massive Phase-2 blowup (`2.15M` tree covers in 1/128 shard!) |
