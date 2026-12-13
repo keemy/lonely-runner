@@ -22,7 +22,7 @@ All 6 unobstructed Wave 11 prime-power gate candidates were probed live on `cafe
 | **`625` (`5^4`)** | `2,3,3,5` (`90`) | `+4.83` | `500/2048` | `23.29s` | **`EMPTY`** (`0` cov, `0` lifts) | `~8–13h` | **`~1.6–2.6h`** | `~6,000–9,700` | `512` | **KEEP (`k18_fs_pp`)** — zero-lift, displaces `p ≥ 647` |
 | **`343` (`7^3`)** | `2,3,3` (`18`) | `+3.89` | `10/256`, `138/256` | `11.63s`, `1.13s` | **`SURVIVOR`** (`non_tight=1` on both!) | — | — | — | `0` | **DISCARD** — `7 ∤ 18` leaves `v_7`-absorbed non-tight survivors (`c=7` lift-explodes) |
 
-**Kept `k18_fs_pp` Summary:** `4` gates (`289, 512, 529, 625`), **`+17.40` nats**, `1,216` shards total, **`~3.2–4.4h` projected 5-PC wall** (enqueued and live across all 5 GPU PCs; `243` & `343` discarded).
+**Kept `k18_fs_pp` Summary:** `4` gates (`289, 512, 529, 625`), **`+17.40` nats**, `1,216` shards total, **`~3.2–4.4h` projected 5-PC wall** (`512` `64/64` & `289` `128/128` already **100% DONE, `bad = 0`**; `529` & `625` queued after `k18_fs_hyb`; `243` & `343` discarded).
 
 ---
 
@@ -35,7 +35,7 @@ Every prime in `[127..263]` was probed with unbiased round-robin sharding (`idx 
 | `127` | `4.844` | `6` | `31/128` (`1/123`) | `>100.6s` (`0.27s / 100.4s`) | `TIMEOUT` | `62,312` | `>12,880s` | `>43m` | `>2,659` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,659 s/nat`) |
 | `131` | `4.875` | `6` | `31/128` (`1/126`) | `>107.3s` (`0.32s / 107.0s`) | `TIMEOUT` | `78,239` | `>13,740s` | `>46m` | `>2,818` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,818 s/nat`) |
 | `137` | `4.920` | `6` | `31/128` (`1/134`) | `>100.4s` (`0.27s / 100.1s`) | `TIMEOUT` | `59,249` | `>12,850s` | `>43m` | `>2,612` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,612 s/nat`) |
-| **`139`** | **`4.934`** | **`6`** | **`31/128` (`1/144`)** | **`13.48s` (`0.24s / 13.2s`)** | **`EMPTY`** | **`14,706`** | **`~1,725s` (`28.8m`)** | **`~5.8m`** | **`350`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY`, low `14.7k` tree covers, `~10×` cheaper than top primes |
+| `139` | `4.934` | `6` | `31/128` (`1/144`) + live `9/32` | `13.48s` (`avg 6m36s` live, max `16m01s`) | **`SURVIVOR`** (`bad=3`: sh `4, 6, 10/32`) | `14,706` (`166k–447k` live) | `~3.5h` | `~42m` | `~2,550` | **DISCARD (dropped from `k18_fs_hyb`)** — `bad = 3` real non-tight survivors at `--max-e 6` (shards `4/32, 6/32, 10/32`) + heavy front-loaded `wi = 0..20` skew (`~2,550 s/nat` even before `--max-e 7`) |
 | `149` | `5.004` | `6` | `31/128` (`2/194`) | `>100.1s` (`0.27s / 99.8s`) | `TIMEOUT` | `59,330` | `>12,810s` | `>43m` | `>2,560` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,560 s/nat`) |
 | `151` | `5.017` | `6` | `31/128` (`2/168`) | `>100.1s` (`0.35s / 99.8s`) | `TIMEOUT` | `143,292` | `>12,815s` | `>43m` | `>2,554` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,554 s/nat`) |
 | `157` | `5.056` | `6` | `31/128` (`2/206`) | `>100.7s` (`0.38s / 100.3s`) | `TIMEOUT` | `120,231` | `>12,890s` | `>43m` | `>2,550` | **DISCARD** — Phase-2 CPU `tree_half` timeout at `100s` cap (`>2,550 s/nat`) |
@@ -63,7 +63,7 @@ Every prime in `[127..263]` was probed with unbiased round-robin sharding (`idx 
 
 ## 3. Combined Impact on `k = 18` Budget (`B_target = 483.30`)
 
-- **`k18_fs_pp` (`4` gates: `289, 512, 529, 625`):** **`+17.40` nats**, `1,216` shards (`~3.2–4.4h` on 5 GPUs), LIVE now (`512` → `289` → `k18_fs_hyb` → `529` → `625`).
-- **`k18_fs_hyb` (`8` primes: `139, 179, 193, 197, 211, 227, 233, 251`):** **`+42.42` nats**, `336` shards (`~50m` on 5 GPUs), queued immediately after `512` & `289`.
+- **`k18_fs_pp` (`4` gates: `289, 512, 529, 625`):** **`+17.40` nats**, `1,216` shards (`~3.2–4.4h` on 5 GPUs); `512` (`64/64`) & `289` (`128/128`) are **100% DONE (`bad = 0`)**, `529` & `625` queued after `k18_fs_hyb`.
+- **`k18_fs_hyb` (`7` primes: `179, 193, 197, 211, 227, 233, 251`):** **`+37.49` nats**, `304` shards (`~45m` on 5 GPUs), LIVE now (`139` dropped after `bad = 3` at `--max-e 6`).
 - **Closed `k = 18` `tree-pure` cherries (`29, 31, 53, 67, 71`):** **`+19.24` nats** (already `100%` DONE in `fleet.db`).
-- **Combined head-start before `k18_fs_main` (`lr-solver`):** `ln(baseLcm 17) = 16.32` + `17.40` (`pp`) + `19.24` (`cherries`) + `42.42` (`hybrid`) = **`95.38` nats already covered**, leaving only **`387.92` nats** for `lr-solver` (`~64` primes `[223..613]`, dropping `[617..661]` and cutting `k = 18` `lr-solver` from `~21.8h` down to **`~10–14h` on 5 GPUs**!).
+- **Combined head-start before `k18_fs_main` (`lr-solver`):** `ln(baseLcm 17) = 16.32` + `17.40` (`pp`) + `19.24` (`cherries`) + `37.49` (`hybrid`) = **`90.45` nats already covered**, leaving only **`392.85` nats** for `lr-solver` (`~65` primes `[223..617]`, cutting `k = 18` `lr-solver` from `~21.8h` down to **`~10–14h` on 5 GPUs**!).
