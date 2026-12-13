@@ -1,0 +1,69 @@
+# `k = 18` (`n = 17`) Prime-Power Gates & `lr_hybrid --gpu` Per-Prime Probe Report
+
+**Date:** 2026-12-13  
+**Hardware / Binaries:** Idle `cafe-2` (`RTX 5060 Ti sm_120`, `19T @ 95%`), deployed Campaign F (`41e198c`) `lr-solver-fast.exe` (`sm_120`) and `lr_hybrid.exe` (`sm_120`, built-in `ConcreteQCertsK18` schedule).  
+**Decision Cutoffs (1-GPU `sm_120` equivalent):**
+- Top marginal `k = 18` `lr-solver` primes (`p ∈ [593..661]`) cost `~3,000–12,000 s/nat` (1-GPU).
+- **`pp_gates` KEEP rule:** `verdict = EMPTY` (`0` survivors) AND `<= 3,500–4,500 s/nat` (1-GPU).
+- **`lr_hybrid --gpu` KEEP rule:** `verdict ∈ {EMPTY, TIGHT}` (`0` non-tight), `<= 2,000 s/nat` (1-GPU), AND faster than `lr-solver` for crossover primes `p ≥ 211`.
+
+---
+
+## 1. `k = 18` Prime-Power Gates (`k18_fs_pp`, `LR_INB_PROD=1`, `LR_ORDERLY=5`)
+
+All 6 unobstructed Wave 11 prime-power gate candidates were probed live on `cafe-2` using exact production `lr-solver-fast.exe solve 17 <p> <chain> --threads 19 --max-survivors 1`:
+
+| Gate `q^e` | Chain (`ℓ`) | `+nats` vs `baseLcm(17)` | Probe Shard | Measured Wall | Verdict / Lifts | Est. 1-GPU Sum | Est. 5-PC Wall | `s/nat` (1-GPU) | Shards Enqueued | Decision & Reason |
+|---:|---|---:|---|---:|---|---:|---:|---:|---:|---|
+| **`512` (`2^9`)** | `2,2` (`4`) | `+3.47` | `200/512` | `1.82s` | **`EMPTY`** (`0` covers, `0` lifts) | `~15–25m` | **`~4–5m`** | `~350` | `64` | **KEEP (`k18_fs_pp`)** — zero-lift, highest ROI |
+| **`243` (`3^5`)** | `3,2` (`6`) | `+3.30` | `74/128` | `9.32s` | **`EMPTY`** (`105k` cov, `423` lifts) | `~20–35m` | **`~5–8m`** | `~500` | `64` | **KEEP (`k18_fs_pp`)** — fast `3`-first `LR_DOM3` chain |
+| **`289` (`17^2`)** | `2,3,3` (`18`) | `+2.83` | `200/512` | `8.25s` | **`EMPTY`** (`7.7M` cov, `11.9M` lifts) | `~70m` | **`~14m`** | `~1,490` | `128` | **KEEP (`k18_fs_pp`)** — clean `EMPTY` (`2,2` failed with non-tight survivor, so `2,3,3` required) |
+| **`529` (`23^2`)** | `2,3,3` (`18`) | `+6.27` | `500/2048` | `15.74s` | **`EMPTY`** (`6` cov, `0` lifts) | `~6.5–8.9h` | **`~1.3–1.8h`** | `~3,700–5,100` | `512` | **KEEP (`k18_fs_pp`)** — zero-lift, huge `+6.27` nats (beats `p ≥ 631`) |
+| **`625` (`5^4`)** | `2,3,3,5` (`90`) | `+4.83` | `500/2048` | `23.29s` | **`EMPTY`** (`0` cov, `0` lifts) | `~8–13h` | **`~1.6–2.6h`** | `~6,000–9,700` | `512` | **KEEP (`k18_fs_pp`)** — zero-lift, displaces `p ≥ 647` |
+| **`343` (`7^3`)** | `2,3,3` (`18`) | `+3.89` | `10/256`, `138/256` | `11.63s`, `1.13s` | **`SURVIVOR`** (`non_tight=1` on both!) | — | — | — | `0` | **DISCARD** — `7 ∤ 18` leaves `v_7`-absorbed non-tight survivors (`c=7` lift-explodes) |
+
+**Kept `k18_fs_pp` Summary:** `5` gates (`243, 289, 512, 529, 625`), **`+20.70` nats**, `1,280` shards total, **`~3.3–4.5h` projected 5-PC wall** (enqueued and live across all 5 GPU PCs).
+
+---
+
+## 2. `k = 18` `lr_hybrid --gpu` Per-Prime Sweep (All 26 Primes `[127..263]`)
+
+Every prime in `[127..263]` was probed with unbiased round-robin sharding (`idx % shard_total == 31`, `--threads 19 --gpu --max-e 6` for `p ≤ 251`, `--max-e 5` for `p ≥ 257`, `--timeout-ms 25000`, `LR_GPU_UTIL=95`). Primes that timed out on `31/64` were re-probed on finer unbiased shards (`31/128` for `p ≤ 199`, `31/256` for `p ≥ 211`). Crossover primes `211, 227, 233, 251, 257, 263` were also head-to-head checked against Campaign F `lr-solver-fast.exe` (`2,3,3`, `20/64`).
+
+| `p` | `ln(p)` | `max_e` | Probe Shard (`wi/tot`) | Wall (`P1 / P2`) | Verdict | `tree_covers` (shard) | Est. 1-GPU Sum | Est. 5-PC Wall | `s/nat` (1-GPU) | Decision & Exact Reason |
+|---:|---:|---:|---|---:|---|---:|---:|---:|---:|---|
+| `127` | `4.844` | `6` | `31/128` (`1/123`) | `>28.5s` (`0.24s / 28.3s`) | `TIMEOUT` | `62,312` | `>3,650s` | `>12m` | `>753` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck on `62k` tree covers/shard (even 1 work item >28s) |
+| `131` | `4.875` | `6` | `31/128` (`1/126`) | `>25.1s` (`0.27s / 24.8s`) | `TIMEOUT` | `78,239` | `>3,210s` | `>11m` | `>659` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck (`78k` tree covers on 1 work item) |
+| `137` | `4.920` | `6` | `31/128` (`1/134`) | `>25.0s` (`0.26s / 24.8s`) | `TIMEOUT` | `59,249` | `>3,200s` | `>11m` | `>651` | **DISCARD** — Phase-2 CPU `tree_half` bottleneck (`59k` tree covers on 1 work item) |
+| **`139`** | **`4.934`** | **`6`** | **`31/128` (`1/144`)** | **`13.48s` (`0.24s / 13.2s`)** | **`EMPTY`** | **`14,706`** | **`~1,725s` (`28.8m`)** | **`~5.8m`** | **`350`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY`, low `14.7k` tree covers, `~10×` cheaper than top primes |
+| `149` | `5.004` | `6` | `31/128` (`2/194`) | `>25.0s` (`0.28s / 24.8s`) | `TIMEOUT` | `59,330` | `>3,200s` | `>11m` | `>640` | **DISCARD** — Phase-2 CPU `tree_half` timeout (`59k` tree covers/shard) |
+| `151` | `5.017` | `6` | `31/128` (`2/168`) | `>25.3s` (`0.33s / 24.9s`) | `TIMEOUT` | `143,292` | `>3,240s` | `>11m` | `>645` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`143k` tree covers/shard) |
+| `157` | `5.056` | `6` | `31/128` (`2/206`) | `>25.0s` (`0.41s / 24.6s`) | `TIMEOUT` | `120,231` | `>3,200s` | `>11m` | `>633` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`120k` tree covers/shard) |
+| `163` | `5.094` | `6` | `31/128` (`2/252`) | `>25.0s` (`1.43s / 23.6s`) | `TIMEOUT` | `924,571` | `>>3,200s` | `>>11m` | `>>629` | **DISCARD** — severe Phase-2 explosion (`925k` tree covers in 1/128 shard) |
+| `167` | `5.118` | `6` | `31/128` (`3/290`) | `>25.0s` (`1.10s / 23.9s`) | `TIMEOUT` | `412,246` | `>>3,200s` | `>>11m` | `>>626` | **DISCARD** — severe Phase-2 explosion (`412k` tree covers/shard) |
+| `173` | `5.153` | `6` | `31/128` (`2/272`) | `>25.0s` (`0.75s / 24.3s`) | `TIMEOUT` | `200,596` | `>3,200s` | `>11m` | `>621` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`201k` tree covers/shard) |
+| **`179`** | **`5.187`** | **`6`** | **`31/64` (`4/282`)** | **`21.61s` (`0.77s / 20.8s`)** | **`EMPTY`** | **`83,474`** | **`~1,383s` (`23.1m`)** | **`~4.6m`** | **`267`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY` on `31/64`, `267 s/nat` |
+| `181` | `5.198` | `6` | `31/128` (`3/405`) | `>25.2s` (`5.85s / 19.4s`) | `TIMEOUT` | `4,322,052` | `>>>3,200s` | `>>>11m` | `>>>621` | **DISCARD** — massive Phase-2 blowup (`4.32M` tree covers in 1/128 shard!) |
+| `191` | `5.252` | `6` | `31/128` (`3/383`) | `>25.7s` (`1.48s / 24.2s`) | `TIMEOUT` | `202,685` | `>3,290s` | `>11m` | `>626` | **DISCARD** — heavy Phase-2 CPU `tree_half` (`203k` tree covers/shard) |
+| **`193`** | **`5.263`** | **`6`** | **`31/128` (`3/373`)** | **`14.87s` (`0.77s / 14.1s`)** | **`EMPTY`** | **`51,136`** | **`~1,903s` (`31.7m`)** | **`~6.3m`** | **`362`** | **KEEP (`k18_fs_hyb`, 32 sh)** — clean `EMPTY`, `362 s/nat` |
+| **`197`** | **`5.283`** | **`6`** | **`31/64` (`6/411`)** | **`8.61s` (`2.06s / 6.55s`)** | **`EMPTY`** | **`49,460`** | **`~551s` (`9.2m`)** | **`~1.8m`** | **`104`** | **KEEP (`k18_fs_hyb`, 16 sh)** — #2 fastest prime (`104 s/nat`!) |
+| `199` | `5.293` | `6` | `31/128` (`4/514`) | `>25.0s` (`8.87s / 16.1s`) | `TIMEOUT` | `2,154,465` | `>>>3,200s` | `>>>11m` | `>>>605` | **DISCARD** — massive Phase-2 blowup (`2.15M` tree covers in 1/128 shard!) |
+| **`211`** | **`5.352`** | **`6`** | **`31/256` (`2/485`)** | **`10.03s` (`2.17s / 7.85s`)** | **`EMPTY`** | **`53,627`** | **`~2,567s` (`42.8m`)** | **`~8.6m`** | **`480`** | **KEEP (`k18_fs_hyb`, 64 sh)** — clean `EMPTY`, `480 s/nat` (beats `lr-solver` `20/64 >20s`) |
+| `223` | `5.407` | `6` | `31/256` (`3/696`) | `>25.0s` (`7.18s / 17.8s`) | `TIMEOUT` | `619,818` | `>6,400s` | `>21m` | `>1,185` | **DISCARD** — Phase-2 blowup (`620k` tree covers/shard); route to `lr-solver` |
+| **`227`** | **`5.425`** | **`6`** | **`31/256` (`3/660`)** | **`22.15s` (`2.31s / 19.8s`)** | **`EMPTY`** | **`65,789`** | **`~5,670s` (`94.5m`)** | **`~18.9m`** | **`1,045`** | **KEEP (`k18_fs_hyb`, 128 sh)** — clean `EMPTY`, `1,045 s/nat` (beats `lr-solver` `20/64 >20s`) |
+| `229` | `5.434` | `6` | `31/256` (`3/602`) | `>25.0s` (`5.40s / 19.6s`) | `TIMEOUT` | `321,094` | `>6,400s` | `>21m` | `>1,178` | **DISCARD** — Phase-2 timeout (`321k` tree covers/shard); route to `lr-solver` |
+| **`233`** | **`5.451`** | **`6`** | **`31/64` (`12/740`)** | **`11.56s` (`2.86s / 8.71s`)** | **`EMPTY`** | **`57,680`** | **`~740s` (`12.3m`)** | **`~2.5m`** | **`136`** | **KEEP (`k18_fs_hyb`, 16 sh)** — #3 fastest prime (`136 s/nat`, crushes `lr-solver` `>1,280s`) |
+| `239` | `5.476` | `6` | `31/256` (`4/857`) | `>25.0s` (`17.5s / 7.5s`) | `TIMEOUT` | `897,620` | `>>6,400s` | `>>21m` | `>>1,169` | **DISCARD** — both Phase-1 & Phase-2 heavy (`898k` tree covers); route to `lr-solver` |
+| `241` | `5.485` | `6` | `31/256` (`4/807`) | `>25.0s` (`11.9s / 13.1s`) | `TIMEOUT` | `776,224` | `>>6,400s` | `>>21m` | `>>1,167` | **DISCARD** — both Phase-1 & Phase-2 heavy (`776k` tree covers); route to `lr-solver` |
+| **`251`** | **`5.525`** | **`6`** | **`31/64` (`13/845`)** | **`5.39s` (`4.23s / 1.17s`)** | **`EMPTY`** | **`9,829`** | **`~345s` (`5.8m`)** | **`~1.2m`** | **`62`** | **KEEP (`k18_fs_hyb`, 16 sh)** — #1 fastest prime (`62 s/nat`, `2.14×` faster than `lr-solver` `738s`!) |
+| `257` | `5.549` | `5` | `31/256` (`5/1140`) | `22.64s` (`14.3s / 8.34s`) | `EMPTY` | `70,063` | `~5,797s` (`96.6m`) | `~19.3m` | `1,045` | **DISCARD (route to `lr-solver`)** — at crossover `p* = 257–263`; `lr-solver` handles `p ≥ 257` efficiently |
+| `263` | `5.572` | `5` | `31/256` (`5/1137`) | `21.12s` (`18.0s / 3.08s`) | `EMPTY` | `44,789` | `~5,407s` (`90.1m`) | `~18.0m` | `970` | **DISCARD (route to `lr-solver`)** — `lr-solver` (`~1,100s` on Campaign F) is `~4.9×` faster than `lr_hybrid` (`5,407s`) |
+
+---
+
+## 3. Combined Impact on `k = 18` Budget (`B_target = 483.30`)
+
+- **`k18_fs_pp` (`5` gates: `243, 289, 512, 529, 625`):** **`+20.70` nats**, `1,280` shards (`~3.3–4.5h` on 5 GPUs), LIVE now.
+- **`k18_fs_hyb` (`8` primes: `139, 179, 193, 197, 211, 227, 233, 251`):** **`+42.42` nats**, `336` shards (`~50m` on 5 GPUs), queued immediately behind `k18_fs_pp`.
+- **Closed `k = 18` `tree-pure` cherries (`29, 31, 53, 67, 71`):** **`+19.24` nats** (already `100%` DONE in `fleet.db`).
+- **Combined head-start before `k18_fs_main` (`lr-solver`):** `ln(baseLcm 17) = 16.32` + `20.70` (`pp`) + `19.24` (`cherries`) + `42.42` (`hybrid`) = **`98.68` nats already covered**, leaving only **`384.62` nats** for `lr-solver` (`~63` primes `[223..607]`, dropping ALL of `[613..661]` and cutting `k = 18` `lr-solver` from `~21.8h` down to **`~10–13h` on 5 GPUs**!).
