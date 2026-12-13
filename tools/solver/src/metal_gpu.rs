@@ -812,41 +812,35 @@ impl MetalDfsContext {
             }
             let knw = self.kernel_nw;
             let stride = self.item_bytes;
+            let knw4 = knw * 4;
+            let knw8 = knw * 8;
             unsafe {
-                for (idx, it) in items.iter().enumerate() {
-                    let base = items_ptr.add(idx * stride);
-                    std::ptr::copy_nonoverlapping(
-                        it.covered.as_ptr() as *const u8,
-                        base,
-                        knw * 4,
-                    );
-                    std::ptr::copy_nonoverlapping(
-                        it.forb.as_ptr() as *const u8,
-                        base.add(knw * 4),
-                        knw * 4,
-                    );
-                    std::ptr::copy_nonoverlapping(
-                        it.acc.as_ptr() as *const u8,
-                        base.add(knw * 8),
-                        44,
-                    );
-                    let tail: [u16; 10] = [
-                        it.tau,
-                        it.t2,
-                        it.rem,
-                        it.depth,
-                        it.branch_t,
-                        it.cand_pos,
-                        it.rho,
-                        it.sigma,
-                        it.t1,
-                        it._pad,
-                    ];
-                    std::ptr::copy_nonoverlapping(
-                        tail.as_ptr() as *const u8,
-                        base.add(knw * 8 + 44),
-                        20,
-                    );
+                let mut tmp = [0u8; 256];
+                if stride <= tmp.len() {
+                    let tp = tmp.as_mut_ptr();
+                    for (idx, it) in items.iter().enumerate() {
+                        std::ptr::copy_nonoverlapping(it.covered.as_ptr() as *const u8, tp, knw4);
+                        std::ptr::copy_nonoverlapping(it.forb.as_ptr() as *const u8, tp.add(knw4), knw4);
+                        std::ptr::copy_nonoverlapping(it.acc.as_ptr() as *const u8, tp.add(knw8), 44);
+                        let tail: [u16; 10] = [
+                            it.tau, it.t2, it.rem, it.depth, it.branch_t,
+                            it.cand_pos, it.rho, it.sigma, it.t1, it._pad,
+                        ];
+                        std::ptr::copy_nonoverlapping(tail.as_ptr() as *const u8, tp.add(knw8 + 44), 20);
+                        std::ptr::copy_nonoverlapping(tp, items_ptr.add(idx * stride), stride);
+                    }
+                } else {
+                    for (idx, it) in items.iter().enumerate() {
+                        let base = items_ptr.add(idx * stride);
+                        std::ptr::copy_nonoverlapping(it.covered.as_ptr() as *const u8, base, knw4);
+                        std::ptr::copy_nonoverlapping(it.forb.as_ptr() as *const u8, base.add(knw4), knw4);
+                        std::ptr::copy_nonoverlapping(it.acc.as_ptr() as *const u8, base.add(knw8), 44);
+                        let tail: [u16; 10] = [
+                            it.tau, it.t2, it.rem, it.depth, it.branch_t,
+                            it.cand_pos, it.rho, it.sigma, it.t1, it._pad,
+                        ];
+                        std::ptr::copy_nonoverlapping(tail.as_ptr() as *const u8, base.add(knw8 + 44), 20);
+                    }
                 }
             }
             let params = GpuParams {

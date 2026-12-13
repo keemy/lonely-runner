@@ -773,7 +773,7 @@ void *lr_metal_init(
     }
     ctx->item_bytes = (size_t)(8u * ctx->kernel_nw + 64u);
 
-    if (ctx->debug) {
+    if (ctx->debug && ctx->legacy_kernels_inited) {
         cudaFuncAttributes simd_attr, fast_attr;
         cudaFuncGetAttributes(&simd_attr, ctx->simd_kernel_ptr);
         cudaFuncGetAttributes(&fast_attr, ctx->fast_kernel_ptr);
@@ -909,7 +909,7 @@ int lr_metal_slot_prepare(
 
     size_t req_items = num_items > 0 ? (size_t)num_items : 1;
     if (req_items > S->items_cap) {
-        size_t new_cap = req_items <= 65536 ? 65536 : req_items;
+        size_t new_cap = req_items <= 32768 ? 32768 : req_items;
         if (S->h_items) { cudaFreeHost(S->h_items); S->h_items = nullptr; }
         if (S->d_items) { cudaFree(S->d_items); S->d_items = nullptr; }
         S->items_cap = 0;
@@ -925,6 +925,8 @@ int lr_metal_slot_prepare(
 
     size_t req_ov = max_overflow > 0 ? (size_t)max_overflow : 1;
     if (req_ov > S->ov_cap) {
+        // Pre-size >= 32768 (matches max_ov <= 24576 for 32K batches) so slots never
+        // trigger mid-run WDDM cudaFreeHost/cudaHostAlloc sync stalls while halving pinned RAM.
         size_t new_cap = req_ov < 32768 ? 32768 : req_ov;
         if (S->d_ov && !S->zc_ov) { cudaFree(S->d_ov); } S->d_ov = nullptr;
         if (S->h_ov) { cudaFreeHost(S->h_ov); S->h_ov = nullptr; }
@@ -1095,6 +1097,8 @@ int lr_metal_slot_commit(
         write_cuda_err(err_buf, err_len, "D2H ctrl async", err);
         return -1;
     }
+    // Flush WDDM command queue packet immediately after async D2H + event record.
+    (void)cudaStreamQuery(S->stream);
 
     S->pending = 1;
     S->pending_total_sgs = total_sgs;
@@ -1255,7 +1259,9 @@ int lr_metal_slot_set_warm_w(
         return 0;
     }
     if (len > S->warm_w_cap) {
-        size_t new_cap = len < 262144u ? 262144u : len + (len >> 1);
+        // Pre-size >= 4 MiB (8,192 warm weight tables) so double-buffered slots avoid
+        // mid-run WDDM cudaFree/cudaMalloc implicit GPU synchronization stalls.
+        size_t new_cap = len < (4u * 1024u * 1024u) ? (4u * 1024u * 1024u) : (len * 2u);
         if (S->h_warm_w) { cudaFreeHost(S->h_warm_w); S->h_warm_w = nullptr; }
         if (S->d_warm_w) { cudaFree(S->d_warm_w); S->d_warm_w = nullptr; }
         S->warm_w_cap = 0;

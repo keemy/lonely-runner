@@ -20,6 +20,7 @@ struct LrHybridCudaCtx {
     cudaEvent_t ev_start;
     cudaEvent_t ev_end;
 
+    uint8_t  *d_ro_slab;
     uint32_t *d_hankel_win;
     uint16_t *d_exp_tbl;
     uint16_t *d_r_less_log;
@@ -36,6 +37,7 @@ struct LrHybridCudaCtx {
     uint32_t *d_ctrl;
     uint32_t *h_ctrl;
 
+    HybridWorkItem *h_items_wc;
     HybridWorkItem *d_items;
     size_t items_cap;
     HybridCensusItem *d_census;
@@ -43,12 +45,15 @@ struct LrHybridCudaCtx {
     HybridLeaf *d_tree;
     HybridLeaf *h_tree;
     size_t tree_cap;
+    int zc_tree;
     HybridLeaf *d_fallback;
     HybridLeaf *h_fallback;
     size_t fallback_cap;
+    int zc_fallback;
     HybridWorkItem *d_ov;
     HybridWorkItem *h_ov;
     size_t ov_cap;
+    int zc_ov;
     HybridSgStats *d_sg_stats;
     HybridSgStats *h_sg_stats;
     size_t sg_stats_cap;
@@ -69,21 +74,8 @@ static void hyb_write_cuda_err(char *buf, size_t len, const char *where, cudaErr
     }
 }
 
-template<typename T>
-static cudaError_t hyb_upload_ro(const T *src, size_t count, T **dst_out) {
-    T zero_val = T(0);
-    size_t n = (count > 0) ? count : 1;
-    const T *ptr = (count > 0 && src != nullptr) ? src : &zero_val;
-    T *dptr = nullptr;
-    cudaError_t err = cudaMalloc((void **)&dptr, n * sizeof(T));
-    if (err != cudaSuccess) return err;
-    err = cudaMemcpy(dptr, ptr, n * sizeof(T), cudaMemcpyHostToDevice);
-    if (err != cudaSuccess) {
-        cudaFree(dptr);
-        return err;
-    }
-    *dst_out = dptr;
-    return cudaSuccess;
+static inline size_t hyb_align_up_256(size_t n) {
+    return (n + 255u) & ~size_t(255u);
 }
 
 extern "C" void lr_hybrid_gpu_free(void *ctx_ptr);
@@ -145,8 +137,23 @@ extern "C" void *lr_hybrid_gpu_init(
     ctx->nw = (nw <= 4u) ? 4u : 8u;
     ctx->dfs_warps_per_blk = (ctx->nw == 4u) ? CU_DFS_WARPS_NW4 : CU_DFS_WARPS_NW8;
     ctx->lift_warps_per_blk = (ctx->nw == 4u) ? CU_LIFT_WARPS_NW4 : CU_LIFT_WARPS_NW8;
-    ctx->max_dfs_warps = 4096u;
-    ctx->max_lift_warps = 4096u;
+
+    // Occupancy-based resident persistent grid sizing (eliminates 3x oversubscription).
+    int dfs_blks_sm = 4, lift_blks_sm = 6;
+    const void *dfs_fn = (ctx->nw == 4u) ? (const void *)hybrid_cov2_dfs_nw4 : (const void *)hybrid_cov2_dfs_nw8;
+    const void *lift_fn = (ctx->nw == 4u) ? (const void *)hybrid_census_lift_nw4 : (const void *)hybrid_census_lift_nw8;
+    if (cudaOccupancyMaxActiveBlocksPerMultiprocessor(&dfs_blks_sm, dfs_fn, (int)(ctx->dfs_warps_per_blk * 32u), 0) != cudaSuccess || dfs_blks_sm <= 0) {
+        (void)cudaGetLastError();
+        dfs_blks_sm = 4;
+    }
+    if (cudaOccupancyMaxActiveBlocksPerMultiprocessor(&lift_blks_sm, lift_fn, (int)(ctx->lift_warps_per_blk * 32u), 0) != cudaSuccess || lift_blks_sm <= 0) {
+        (void)cudaGetLastError();
+        lift_blks_sm = 6;
+    }
+    ctx->max_dfs_warps = (uint32_t)(prop.multiProcessorCount * dfs_blks_sm * (int)ctx->dfs_warps_per_blk);
+    ctx->max_lift_warps = (uint32_t)(prop.multiProcessorCount * lift_blks_sm * (int)ctx->lift_warps_per_blk);
+    if (ctx->max_dfs_warps < ctx->dfs_warps_per_blk) ctx->max_dfs_warps = ctx->dfs_warps_per_blk;
+    if (ctx->max_lift_warps < ctx->lift_warps_per_blk) ctx->max_lift_warps = ctx->lift_warps_per_blk;
     const char *ms_env = getenv("LR_HYBRID_GPU_MAX_SGS");
     if (ms_env && ms_env[0] != '\0') {
         int mv = atoi(ms_env);
@@ -161,31 +168,85 @@ extern "C" void *lr_hybrid_gpu_init(
         snprintf(dev_name_out, dev_name_len, "%s", ctx->dev_name);
     }
 
-    if ((err = cudaStreamCreate(&ctx->stream)) != cudaSuccess
+    // Coalesce all 12 read-only tables into 1 cudaMalloc + 1 cudaMemcpy slab.
+    size_t sz[12] = {
+        (hankel_win_len > 0 ? hankel_win_len : 1) * sizeof(uint32_t),
+        (exp_tbl_len > 0 ? exp_tbl_len : 1) * sizeof(uint16_t),
+        (r_less_log_len > 0 ? r_less_log_len : 1) * sizeof(uint16_t),
+        (root_rank_log_len > 0 ? root_rank_log_len : 1) * sizeof(uint16_t),
+        (rank1_log_len > 0 ? rank1_log_len : 1) * sizeof(uint8_t),
+        (s_less_log_len > 0 ? s_less_log_len : 1) * sizeof(uint16_t),
+        (rank2_log_len > 0 ? rank2_log_len : 1) * sizeof(uint8_t),
+        (t_less_log_len > 0 ? t_less_log_len : 1) * sizeof(uint16_t),
+        (e1_cov0_len > 0 ? e1_cov0_len : 1) * sizeof(uint32_t),
+        (e1_cov1_len > 0 ? e1_cov1_len : 1) * sizeof(uint32_t),
+        (inv_deg_len > 0 ? inv_deg_len : 1) * sizeof(uint16_t),
+        (wshift_cost_len > 0 ? wshift_cost_len : 1) * sizeof(uint32_t),
+    };
+    const void *srcs[12] = {
+        (hankel_win_len > 0 && hankel_win) ? (const void *)hankel_win : nullptr,
+        (exp_tbl_len > 0 && exp_tbl) ? (const void *)exp_tbl : nullptr,
+        (r_less_log_len > 0 && r_less_log) ? (const void *)r_less_log : nullptr,
+        (root_rank_log_len > 0 && root_rank_log) ? (const void *)root_rank_log : nullptr,
+        (rank1_log_len > 0 && rank1_log) ? (const void *)rank1_log : nullptr,
+        (s_less_log_len > 0 && s_less_log) ? (const void *)s_less_log : nullptr,
+        (rank2_log_len > 0 && rank2_log) ? (const void *)rank2_log : nullptr,
+        (t_less_log_len > 0 && t_less_log) ? (const void *)t_less_log : nullptr,
+        (e1_cov0_len > 0 && e1_cov0_log) ? (const void *)e1_cov0_log : nullptr,
+        (e1_cov1_len > 0 && e1_cov1_log) ? (const void *)e1_cov1_log : nullptr,
+        (inv_deg_len > 0 && inv_deg_u16) ? (const void *)inv_deg_u16 : nullptr,
+        (wshift_cost_len > 0 && wshift_cost) ? (const void *)wshift_cost : nullptr,
+    };
+    size_t off[12];
+    size_t slab_b = 0;
+    for (int i = 0; i < 12; i++) {
+        off[i] = slab_b;
+        slab_b += hyb_align_up_256(sz[i]);
+    }
+    uint8_t *h_stage = (uint8_t *)calloc(1, slab_b);
+    if (!h_stage) {
+        hyb_write_err(err_buf, err_len, "host alloc hybrid RO slab");
+        lr_hybrid_gpu_free(ctx);
+        return nullptr;
+    }
+    for (int i = 0; i < 12; i++) {
+        if (srcs[i] != nullptr) memcpy(h_stage + off[i], srcs[i], sz[i]);
+    }
+
+    if ((err = cudaStreamCreateWithFlags(&ctx->stream, cudaStreamNonBlocking)) != cudaSuccess
         || (err = cudaEventCreate(&ctx->ev_start)) != cudaSuccess
         || (err = cudaEventCreate(&ctx->ev_end)) != cudaSuccess
-        || (err = hyb_upload_ro(hankel_win, hankel_win_len, &ctx->d_hankel_win)) != cudaSuccess
-        || (err = hyb_upload_ro(exp_tbl, exp_tbl_len, &ctx->d_exp_tbl)) != cudaSuccess
-        || (err = hyb_upload_ro(r_less_log, r_less_log_len, &ctx->d_r_less_log)) != cudaSuccess
-        || (err = hyb_upload_ro(root_rank_log, root_rank_log_len, &ctx->d_root_rank_log)) != cudaSuccess
-        || (err = hyb_upload_ro(rank1_log, rank1_log_len, &ctx->d_rank1_log)) != cudaSuccess
-        || (err = hyb_upload_ro(s_less_log, s_less_log_len, &ctx->d_s_less_log)) != cudaSuccess
-        || (err = hyb_upload_ro(rank2_log, rank2_log_len, &ctx->d_rank2_log)) != cudaSuccess
-        || (err = hyb_upload_ro(t_less_log, t_less_log_len, &ctx->d_t_less_log)) != cudaSuccess
-        || (err = hyb_upload_ro(e1_cov0_log, e1_cov0_len, &ctx->d_e1_cov0_log)) != cudaSuccess
-        || (err = hyb_upload_ro(e1_cov1_log, e1_cov1_len, &ctx->d_e1_cov1_log)) != cudaSuccess
-        || (err = hyb_upload_ro(inv_deg_u16, inv_deg_len, &ctx->d_inv_deg)) != cudaSuccess
-        || (err = hyb_upload_ro(wshift_cost, wshift_cost_len, &ctx->d_wshift_cost)) != cudaSuccess
+        || (err = cudaMalloc((void **)&ctx->d_ro_slab, slab_b)) != cudaSuccess
+        || (err = cudaMemcpy(ctx->d_ro_slab, h_stage, slab_b, cudaMemcpyHostToDevice)) != cudaSuccess
         || (err = cudaMalloc((void **)&ctx->d_ctrl, 16 * sizeof(uint32_t))) != cudaSuccess
         || (err = cudaMallocHost((void **)&ctx->h_ctrl, 16 * sizeof(uint32_t))) != cudaSuccess) {
+        free(h_stage);
         hyb_write_cuda_err(err_buf, err_len, "lr_hybrid_gpu_init", err);
         lr_hybrid_gpu_free(ctx);
         return nullptr;
     }
+    free(h_stage);
+    ctx->d_hankel_win    = reinterpret_cast<uint32_t *>(ctx->d_ro_slab + off[0]);
+    ctx->d_exp_tbl       = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[1]);
+    ctx->d_r_less_log    = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[2]);
+    ctx->d_root_rank_log = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[3]);
+    ctx->d_rank1_log     = reinterpret_cast<uint8_t  *>(ctx->d_ro_slab + off[4]);
+    ctx->d_s_less_log    = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[5]);
+    ctx->d_rank2_log     = reinterpret_cast<uint8_t  *>(ctx->d_ro_slab + off[6]);
+    ctx->d_t_less_log    = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[7]);
+    ctx->d_e1_cov0_log   = reinterpret_cast<uint32_t *>(ctx->d_ro_slab + off[8]);
+    ctx->d_e1_cov1_log   = reinterpret_cast<uint32_t *>(ctx->d_ro_slab + off[9]);
+    ctx->d_inv_deg       = reinterpret_cast<uint16_t *>(ctx->d_ro_slab + off[10]);
+    ctx->d_wshift_cost   = reinterpret_cast<uint32_t *>(ctx->d_ro_slab + off[11]);
 
     if (ctx->debug) {
-        fprintf(stderr, "HYBRID_CUDADBG dev=%s nw=%u dfs_warps=%u lift_warps=%u\n",
-            ctx->dev_name, ctx->nw, ctx->dfs_warps_per_blk, ctx->lift_warps_per_blk);
+        cudaFuncAttributes dfs_attr, lift_attr;
+        cudaFuncGetAttributes(&dfs_attr, dfs_fn);
+        cudaFuncGetAttributes(&lift_attr, lift_fn);
+        fprintf(stderr, "HYBRID_CUDADBG dev=%s SMs=%d nw=%u dfs=(regs=%d localB=%zu wpb=%u activeW=%d maxW=%u) lift=(regs=%d wpb=%u activeW=%d maxW=%u)\n",
+            ctx->dev_name, prop.multiProcessorCount, ctx->nw,
+            dfs_attr.numRegs, dfs_attr.localSizeBytes, ctx->dfs_warps_per_blk, dfs_blks_sm * (int)ctx->dfs_warps_per_blk, ctx->max_dfs_warps,
+            lift_attr.numRegs, ctx->lift_warps_per_blk, lift_blks_sm * (int)ctx->lift_warps_per_blk, ctx->max_lift_warps);
     }
     return (void *)ctx;
 }
@@ -223,49 +284,88 @@ extern "C" int lr_hybrid_gpu_run_batch(
     }
 
     if ((size_t)num_items > ctx->items_cap) {
-        if (ctx->d_items) cudaFree(ctx->d_items);
-        size_t cap = (size_t)num_items < 4096u ? 4096u : (size_t)num_items * 2u;
-        err = cudaMalloc((void **)&ctx->d_items, cap * sizeof(HybridWorkItem));
-        if (err != cudaSuccess) { hyb_write_cuda_err(err_buf, err_len, "alloc d_items", err); return -1; }
+        if (ctx->h_items_wc) { cudaFreeHost(ctx->h_items_wc); ctx->h_items_wc = nullptr; }
+        if (ctx->d_items) { cudaFree(ctx->d_items); ctx->d_items = nullptr; }
+        ctx->items_cap = 0;
+        size_t cap = (size_t)num_items < 8192u ? 8192u : (size_t)num_items * 2u;
+        if ((err = cudaHostAlloc((void **)&ctx->h_items_wc, cap * sizeof(HybridWorkItem), cudaHostAllocWriteCombined)) != cudaSuccess
+            || (err = cudaMalloc((void **)&ctx->d_items, cap * sizeof(HybridWorkItem))) != cudaSuccess) {
+            hyb_write_cuda_err(err_buf, err_len, "alloc items", err);
+            return -1;
+        }
         ctx->items_cap = cap;
     }
     if ((size_t)params->max_census > ctx->census_cap) {
-        if (ctx->d_census) cudaFree(ctx->d_census);
+        if (ctx->d_census) { cudaFree(ctx->d_census); ctx->d_census = nullptr; }
+        ctx->census_cap = 0;
         size_t cap = (size_t)params->max_census;
         err = cudaMalloc((void **)&ctx->d_census, cap * sizeof(HybridCensusItem));
         if (err != cudaSuccess) { hyb_write_cuda_err(err_buf, err_len, "alloc d_census", err); return -1; }
         ctx->census_cap = cap;
     }
     if ((size_t)params->max_tree > ctx->tree_cap) {
-        if (ctx->d_tree) cudaFree(ctx->d_tree);
-        if (ctx->h_tree) cudaFreeHost(ctx->h_tree);
+        if (ctx->d_tree && !ctx->zc_tree) cudaFree(ctx->d_tree);
+        ctx->d_tree = nullptr;
+        if (ctx->h_tree) { cudaFreeHost(ctx->h_tree); ctx->h_tree = nullptr; }
+        ctx->zc_tree = 0;
+        ctx->tree_cap = 0;
         size_t cap = (size_t)params->max_tree;
-        if ((err = cudaMalloc((void **)&ctx->d_tree, cap * sizeof(HybridLeaf))) != cudaSuccess
-            || (err = cudaMallocHost((void **)&ctx->h_tree, cap * sizeof(HybridLeaf))) != cudaSuccess) {
-            hyb_write_cuda_err(err_buf, err_len, "alloc tree", err);
-            return -1;
+        if ((err = cudaHostAlloc((void **)&ctx->h_tree, cap * sizeof(HybridLeaf), cudaHostAllocMapped)) == cudaSuccess
+            && (err = cudaHostGetDevicePointer((void **)&ctx->d_tree, ctx->h_tree, 0)) == cudaSuccess) {
+            ctx->zc_tree = 1;
+        } else {
+            (void)cudaGetLastError();
+            if (ctx->h_tree) { cudaFreeHost(ctx->h_tree); ctx->h_tree = nullptr; }
+            ctx->d_tree = nullptr;
+            if ((err = cudaMalloc((void **)&ctx->d_tree, cap * sizeof(HybridLeaf))) != cudaSuccess
+                || (err = cudaMallocHost((void **)&ctx->h_tree, cap * sizeof(HybridLeaf))) != cudaSuccess) {
+                hyb_write_cuda_err(err_buf, err_len, "alloc tree", err);
+                return -1;
+            }
         }
         ctx->tree_cap = cap;
     }
     if ((size_t)params->max_fallback > ctx->fallback_cap) {
-        if (ctx->d_fallback) cudaFree(ctx->d_fallback);
-        if (ctx->h_fallback) cudaFreeHost(ctx->h_fallback);
+        if (ctx->d_fallback && !ctx->zc_fallback) cudaFree(ctx->d_fallback);
+        ctx->d_fallback = nullptr;
+        if (ctx->h_fallback) { cudaFreeHost(ctx->h_fallback); ctx->h_fallback = nullptr; }
+        ctx->zc_fallback = 0;
+        ctx->fallback_cap = 0;
         size_t cap = (size_t)params->max_fallback;
-        if ((err = cudaMalloc((void **)&ctx->d_fallback, cap * sizeof(HybridLeaf))) != cudaSuccess
-            || (err = cudaMallocHost((void **)&ctx->h_fallback, cap * sizeof(HybridLeaf))) != cudaSuccess) {
-            hyb_write_cuda_err(err_buf, err_len, "alloc fallback", err);
-            return -1;
+        if ((err = cudaHostAlloc((void **)&ctx->h_fallback, cap * sizeof(HybridLeaf), cudaHostAllocMapped)) == cudaSuccess
+            && (err = cudaHostGetDevicePointer((void **)&ctx->d_fallback, ctx->h_fallback, 0)) == cudaSuccess) {
+            ctx->zc_fallback = 1;
+        } else {
+            (void)cudaGetLastError();
+            if (ctx->h_fallback) { cudaFreeHost(ctx->h_fallback); ctx->h_fallback = nullptr; }
+            ctx->d_fallback = nullptr;
+            if ((err = cudaMalloc((void **)&ctx->d_fallback, cap * sizeof(HybridLeaf))) != cudaSuccess
+                || (err = cudaMallocHost((void **)&ctx->h_fallback, cap * sizeof(HybridLeaf))) != cudaSuccess) {
+                hyb_write_cuda_err(err_buf, err_len, "alloc fallback", err);
+                return -1;
+            }
         }
         ctx->fallback_cap = cap;
     }
     if ((size_t)params->max_overflow > ctx->ov_cap) {
-        if (ctx->d_ov) cudaFree(ctx->d_ov);
-        if (ctx->h_ov) cudaFreeHost(ctx->h_ov);
+        if (ctx->d_ov && !ctx->zc_ov) cudaFree(ctx->d_ov);
+        ctx->d_ov = nullptr;
+        if (ctx->h_ov) { cudaFreeHost(ctx->h_ov); ctx->h_ov = nullptr; }
+        ctx->zc_ov = 0;
+        ctx->ov_cap = 0;
         size_t cap = (size_t)params->max_overflow;
-        if ((err = cudaMalloc((void **)&ctx->d_ov, cap * sizeof(HybridWorkItem))) != cudaSuccess
-            || (err = cudaMallocHost((void **)&ctx->h_ov, cap * sizeof(HybridWorkItem))) != cudaSuccess) {
-            hyb_write_cuda_err(err_buf, err_len, "alloc ov", err);
-            return -1;
+        if ((err = cudaHostAlloc((void **)&ctx->h_ov, cap * sizeof(HybridWorkItem), cudaHostAllocMapped)) == cudaSuccess
+            && (err = cudaHostGetDevicePointer((void **)&ctx->d_ov, ctx->h_ov, 0)) == cudaSuccess) {
+            ctx->zc_ov = 1;
+        } else {
+            (void)cudaGetLastError();
+            if (ctx->h_ov) { cudaFreeHost(ctx->h_ov); ctx->h_ov = nullptr; }
+            ctx->d_ov = nullptr;
+            if ((err = cudaMalloc((void **)&ctx->d_ov, cap * sizeof(HybridWorkItem))) != cudaSuccess
+                || (err = cudaMallocHost((void **)&ctx->h_ov, cap * sizeof(HybridWorkItem))) != cudaSuccess) {
+                hyb_write_cuda_err(err_buf, err_len, "alloc ov", err);
+                return -1;
+            }
         }
         ctx->ov_cap = cap;
     }
@@ -278,7 +378,7 @@ extern "C" int lr_hybrid_gpu_run_batch(
     if ((size_t)total_dfs_warps > ctx->sg_stats_cap) {
         if (ctx->d_sg_stats) cudaFree(ctx->d_sg_stats);
         if (ctx->h_sg_stats) cudaFreeHost(ctx->h_sg_stats);
-        size_t cap = (size_t)total_dfs_warps;
+        size_t cap = (size_t)ctx->max_dfs_warps > (size_t)total_dfs_warps ? (size_t)ctx->max_dfs_warps : (size_t)total_dfs_warps;
         if ((err = cudaMalloc((void **)&ctx->d_sg_stats, cap * sizeof(HybridSgStats))) != cudaSuccess
             || (err = cudaMallocHost((void **)&ctx->h_sg_stats, cap * sizeof(HybridSgStats))) != cudaSuccess) {
             hyb_write_cuda_err(err_buf, err_len, "alloc sg_stats", err);
@@ -287,7 +387,8 @@ extern "C" int lr_hybrid_gpu_run_batch(
         ctx->sg_stats_cap = cap;
     }
 
-    if ((err = cudaMemcpyAsync(ctx->d_items, items, (size_t)num_items * sizeof(HybridWorkItem),
+    memcpy(ctx->h_items_wc, items, (size_t)num_items * sizeof(HybridWorkItem));
+    if ((err = cudaMemcpyAsync(ctx->d_items, ctx->h_items_wc, (size_t)num_items * sizeof(HybridWorkItem),
                                cudaMemcpyHostToDevice, ctx->stream)) != cudaSuccess
         || (err = cudaMemsetAsync(ctx->d_ctrl, 0, 16 * sizeof(uint32_t), ctx->stream)) != cudaSuccess
         || (err = cudaMemsetAsync(ctx->d_sg_stats, 0, (size_t)total_dfs_warps * sizeof(HybridSgStats),
@@ -349,15 +450,15 @@ extern "C" int lr_hybrid_gpu_run_batch(
         uint32_t tc = ctrl_out[CTRL_TREE_CNT];
         uint32_t fc = ctrl_out[CTRL_FALLBACK_CNT];
         uint32_t oc = ctrl_out[CTRL_OV_CNT];
-        if (tc > 0u && tc <= params->max_tree) {
+        if (!ctx->zc_tree && tc > 0u && tc <= params->max_tree) {
             err = cudaMemcpy(ctx->h_tree, ctx->d_tree, (size_t)tc * sizeof(HybridLeaf), cudaMemcpyDeviceToHost);
             if (err != cudaSuccess) { hyb_write_cuda_err(err_buf, err_len, "D2H tree", err); return -1; }
         }
-        if (fc > 0u && fc <= params->max_fallback) {
+        if (!ctx->zc_fallback && fc > 0u && fc <= params->max_fallback) {
             err = cudaMemcpy(ctx->h_fallback, ctx->d_fallback, (size_t)fc * sizeof(HybridLeaf), cudaMemcpyDeviceToHost);
             if (err != cudaSuccess) { hyb_write_cuda_err(err_buf, err_len, "D2H fallback", err); return -1; }
         }
-        if (oc > 0u && oc <= params->max_overflow) {
+        if (!ctx->zc_ov && oc > 0u && oc <= params->max_overflow) {
             err = cudaMemcpy(ctx->h_ov, ctx->d_ov, (size_t)oc * sizeof(HybridWorkItem), cudaMemcpyDeviceToHost);
             if (err != cudaSuccess) { hyb_write_cuda_err(err_buf, err_len, "D2H ov", err); return -1; }
         }
@@ -390,27 +491,17 @@ extern "C" void lr_hybrid_gpu_free(void *ctx_ptr) {
     if (!ctx_ptr) return;
     LrHybridCudaCtx *ctx = (LrHybridCudaCtx *)ctx_ptr;
     if (ctx->stream) cudaStreamSynchronize(ctx->stream);
-    if (ctx->d_hankel_win)    cudaFree(ctx->d_hankel_win);
-    if (ctx->d_exp_tbl)       cudaFree(ctx->d_exp_tbl);
-    if (ctx->d_r_less_log)    cudaFree(ctx->d_r_less_log);
-    if (ctx->d_root_rank_log) cudaFree(ctx->d_root_rank_log);
-    if (ctx->d_rank1_log)     cudaFree(ctx->d_rank1_log);
-    if (ctx->d_s_less_log)    cudaFree(ctx->d_s_less_log);
-    if (ctx->d_rank2_log)     cudaFree(ctx->d_rank2_log);
-    if (ctx->d_t_less_log)    cudaFree(ctx->d_t_less_log);
-    if (ctx->d_e1_cov0_log)   cudaFree(ctx->d_e1_cov0_log);
-    if (ctx->d_e1_cov1_log)   cudaFree(ctx->d_e1_cov1_log);
-    if (ctx->d_inv_deg)       cudaFree(ctx->d_inv_deg);
-    if (ctx->d_wshift_cost)   cudaFree(ctx->d_wshift_cost);
+    if (ctx->d_ro_slab)       cudaFree(ctx->d_ro_slab);
     if (ctx->d_ctrl)          cudaFree(ctx->d_ctrl);
     if (ctx->h_ctrl)          cudaFreeHost(ctx->h_ctrl);
+    if (ctx->h_items_wc)      cudaFreeHost(ctx->h_items_wc);
     if (ctx->d_items)         cudaFree(ctx->d_items);
     if (ctx->d_census)        cudaFree(ctx->d_census);
-    if (ctx->d_tree)          cudaFree(ctx->d_tree);
+    if (ctx->d_tree && !ctx->zc_tree) cudaFree(ctx->d_tree);
     if (ctx->h_tree)          cudaFreeHost(ctx->h_tree);
-    if (ctx->d_fallback)      cudaFree(ctx->d_fallback);
+    if (ctx->d_fallback && !ctx->zc_fallback) cudaFree(ctx->d_fallback);
     if (ctx->h_fallback)      cudaFreeHost(ctx->h_fallback);
-    if (ctx->d_ov)            cudaFree(ctx->d_ov);
+    if (ctx->d_ov && !ctx->zc_ov) cudaFree(ctx->d_ov);
     if (ctx->h_ov)            cudaFreeHost(ctx->h_ov);
     if (ctx->d_sg_stats)      cudaFree(ctx->d_sg_stats);
     if (ctx->h_sg_stats)      cudaFreeHost(ctx->h_sg_stats);

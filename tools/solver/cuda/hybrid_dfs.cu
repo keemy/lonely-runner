@@ -108,25 +108,42 @@ __device__ __forceinline__ bool cu_warp_any(bool b) {
     return __any_sync(0xFFFFFFFFu, b ? 1 : 0) != 0;
 }
 
+__device__ __forceinline__ uint32_t cu_global_load_relaxed(const uint32_t *ptr) {
+    uint32_t v;
+    asm volatile("ld.relaxed.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(ptr));
+    return v;
+}
+
 __device__ __forceinline__ uint32_t cu_warp_or(uint32_t v) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
+    return __reduce_or_sync(0xFFFFFFFFu, v);
+#else
     v |= __shfl_xor_sync(0xFFFFFFFFu, v, 16);
     v |= __shfl_xor_sync(0xFFFFFFFFu, v, 8);
     v |= __shfl_xor_sync(0xFFFFFFFFu, v, 4);
     v |= __shfl_xor_sync(0xFFFFFFFFu, v, 2);
     v |= __shfl_xor_sync(0xFFFFFFFFu, v, 1);
     return v;
+#endif
 }
 
 __device__ __forceinline__ uint32_t cu_warp_sum(uint32_t v) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
+    return __reduce_add_sync(0xFFFFFFFFu, v);
+#else
     v += __shfl_xor_sync(0xFFFFFFFFu, v, 16);
     v += __shfl_xor_sync(0xFFFFFFFFu, v, 8);
     v += __shfl_xor_sync(0xFFFFFFFFu, v, 4);
     v += __shfl_xor_sync(0xFFFFFFFFu, v, 2);
     v += __shfl_xor_sync(0xFFFFFFFFu, v, 1);
     return v;
+#endif
 }
 
 __device__ __forceinline__ uint32_t cu_warp_min(uint32_t v) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
+    return __reduce_min_sync(0xFFFFFFFFu, v);
+#else
     uint32_t o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 16); if (o < v) v = o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 8);  if (o < v) v = o;
@@ -134,9 +151,13 @@ __device__ __forceinline__ uint32_t cu_warp_min(uint32_t v) {
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 2);  if (o < v) v = o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 1);  if (o < v) v = o;
     return v;
+#endif
 }
 
 __device__ __forceinline__ uint32_t cu_warp_max(uint32_t v) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
+    return __reduce_max_sync(0xFFFFFFFFu, v);
+#else
     uint32_t o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 16); if (o > v) v = o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 8);  if (o > v) v = o;
@@ -144,6 +165,7 @@ __device__ __forceinline__ uint32_t cu_warp_max(uint32_t v) {
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 2);  if (o > v) v = o;
     o = __shfl_xor_sync(0xFFFFFFFFu, v, 1);  if (o > v) v = o;
     return v;
+#endif
 }
 
 __device__ __forceinline__ uint32_t cu_bcast0(uint32_t v) {
@@ -723,36 +745,84 @@ struct HybridDfsScratch {
     uint32_t size_hist[25];
 };
 
-__device__ inline uint64_t cu_reduce_u64_smem(uint64_t *red_tmp, uint64_t val, uint32_t lane) {
-    red_tmp[lane] = val;
-    __syncwarp();
-    uint64_t s = 0ULL;
-    if (lane == 0u) {
-        for (uint32_t l = 0u; l < 32u; l++) s += red_tmp[l];
+__device__ __forceinline__ uint64_t cu_reduce_u64_warp(uint64_t val) {
+    val += __shfl_down_sync(0xFFFFFFFFu, val, 16);
+    val += __shfl_down_sync(0xFFFFFFFFu, val, 8);
+    val += __shfl_down_sync(0xFFFFFFFFu, val, 4);
+    val += __shfl_down_sync(0xFFFFFFFFu, val, 2);
+    val += __shfl_down_sync(0xFFFFFFFFu, val, 1);
+    return val;
+}
+
+template<uint32_t NW>
+__device__ __noinline__ void cu_hybrid_spill_stack(
+    const HybridGpuParams P,
+    const uint32_t * __restrict__ sm_hankel,
+    uint32_t * __restrict__ ctrl,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridDfsScratch<NW> &sg,
+    int32_t sp,
+    uint32_t lane
+) {
+    if (lane == 0u && cu_global_load_relaxed(&ctrl[CTRL_TRUNCATED]) == 0u) {
+        for (int32_t f = 0; f <= sp; f++) {
+            uint16_t bt = sg.stack[f].branch_t;
+            bool has_work = (bt == 0xFFFFu);
+            if (!has_work) {
+                for (uint32_t w = 0u; w < NW; w++) {
+                    uint32_t tc = cu_hankel_word_smem(sm_hankel, bt, w, P.last_w, P.tail_mask);
+                    if ((tc & sg.stack[f].cand[w]) != 0u) { has_work = true; break; }
+                }
+            }
+            if (!has_work) continue;
+            uint32_t oidx = atomicAdd(&ctrl[CTRL_OV_CNT], 1u);
+            if (oidx < P.max_overflow) {
+                HybridWorkItem &dst = ov_buf[oidx];
+                for (uint32_t w = 0u; w < NW; w++) {
+                    dst.cov[w] = sg.stack[f].cov[w];
+                    dst.cov2[w] = sg.stack[f].cov2[w];
+                    dst.cand[w] = sg.stack[f].cand[w];
+                }
+                for (uint32_t w = NW; w < 8u; w++) {
+                    dst.cov[w] = 0u; dst.cov2[w] = 0u; dst.cand[w] = 0u;
+                }
+                uint16_t d = sg.stack[f].depth;
+                for (uint32_t i = 0u; i < d; i++) dst.chosen_log[i] = sg.chosen_log[i];
+                for (uint32_t i = d; i < HYBRID_MAX_N; i++) dst.chosen_log[i] = 0u;
+                dst.rho = sg.rho;
+                dst.sigma = sg.sigma;
+                dst.o5_id = sg.o5_id;
+                dst.depth = d;
+                dst.branch_t = bt;
+                dst._pad = 0u;
+            } else {
+                atomicExch(&ctrl[CTRL_TRUNCATED], 1u);
+                break;
+            }
+        }
     }
     __syncwarp();
-    return s;
 }
 
 template<uint32_t NW>
 __device__ inline void cu_hybrid_cov2_dfs_impl(
     const HybridGpuParams P,
-    const uint32_t *sm_hankel,
-    const uint16_t *sm_exp,
-    const uint16_t *r_less_log,
-    const uint16_t *root_rank_log,
-    const uint8_t *rank1_log,
-    const uint16_t *s_less_log,
-    const uint8_t *rank2_log,
-    const uint16_t *t_less_log,
-    const uint16_t *inv_deg_u16,
-    const HybridWorkItem *items,
-    uint32_t *ctrl,
-    HybridCensusItem *census_buf,
-    HybridLeaf *tree_buf,
-    HybridLeaf *fallback_buf,
-    HybridWorkItem *ov_buf,
-    HybridSgStats *sg_stats,
+    const uint32_t * __restrict__ sm_hankel,
+    const uint16_t * __restrict__ sm_exp,
+    const uint16_t * __restrict__ r_less_log,
+    const uint16_t * __restrict__ root_rank_log,
+    const uint8_t * __restrict__ rank1_log,
+    const uint16_t * __restrict__ s_less_log,
+    const uint8_t * __restrict__ rank2_log,
+    const uint16_t * __restrict__ t_less_log,
+    const uint16_t * __restrict__ inv_deg_u16,
+    const HybridWorkItem * __restrict__ items,
+    uint32_t * __restrict__ ctrl,
+    HybridCensusItem * __restrict__ census_buf,
+    HybridLeaf * __restrict__ tree_buf,
+    HybridLeaf * __restrict__ fallback_buf,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridSgStats * __restrict__ sg_stats,
     HybridDfsScratch<NW> &sg,
     uint32_t sg_global_id,
     uint32_t lane
@@ -775,11 +845,11 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
     for (;;) {
         uint32_t trunc = 0u;
         if (lane == 0u) {
-            trunc = atomicAdd(&ctrl[CTRL_TRUNCATED], 0u);
+            trunc = cu_global_load_relaxed(&ctrl[CTRL_TRUNCATED]);
             if (trunc == 0u) {
-                uint32_t cc = atomicAdd(&ctrl[CTRL_CENSUS_CNT], 0u);
-                uint32_t tc = atomicAdd(&ctrl[CTRL_TREE_CNT], 0u);
-                uint32_t oc = atomicAdd(&ctrl[CTRL_OV_CNT], 0u);
+                uint32_t cc = cu_global_load_relaxed(&ctrl[CTRL_CENSUS_CNT]);
+                uint32_t tc = cu_global_load_relaxed(&ctrl[CTRL_TREE_CNT]);
+                uint32_t oc = cu_global_load_relaxed(&ctrl[CTRL_OV_CNT]);
                 if (cc >= soft_census || tc >= soft_tree || oc >= soft_ov) trunc = 2u;
             }
         }
@@ -825,56 +895,20 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
         while (sp >= 0) {
             uint32_t need_spill = 0u;
             if (lane == 0u) {
-                if (atomicAdd(&ctrl[CTRL_TRUNCATED], 0u) != 0u) {
+                if (steps >= P.step_budget || sp + 1 >= (int32_t)HYBRID_MAX_STACK) {
                     need_spill = 1u;
-                } else if (steps >= P.step_budget || sp + 1 >= (int32_t)HYBRID_MAX_STACK) {
-                    need_spill = 1u;
-                } else {
-                    uint32_t cc = atomicAdd(&ctrl[CTRL_CENSUS_CNT], 0u);
-                    uint32_t tc = atomicAdd(&ctrl[CTRL_TREE_CNT], 0u);
-                    if (cc >= soft_census || tc >= soft_tree) need_spill = 1u;
+                } else if ((steps & 15u) == 0u) {
+                    if (cu_global_load_relaxed(&ctrl[CTRL_TRUNCATED]) != 0u) {
+                        need_spill = 1u;
+                    } else {
+                        uint32_t cc = cu_global_load_relaxed(&ctrl[CTRL_CENSUS_CNT]);
+                        uint32_t tc = cu_global_load_relaxed(&ctrl[CTRL_TREE_CNT]);
+                        if (cc >= soft_census || tc >= soft_tree) need_spill = 1u;
+                    }
                 }
             }
             if (cu_bcast0(need_spill) != 0u) {
-                if (lane == 0u && atomicAdd(&ctrl[CTRL_TRUNCATED], 0u) == 0u) {
-                    for (int32_t f = 0; f <= sp; f++) {
-                        uint16_t bt = sg.stack[f].branch_t;
-                        bool has_work = (bt == 0xFFFFu);
-                        if (!has_work) {
-                            for (uint32_t w = 0u; w < NW; w++) {
-                                uint32_t tc = cu_hankel_word_smem(sm_hankel, bt, w, P.last_w, P.tail_mask);
-                                if ((tc & sg.stack[f].cand[w]) != 0u) { has_work = true; break; }
-                            }
-                        }
-                        if (!has_work) continue;
-                        uint32_t oidx = atomicAdd(&ctrl[CTRL_OV_CNT], 1u);
-                        if (oidx < P.max_overflow) {
-                            HybridWorkItem out_it;
-                            for (uint32_t w = 0u; w < NW; w++) {
-                                out_it.cov[w] = sg.stack[f].cov[w];
-                                out_it.cov2[w] = sg.stack[f].cov2[w];
-                                out_it.cand[w] = sg.stack[f].cand[w];
-                            }
-                            for (uint32_t w = NW; w < 8u; w++) {
-                                out_it.cov[w] = 0u; out_it.cov2[w] = 0u; out_it.cand[w] = 0u;
-                            }
-                            uint16_t d = sg.stack[f].depth;
-                            for (uint32_t i = 0u; i < d; i++) out_it.chosen_log[i] = sg.chosen_log[i];
-                            for (uint32_t i = d; i < HYBRID_MAX_N; i++) out_it.chosen_log[i] = 0u;
-                            out_it.rho = sg.rho;
-                            out_it.sigma = sg.sigma;
-                            out_it.o5_id = sg.o5_id;
-                            out_it.depth = d;
-                            out_it.branch_t = bt;
-                            out_it._pad = 0u;
-                            ov_buf[oidx] = out_it;
-                        } else {
-                            atomicExch(&ctrl[CTRL_TRUNCATED], 1u);
-                            break;
-                        }
-                    }
-                }
-                __syncwarp();
+                cu_hybrid_spill_stack<NW>(P, sm_hankel, ctrl, ov_buf, sg, sp, lane);
                 break;
             }
 
@@ -1524,38 +1558,34 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
         }
     }
 
-    uint64_t tot_l1   = cu_reduce_u64_smem(sg.u.red_tmp, my_l1, lane);
-    uint64_t tot_cens = cu_reduce_u64_smem(sg.u.red_tmp, my_cens, lane);
-    uint64_t tot_tree = cu_reduce_u64_smem(sg.u.red_tmp, my_tree, lane);
-    uint64_t tot_nlf  = cu_reduce_u64_smem(sg.u.red_tmp, my_n_leaves, lane);
+    uint64_t tot_l1   = cu_reduce_u64_warp(my_l1);
+    uint64_t tot_cens = cu_reduce_u64_warp(my_cens);
+    uint64_t tot_tree = cu_reduce_u64_warp(my_tree);
+    uint64_t tot_nlf  = cu_reduce_u64_warp(my_n_leaves);
+    uint64_t tot_hhi  = cu_reduce_u64_warp(my_h_hi);
 
-    sg.u.red_tmp[lane] = my_h_lo;
-    __syncwarp();
-    uint64_t tot_hlo = 0ULL, tot_hhi = 0ULL;
-    if (lane == 0u) {
-        for (uint32_t l = 0u; l < 32u; l++) {
-            uint64_t v = sg.u.red_tmp[l];
-            uint64_t nlo = tot_hlo + v;
-            if (nlo < tot_hlo) tot_hhi += 1ULL;
-            tot_hlo = nlo;
-        }
+    // 128-bit sum across warp lanes (carry-aware warp shuffle reduction)
+    uint64_t hlo = my_h_lo;
+    uint64_t hcarry = 0ULL;
+    #pragma unroll
+    for (int offset = 16; offset > 0; offset >>= 1) {
+        uint64_t o_lo = __shfl_down_sync(0xFFFFFFFFu, hlo, offset);
+        uint64_t o_c  = __shfl_down_sync(0xFFFFFFFFu, hcarry, offset);
+        uint64_t nlo  = hlo + o_lo;
+        hcarry += o_c + ((nlo < hlo) ? 1ULL : 0ULL);
+        hlo = nlo;
     }
-    __syncwarp();
-    sg.u.red_tmp[lane] = my_h_hi;
-    __syncwarp();
     if (lane == 0u) {
-        for (uint32_t l = 0u; l < 32u; l++) tot_hhi += sg.u.red_tmp[l];
-        HybridSgStats st;
+        HybridSgStats &st = sg_stats[sg_global_id];
         st.cover_nodes = cover_nodes;
         st.l1_covers = tot_l1;
         st.census_covers = tot_cens;
         st.census_e1_fast_killed = 0ULL;
         st.tree_covers = tot_tree;
-        st.l1_hash_lo = tot_hlo;
-        st.l1_hash_hi = tot_hhi;
+        st.l1_hash_lo = hlo;
+        st.l1_hash_hi = tot_hhi + hcarry;
         for (uint32_t i = 0u; i < 25u; i++) st.size_hist[i] = (uint64_t)sg.size_hist[i];
         st.size_hist[P.n] += tot_nlf;
-        sg_stats[sg_global_id] = st;
     }
 }
 
@@ -2036,8 +2066,8 @@ __device__ inline void cu_hybrid_census_lift_impl(
     uint32_t trunc = 0u;
     uint32_t num_census = 0u;
     if (lane == 0u) {
-        trunc = atomicAdd(&ctrl[CTRL_TRUNCATED], 0u);
-        num_census = atomicAdd(&ctrl[CTRL_CENSUS_CNT], 0u);
+        trunc = cu_global_load_relaxed(&ctrl[CTRL_TRUNCATED]);
+        num_census = cu_global_load_relaxed(&ctrl[CTRL_CENSUS_CNT]);
     }
     if (cu_bcast0(trunc) != 0u) return;
     num_census = cu_bcast0(num_census);
@@ -2199,24 +2229,24 @@ static constexpr uint32_t CU_DFS_WARPS_NW8  = 2u;
 static constexpr uint32_t CU_LIFT_WARPS_NW4 = 4u;
 static constexpr uint32_t CU_LIFT_WARPS_NW8 = 4u;
 
-__global__ void hybrid_cov2_dfs_nw4(
+__global__ __launch_bounds__(CU_DFS_WARPS_NW4 * 32, 7) void hybrid_cov2_dfs_nw4(
     HybridGpuParams P,
-    const uint32_t *hankel_win,
-    const uint16_t *exp_tbl,
-    const uint16_t *r_less_log,
-    const uint16_t *root_rank_log,
-    const uint8_t  *rank1_log,
-    const uint16_t *s_less_log,
-    const uint8_t  *rank2_log,
-    const uint16_t *t_less_log,
-    const uint16_t *inv_deg_u16,
-    const HybridWorkItem *items,
-    uint32_t *ctrl,
-    HybridCensusItem *census_buf,
-    HybridLeaf *tree_buf,
-    HybridLeaf *fallback_buf,
-    HybridWorkItem *ov_buf,
-    HybridSgStats *sg_stats
+    const uint32_t * __restrict__ hankel_win,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint16_t * __restrict__ r_less_log,
+    const uint16_t * __restrict__ root_rank_log,
+    const uint8_t  * __restrict__ rank1_log,
+    const uint16_t * __restrict__ s_less_log,
+    const uint8_t  * __restrict__ rank2_log,
+    const uint16_t * __restrict__ t_less_log,
+    const uint16_t * __restrict__ inv_deg_u16,
+    const HybridWorkItem * __restrict__ items,
+    uint32_t * __restrict__ ctrl,
+    HybridCensusItem * __restrict__ census_buf,
+    HybridLeaf * __restrict__ tree_buf,
+    HybridLeaf * __restrict__ fallback_buf,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridSgStats * __restrict__ sg_stats
 ) {
     __shared__ uint32_t sm_hankel[256];
     __shared__ uint16_t sm_exp[128];
@@ -2238,24 +2268,24 @@ __global__ void hybrid_cov2_dfs_nw4(
         blockIdx.x * CU_DFS_WARPS_NW4 + warp_in_blk, lane);
 }
 
-__global__ void hybrid_cov2_dfs_nw8(
+__global__ __launch_bounds__(CU_DFS_WARPS_NW8 * 32, 12) void hybrid_cov2_dfs_nw8(
     HybridGpuParams P,
-    const uint32_t *hankel_win,
-    const uint16_t *exp_tbl,
-    const uint16_t *r_less_log,
-    const uint16_t *root_rank_log,
-    const uint8_t  *rank1_log,
-    const uint16_t *s_less_log,
-    const uint8_t  *rank2_log,
-    const uint16_t *t_less_log,
-    const uint16_t *inv_deg_u16,
-    const HybridWorkItem *items,
-    uint32_t *ctrl,
-    HybridCensusItem *census_buf,
-    HybridLeaf *tree_buf,
-    HybridLeaf *fallback_buf,
-    HybridWorkItem *ov_buf,
-    HybridSgStats *sg_stats
+    const uint32_t * __restrict__ hankel_win,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint16_t * __restrict__ r_less_log,
+    const uint16_t * __restrict__ root_rank_log,
+    const uint8_t  * __restrict__ rank1_log,
+    const uint16_t * __restrict__ s_less_log,
+    const uint8_t  * __restrict__ rank2_log,
+    const uint16_t * __restrict__ t_less_log,
+    const uint16_t * __restrict__ inv_deg_u16,
+    const HybridWorkItem * __restrict__ items,
+    uint32_t * __restrict__ ctrl,
+    HybridCensusItem * __restrict__ census_buf,
+    HybridLeaf * __restrict__ tree_buf,
+    HybridLeaf * __restrict__ fallback_buf,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridSgStats * __restrict__ sg_stats
 ) {
     __shared__ uint32_t sm_hankel[512];
     __shared__ uint16_t sm_exp[256];
@@ -2277,15 +2307,15 @@ __global__ void hybrid_cov2_dfs_nw8(
         blockIdx.x * CU_DFS_WARPS_NW8 + warp_in_blk, lane);
 }
 
-__global__ void hybrid_census_lift_nw4(
+__global__ __launch_bounds__(CU_LIFT_WARPS_NW4 * 32, 8) void hybrid_census_lift_nw4(
     HybridGpuParams P,
-    const uint16_t *exp_tbl,
-    const uint32_t *e1_cov0_log,
-    const uint32_t *e1_cov1_log,
-    const uint32_t *wshift_cost,
-    const HybridCensusItem *census_buf,
-    uint32_t *ctrl,
-    HybridLeaf *fallback_buf
+    const uint16_t * __restrict__ exp_tbl,
+    const uint32_t * __restrict__ e1_cov0_log,
+    const uint32_t * __restrict__ e1_cov1_log,
+    const uint32_t * __restrict__ wshift_cost,
+    const HybridCensusItem * __restrict__ census_buf,
+    uint32_t * __restrict__ ctrl,
+    HybridLeaf * __restrict__ fallback_buf
 ) {
     __shared__ HybridLiftScratch<4u> scratch[CU_LIFT_WARPS_NW4];
     uint32_t warp_in_blk = threadIdx.x >> 5;
@@ -2296,15 +2326,15 @@ __global__ void hybrid_census_lift_nw4(
         census_buf, ctrl, fallback_buf, scratch[warp_in_blk], lane);
 }
 
-__global__ void hybrid_census_lift_nw8(
+__global__ __launch_bounds__(CU_LIFT_WARPS_NW8 * 32, 8) void hybrid_census_lift_nw8(
     HybridGpuParams P,
-    const uint16_t *exp_tbl,
-    const uint32_t *e1_cov0_log,
-    const uint32_t *e1_cov1_log,
-    const uint32_t *wshift_cost,
-    const HybridCensusItem *census_buf,
-    uint32_t *ctrl,
-    HybridLeaf *fallback_buf
+    const uint16_t * __restrict__ exp_tbl,
+    const uint32_t * __restrict__ e1_cov0_log,
+    const uint32_t * __restrict__ e1_cov1_log,
+    const uint32_t * __restrict__ wshift_cost,
+    const HybridCensusItem * __restrict__ census_buf,
+    uint32_t * __restrict__ ctrl,
+    HybridLeaf * __restrict__ fallback_buf
 ) {
     __shared__ HybridLiftScratch<8u> scratch[CU_LIFT_WARPS_NW8];
     uint32_t warp_in_blk = threadIdx.x >> 5;

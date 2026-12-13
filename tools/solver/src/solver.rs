@@ -715,6 +715,21 @@ impl GpuDutyPacer {
         self.util_pct < 100 && self.idle_debt_ns >= DBUF_GPU_PACE_BURST_DEBT_NS
     }
 
+    /// Credit real startup GPU-idle time elapsed between `solve_start` and the first GPU launch,
+    /// capped at `100ms` so short runs are not double-penalized while long runs stay strictly
+    /// within the target duty cycle.
+    pub(crate) fn credit_startup_idle(&mut self, solve_start: Instant, first_launch: Instant) {
+        if self.util_pct >= 100 || self.last_busy_end.is_some() {
+            return;
+        }
+        let nat_ns = first_launch
+            .saturating_duration_since(solve_start)
+            .as_nanos()
+            .min(100_000_000u128) as i64;
+        self.idle_debt_ns = self.idle_debt_ns.saturating_sub(nat_ns).max(-100_000_000);
+        self.last_busy_end = Some(first_launch);
+    }
+
     /// Credit any natural idle time elapsed since `last_busy_end` before starting a new active burst.
     pub(crate) fn credit_natural_idle(&mut self, now: Instant) {
         if self.util_pct >= 100 {
@@ -8305,10 +8320,10 @@ fn cover_dfs_fast_pattab_body<const NW: usize>(
             stats.cur_parent_warm_w.resize(512, 96u8);
         }
         let mw = max_w as u64;
-        let recip = ((240u64 << 16) + (mw >> 1)) / mw;
+        let recip = ((128u64 << 16) + (mw >> 1)) / mw;
         for i in 0..lim {
             let sc = ((w[i] as u64) * recip + 32768u64) >> 16;
-            stats.cur_parent_warm_w[i] = sc.clamp(1, 240) as u8;
+            stats.cur_parent_warm_w[i] = sc.clamp(1, 128) as u8;
         }
         for b in &mut stats.cur_parent_warm_w[lim..512] {
             *b = 96u8;
@@ -10413,6 +10428,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     ctx_ref.gpu_batch
                 };
                 let mut pacer = GpuDutyPacer::new(ctx_ref.gpu_util);
+                let mut first_launch_at: Option<Instant> = None;
                 let mut active_busy_mark: Option<Instant> = None;
                 let mut in_flight: [Option<(
                     SlotTicket,
@@ -10423,8 +10439,11 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 let mut next_collect_slot: usize = 0;
                 let mut tmp_leaves = Vec::with_capacity(65_536);
                 let mut tmp_ov = Vec::with_capacity(16_384);
-                let mut packed_warm_w: Vec<u8> = Vec::new();
-                let mut warm_remap: std::collections::HashMap<u32, u16> = std::collections::HashMap::new();
+                let mut slot_batch_pool: [Vec<crate::metal_gpu::GpuWorkItem>; 2] =
+                    [Vec::new(), Vec::new()];
+                let mut packed_warm_w: Vec<u8> = Vec::with_capacity(4 * 1024 * 1024);
+                let mut warm_remap_lut: Vec<u16> = Vec::new();
+                let mut warm_remap_dirty: Vec<u32> = Vec::with_capacity(4096);
 
                 loop {
                     if let Some(dl) = deadline {
@@ -10440,18 +10459,19 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                     }
 
                     let idle_min_batch = 2048usize.min(effective_batch_cap);
-                    let overlap_min_batch = 4096usize.min(effective_batch_cap);
+                    let overlap_min_batch = 8192usize.min(effective_batch_cap);
                     let should_skip_launch =
                         |st: &GpuHubState, flen: usize, has_other_in_flight: bool| -> bool {
                             if flen == 0 {
                                 true
                             } else if !st.top_done {
                                 // While CPU prefix workers are still producing items, avoid firing
-                                // micro-batches: require >= 4096 when a GPU slot is already active,
-                                // or >= 2048 when the GPU is idle. Once st.top_done becomes true,
-                                // remaining items flush cleanly with zero deadlock risk.
+                                // micro-batches: require >= 8192 when a GPU slot is already active,
+                                // >= 1024 for batch 0 startup kickoff, or >= 2048 when GPU is idle.
                                 let min_batch = if has_other_in_flight {
                                     overlap_min_batch
+                                } else if st.gpu_batches_launched == 0 {
+                                    512usize.min(effective_batch_cap)
                                 } else {
                                     idle_min_batch
                                 };
@@ -10572,10 +10592,20 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                     };
                                     st.active_gpu_batches += 1;
                                     st.gpu_batches_launched += 1;
-                                    let mut b = Vec::with_capacity(take_n);
+                                    let mut b = std::mem::take(&mut slot_batch_pool[slot]);
+                                    b.clear();
+                                    if b.capacity() < take_n {
+                                        b.reserve(take_n - b.len());
+                                    }
                                     packed_warm_w.clear();
-                                    warm_remap.clear();
+                                    for &gid in &warm_remap_dirty {
+                                        warm_remap_lut[gid as usize] = 0xFFFFu16;
+                                    }
+                                    warm_remap_dirty.clear();
                                     let pool_n = (st.warm_w_pool.len() / 512) as u32;
+                                    if warm_remap_lut.len() < pool_n as usize {
+                                        warm_remap_lut.resize(pool_n as usize, 0xFFFFu16);
+                                    }
                                     let mut last_gid = u32::MAX;
                                     let mut last_loc = 0xFFFFu16;
                                     let mut next_loc = 0u16;
@@ -10585,21 +10615,25 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                             if gid != u32::MAX && gid < pool_n {
                                                 if gid == last_gid {
                                                     it._pad = last_loc;
-                                                } else if let Some(&loc) = warm_remap.get(&gid) {
-                                                    it._pad = loc;
-                                                    last_gid = gid;
-                                                    last_loc = loc;
-                                                } else if next_loc < 65_534 {
-                                                    let loc = next_loc;
-                                                    next_loc += 1;
-                                                    warm_remap.insert(gid, loc);
-                                                    let off = (gid as usize) * 512;
-                                                    packed_warm_w.extend_from_slice(&st.warm_w_pool[off..off + 512]);
-                                                    it._pad = loc;
-                                                    last_gid = gid;
-                                                    last_loc = loc;
                                                 } else {
-                                                    it._pad = 0xFFFF;
+                                                    let cur = warm_remap_lut[gid as usize];
+                                                    if cur != 0xFFFFu16 {
+                                                        it._pad = cur;
+                                                        last_gid = gid;
+                                                        last_loc = cur;
+                                                    } else if next_loc < 65_534 {
+                                                        let loc = next_loc;
+                                                        next_loc += 1;
+                                                        warm_remap_lut[gid as usize] = loc;
+                                                        warm_remap_dirty.push(gid);
+                                                        let off = (gid as usize) * 512;
+                                                        packed_warm_w.extend_from_slice(&st.warm_w_pool[off..off + 512]);
+                                                        it._pad = loc;
+                                                        last_gid = gid;
+                                                        last_loc = loc;
+                                                    } else {
+                                                        it._pad = 0xFFFF;
+                                                    }
                                                 }
                                             } else {
                                                 it._pad = 0xFFFF;
@@ -10618,10 +10652,16 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                             };
                             if !batch.is_empty() {
                                 gctx.set_slot_warm_w(slot, &packed_warm_w);
-                                let max_ov = (batch.len() + 16_384).clamp(32_768, 131_072) as u32;
-                                let max_lf = 65_536u32;
+                                let max_ov = (batch.len() / 2 + 8_192).clamp(16_384, 65_536) as u32;
+                                let max_lf = 8_192u32;
                                 let was_idle = in_flight[0].is_none() && in_flight[1].is_none();
                                 let t_launch = Instant::now();
+                                if first_launch_at.is_none() {
+                                    first_launch_at = Some(t_launch);
+                                    if ctx_ref.gpu_util < 100 {
+                                        pacer.credit_startup_idle(start, t_launch);
+                                    }
+                                }
                                 if ctx_ref.gpu_util < 100 && was_idle {
                                     pacer.credit_natural_idle(t_launch);
                                     active_busy_mark = Some(t_launch);
@@ -10674,6 +10714,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                                 .expect("GPU recover_truncated_batch failed"),
                         };
                         let t_done = Instant::now();
+                        slot_batch_pool[cs] = batch;
                         tgb.fetch_add(1, Ordering::Relaxed);
                         tgn.fetch_add(bnodes, Ordering::Relaxed);
                         tgp.fetch_add(bprunes, Ordering::Relaxed);

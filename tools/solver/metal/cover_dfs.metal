@@ -3024,7 +3024,6 @@ inline void cover_dfs_fast_impl(
     const bool use_child0_inh = (params.gpu_flags & 4194304u) != 0u;
     const bool use_fast_adap = (params.gpu_flags & 16777216u) != 0u;
     const bool use_fast_rem2 = (params.gpu_flags & 33554432u) != 0u;
-    const bool use_fast_stall = (params.gpu_flags & 67108864u) != 0u;
     const bool use_tail_spill = (params.gpu_flags & 536870912u) != 0u;
     const bool use_fast_rem3 = (params.gpu_flags & 1073741824u) != 0u;
     const bool use_s6_algo = (params.gpu_flags & 134217728u) == 0u;
@@ -3773,7 +3772,6 @@ inline void cover_dfs_fast_impl(
                         bool reset_cold_next = false;
                         bool loop_del_dirty = false;
                         uint32_t best_gap = 0xFFFFFFFFu;
-                        uint32_t stall_cnt = 0u;
                         uint32_t start_wr = 0u;
                         if (pre_r0_ok && !forced_in_up && casc == 0u) {
                             sum_w = pre_sum_w;
@@ -4059,20 +4057,10 @@ inline void cover_dfs_fast_impl(
                             if (wr == 0u && did_warm_r0 && !any_del && tot_g > sum_w + (sum_w >> 1) && (wr + 1u < node_max_wr)) {
                                 reset_cold_next = true;
                                 best_gap = 0xFFFFFFFFu;
-                                stall_cnt = 0u;
                                 continue;
                             }
                             uint32_t gap = (uint32_t)(fast::divide((float)(tot_g - sum_w), (float)max(1u, sum_w)) * 1024.0f);
-                            if (use_fast_stall) {
-                                if (any_del || gap + 4u < best_gap) {
-                                    best_gap = gap;
-                                    stall_cnt = 0u;
-                                } else {
-                                    if (gap < best_gap) best_gap = gap;
-                                    stall_cnt += 1u;
-                                    if (stall_cnt >= 3u) break;
-                                }
-                            } else if (any_del || gap < best_gap) {
+                            if (any_del || gap < best_gap) {
                                 best_gap = gap;
                             }
                             bool cont_wr = (wr + 1u < node_max_wr)
