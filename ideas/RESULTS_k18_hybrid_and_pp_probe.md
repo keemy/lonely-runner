@@ -16,13 +16,13 @@ All 6 unobstructed Wave 11 prime-power gate candidates were probed live on `cafe
 | Gate `q^e` | Chain (`ℓ`) | `+nats` vs `baseLcm(17)` | Probe Shard | Measured Wall | Verdict / Lifts | Est. 1-GPU Sum | Est. 5-PC Wall | `s/nat` (1-GPU) | Shards Enqueued | Decision & Reason |
 |---:|---|---:|---|---:|---|---:|---:|---:|---:|---|
 | **`512` (`2^9`)** | `2,2` (`4`) | `+3.47` | `200/512` | `1.82s` | **`EMPTY`** (`0` covers, `0` lifts) | `~15–25m` | **`~4–5m`** | `~350` | `64` | **KEEP (`k18_fs_pp`)** — zero-lift, highest ROI |
-| **`243` (`3^5`)** | `3,2` (`6`) | `+3.30` | `74/128` | `9.32s` | **`EMPTY`** (`105k` cov, `423` lifts) | `~20–35m` | **`~5–8m`** | `~500` | `64` | **KEEP (`k18_fs_pp`)** — fast `3`-first `LR_DOM3` chain |
+| **`243` (`3^5`)** | `3,2` (`6`) | `+3.30` | `74/128` + live `0..13/64` | `9.32s` (`1,410s` sh 1) | **`SURVIVOR`** (`non_tight=1` on sh 1, 6, 9; `2.05B` lifts) | — | — | — | `0` | **DISCARD** — `18 ∤ 6` leaves non-tight survivors + `2.05B` lift blowup on early shards (removed from `k18_fs_pp`) |
 | **`289` (`17^2`)** | `2,3,3` (`18`) | `+2.83` | `200/512` | `8.25s` | **`EMPTY`** (`7.7M` cov, `11.9M` lifts) | `~70m` | **`~14m`** | `~1,490` | `128` | **KEEP (`k18_fs_pp`)** — clean `EMPTY` (`2,2` failed with non-tight survivor, so `2,3,3` required) |
 | **`529` (`23^2`)** | `2,3,3` (`18`) | `+6.27` | `500/2048` | `15.74s` | **`EMPTY`** (`6` cov, `0` lifts) | `~6.5–8.9h` | **`~1.3–1.8h`** | `~3,700–5,100` | `512` | **KEEP (`k18_fs_pp`)** — zero-lift, huge `+6.27` nats (beats `p ≥ 631`) |
 | **`625` (`5^4`)** | `2,3,3,5` (`90`) | `+4.83` | `500/2048` | `23.29s` | **`EMPTY`** (`0` cov, `0` lifts) | `~8–13h` | **`~1.6–2.6h`** | `~6,000–9,700` | `512` | **KEEP (`k18_fs_pp`)** — zero-lift, displaces `p ≥ 647` |
 | **`343` (`7^3`)** | `2,3,3` (`18`) | `+3.89` | `10/256`, `138/256` | `11.63s`, `1.13s` | **`SURVIVOR`** (`non_tight=1` on both!) | — | — | — | `0` | **DISCARD** — `7 ∤ 18` leaves `v_7`-absorbed non-tight survivors (`c=7` lift-explodes) |
 
-**Kept `k18_fs_pp` Summary:** `5` gates (`243, 289, 512, 529, 625`), **`+20.70` nats**, `1,280` shards total, **`~3.3–4.5h` projected 5-PC wall** (enqueued and live across all 5 GPU PCs).
+**Kept `k18_fs_pp` Summary:** `4` gates (`289, 512, 529, 625`), **`+17.40` nats**, `1,216` shards total, **`~3.2–4.4h` projected 5-PC wall** (enqueued and live across all 5 GPU PCs; `243` & `343` discarded).
 
 ---
 
@@ -63,7 +63,7 @@ Every prime in `[127..263]` was probed with unbiased round-robin sharding (`idx 
 
 ## 3. Combined Impact on `k = 18` Budget (`B_target = 483.30`)
 
-- **`k18_fs_pp` (`5` gates: `243, 289, 512, 529, 625`):** **`+20.70` nats**, `1,280` shards (`~3.3–4.5h` on 5 GPUs), LIVE now.
-- **`k18_fs_hyb` (`8` primes: `139, 179, 193, 197, 211, 227, 233, 251`):** **`+42.42` nats**, `336` shards (`~50m` on 5 GPUs), queued immediately behind `k18_fs_pp`.
+- **`k18_fs_pp` (`4` gates: `289, 512, 529, 625`):** **`+17.40` nats**, `1,216` shards (`~3.2–4.4h` on 5 GPUs), LIVE now (`512` → `289` → `k18_fs_hyb` → `529` → `625`).
+- **`k18_fs_hyb` (`8` primes: `139, 179, 193, 197, 211, 227, 233, 251`):** **`+42.42` nats**, `336` shards (`~50m` on 5 GPUs), queued immediately after `512` & `289`.
 - **Closed `k = 18` `tree-pure` cherries (`29, 31, 53, 67, 71`):** **`+19.24` nats** (already `100%` DONE in `fleet.db`).
-- **Combined head-start before `k18_fs_main` (`lr-solver`):** `ln(baseLcm 17) = 16.32` + `20.70` (`pp`) + `19.24` (`cherries`) + `42.42` (`hybrid`) = **`98.68` nats already covered**, leaving only **`384.62` nats** for `lr-solver` (`~63` primes `[223..607]`, dropping ALL of `[613..661]` and cutting `k = 18` `lr-solver` from `~21.8h` down to **`~10–13h` on 5 GPUs**!).
+- **Combined head-start before `k18_fs_main` (`lr-solver`):** `ln(baseLcm 17) = 16.32` + `17.40` (`pp`) + `19.24` (`cherries`) + `42.42` (`hybrid`) = **`95.38` nats already covered**, leaving only **`387.92` nats** for `lr-solver` (`~64` primes `[223..613]`, dropping `[617..661]` and cutting `k = 18` `lr-solver` from `~21.8h` down to **`~10–14h` on 5 GPUs**!).
