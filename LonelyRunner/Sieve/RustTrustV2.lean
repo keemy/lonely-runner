@@ -25,10 +25,10 @@ public import LonelyRunner.Sieve.StagedCellsW17Sound17
 Replaces ad-hoc per-`k` Rust solver logs with 4 uniform audited `lr-proof-bundle-v2` logs
 and 4 uniform trust axioms, leaving legacy `RustTrust.lean` / `RustTrustLog.lean` untouched:
 
-1. `rustEmptyLogV2` (`151` entries) / `rustEmptyLogV2_sound` -> `ExtAssembly`
-2. `rustTightLogV2` (`108` entries) / `rustTightLogV2_sound` -> `TightOrbitAssembly`
-3. `rustTightLiftLogV2` (`148` entries) / `rustTightLiftLogV2_sound` -> `CompositeTightBridge` / `ConcreteQCertsK17`
-4. `rustPrimePowEmptyLogV2` (`12` entries) / `rustPrimePowEmptyLogV2_sound` -> `PrimePowerGate` / `PrimePowerGateHigh`
+1. `rustEmptyLogV2` (`158` entries) / `rustEmptyLogV2_sound` -> `ExtAssembly`
+2. `rustTightLogV2` (`107` entries) / `rustTightLogV2_sound` -> `TightOrbitAssembly`
+3. `rustTightLiftLogV2` (`137` entries) / `rustTightLiftLogV2_sound` -> `CompositeTightBridge` / `ConcreteQCertsK17`
+4. `rustPrimePowEmptyLogV2` (`17` entries) / `rustPrimePowEmptyLogV2_sound` -> `PrimePowerGate` / `PrimePowerGateHigh`
 
 Also provides `decide +kernel` `W17QuarticPrimeCert` certificates (`bundleCert_W17_k{12..17}`)
 and pure-kernel `decide` membership / `Q0` / coprimality lemmas connecting the audited
@@ -45,6 +45,9 @@ open scoped BigOperators
 /-- Audited `(n, ell, p)` triples with `EMPTY` verdict (`schema_version = lr-proof-bundle-v2`). -/
 def rustEmptyLogV2 : List (Nat × Nat × Nat) :=
   [
+    (11, 12, 131),
+    (11, 12, 137),
+    (11, 12, 139),
     (11, 12, 149),
     (11, 12, 151),
     (11, 12, 157),
@@ -62,15 +65,12 @@ def rustEmptyLogV2 : List (Nat × Nat × Nat) :=
     (11, 12, 227),
     (11, 12, 233),
     (11, 12, 239),
-    (13, 112, 131),
-    (13, 112, 137),
+    (11, 12, 241),
     (13, 112, 139),
     (13, 112, 149),
     (13, 112, 151),
-    (13, 112, 157),
     (13, 112, 163),
     (13, 112, 167),
-    (13, 112, 173),
     (13, 112, 179),
     (13, 112, 181),
     (13, 112, 191),
@@ -107,16 +107,13 @@ def rustEmptyLogV2 : List (Nat × Nat × Nat) :=
     (13, 112, 373),
     (13, 112, 383),
     (13, 112, 389),
-    (14, 30, 191),
     (14, 30, 193),
-    (14, 30, 197),
-    (14, 30, 199),
-    (14, 30, 211),
     (14, 30, 223),
     (14, 30, 227),
     (14, 30, 229),
     (14, 30, 233),
     (14, 30, 239),
+    (14, 30, 241),
     (14, 30, 251),
     (14, 30, 257),
     (14, 30, 263),
@@ -145,14 +142,20 @@ def rustEmptyLogV2 : List (Nat × Nat × Nat) :=
     (14, 30, 401),
     (14, 30, 409),
     (14, 30, 419),
-    (14, 30, 421),
     (14, 30, 431),
     (14, 30, 433),
     (14, 30, 439),
     (14, 30, 443),
     (14, 30, 449),
-    (14, 30, 457),
-    (14, 30, 461),
+    (14, 30, 463),
+    (15, 16, 197),
+    (15, 16, 199),
+    (15, 16, 211),
+    (15, 16, 223),
+    (15, 16, 227),
+    (15, 16, 229),
+    (15, 16, 233),
+    (15, 16, 239),
     (15, 16, 241),
     (15, 16, 251),
     (15, 16, 257),
@@ -195,33 +198,27 @@ def rustEmptyLogV2 : List (Nat × Nat × Nat) :=
     (15, 16, 479),
     (15, 16, 487),
     (15, 16, 491),
-    (15, 16, 499)
+    (15, 16, 503),
+    (15, 16, 509),
+    (15, 128, 23),
+    (15, 128, 29),
+    (15, 128, 31)
   ]
 
 /-- Audited `(n, ell, p)` triples with `TIGHT` verdict (prime-`k` mod-`p` tight orbit). -/
 def rustTightLogV2 : List (Nat × Nat × Nat) :=
   [
-    (12, 16, 97),
-    (12, 16, 101),
     (12, 16, 103),
-    (12, 16, 107),
     (12, 16, 113),
     (12, 16, 127),
-    (12, 16, 131),
     (12, 16, 137),
     (12, 16, 139),
     (12, 16, 149),
-    (12, 16, 157),
-    (12, 16, 163),
     (12, 16, 167),
-    (12, 16, 173),
     (12, 16, 179),
     (12, 16, 181),
     (12, 16, 191),
     (12, 16, 193),
-    (12, 16, 197),
-    (12, 16, 199),
-    (12, 16, 211),
     (12, 16, 223),
     (12, 16, 227),
     (12, 16, 229),
@@ -238,6 +235,15 @@ def rustTightLogV2 : List (Nat × Nat × Nat) :=
     (12, 16, 283),
     (12, 16, 293),
     (12, 16, 307),
+    (12, 16, 311),
+    (12, 16, 317),
+    (12, 16, 331),
+    (12, 16, 337),
+    (12, 16, 347),
+    (12, 16, 349),
+    (12, 16, 353),
+    (12, 128, 19),
+    (12, 128, 23),
     (16, 16, 31),
     (16, 16, 211),
     (16, 16, 223),
@@ -317,40 +323,24 @@ def rustTightLiftLogV2 : List (Nat × Nat × Nat) :=
     (11, 32, 47),
     (11, 32, 67),
     (11, 32, 71),
-    (11, 32, 79),
     (11, 32, 83),
-    (11, 32, 89),
-    (11, 32, 97),
     (11, 32, 101),
     (11, 32, 103),
     (11, 32, 107),
     (11, 32, 109),
     (11, 32, 113),
     (11, 32, 127),
-    (11, 32, 131),
-    (11, 32, 137),
-    (11, 32, 139),
-    (12, 16, 97),
-    (12, 16, 101),
     (12, 16, 103),
-    (12, 16, 107),
     (12, 16, 113),
     (12, 16, 127),
-    (12, 16, 131),
     (12, 16, 137),
     (12, 16, 139),
     (12, 16, 149),
-    (12, 16, 157),
-    (12, 16, 163),
     (12, 16, 167),
-    (12, 16, 173),
     (12, 16, 179),
     (12, 16, 181),
     (12, 16, 191),
     (12, 16, 193),
-    (12, 16, 197),
-    (12, 16, 199),
-    (12, 16, 211),
     (12, 16, 223),
     (12, 16, 227),
     (12, 16, 229),
@@ -367,30 +357,35 @@ def rustTightLiftLogV2 : List (Nat × Nat × Nat) :=
     (12, 16, 283),
     (12, 16, 293),
     (12, 16, 307),
+    (12, 16, 311),
+    (12, 16, 317),
+    (12, 16, 331),
+    (12, 16, 337),
+    (12, 16, 347),
+    (12, 16, 349),
+    (12, 16, 353),
+    (12, 128, 19),
+    (12, 128, 23),
+    (13, 128, 19),
+    (13, 128, 23),
+    (13, 128, 53),
     (14, 16, 149),
     (14, 16, 157),
     (14, 16, 163),
     (14, 16, 167),
     (14, 16, 173),
     (14, 16, 179),
-    (15, 16, 137),
-    (15, 16, 139),
-    (15, 16, 151),
+    (14, 128, 23),
+    (14, 128, 29),
+    (14, 128, 43),
+    (14, 128, 59),
+    (14, 128, 89),
     (15, 16, 157),
-    (15, 16, 163),
     (15, 16, 167),
     (15, 16, 173),
     (15, 16, 179),
     (15, 16, 181),
     (15, 16, 191),
-    (15, 16, 197),
-    (15, 16, 199),
-    (15, 16, 211),
-    (15, 16, 223),
-    (15, 16, 227),
-    (15, 16, 229),
-    (15, 16, 233),
-    (15, 16, 239),
     (16, 16, 31),
     (16, 16, 211),
     (16, 16, 223),
@@ -467,16 +462,21 @@ def rustTightLiftLogV2 : List (Nat × Nat × Nat) :=
 /-- Audited `(n, ell, q, a)` prime-power gates `q ^ a` with `EMPTY` verdict in `proof_bundles/pp_gates/`. -/
 def rustPrimePowEmptyLogV2 : List (Nat × Nat × Nat × Nat) :=
   [
+    (11, 4, 2, 8),
     (11, 12, 3, 5),
     (11, 12, 11, 2),
     (11, 36, 3, 4),
     (11, 60, 5, 3),
+    (12, 4, 2, 8),
     (12, 4, 13, 2),
     (12, 6, 3, 5),
+    (13, 4, 2, 8),
     (13, 9, 3, 5),
     (13, 112, 13, 2),
+    (14, 4, 2, 8),
     (14, 9, 3, 5),
     (14, 15, 7, 3),
+    (15, 4, 2, 8),
     (15, 80, 5, 3),
     (16, 4, 17, 2)
   ]
@@ -738,19 +738,19 @@ theorem dvd_speedProd_nineteen_of_rustTightV2 {ell p : ℕ}
 
 /-! ## §4  Audited `W17QuarticPrimeCert` Certificates & Log-Membership Lemmas -/
 
-/-! ### `k = 12` (`n = 11`, `ell = 0`, `TIGHT`) -/
+/-! ### `k = 12` (`n = 11`, `ell = 0`, `TIGHT` + pp_gates k12_pp121 (11^2=121), k12_pp243 (3^5=243), k12_pp256 (2^8=256)) -/
 
-/-- Audited `W17QuarticPrimeCert` for `k = 12`: `32/33` primes from `proof_bundles/k12`
-(dropping unneeded top primes `[239]`, `D = 27720`, `B_cert = 4157 / 25`). -/
+/-- Audited `W17QuarticPrimeCert` for `k = 12`: `31/31` primes from `proof_bundles/k12`
+(dropping unneeded top primes `[none]`, `D = 263450880`, `B_cert = 848 / 5`). -/
 def bundleCert_W17_k12 : QuarticColoopBridge.W17QuarticPrimeCert where
-  D := 27720
-  B_cert := (4157 : ℚ) / 25
-  primes := [47, 67, 71, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 233]
-  m_c := 167
+  D := 263450880
+  B_cert := (848 : ℚ) / 5
+  primes := [47, 67, 71, 83, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 233, 239, 241]
+  m_c := 170
   k_c := 1
-  c_c := 72
-  d_c := 100
-  modulus := 2953742211803738254271203295810054992731325446070988719801062073853486520
+  c_c := 0
+  d_c := 1
+  modulus := 2370855736288079405787063674112572671439231067944728315984132629460538914560
 
 theorem bundleCert_W17_k12_check : bundleCert_W17_k12.check = true := by
   decide +kernel
@@ -761,19 +761,31 @@ theorem bundleCert_W17_k12_B_le : StagedCellsW17Sound12.B_target_W17Sound_11 ≤
 theorem bundleCert_W17_k12_mem_mixed : ∀ p ∈ bundleCert_W17_k12.primes, (∃ ell ∈ ([12, 32] : List ℕ), (11, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([12, 32] : List ℕ), (11, ell, p) ∈ rustTightLiftLogV2 ∧ 505 ≤ ell * p) := by
   decide
 
-/-! ### `k = 13` (`n = 12`, `ell = 16`, `TIGHT`) -/
+theorem bundleCert_W17_k12_pp121_mem : (11, 12, 11, 2) ∈ rustPrimePowEmptyLogV2 := by
+  decide
 
-/-- Audited `W17QuarticPrimeCert` for `k = 13`: `37/37` primes from `proof_bundles/k13`
-(dropping unneeded top primes `[none]`, `D = 360360`, `B_cert = 10271 / 50`). -/
+theorem bundleCert_W17_k12_pp243_mem : (11, 12, 3, 5) ∈ rustPrimePowEmptyLogV2 := by
+  decide
+
+theorem bundleCert_W17_k12_pp256_mem : (11, 4, 2, 8) ∈ rustPrimePowEmptyLogV2 := by
+  decide
+
+theorem bundleCert_W17_k12_D_lcm : Nat.lcm (11 ^ 2) (Nat.lcm (3 ^ 5) (Nat.lcm (2 ^ 8) (baseLcm 11))) = bundleCert_W17_k12.D := by
+  rw [highBaseLcm_11]; decide
+
+/-! ### `k = 13` (`n = 12`, `ell = 0`, `TIGHT` + pp_gates k13_pp169 (13^2=169), k13_pp243 (3^5=243), k13_pp256 (2^8=256)) -/
+
+/-- Audited `W17QuarticPrimeCert` for `k = 13`: `36/36` primes from `proof_bundles/k13`
+(dropping unneeded top primes `[none]`, `D = 4047563520`, `B_cert = 2077 / 10`). -/
 def bundleCert_W17_k13 : QuarticColoopBridge.W17QuarticPrimeCert where
-  D := 360360
-  B_cert := (10271 : ℚ) / 50
-  primes := [97, 101, 103, 107, 113, 127, 131, 137, 139, 149, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307]
-  m_c := 206
+  D := 4047563520
+  B_cert := (2077 : ℚ) / 10
+  primes := [19, 23, 103, 113, 127, 137, 139, 149, 167, 179, 181, 191, 193, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 317, 331, 337, 347, 349, 353]
+  m_c := 208
   k_c := 1
   c_c := 0
   d_c := 1
-  modulus := 577962162427112367980333859651309476887049046339304828161039996985036348344000892231851480
+  modulus := 265192839149698696067243858326531812706314768014468268683787355830303200298502927827426750720
 
 theorem bundleCert_W17_k13_check : bundleCert_W17_k13.check = true := by
   decide +kernel
@@ -781,31 +793,34 @@ theorem bundleCert_W17_k13_check : bundleCert_W17_k13.check = true := by
 theorem bundleCert_W17_k13_B_le : StagedCellsW17Sound13.B_target_W17Sound_12 ≤ bundleCert_W17_k13.B_cert := by
   decide +kernel
 
-theorem bundleCert_W17_k13_mem_tightLiftLog : ∀ p ∈ bundleCert_W17_k13.primes, (12, 16, p) ∈ rustTightLiftLogV2 := by
+theorem bundleCert_W17_k13_mem_mixed : ∀ p ∈ bundleCert_W17_k13.primes, (∃ ell ∈ ([16, 128] : List ℕ), (12, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([16, 128] : List ℕ), (12, ell, p) ∈ rustTightLiftLogV2 ∧ 144 ≤ ell * p) := by
   decide
 
-theorem bundleCert_W17_k13_Q0_ok : ∀ p ∈ bundleCert_W17_k13.primes, 144 ≤ 16 * p := by
+theorem bundleCert_W17_k13_pp169_mem : (12, 4, 13, 2) ∈ rustPrimePowEmptyLogV2 := by
   decide
 
-theorem bundleCert_W17_k13_mem_tightLog : ∀ p ∈ bundleCert_W17_k13.primes, (12, 16, p) ∈ rustTightLogV2 := by
+theorem bundleCert_W17_k13_pp243_mem : (12, 6, 3, 5) ∈ rustPrimePowEmptyLogV2 := by
   decide
 
-theorem bundleCert_W17_k13_coprime_ell : Nat.Coprime 16 13 := by
+theorem bundleCert_W17_k13_pp256_mem : (12, 4, 2, 8) ∈ rustPrimePowEmptyLogV2 := by
   decide
 
-/-! ### `k = 14` (`n = 13`, `ell = 112`, `EMPTY`) -/
+theorem bundleCert_W17_k13_D_lcm : Nat.lcm (13 ^ 2) (Nat.lcm (3 ^ 5) (Nat.lcm (2 ^ 8) (baseLcm 12))) = bundleCert_W17_k13.D := by
+  rw [highBaseLcm_12]; decide
 
-/-- Audited `W17QuarticPrimeCert` for `k = 14`: `44/45` primes from `proof_bundles/k14`
-(dropping unneeded top primes `[389]`, `D = 360360`, `B_cert = 12581 / 50`). -/
+/-! ### `k = 14` (`n = 13`, `ell = 0`, `TIGHT` + pp_gates k14_pp256 (2^8=256)) -/
+
+/-- Audited `W17QuarticPrimeCert` for `k = 14`: `44/44` primes from `proof_bundles/k14`
+(dropping unneeded top primes `[none]`, `D = 11531520`, `B_cert = 12581 / 50`). -/
 def bundleCert_W17_k14 : QuarticColoopBridge.W17QuarticPrimeCert where
-  D := 360360
+  D := 11531520
   B_cert := (12581 : ℚ) / 50
-  primes := [131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 383]
+  primes := [19, 23, 53, 139, 149, 151, 163, 167, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 383, 389]
   m_c := 252
   k_c := 1
   c_c := 0
   d_c := 1
-  modulus := 155991052698755865013002287413849239806244968122967094906593518316019853567940943237689859980213648096145530040
+  modulus := 92261169787676806054780017071700255445068655395726908028286053184148294613594585811990055299372846718139951360
 
 theorem bundleCert_W17_k14_check : bundleCert_W17_k14.check = true := by
   decide +kernel
@@ -813,22 +828,28 @@ theorem bundleCert_W17_k14_check : bundleCert_W17_k14.check = true := by
 theorem bundleCert_W17_k14_B_le : StagedCellsW17Sound14.B_target_W17Sound_13 ≤ bundleCert_W17_k14.B_cert := by
   decide +kernel
 
-theorem bundleCert_W17_k14_mem_log : ∀ p ∈ bundleCert_W17_k14.primes, (13, 112, p) ∈ rustEmptyLogV2 := by
+theorem bundleCert_W17_k14_mem_mixed : ∀ p ∈ bundleCert_W17_k14.primes, (∃ ell ∈ ([112, 128] : List ℕ), (13, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([112, 128] : List ℕ), (13, ell, p) ∈ rustTightLiftLogV2 ∧ 771 ≤ ell * p) := by
   decide
 
-/-! ### `k = 15` (`n = 14`, `ell = 0`, `TIGHT`) -/
+theorem bundleCert_W17_k14_pp256_mem : (13, 4, 2, 8) ∈ rustPrimePowEmptyLogV2 := by
+  decide
 
-/-- Audited `W17QuarticPrimeCert` for `k = 15`: `51/52` primes from `proof_bundles/k15`
-(dropping unneeded top primes `[461]`, `D = 360360`, `B_cert = 7542 / 25`). -/
+theorem bundleCert_W17_k14_D_lcm : Nat.lcm (2 ^ 8) (baseLcm 13) = bundleCert_W17_k14.D := by
+  rw [highBaseLcm_13]; decide
+
+/-! ### `k = 15` (`n = 14`, `ell = 0`, `TIGHT` + pp_gates k15_pp256 (2^8=256), k15_pp343 (7^3=343)) -/
+
+/-- Audited `W17QuarticPrimeCert` for `k = 15`: `52/52` primes from `proof_bundles/k15`
+(dropping unneeded top primes `[none]`, `D = 565044480`, `B_cert = 7542 / 25`). -/
 def bundleCert_W17_k15 : QuarticColoopBridge.W17QuarticPrimeCert where
-  D := 360360
+  D := 565044480
   B_cert := (7542 : ℚ) / 25
-  primes := [149, 157, 163, 167, 173, 179, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457]
+  primes := [23, 29, 43, 59, 89, 149, 157, 163, 167, 173, 179, 193, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 431, 433, 439, 443, 449, 463]
   m_c := 302
   k_c := 1
-  c_c := 32
-  d_c := 100
-  modulus := 119718021969419355309794878661789738675729410521856363004865411249651218772482090600791349633300748736942389717815995052615266405080
+  c_c := 0
+  d_c := 1
+  modulus := 10377829023370805171959092734973710772536678956628573370592752314520464037393741735517269861922902833597384578293338418288212518360320
 
 theorem bundleCert_W17_k15_check : bundleCert_W17_k15.check = true := by
   decide +kernel
@@ -836,22 +857,31 @@ theorem bundleCert_W17_k15_check : bundleCert_W17_k15.check = true := by
 theorem bundleCert_W17_k15_B_le : StagedCellsW17Sound15.B_target_W17Sound_14 ≤ bundleCert_W17_k15.B_cert := by
   decide +kernel
 
-theorem bundleCert_W17_k15_mem_mixed : ∀ p ∈ bundleCert_W17_k15.primes, (∃ ell ∈ ([16, 30] : List ℕ), (14, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([16, 30] : List ℕ), (14, ell, p) ∈ rustTightLiftLogV2 ∧ 901 ≤ ell * p) := by
+theorem bundleCert_W17_k15_mem_mixed : ∀ p ∈ bundleCert_W17_k15.primes, (∃ ell ∈ ([16, 30, 128] : List ℕ), (14, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([16, 30, 128] : List ℕ), (14, ell, p) ∈ rustTightLiftLogV2 ∧ 901 ≤ ell * p) := by
   decide
 
-/-! ### `k = 16` (`n = 15`, `ell = 16`, `TIGHT`) -/
+theorem bundleCert_W17_k15_pp256_mem : (14, 4, 2, 8) ∈ rustPrimePowEmptyLogV2 := by
+  decide
+
+theorem bundleCert_W17_k15_pp343_mem : (14, 15, 7, 3) ∈ rustPrimePowEmptyLogV2 := by
+  decide
+
+theorem bundleCert_W17_k15_D_lcm : Nat.lcm (2 ^ 8) (Nat.lcm (7 ^ 3) (baseLcm 14)) = bundleCert_W17_k15.D := by
+  rw [highBaseLcm_14]; decide
+
+/-! ### `k = 16` (`n = 15`, `ell = 0`, `TIGHT` + pp_gates k16_pp256 (2^8=256)) -/
 
 /-- Audited `W17QuarticPrimeCert` for `k = 16`: `61/61` primes from `proof_bundles/k16`
-(dropping unneeded top primes `[none]`, `D = 720720`, `B_cert = 3568299 / 10000`). -/
+(dropping unneeded top primes `[none]`, `D = 11531520`, `B_cert = 3568299 / 10000`). -/
 def bundleCert_W17_k16 : QuarticColoopBridge.W17QuarticPrimeCert where
-  D := 720720
+  D := 11531520
   B_cert := (3568299 : ℚ) / 10000
-  primes := [137, 139, 151, 157, 163, 167, 173, 179, 181, 191, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499]
+  primes := [23, 29, 31, 157, 167, 173, 179, 181, 191, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 503, 509]
   m_c := 357
   k_c := 1
   c_c := 0
   d_c := 1
-  modulus := 5949756503270711577352404709219155269455793470951862172289795429682619238099822277588586193356291333231559238648247501941672032481514951584576230938100544880
+  modulus := 2154725768493279696072212453696621462760456424921720596313566154484688251521086835918307185740467082867129344093751254022309673137181130644978922751786251520
 
 theorem bundleCert_W17_k16_check : bundleCert_W17_k16.check = true := by
   decide +kernel
@@ -859,8 +889,14 @@ theorem bundleCert_W17_k16_check : bundleCert_W17_k16.check = true := by
 theorem bundleCert_W17_k16_B_le : StagedCellsW17Sound16.B_target_15 ≤ bundleCert_W17_k16.B_cert := by
   decide +kernel
 
-theorem bundleCert_W17_k16_mem_mixed : ∀ p ∈ bundleCert_W17_k16.primes, (∃ ell ∈ ([16] : List ℕ), (15, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([16] : List ℕ), (15, ell, p) ∈ rustTightLiftLogV2 ∧ 881 ≤ ell * p) := by
+theorem bundleCert_W17_k16_mem_mixed : ∀ p ∈ bundleCert_W17_k16.primes, (∃ ell ∈ ([16, 128] : List ℕ), (15, ell, p) ∈ rustEmptyLogV2) ∨ (∃ ell ∈ ([16, 128] : List ℕ), (15, ell, p) ∈ rustTightLiftLogV2 ∧ 881 ≤ ell * p) := by
   decide
+
+theorem bundleCert_W17_k16_pp256_mem : (15, 4, 2, 8) ∈ rustPrimePowEmptyLogV2 := by
+  decide
+
+theorem bundleCert_W17_k16_D_lcm : Nat.lcm (2 ^ 8) (baseLcm 15) = bundleCert_W17_k16.D := by
+  rw [highBaseLcm_15]; decide
 
 /-! ### `k = 17` (`n = 16`, `ell = 16`, `TIGHT` + pp_gates k17_289 (17^2=289)) -/
 

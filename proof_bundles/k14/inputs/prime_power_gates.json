@@ -30,12 +30,14 @@
     ]
   ],
   "base_lcm_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13",
-  "prime_power_gates": [],
-  "effective_base_d": 360360,
+  "prime_power_gates": [
+    256
+  ],
+  "effective_base_d": 11531520,
   "effective_base_d_factored": [
     [
       2,
-      3
+      8
     ],
     [
       3,
@@ -58,8 +60,10 @@
       1
     ]
   ],
-  "effective_base_d_factored_str": "2^3 * 3^2 * 5 * 7 * 11 * 13",
-  "pp_gate_lean_file": null,
-  "pp_gate_lean_sha256": null,
-  "pp_gate_lean_theorem": "LonelyRunner.lonelyRunnerConjecture_14_W17"
+  "effective_base_d_factored_str": "2^8 * 3^2 * 5 * 7 * 11 * 13",
+  "pp_gate_lean_file": "LonelyRunner/Sieve/PrimePowerGate.lean",
+  "pp_gate_lean_sha256": "e170251dd5d0204409d455881ee6cb124fe17831833d7ee445ae71ef63e08e7e",
+  "pp_gate_lean_theorem": "LonelyRunner.lonelyRunnerConjecture_14_W17",
+  "extra_factor": 32,
+  "log_gain_nats": 3.465736
 }

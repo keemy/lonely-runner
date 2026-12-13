@@ -13,8 +13,8 @@ Zero `hcell`, zero `hcone`: wires
 - `StagedCellsW17Sound15.lonelyRunnerPosInt_W17Sound_14` (pure-kernel `HKZ-3`, sound coloop-bounded
   `R++` with `s = 0` always checked, `r_hi = 9`, `B_target = 301.68 ≤ 301.70`, Track `G` via
   `SpecConeSound.scCapCone14Full_sound` + `GenumCapsDeg2Low.genumCaps14_deg2`),
-- `RustTrustV2.bundleCert_W17_k15` (`51` audited mixed `TIGHT`/`EMPTY` primes `[149..457]` from
-  `proof_bundles/k15`, `ell ∈ {16, 30}`, `D = 360360`, `B_cert = 301.68`), and
+- `RustTrustV2.bundleCert_W17_k15` (`52` audited mixed `TIGHT`/`EMPTY` primes `[23..463]` +
+  `pp_gates [256, 343]` from `proof_bundles/k15`, `D = 565044480`, `B_cert = 301.68`), and
 - `FourteenRunnersW17` (`k ≤ 14`).
 -/
 
@@ -48,8 +48,17 @@ theorem lonelyRunnerPosInt_14_W17_of_prev
   refine StagedCellsW17Sound15.lonelyRunnerPosInt_W17Sound_14 hprev hgen14
     bundleCert_W17_k15 bundleCert_W17_k15_check rfl bundleCert_W17_k15_B_pdd_le ?_ ?_
   · intro v hv _
-    rw [show bundleCert_W17_k15.D = baseLcm 14 from highBaseLcm_14.symm]
-    exact WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
+    have hinj := injective_of_counterexample_of_prev_W17 hprev hv
+    have hbase : baseLcm 14 ∣ speedProd v :=
+      WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
+    have h256 : 2 ^ 8 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k15_pp256_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    have h343 : 7 ^ 3 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k15_pp343_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    rw [← bundleCert_W17_k15_D_lcm]
+    exact Nat.lcm_dvd h256 (Nat.lcm_dvd h343 hbase)
   · intro v hv _ q hq
     have hmem : q ∈ bundleCert_W17_k15.primes := List.mem_toFinset.mp hq
     have hq_prime : Nat.Prime q := (hpc.2.1 q hq).1

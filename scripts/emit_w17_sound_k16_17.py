@@ -64,7 +64,7 @@ EXPECTED_DEG2_COUNTS: Dict[int, int] = {
 #   k = 16 (n = 15): 59/62 primes [191..547], D = 720720, ln = 358.1367 (drops [557, 569, 571])
 #   k = 17 (n = 16): 68/71 primes [31, 211..641], D = 208288080, ln = 422.7043 (drops [643, 659, 661])
 AUDITED_PREFIX_COUNT_BY_N: Dict[int, int] = {
-    15: 59,
+    15: 61,
     16: 68,
 }
 

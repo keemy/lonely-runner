@@ -13,8 +13,8 @@ Zero `hcell`, zero `hcone`, zero `HasRelationCellCaps`: wires
 - `StagedCellsW17Sound12.lonelyRunnerPosInt_W17Sound_11` (pure-kernel `HKZ-3`, sound coloop-bounded
   `R++` with `s = 0` always checked, `r_hi = 8`, `B_target = 166.28 ≤ 166.30`, Track `P` via
   pure-kernel `SpecConeSound.hadamardCap11_sound` + `RelationCapsSpecCone`),
-- `RustTrustV2.bundleCert_W17_k12` (`32` audited mixed `TIGHT`/`EMPTY` primes `[47..233]` from
-  `proof_bundles/k12`, `ell ∈ {12, 32}`, `D = 27720`, `B_cert = 166.28`), and
+- `RustTrustV2.bundleCert_W17_k12` (`31` audited mixed `TIGHT`/`EMPTY` primes `[47..241]` +
+  `pp_gates [121, 243, 256]` from `proof_bundles/k12`, `D = 263450880`, `B_cert = 169.60`), and
 - `ElevenRunners` (`k ≤ 11`).
 -/
 
@@ -82,8 +82,20 @@ theorem lonelyRunnerPosInt_11_W17_of_prev
   refine StagedCellsW17Sound12.lonelyRunnerPosInt_W17Sound_11 hprev
     bundleCert_W17_k12 bundleCert_W17_k12_check rfl bundleCert_W17_k12_B_pdd_le ?_ ?_
   · intro v hv _
-    rw [show bundleCert_W17_k12.D = baseLcm 11 from highBaseLcm_11.symm]
-    exact WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
+    have hinj := injective_of_counterexample_of_prev_W17 hprev hv
+    have hbase : baseLcm 11 ∣ speedProd v :=
+      WeightedRounding.baseLcm_dvd_speedProd_of_isCounterexample hv
+    have h121 : 11 ^ 2 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k12_pp121_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    have h243 : 3 ^ 5 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k12_pp243_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    have h256 : 2 ^ 8 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k12_pp256_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    rw [← bundleCert_W17_k12_D_lcm]
+    exact Nat.lcm_dvd h121 (Nat.lcm_dvd h243 (Nat.lcm_dvd h256 hbase))
   · intro v hv _ q hq
     have hmem : q ∈ bundleCert_W17_k12.primes := List.mem_toFinset.mp hq
     have hq_prime : Nat.Prime q := (hpc.2.1 q hq).1

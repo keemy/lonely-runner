@@ -10,7 +10,7 @@
     "LonelyRunner.FifteenRunnersW17",
     "LonelyRunner.StandardW17"
   ],
-  "lean_files_count": 229,
+  "lean_files_count": 223,
   "axiom_footprint": [
     "propext",
     "Classical.choice",
@@ -238,8 +238,8 @@
     {
       "module": "LonelyRunner.FifteenRunnersW17",
       "path": "LonelyRunner/FifteenRunnersW17.lean",
-      "bytes": 4671,
-      "sha256": "721306c08d0af9f427ba805e1e4f94eca2bc5a81a4513b2e940b49580cbd934d"
+      "bytes": 5388,
+      "sha256": "cffa1077db074fda1a5f7596fce58e5ed17d1adde1e82658fcda842ce44942a2"
     },
     {
       "module": "LonelyRunner.FourteenRunnersW17",
@@ -1060,8 +1060,8 @@
     {
       "module": "LonelyRunner.Sieve.RustTrustV2",
       "path": "LonelyRunner/Sieve/RustTrustV2.lean",
-      "bytes": 32145,
-      "sha256": "320353cfa475e33e39d27d1d9d9f7e262d097f0ee7e1c00838d715c972a3f718"
+      "bytes": 32240,
+      "sha256": "bf57e49ad09778f7bdfe60e6dc41fdd4f5a1067fd26a1d4042cbc1205a588df6"
     },
     {
       "module": "LonelyRunner.Sieve.SchurShapeW",
@@ -1082,70 +1082,34 @@
       "sha256": "d52acdf1c0beacfbd619c36c6a3fcc2e22fc4fa53378beabfeec698a194ebb86"
     },
     {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic12",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic12.lean",
-      "bytes": 169827,
-      "sha256": "155b74b95111a02b5a2b01b6fb9f6048c586340dbd7ce1dd83ff93498711c02a"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic13",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic13.lean",
-      "bytes": 626827,
-      "sha256": "04cdc019830fe3a709143f97aaa69feacbfc142c7fa2d53f113ac81ca0a75c95"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic14",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic14.lean",
-      "bytes": 427337,
-      "sha256": "bc18e2e3f46c005b700641adecac165f1d1674b87251aeb4483b2f03cc8e77ef"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic15",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic15.lean",
-      "bytes": 489086,
-      "sha256": "db338a33335dfa90e1a255d34494a38f7badfc820b607c4e2c7ad9170c9a8ef7"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic16",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic16.lean",
-      "bytes": 1138874,
-      "sha256": "2662836c48059534d536465260120e56d8e30519ac283faba66fd296311c089b"
-    },
-    {
-      "module": "LonelyRunner.Sieve.StagedCellsW17Quartic17",
-      "path": "LonelyRunner/Sieve/StagedCellsW17Quartic17.lean",
-      "bytes": 1509815,
-      "sha256": "e7376be2b719ffdd66f0f8996782f7002ff5ebc94f40e2bda7820b798f67e622"
-    },
-    {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound12",
       "path": "LonelyRunner/Sieve/StagedCellsW17Sound12.lean",
-      "bytes": 11902631,
-      "sha256": "e563b4af2a4dea4e977d72f4db6980344b6671bc767a818e5c2e88cda65ff495"
+      "bytes": 6533962,
+      "sha256": "7d6e4b16c5190c1b8dfd812f2e3da14dfbedce5df0b0765dde154d52543bc7a9"
     },
     {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound13",
       "path": "LonelyRunner/Sieve/StagedCellsW17Sound13.lean",
-      "bytes": 4028054,
-      "sha256": "d03661589862500375c3ff361aa079ada799da18319ec43312c68f15c2088ab4"
+      "bytes": 7510291,
+      "sha256": "2b96bdfbd24c1673e58dfe33816bfaab8bc2fde80fe0a8099e11955fbcb17d78"
     },
     {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound14",
       "path": "LonelyRunner/Sieve/StagedCellsW17Sound14.lean",
-      "bytes": 6981676,
-      "sha256": "9e23b6d1aa40f44bfd6896b6955e37aaafe529e8bb8110f125666b719a216f7c"
+      "bytes": 7699767,
+      "sha256": "d4e8f8106372d9b486a67ec9096f15b462e5cb7299d427915c6c01cff7fa15a3"
     },
     {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound15",
       "path": "LonelyRunner/Sieve/StagedCellsW17Sound15.lean",
-      "bytes": 6898012,
-      "sha256": "560086417479f45181c97bd7f06b697e4c06e6011afa30557dd7241ee9b96fbb"
+      "bytes": 10051362,
+      "sha256": "a755a982cbe5bbd14720ece5e24ab271aa10b5c29bdc3e786aa0bdf840aee731"
     },
     {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound16",
       "path": "LonelyRunner/Sieve/StagedCellsW17Sound16.lean",
-      "bytes": 18667150,
-      "sha256": "c31a729cd51d54a8d64bfcbace85729467d944cd94ab51423914e9087ea041e6"
+      "bytes": 19392577,
+      "sha256": "908ac7a6f236d6ddbca088ecd05a970e77de255f4f5a72154c62ee2c488dbfcc"
     },
     {
       "module": "LonelyRunner.Sieve.StagedCellsW17Sound17",
@@ -1228,8 +1192,8 @@
     {
       "module": "LonelyRunner.SixteenRunnersW17",
       "path": "LonelyRunner/SixteenRunnersW17.lean",
-      "bytes": 5575,
-      "sha256": "604d1f182d6934594d3c26377f044c5e18bd6428a88f4425a22eceef82faf82f"
+      "bytes": 15696,
+      "sha256": "478144ccb7b404cb94690f7ce07129e046a85201203e72cada4cdb9362913a4e"
     },
     {
       "module": "LonelyRunner.SmallCases",
@@ -1390,14 +1354,14 @@
     {
       "module": "LonelyRunner.ThirteenRunnersW17",
       "path": "LonelyRunner/ThirteenRunnersW17.lean",
-      "bytes": 4203,
-      "sha256": "3dbc05111be92745c429551336f3d0914fc5644f1c1cdfe87553c00ebee05927"
+      "bytes": 4241,
+      "sha256": "75ffdaf098bf2b34e04b62af17e1ca1319c1d475d488713d9207b4e2c2afe304"
     },
     {
       "module": "LonelyRunner.TwelveRunnersW17",
       "path": "LonelyRunner/TwelveRunnersW17.lean",
-      "bytes": 5324,
-      "sha256": "12288aea474e465967659e0f66078e6831bf225403ee22e04c4598794a902df1"
+      "bytes": 6039,
+      "sha256": "1e5ec1dc3816d13e08f57d27b6b06f55fc8b0b201a604a48cba2f72e231fbb27"
     }
   ]
 }

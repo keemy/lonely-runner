@@ -4,11 +4,11 @@
   "n": 13,
   "track": "G",
   "divisor_key": "baseLcm",
-  "effective_base_d": 360360,
+  "effective_base_d": 11531520,
   "bound_log_b": 251.62,
   "lean_module": "LonelyRunner.Sieve.StagedCellsW17Sound14",
   "lean_certs_file": "LonelyRunner/Sieve/StagedCellsW17Sound14.lean",
-  "lean_certs_sha256": "9e23b6d1aa40f44bfd6896b6955e37aaafe529e8bb8110f125666b719a216f7c",
+  "lean_certs_sha256": "d4e8f8106372d9b486a67ec9096f15b462e5cb7299d427915c6c01cff7fa15a3",
   "mode": "pure_kernel_w17sound_quartic",
   "B_target": 251.62
 }

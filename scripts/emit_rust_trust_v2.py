@@ -175,6 +175,7 @@ def load_prime_bundles(bundles_root: Path) -> List[dict]:
                 "base_lcm": int(manifest["base_lcm"]),
                 "effective_base_d": int(manifest["effective_base_d"]),
                 "prime_power_gates": [int(x) for x in manifest.get("prime_power_gates", [])],
+                "in_bundle_pp_rows": in_bundle_pp_rows,
                 "tight_lift_info": manifest.get("tight_lift_info", {}),
                 "rows": rows,
                 "bundle_id": manifest.get("bundle_id", bdir.name),
@@ -378,7 +379,18 @@ def emit_lean(
     if q0_gaps:
         raise ValueError("Q0 gap(s) detected in TIGHT bundles: " + "; ".join(q0_gaps))
 
-    for e in pp_entries:
+    # Merge in-bundle pp_gates into pp_entries (preserving standalone proof_bundles/pp_gates/ entries)
+    merged_pp_entries: List[dict] = list(pp_entries)
+    seen_pp = set((e["k"], e["qa"], e["ell"]) for e in merged_pp_entries)
+    for b in bundles:
+        for e in b.get("in_bundle_pp_rows", []):
+            key = (e["k"], e["qa"], e["ell"])
+            if key not in seen_pp:
+                seen_pp.add(key)
+                merged_pp_entries.append(e)
+    merged_pp_entries.sort(key=lambda e: (e["n"], e["q"], e["a"], e["ell"]))
+
+    for e in merged_pp_entries:
         pp_log.append((e["n"], e["ell"], e["q"], e["a"]))
 
     # Deduplicate while preserving sorted order
@@ -405,13 +417,16 @@ def emit_lean(
         verdict_set = sorted(set(r["verdict"] for r in sel_rows))
         is_mixed_cert = (len(ell_set) > 1) or (len(verdict_set) > 1)
         ell = ell_set[0] if len(ell_set) == 1 else 0
-        # Find pp_gate entry if bundle uses prime_power_gates
+        # Find pp_gate entry if bundle uses prime_power_gates (prefer in-bundle entry first)
         pp_used: List[dict] = []
+        in_b_pp = b.get("in_bundle_pp_rows", [])
         for qa in b["prime_power_gates"]:
-            matches = [e for e in pp_entries if e["k"] == k and e["qa"] == qa]
+            matches = [e for e in in_b_pp if e["k"] == k and e["qa"] == qa]
+            if not matches:
+                matches = [e for e in merged_pp_entries if e["k"] == k and e["qa"] == qa]
             if not matches:
                 raise ValueError(
-                    "k=%d requires pp_gate %d, not found in proof_bundles/pp_gates/"
+                    "k=%d requires pp_gate %d, not found in bundle or proof_bundles/pp_gates/"
                     % (k, qa)
                 )
             pp_used.append(matches[0])
@@ -788,9 +803,13 @@ def emit_lean(
             )
             lines.append("  decide")
             lines.append("")
+        if ci["pp_used"]:
+            lcm_expr = "baseLcm %d" % n
+            for e in reversed(ci["pp_used"]):
+                lcm_expr = "Nat.lcm (%d ^ %d) (%s)" % (e["q"], e["a"], lcm_expr)
             lines.append(
-                "theorem bundleCert_W17_k%d_D_lcm : Nat.lcm (%d ^ %d) (baseLcm %d) = bundleCert_W17_k%d.D := by"
-                % (k, e["q"], e["a"], n, k)
+                "theorem bundleCert_W17_k%d_D_lcm : %s = bundleCert_W17_k%d.D := by"
+                % (k, lcm_expr, k)
             )
             lines.append("  rw [highBaseLcm_%d]; decide" % n)
             lines.append("")

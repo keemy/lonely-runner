@@ -19,10 +19,10 @@ with **ZERO `hcell`** and **ZERO `hcone`**:
   Stage-0 `(20/27) * flagFdelta`, Tier-B `r = 4` dropped, `rhoT3w + PddLadder`,
   `SpecConeSound.scCapConeV3_15Full_sound` ∧ `GenumCapsDeg2Low.genumCaps15_deg2`),
   strictly `[propext, Classical.choice, Quot.sound]`.
-* **Audited Prime Certificate (`RustTrustV2.bundleCert_W17_k16`):**
-  `61` audited mixed `TIGHT`/`EMPTY` primes `[137..499]` from `proof_bundles/k16` (`D = baseLcm 15 = 720720`,
-  `ell = 16`, `lr_hybrid` + `lr-solver`, `B_cert = 356.8299 < ln(D · ∏ Q) ≈ 360.9866`,
-  `NQ_15 ≤ bundleCert_W17_k16.primes.prod`, `NO GAP`).
+* **Audited Prime + Prime-Power Certificate (`RustTrustV2.bundleCert_W17_k16`):**
+  `61` audited mixed `TIGHT`/`EMPTY` primes `[23..509]` + `pp_gate 256` (`2^8`) from
+  `proof_bundles/k16` (`D = Nat.lcm (2 ^ 8) (baseLcm 15) = 11531520`, `tree-pure` + `lr_hybrid` +
+  `lr-solver`, `B_cert = 356.8299 < ln(D · ∏ Q) ≈ 359.9709`, `NO GAP`).
 * **Trust Boundary:**
   - `lonelyRunnerPosInt_15_W17_of_prev` and `lonelyRunnerConjecture_16_W17_of_prev` take ONLY
     `hprev : ∀ m < 15, LonelyRunnerPosInt m (1 / (m + 1))` and
@@ -247,9 +247,13 @@ theorem lonelyRunnerPosInt_15_W17_of_prev
     bundleCert_W17_k16 facs_15 bundleCert_W17_k16_check facs_15_ok bundleCert_W17_k16_B_le
     (globalIgnitionLadderValid_mono_NQ bundleCert_W17_k16_NQ_le rounds_15_valid) ?_ ?_
   · intro v hv _
-    change (720720 : ℕ) ∣ speedProd v
-    rw [← highBaseLcm_15]
-    exact baseLcm_dvd_speedProd_of_not_hasLR hv.2
+    have hinj : Function.Injective v := injective_of_counterexample_of_prev hprev hv
+    have hbase : baseLcm 15 ∣ speedProd v := baseLcm_dvd_speedProd_of_not_hasLR hv.2
+    have h256 : 2 ^ 8 ∣ speedProd v :=
+      dvd_speedProd_of_rustPrimePowEmptyV2 bundleCert_W17_k16_pp256_mem
+        (by omega) (by omega) (by omega) hprev hinj hv.1 hv.2
+    rw [← bundleCert_W17_k16_D_lcm]
+    exact Nat.lcm_dvd h256 hbase
   · intro v hv _ q hq
     have hinj : Function.Injective v := injective_of_counterexample_of_prev hprev hv
     have hq_mem : q ∈ bundleCert_W17_k16.primes := List.mem_toFinset.mp hq

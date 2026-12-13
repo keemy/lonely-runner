@@ -1,18 +1,18 @@
-# Lonely Runner Proof Bundle — `k12_w17sound_hybrid_track_p` (`k = 12`, `n = 11`)
+# Lonely Runner Proof Bundle — `k12_w17sound_fullstack_track_p` (`k = 12`, `n = 11`)
 
 Self-contained, tamper-evident Zenodo-style certificate package (`lr-proof-bundle-v2`) for `LonelyRunnerConjecture 12`.
 See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 
 ## Summary
 - **Audit verdict:** `NO GAP`
-- **Lean theorem / module:** `LonelyRunner.lonelyRunnerConjecture_12_W17` (`LonelyRunner.Sieve.StagedCellsW17Sound12`, `229` Lean files, `leanprover/lean4:v4.37.0-rc1`)
-- **Geometry track & bound:** Track `P`, `log B = 166.28`
-- **Divisor product:** `D = 2^3 * 3^2 * 5 * 7 * 11 * prod(33 primes)`, `ln D = 172.345663` (margin `+6.065663` nats; 90-digit values in `manifest.json`)
-- **Lift chain & expectation:** `[2]` (`ell = 2`), `expect = TIGHT`
-- **Shards completed:** `33` across `33` primes (`primes.tsv`, `shards.jsonl`)
-- **Total L1 covers:** `2,660,749` | **Additive 128-bit `total_l1_hash`:** `59e756917b34dd94b0599f1c3d7410c1`
+- **Lean theorem / module:** `LonelyRunner.lonelyRunnerConjecture_12_W17` (`LonelyRunner.Sieve.StagedCellsW17Sound12`, `223` Lean files, `leanprover/lean4:v4.37.0-rc1`)
+- **Geometry track & bound:** Track `P`, `log B = 169.6`
+- **Divisor product:** `D = 2^8 * 3^5 * 5 * 7 * 11^2 * prod(31 primes)`, `ln D = 173.557133` (margin `+3.957133` nats; 90-digit values in `manifest.json`)
+- **Lift chain & expectation:** `[2,2,3]` (`ell = 12`), `expect = TIGHT`
+- **Shards completed:** `34` across `31` primes (`primes.tsv`, `shards.jsonl`)
+- **Total L1 covers:** `2,928,557` | **Additive 128-bit `total_l1_hash`:** `e09fe4ac28b0b45cae6f8b72204896c3`
 - **Survivors collected:** `0` (`survivors.jsonl`)
-- **Independent minimal-CPU reference replays:** `4/4` PASS (`replays.json`)
+- **Independent minimal-CPU reference replays:** `6/6` PASS (`replays.json`)
 - **Non-sieve proof dependencies (`inputs/`):** `inputs/genum_caps.json`, `inputs/lean_manifest.json`, `inputs/prime_power_gates.json`, `inputs/relation_caps.json`, `inputs/wbounds_scenario.json`
 
 ## Independent Offline Verification

@@ -1,18 +1,18 @@
-# Lonely Runner Proof Bundle — `k14_w17sound_track_g` (`k = 14`, `n = 13`)
+# Lonely Runner Proof Bundle — `k14_w17sound_fullstack_track_g` (`k = 14`, `n = 13`)
 
 Self-contained, tamper-evident Zenodo-style certificate package (`lr-proof-bundle-v2`) for `LonelyRunnerConjecture 14`.
 See `EVIDENCE_ANCHOR.txt` for the complete verification anchor card.
 
 ## Summary
 - **Audit verdict:** `NO GAP`
-- **Lean theorem / module:** `LonelyRunner.lonelyRunnerConjecture_14_W17` (`LonelyRunner.Sieve.StagedCellsW17Sound14`, `229` Lean files, `leanprover/lean4:v4.37.0-rc1`)
+- **Lean theorem / module:** `LonelyRunner.lonelyRunnerConjecture_14_W17` (`LonelyRunner.Sieve.StagedCellsW17Sound14`, `223` Lean files, `leanprover/lean4:v4.37.0-rc1`)
 - **Geometry track & bound:** Track `G`, `log B = 251.62`
-- **Divisor product:** `D = 2^3 * 3^2 * 5 * 7 * 11 * 13 * prod(45 primes)`, `ln D = 259.692568` (margin `+8.072568` nats; 90-digit values in `manifest.json`)
-- **Lift chain & expectation:** `[2,2,2,2,7]` (`ell = 112`), `expect = EMPTY`
-- **Shards completed:** `67` across `45` primes (`primes.tsv`, `shards.jsonl`)
-- **Total L1 covers:** `79,953,638` | **Additive 128-bit `total_l1_hash`:** `03a3e3d699886adec4cb4f48f59b1b1a`
+- **Divisor product:** `D = 2^8 * 3^2 * 5 * 7 * 11 * 13 * prod(44 primes)`, `ln D = 253.203813` (margin `+1.583813` nats; 90-digit values in `manifest.json`)
+- **Lift chain & expectation:** `[2,2]` (`ell = 4`), `expect = TIGHT`
+- **Shards completed:** `53` across `44` primes (`primes.tsv`, `shards.jsonl`)
+- **Total L1 covers:** `51,255,658` | **Additive 128-bit `total_l1_hash`:** `24e0f8401216688bc565a2bba85adf1e`
 - **Survivors collected:** `0` (`survivors.jsonl`)
-- **Independent minimal-CPU reference replays:** `2/2` PASS (`replays.json`)
+- **Independent minimal-CPU reference replays:** `5/5` PASS (`replays.json`)
 - **Non-sieve proof dependencies (`inputs/`):** `inputs/genum_caps.json`, `inputs/lean_manifest.json`, `inputs/prime_power_gates.json`, `inputs/relation_caps.json`, `inputs/wbounds_scenario.json`
 
 ## Independent Offline Verification
