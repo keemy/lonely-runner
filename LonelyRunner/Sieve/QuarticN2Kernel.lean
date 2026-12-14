@@ -7537,9 +7537,45 @@ section ShardedDeltaEndpoint
 
 /-! ### §5.1  Stage-2 Witnesses, Cell Chains, Intervals & Bi-Directional Tail-Cut Regions -/
 
+/-- Extended Subset-GCD `Dmax` table for Wave N2 (`e ≤ 8` for `n = 17..20`, matching
+`StagedCellsW17Sound21.subsetDmaxTable20Ext` and unlocking Stage-0 ignition on `k = 18..21`). -/
+def subsetDmaxTableN2 (n : ℕ) : List ℕ :=
+  match n with
+  | 17 => [1, 1, 2, 4, 8, 24, 80, 2380, 161840]
+  | 18 => [1, 1, 2, 4, 8, 24, 80, 2016, 96768]
+  | 19 => [1, 1, 2, 4, 8, 24, 72, 1596, 60648]
+  | 20 => [1, 1, 2, 4, 8, 24, 72, 1440, 46080]
+  | _  => subsetDmaxTable n
+
+theorem checkSubsetDmaxTableN2_17_ok : checkSubsetDmaxTable 17 (subsetDmaxTableN2 17) = true := by decide +kernel
+theorem checkSubsetDmaxTableN2_18_ok : checkSubsetDmaxTable 18 (subsetDmaxTableN2 18) = true := by decide +kernel
+theorem checkSubsetDmaxTableN2_19_ok : checkSubsetDmaxTable 19 (subsetDmaxTableN2 19) = true := by decide +kernel
+theorem checkSubsetDmaxTableN2_20_ok : checkSubsetDmaxTable 20 (subsetDmaxTableN2 20) = true := by decide +kernel
+
+private theorem gcd_le_subsetDmaxN2_n {n : ℕ} (hn11 : 11 ≤ n) (hn20 : n ≤ 20)
+    (hprev : ∀ m < n, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    {v : Fin n → ℕ} (hv : ∀ i, 0 < v i) (hprim : speedGcd v = 1) (hce : ¬ HasLR v) :
+    ∀ e : ℕ, e < (subsetDmaxTableN2 n).length →
+      ∀ C : Finset (Fin n), C.card = n - e →
+      ∀ d : ℕ, (∀ i ∈ C, d ∣ v i) → d ≤ (subsetDmaxTableN2 n).getD e 1 := by
+  by_cases h17 : n = 17
+  · subst h17; exact gcd_le_subsetDmax_of_table hprev hv hprim hce checkSubsetDmaxTableN2_17_ok
+  by_cases h18 : n = 18
+  · subst h18; exact gcd_le_subsetDmax_of_table hprev hv hprim hce checkSubsetDmaxTableN2_18_ok
+  by_cases h19 : n = 19
+  · subst h19; exact gcd_le_subsetDmax_of_table hprev hv hprim hce checkSubsetDmaxTableN2_19_ok
+  by_cases h20 : n = 20
+  · subst h20; exact gcd_le_subsetDmax_of_table hprev hv hprim hce checkSubsetDmaxTableN2_20_ok
+  have htab : subsetDmaxTableN2 n = subsetDmaxTable n := by
+    unfold subsetDmaxTableN2
+    split <;> first | omega | rfl
+  rw [htab]
+  exact gcd_le_subsetDmax_n hn11 hn20 hprev hv hprim hce
+
 /-- Unified Wave N2 Stage-2 per-`(k)` closure witness:
 - `.ign w`: all 8 existing `QuarticStage2WitnessIgnition` mechanisms (`dmax`, `pdd`, `rhoT3wDmax`,
-  `rhoT3wPdd`, `pddLadder`, `wComplDmax`, `wComplPdd`, `coloopComplement`)
+  `rhoT3wPdd`, `pddLadder`, `wComplDmax`, `wComplPdd`, `coloopComplement`), upgraded to
+  `subsetDmaxTableN2 n` (`e ≤ 8` for `n = 17..20`)!
 - `.tailGeDmax` / `.tailGePdd`: **Theorem S2-A** (`rho_hi * W_hi < W_cut` against any `(s_t, W_cut) ∈ geList`)
 - `.tailLeLagrangeDmax` / `.tailLeLagrangePdd`: **Theorem S2-B** (4-block `TailLe` Lagrange against `tailLeCtx`)! -/
 inductive QuarticStage2WitnessN2 where
@@ -7555,10 +7591,37 @@ def QuarticStage2WitnessN2.check (mode : QuarticPoolMode) (n k r m j dCell sMax 
     (W_lo W_hi Fj B0 B_lower : ℚ)
     (tailLeCtx : Option (ℕ × ℚ)) (geList : List (ℕ × ℚ))
     (pddCtx : Option (ℕ × List (ℕ × ℕ))) : QuarticStage2WitnessN2 → Bool
+  | .ign (.dmax M_th2 row) =>
+    decide (0 < M_th2 ∧ 11 ≤ n ∧ n ≤ 20 ∧ 1 ≤ k ∧ k ≤ n ∧
+      n - k < (subsetDmaxTableN2 n).length ∧ 0 < pPrevNat ∧
+      (dCell : ℚ) * (hkz3Scale : ℚ) ^ m ≤ row.lamHi * (pPrevNat : ℚ)) &&
+    checkStage2LagrangeDmaxRowEtaQ n k r j M_th2 ((subsetDmaxTableN2 n).getD (n - k) 1)
+      W_lo W_hi Fj (mode.etaSq j) B_lower row
+  | .ign (.rhoT3wDmax M_th2) =>
+    decide (11 ≤ n ∧ n ≤ 20 ∧ n - k < (subsetDmaxTableN2 n).length) &&
+    checkStage2RhoT3wEtaQ n k j M_th2 ((subsetDmaxTableN2 n).getD (n - k) 1)
+      W_hi Fj (mode.etaSq j)
+  | .ign (.wComplDmax M_th2) =>
+    decide (11 ≤ n ∧ n ≤ 20 ∧ n - k < (subsetDmaxTableN2 n).length) &&
+    checkStage2WComplEtaQ n k j M_th2 ((subsetDmaxTableN2 n).getD (n - k) 1)
+      W_lo W_hi Fj (mode.etaSq j)
+  | .ign (.pddLadder M_th2 row) =>
+    match pddCtx with
+    | none => false
+    | some (N_Q, facs) =>
+      let topOk : Bool := match row.topPdd with
+        | none => decide (11 ≤ n ∧ n ≤ 20 ∧ 1 ≤ k ∧ k ≤ n ∧
+            n - k < (subsetDmaxTableN2 n).length ∧
+            row.gTop = (subsetDmaxTableN2 n).getD (n - k) 1 + 1)
+        | some (mT, kT, cT, dT) => checkPddLogCertQ k N_Q facs row.gTop B0 mT kT cT dT
+      decide (0 < M_th2 ∧ 0 < pPrevNat) &&
+      row.buckets.all (fun b => decide ((dCell : ℚ) * (hkz3Scale : ℚ) ^ m ≤ b.lamHi * (pPrevNat : ℚ))) &&
+      decide (2 ≤ k ∧ 2 ≤ row.gTop) && topOk &&
+      checkPddLadderBucketsEtaQ n k r j M_th2 N_Q facs W_lo W_hi Fj (mode.etaSq j) B_lower 1 row.gTop row.buckets
   | .ign w => w.check mode n k r m j dCell sMax pPrevNat W_lo W_hi Fj B0 B_lower pddCtx
   | .tailGeDmax M_th2 s_t W_cut =>
-    decide (11 ≤ n ∧ n ≤ 20 ∧ n - k < (subsetDmaxTable n).length ∧ (s_t, W_cut) ∈ geList) &&
-    checkStage2TailGeDmaxEtaQ n k j M_th2 ((subsetDmaxTable n).getD (n - k) 1) s_t
+    decide (11 ≤ n ∧ n ≤ 20 ∧ n - k < (subsetDmaxTableN2 n).length ∧ (s_t, W_cut) ∈ geList) &&
+    checkStage2TailGeDmaxEtaQ n k j M_th2 ((subsetDmaxTableN2 n).getD (n - k) 1) s_t
       W_hi W_cut Fj (mode.etaSq j)
   | .tailGePdd M_th2 s_t W_cut row =>
     match pddCtx with
@@ -7569,9 +7632,9 @@ def QuarticStage2WitnessN2.check (mode : QuarticPoolMode) (n k r m j dCell sMax 
   | .tailLeLagrangeDmax M_th2 row =>
     decide (tailLeCtx = some (row.cert.s_t, row.cert.W_cut) ∧
       0 < M_th2 ∧ 11 ≤ n ∧ n ≤ 20 ∧ 1 ≤ k ∧ k ≤ n ∧
-      n - k < (subsetDmaxTable n).length ∧ 0 < pPrevNat ∧
+      n - k < (subsetDmaxTableN2 n).length ∧ 0 < pPrevNat ∧
       (dCell : ℚ) * (hkz3Scale : ℚ) ^ m ≤ row.lamHi * (pPrevNat : ℚ)) &&
-    checkStage2LagrangeTailLeDmaxEtaQ n k r j M_th2 ((subsetDmaxTable n).getD (n - k) 1)
+    checkStage2LagrangeTailLeDmaxEtaQ n k r j M_th2 ((subsetDmaxTableN2 n).getD (n - k) 1)
       W_lo W_hi Fj (mode.etaSq j) B_lower row
   | .tailLeLagrangePdd M_th2 row =>
     match pddCtx with
@@ -7922,14 +7985,13 @@ private theorem witness_n2_check_mono {mode : QuarticPoolMode} {n k r m j dCell 
         Bool.and_eq_true] at h ⊢
       exact ⟨⟨h.1.1, checkPddLogCertQ_mono_n2 hle h.1.2⟩, h.2⟩
     | pddLadder M_th2 row =>
-      simp only [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check, checkStage2LagrangePddLadderRowEtaQ,
-        Bool.and_eq_true] at h ⊢
-      refine ⟨h.1, ⟨⟨h.2.1.1, ?_⟩, checkPddLadderBucketsEtaQ_mono_n2 hle h.2.2⟩⟩
+      simp only [QuarticStage2WitnessN2.check, Bool.and_eq_true] at h ⊢
+      refine ⟨⟨h.1.1, ?_⟩, checkPddLadderBucketsEtaQ_mono_n2 hle h.2⟩
       cases ht : row.topPdd with
-      | none => simpa [ht] using h.2.1.2
+      | none => simpa [ht] using h.1.2
       | some p =>
         rcases p with ⟨mT, kT, cT, dT⟩
-        rw [ht] at h; exact checkPddLogCertQ_mono_n2 hle h.2.1.2
+        rw [ht] at h; exact checkPddLogCertQ_mono_n2 hle h.1.2
   | tailGeDmax M_th2 s_t W_cut => exact h
   | tailGePdd M_th2 s_t W_cut row =>
     simp only [QuarticStage2WitnessN2.check, checkStage2TailGePddRowEtaQ, Bool.and_eq_true] at h ⊢
@@ -8497,12 +8559,12 @@ private theorem cell_chain_contradiction_n2 {n r m : ℕ} (hn : 3 ≤ n) (hr1 : 
                       cases hw0 : w0 with
                       | dmax M_th2 row =>
                         rw [hw0] at hs2_branch
-                        simp only [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check,
+                        simp only [QuarticStage2WitnessN2.check,
                           Bool.and_eq_true, decide_eq_true_eq] at hs2_branch
                         rcases hs2_branch with ⟨⟨hMth_pos, hn11, hn20, _, _, he_lt, hp_pos, hlamQ⟩, hrow_dmax⟩
                         have hlam_le := lamHi_le_of_prod_lb_n2 hD_nn hD_le hp_pos hprod_pos hprod_lb hlamQ
                         rw [hr_eq, hj_eq_adv] at hrow_dmax
-                        have hd_le := gcd_le_subsetDmax_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                        have hd_le := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
                           (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
                         exact stage2_lagrange_dmax_eta_closed (by omega) hmr v hv.1 k₀ hmax z hdet
                           bStar horth hgs h hh_li hh_v hh_z C rfl hD_nn hdetH_le hW_lo hW_hi
@@ -8530,13 +8592,13 @@ private theorem cell_chain_contradiction_n2 {n r m : ℕ} (hn : 3 ≤ n) (hr1 : 
                         simp only [decide_eq_true_eq] at hrhoOk
                         have hReff_sq_Fj : R_eff ^ 2 ≤ (step.next.row.Fs.getD jIdx.1 0 : ℝ) / 4 :=
                           hReff_sq.trans (by have := Rat.cast_le (K := ℝ).mpr hrhoOk; linarith)
-                        simp only [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check,
+                        simp only [QuarticStage2WitnessN2.check,
                           Bool.and_eq_true, decide_eq_true_eq] at hs2_branch
                         rcases hs2_branch with ⟨⟨hn11, hn20, he_lt⟩, hrho_ok⟩
                         rw [hj_eq_adv] at hrho_ok
                         have hMth_pos : 0 < M_th2 := by
                           unfold checkStage2RhoT3wEtaQ at hrho_ok; exact (decide_eq_true_eq.mp hrho_ok).2.2.2.2.1
-                        have hd_le := gcd_le_subsetDmax_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                        have hd_le := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
                           (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
                         exact stage2_rhoT3w_eta_closed hv.1 k₀ hmax C rfl hReff0 hReff_sq_Fj hW_hi hd_le
                           (hshare_fn M_th2 hMth_pos) hC_not_qC hrho_ok
@@ -8564,30 +8626,56 @@ private theorem cell_chain_contradiction_n2 {n r m : ℕ} (hn : 3 ≤ n) (hr1 : 
                       | pddLadder M_th2 row =>
                         rw [hw0] at hs2_branch
                         cases hpdd_eq : pddCtx with
-                        | none => simp [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check, hpdd_eq] at hs2_branch
+                        | none => simp [QuarticStage2WitnessN2.check, hpdd_eq] at hs2_branch
                         | some ctx =>
                           rcases ctx with ⟨N_Q, facs⟩
                           rw [hpdd_eq] at hpdd
                           obtain ⟨D_pdd, Q_pdd, hQ_pdd, hNQ_pdd, hfacs_pdd, hdvd_pdd⟩ := hpdd
-                          simp only [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check, hpdd_eq,
+                          simp only [QuarticStage2WitnessN2.check, hpdd_eq,
                             Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs2_branch
-                          rcases hs2_branch with ⟨⟨⟨hMth_pos, hp_pos⟩, hlam_allQ⟩, hlad_ok⟩
-                          rw [hr_eq, hj_eq_adv] at hlad_ok
+                          rcases hs2_branch with ⟨⟨⟨⟨⟨hMth_pos, hp_pos⟩, hlam_allQ⟩, ⟨hk2, _⟩⟩, htop_ok⟩, hbuckets⟩
+                          rw [hr_eq, hj_eq_adv] at hbuckets
                           have hlam_all : ∀ b ∈ row.buckets, D_cell / (∏ i : Fin m, tSeq i) ≤ (b.lamHi : ℝ) :=
                             fun b hb => lamHi_le_of_prod_lb_n2 hD_nn hD_le hp_pos hprod_pos hprod_lb (hlam_allQ b hb)
-                          exact stage2_lagrange_pddLadder_eta_closed (by omega) hmr hprev v hv hprim
-                            k₀ hmax Q_pdd hQ_pdd hNQ_pdd facs hfacs_pdd hdvd_pdd z hdet bStar horth hgs
-                            h hh_li hh_v hh_z C rfl hD_nn hdetH_le hW_lo hW_hi
-                            (hshare_fn M_th2 hMth_pos) hlam_all hB0_log hBlb hlad_ok
+                          by_cases hge_g : row.gTop ≤ C.gcd v
+                          · cases htp : row.topPdd with
+                            | none =>
+                              rw [htp] at htop_ok
+                              rcases decide_eq_true_eq.mp htop_ok with ⟨hn11, hn20, _, _, he_lt, hgTop_eq⟩
+                              have hdle := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                                (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
+                              omega
+                            | some tc =>
+                              rcases tc with ⟨mT, kT, cT, dT⟩
+                              rw [htp] at htop_ok
+                              have hlt_p := pdd_log_gt_of_checkPddLogCertQ v hv.1 Q_pdd hQ_pdd hNQ_pdd
+                                facs hfacs_pdd hdvd_pdd C rfl hge_g htop_ok
+                              linarith
+                          · have hd_pos : 1 ≤ C.gcd v := by
+                              rcases hC_ne with ⟨i₀, hi₀⟩
+                              exact Nat.pos_of_dvd_of_pos (Finset.gcd_dvd hi₀) (hv.1 i₀)
+                            rcases exists_bucket_of_checkPddLadderBucketsEtaQ hd_pos (by omega) hbuckets with
+                              ⟨b, hb_mem, hdlo_le, hdhi_ge, hpdd_ok, hdrow_ok⟩
+                            have hb_lb : (b.bLower : ℝ) ≤ Real.log (speedProd v : ℝ) := by
+                              by_cases h1 : b.dLo ≤ 1
+                              · simp only [h1, ↓reduceIte] at hpdd_ok
+                                exact (Rat.cast_le (K := ℝ).mpr hpdd_ok).trans hBlb
+                              · simp only [h1, ↓reduceIte] at hpdd_ok
+                                exact (pdd_log_gt_of_checkPddLogCertQ v hv.1 Q_pdd hQ_pdd hNQ_pdd
+                                  facs hfacs_pdd hdvd_pdd C rfl hdlo_le hpdd_ok).le
+                            let drow : Stage2LagrangeDmaxRow := ⟨b.lagBound, b.isSharp, b.splitCerts, b.lamHi, b.uCert⟩
+                            exact stage2_lagrange_dmax_eta_closed (row := drow) (by omega) hmr v hv.1 k₀ hmax z hdet bStar horth hgs
+                              h hh_li hh_v hh_z C rfl hD_nn hdetH_le hW_lo hW_hi hdhi_ge (hshare_fn M_th2 hMth_pos)
+                              (hlam_all b hb_mem) hb_lb hdrow_ok
                       | wComplDmax M_th2 =>
                         rw [hw0] at hs2_branch
-                        simp only [QuarticStage2WitnessN2.check, QuarticStage2WitnessIgnition.check,
+                        simp only [QuarticStage2WitnessN2.check,
                           Bool.and_eq_true, decide_eq_true_eq] at hs2_branch
                         rcases hs2_branch with ⟨⟨hn11, hn20, he_lt⟩, hwc_ok⟩
                         rw [hj_eq_adv] at hwc_ok
                         have hMth_pos : 0 < M_th2 := by
                           unfold checkStage2WComplEtaQ at hwc_ok; exact (decide_eq_true_eq.mp hwc_ok).2.2.2.2.1
-                        have hd_le := gcd_le_subsetDmax_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                        have hd_le := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
                           (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
                         exact stage2_wCompl_eta_closed hv.1 k₀ hmax C rfl hW_lo hd_le
                           (hshare_fn M_th2 hMth_pos) hwc_ok
@@ -8622,7 +8710,7 @@ private theorem cell_chain_contradiction_n2 {n r m : ℕ} (hn : 3 ≤ n) (hr1 : 
                       have hMth_pos : 0 < M_th2 := by
                         unfold checkStage2TailGeDmaxEtaQ at hcut_ok
                         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcut_ok; exact hcut_ok.1.1
-                      have hd_le := gcd_le_subsetDmax_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                      have hd_le := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
                         (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
                       exact stage2_tailGe_dmax_eta_closed hv.1 k₀ hmax C rfl (hge _ hmem_ge).2.2.2 hW_hi
                         hd_le (hshare_fn M_th2 hMth_pos) hcut_ok
@@ -8649,7 +8737,7 @@ private theorem cell_chain_contradiction_n2 {n r m : ℕ} (hn : 3 ≤ n) (hr1 : 
                       have hlam_le := lamHi_le_of_prod_lb_n2 hD_nn hD_le hp_pos hprod_pos hprod_lb hlamQ
                       rw [hr_eq, hj_eq_adv] at hrow_ok
                       rw [htle_eq] at htailLe
-                      have hd_le := gcd_le_subsetDmax_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
+                      have hd_le := gcd_le_subsetDmaxN2_n hn11 hn20 hprev hv.1 hprim hv.2 (n - C.card) he_lt C
                         (by omega) (C.gcd v) (fun i hi => Finset.gcd_dvd hi)
                       exact stage2_lagrange_tailLe_dmax_eta_closed (by omega) hmr v hv.1 k₀ hmax z hdet
                         bStar horth hgs h hh_li hh_v hh_z C rfl hD_nn hdetH_le hW_lo hW_hi htailLe
