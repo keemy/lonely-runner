@@ -2548,6 +2548,296 @@ theorem sum_shiftedLeverage_superset_lam1_le {q : Fin n → ℝ} (hq : ∀ k, 0 
         rw [hdim_cast]
         linarith [div_le_div_of_nonneg_right hbessel hWG_pos.le]
 
+/-- **Exact Shifted-Leverage Sum on Superset `H ⊇ G` for ANY `lam ∈ ℝ` (`sum_shiftedLeverage_superset_le`):**
+`∑ k ∈ H, shiftedLeverage q hq V v G lam k ≤ (matroidRank V H - 1) + (1 - lam)² * (1 - W_H / W) + lam² * (W_{H \ G} / W_G)`! -/
+theorem sum_shiftedLeverage_superset_le {q : Fin n → ℝ} (hq : ∀ k, 0 < q k)
+    (V : Submodule ℝ (Fin n → ℝ)) {v : Fin n → ℝ} (hv : ∀ i, 0 < v i) (hvV : v ∈ V)
+    {G H : Finset (Fin n)} (hG : G.Nonempty) (hGH : G ⊆ H) (lam : ℝ) :
+    ∑ k ∈ H, shiftedLeverage q hq V v G lam k ≤
+      ((matroidRank V H : ℝ) - 1) + (1 - lam) ^ 2 * (1 - subsetWeight q v H / wNormSq q v) +
+        lam ^ 2 * (subsetWeight q v (H \ G) / subsetWeight q v G) := by
+  let K := weightedSubspace q hq (V ⊓ wOrthogonal q v)
+  let M_H := (weightedSubspace q hq V).map (coordProjEucl H)
+  have hH : H.Nonempty := hG.mono hGH
+  have hWG_pos : 0 < subsetWeight q v G := subsetWeight_pos hq hv hG
+  have hWH_pos : 0 < subsetWeight q v H := subsetWeight_pos hq hv hH
+  let vH_e : EuclideanSpace ℝ (Fin n) := weightEquiv q hq (restrictVec H v)
+  let vG_e : EuclideanSpace ℝ (Fin n) := weightEquiv q hq (restrictVec G v)
+  have hWH_norm : ‖vH_e‖ = Real.sqrt (subsetWeight q v H) := by
+    rw [← Real.sqrt_sq (norm_nonneg _), ← wNormSq_eq_norm_sq q hq, wNormSq_restrictVec]
+  have hWH_norm_pos : 0 < ‖vH_e‖ := by rw [hWH_norm]; exact Real.sqrt_pos.mpr hWH_pos
+  have hvH_mem : vH_e ∈ M_H := by
+    refine ⟨weightEquiv q hq v, ⟨v, hvV, rfl⟩, ?_⟩
+    ext k
+    change (if k ∈ H then v k / Real.sqrt (q k) else 0) = (if k ∈ H then v k else 0) / Real.sqrt (q k)
+    split_ifs <;> simp [zero_div]
+  let uH : EuclideanSpace ℝ (Fin n) := (‖vH_e‖)⁻¹ • vH_e
+  have huH_mem : uH ∈ M_H := M_H.smul_mem _ hvH_mem
+  have huH_norm : ‖uH‖ = 1 := by
+    simp only [uH, norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hWH_norm_pos]
+    exact inv_mul_cancel₀ hWH_norm_pos.ne'
+  let M₀ := M_H ⊓ (Submodule.span ℝ {uH})ᗮ
+  have hdim_MH : Module.finrank ℝ M_H = matroidRank V H := finrank_map_coordProjEucl q hq V H
+  have hdim_M₀ : Module.finrank ℝ M₀ + 1 = matroidRank V H := by
+    let f : M_H →ₗ[ℝ] ℝ :=
+      { toFun := fun x => inner ℝ (x : EuclideanSpace ℝ (Fin n)) uH
+        map_add' := fun x y => inner_add_left _ _ _
+        map_smul' := fun c x => real_inner_smul_left _ _ _ }
+    have hker : LinearMap.ker f = M₀.comap M_H.subtype := by
+      ext ⟨x, hx⟩
+      simp only [LinearMap.mem_ker, f, LinearMap.coe_mk, AddHom.coe_mk, Submodule.mem_comap,
+        Submodule.coe_subtype, M₀, Submodule.mem_inf, hx, true_and, Submodule.mem_orthogonal]
+      constructor
+      · intro h0 w hw
+        rw [Submodule.mem_span_singleton] at hw; rcases hw with ⟨c, rfl⟩
+        rw [real_inner_smul_left, real_inner_comm, h0, mul_zero]
+      · intro h0; rw [real_inner_comm]; exact h0 uH (Submodule.subset_span (Set.mem_singleton uH))
+    have hsurj : LinearMap.range f = ⊤ := by
+      rw [eq_top_iff]; intro r _
+      refine ⟨r • ⟨uH, huH_mem⟩, ?_⟩
+      change inner ℝ (r • uH) uH = r
+      rw [real_inner_smul_left, real_inner_self_eq_norm_sq, huH_norm, one_pow, mul_one]
+    have hrn := LinearMap.finrank_range_add_finrank_ker f
+    rw [hsurj, finrank_top, Module.finrank_self, hker] at hrn
+    have hker_dim : Module.finrank ℝ (M₀.comap M_H.subtype) = Module.finrank ℝ M₀ :=
+      finrank_comap_subtype_eq inf_le_left
+    rw [hker_dim, hdim_MH] at hrn; omega
+  let bM := stdOrthonormalBasis ℝ M_H
+  rw [sum_shiftedLeverage_eq_sum_onb hq V v hvV G H lam]
+  let d : EuclideanSpace ℝ (Fin n) := (lam * ‖vH_e‖ / subsetWeight q v G) • vG_e
+  have hA_eq : ∀ x : M_H,
+      shiftAdjOp q hq v G lam (x : EuclideanSpace ℝ (Fin n)) =
+        (x : EuclideanSpace ℝ (Fin n)) - (inner ℝ (x : EuclideanSpace ℝ (Fin n)) uH) • d := by
+    intro x
+    rcases x.2 with ⟨w, _, hw⟩
+    have hinner_v : inner ℝ (x : EuclideanSpace ℝ (Fin n)) (weightEquiv q hq v) =
+        inner ℝ (x : EuclideanSpace ℝ (Fin n)) vH_e := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      by_cases hk : k ∈ H
+      · simp [vH_e, weightEquiv_apply, restrictVec, hk]
+      · have hx0 : (x : EuclideanSpace ℝ (Fin n)) k = 0 := by rw [← hw]; simp [coordProjEucl, hk]
+        simp [hx0]
+    unfold shiftAdjOp
+    simp only [LinearMap.coe_mk, AddHom.coe_mk, hinner_v, d, uH, real_inner_smul_right, smul_smul]
+    congr 1
+    change (lam * inner ℝ (x : EuclideanSpace ℝ (Fin n)) vH_e / subsetWeight q v G) • vG_e = _
+    congr 1
+    field_simp [hWH_norm_pos.ne', hWG_pos.ne']
+  set PK := K.starProjection
+  have hsum_expand :
+      ∑ a : Fin (Module.finrank ℝ M_H), ‖PK (shiftAdjOp q hq v G lam (bM a : EuclideanSpace ℝ (Fin n)))‖ ^ 2 =
+        ((∑ a : Fin (Module.finrank ℝ M_H), ‖PK (bM a : EuclideanSpace ℝ (Fin n))‖ ^ 2) - ‖PK uH‖ ^ 2) +
+          ‖PK (uH - d)‖ ^ 2 := by
+    have hterm : ∀ a : Fin (Module.finrank ℝ M_H),
+        ‖PK (shiftAdjOp q hq v G lam (bM a : EuclideanSpace ℝ (Fin n)))‖ ^ 2 =
+          ‖PK (bM a : EuclideanSpace ℝ (Fin n))‖ ^ 2 -
+            2 * inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH *
+              inner ℝ (PK (bM a : EuclideanSpace ℝ (Fin n))) (PK d) +
+            (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) ^ 2 * ‖PK d‖ ^ 2 := by
+      intro a
+      rw [hA_eq (bM a), map_sub, map_smul, norm_sub_sq_real, real_inner_smul_right,
+        norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
+      ring
+    simp_rw [hterm, Finset.sum_add_distrib, Finset.sum_sub_distrib]
+    have hrepr : (⟨uH, huH_mem⟩ : M_H) = ∑ a, (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) • bM a := by
+      have h := (bM.sum_repr ⟨uH, huH_mem⟩).symm
+      rw [h]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      rw [bM.repr_apply_apply]; rfl
+    have hrepr_val : uH = ∑ a, (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) • (bM a : EuclideanSpace ℝ (Fin n)) := by
+      have := congrArg Subtype.val hrepr
+      simpa using this
+    have hsum_c2 : ∑ a : Fin (Module.finrank ℝ M_H), (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) ^ 2 = 1 := by
+      have hp := bM.sum_sq_inner_right ⟨uH, huH_mem⟩
+      have h1 : ‖(⟨uH, huH_mem⟩ : M_H)‖ ^ 2 = 1 := by change ‖uH‖ ^ 2 = 1; rw [huH_norm]; norm_num
+      rw [h1] at hp; exact hp
+    have hsum_cross :
+        ∑ a : Fin (Module.finrank ℝ M_H),
+          2 * inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH *
+            inner ℝ (PK (bM a : EuclideanSpace ℝ (Fin n))) (PK d) =
+          2 * inner ℝ (PK uH) (PK d) := by
+      have h1 : ∀ a, 2 * inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH *
+            inner ℝ (PK (bM a : EuclideanSpace ℝ (Fin n))) (PK d) =
+          2 * inner ℝ ((inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) • PK (bM a : EuclideanSpace ℝ (Fin n))) (PK d) := by
+        intro a; rw [real_inner_smul_left]; ring
+      have h2 : ∑ a : Fin (Module.finrank ℝ M_H),
+          (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) • PK (bM a : EuclideanSpace ℝ (Fin n)) = PK uH := by
+        simp_rw [← map_smul]; rw [← map_sum, ← hrepr_val]
+      simp_rw [h1]; rw [← Finset.mul_sum, ← sum_inner, h2]
+    have hsum_sq :
+        ∑ a : Fin (Module.finrank ℝ M_H),
+          (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) uH) ^ 2 * ‖PK d‖ ^ 2 =
+          ‖PK d‖ ^ 2 := by
+      rw [← Finset.sum_mul, hsum_c2, one_mul]
+    rw [hsum_cross, hsum_sq, map_sub, norm_sub_sq_real]; ring
+  rw [hsum_expand]
+  have htrace_le : ∑ a : Fin (Module.finrank ℝ M_H), ‖PK (bM a : EuclideanSpace ℝ (Fin n))‖ ^ 2 ≤
+      ((matroidRank V H : ℝ) - 1) + ‖PK uH‖ ^ 2 := by
+    let bK := stdOrthonormalBasis ℝ K
+    let bM₀ := stdOrthonormalBasis ℝ M₀
+    have hstep1 : ∑ a : Fin (Module.finrank ℝ M_H), ‖PK (bM a : EuclideanSpace ℝ (Fin n))‖ ^ 2 =
+        ∑ j : Fin (Module.finrank ℝ K), ‖M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 := by
+      have hL : ∀ a, ‖PK (bM a : EuclideanSpace ℝ (Fin n))‖ ^ 2 =
+          ∑ j : Fin (Module.finrank ℝ K), (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM a : EuclideanSpace ℝ (Fin n))) ^ 2 := by
+        intro a
+        let w : K := K.orthogonalProjectionOnto (bM a : EuclideanSpace ℝ (Fin n))
+        change ‖w‖ ^ 2 = _; rw [← bK.sum_sq_inner_right w]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        have h0 : inner ℝ (bK j : EuclideanSpace ℝ (Fin n))
+            ((bM a : EuclideanSpace ℝ (Fin n)) - PK (bM a : EuclideanSpace ℝ (Fin n))) = 0 :=
+          (Submodule.mem_orthogonal K _).mp (Submodule.sub_starProjection_mem_orthogonal _) _ (bK j).2
+        rw [inner_sub_right] at h0
+        change (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK (bM a : EuclideanSpace ℝ (Fin n)))) ^ 2 = _
+        rw [show inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK (bM a : EuclideanSpace ℝ (Fin n))) =
+          inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM a : EuclideanSpace ℝ (Fin n)) by linarith]
+      have hR : ∀ j, ‖M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 =
+          ∑ a : Fin (Module.finrank ℝ M_H), (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM a : EuclideanSpace ℝ (Fin n))) ^ 2 := by
+        intro j
+        let w : M_H := M_H.orthogonalProjectionOnto (bK j : EuclideanSpace ℝ (Fin n))
+        change ‖w‖ ^ 2 = _; rw [← bM.sum_sq_inner_right w]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        have h0 : inner ℝ (bM a : EuclideanSpace ℝ (Fin n))
+            ((bK j : EuclideanSpace ℝ (Fin n)) - M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n))) = 0 :=
+          (Submodule.mem_orthogonal M_H _).mp (Submodule.sub_starProjection_mem_orthogonal _) _ (bM a).2
+        rw [inner_sub_right] at h0
+        have hinner_eq : inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) (M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n))) =
+            inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM a : EuclideanSpace ℝ (Fin n)) := by
+          have hcomm := real_inner_comm (bM a : EuclideanSpace ℝ (Fin n)) (bK j : EuclideanSpace ℝ (Fin n))
+          linarith
+        change (inner ℝ (bM a : EuclideanSpace ℝ (Fin n)) (M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n)))) ^ 2 = _
+        rw [hinner_eq]
+      simp_rw [hL, hR]; exact Finset.sum_comm
+    rw [hstep1]
+    have hsplit_j : ∀ j : Fin (Module.finrank ℝ K),
+        ‖M_H.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 =
+          ‖M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 +
+            (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) uH) ^ 2 := fun j => by
+      have h := proj_sub_unit_sq M_H huH_mem huH_norm (bK j : EuclideanSpace ℝ (Fin n))
+      dsimp only at h; linarith
+    simp_rw [hsplit_j, Finset.sum_add_distrib]
+    have hPK_uH : ∑ j : Fin (Module.finrank ℝ K), (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) uH) ^ 2 =
+        ‖PK uH‖ ^ 2 := by
+      let w : K := K.orthogonalProjectionOnto uH
+      change _ = ‖w‖ ^ 2; rw [← bK.sum_sq_inner_right w]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      have h0 : inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (uH - PK uH) = 0 :=
+        (Submodule.mem_orthogonal K _).mp (Submodule.sub_starProjection_mem_orthogonal _) _ (bK j).2
+      rw [inner_sub_right] at h0
+      change _ = (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK uH)) ^ 2
+      rw [show inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK uH) =
+        inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) uH by linarith]
+    have hM₀_le : ∑ j : Fin (Module.finrank ℝ K), ‖M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 ≤
+        (Module.finrank ℝ M₀ : ℝ) := by
+      have hR : ∀ j, ‖M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n))‖ ^ 2 =
+          ∑ c : Fin (Module.finrank ℝ M₀), (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM₀ c : EuclideanSpace ℝ (Fin n))) ^ 2 := by
+        intro j
+        let w : M₀ := M₀.orthogonalProjectionOnto (bK j : EuclideanSpace ℝ (Fin n))
+        change ‖w‖ ^ 2 = _; rw [← bM₀.sum_sq_inner_right w]
+        refine Finset.sum_congr rfl fun c _ => ?_
+        have h0 : inner ℝ (bM₀ c : EuclideanSpace ℝ (Fin n))
+            ((bK j : EuclideanSpace ℝ (Fin n)) - M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n))) = 0 :=
+          (Submodule.mem_orthogonal M₀ _).mp (Submodule.sub_starProjection_mem_orthogonal _) _ (bM₀ c).2
+        rw [inner_sub_right] at h0
+        have hinner_eq : inner ℝ (bM₀ c : EuclideanSpace ℝ (Fin n)) (M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n))) =
+            inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM₀ c : EuclideanSpace ℝ (Fin n)) := by
+          have hcomm := real_inner_comm (bM₀ c : EuclideanSpace ℝ (Fin n)) (bK j : EuclideanSpace ℝ (Fin n))
+          linarith
+        change (inner ℝ (bM₀ c : EuclideanSpace ℝ (Fin n)) (M₀.starProjection (bK j : EuclideanSpace ℝ (Fin n)))) ^ 2 = _
+        rw [hinner_eq]
+      simp_rw [hR]; rw [Finset.sum_comm]
+      calc ∑ c : Fin (Module.finrank ℝ M₀), ∑ j : Fin (Module.finrank ℝ K),
+              (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM₀ c : EuclideanSpace ℝ (Fin n))) ^ 2
+          = ∑ c : Fin (Module.finrank ℝ M₀), ‖PK (bM₀ c : EuclideanSpace ℝ (Fin n))‖ ^ 2 := by
+            refine Finset.sum_congr rfl fun c _ => ?_
+            let w : K := K.orthogonalProjectionOnto (bM₀ c : EuclideanSpace ℝ (Fin n))
+            change _ = ‖w‖ ^ 2; rw [← bK.sum_sq_inner_right w]
+            refine Finset.sum_congr rfl fun j _ => ?_
+            have h0 : inner ℝ (bK j : EuclideanSpace ℝ (Fin n))
+                ((bM₀ c : EuclideanSpace ℝ (Fin n)) - PK (bM₀ c : EuclideanSpace ℝ (Fin n))) = 0 :=
+              (Submodule.mem_orthogonal K _).mp (Submodule.sub_starProjection_mem_orthogonal _) _ (bK j).2
+            rw [inner_sub_right] at h0
+            change _ = (inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK (bM₀ c : EuclideanSpace ℝ (Fin n)))) ^ 2
+            rw [show inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (PK (bM₀ c : EuclideanSpace ℝ (Fin n))) =
+              inner ℝ (bK j : EuclideanSpace ℝ (Fin n)) (bM₀ c : EuclideanSpace ℝ (Fin n)) by linarith]
+        _ ≤ ∑ _c : Fin (Module.finrank ℝ M₀), (1 : ℝ) := by
+            refine Finset.sum_le_sum fun c _ => ?_
+            have hle := K.norm_starProjection_apply_le (bM₀ c : EuclideanSpace ℝ (Fin n))
+            have hn1 : ‖(bM₀ c : EuclideanSpace ℝ (Fin n))‖ = 1 := by
+              change ‖bM₀ c‖ = 1; exact bM₀.orthonormal.1 c
+            rw [hn1] at hle
+            have hsq := pow_le_pow_left₀ (norm_nonneg _) hle 2; simpa using hsq
+        _ = (Module.finrank ℝ M₀ : ℝ) := by simp
+    have hdim_cast : (Module.finrank ℝ M₀ : ℝ) = (matroidRank V H : ℝ) - 1 := by
+      have : ((Module.finrank ℝ M₀ : ℕ) : ℝ) + 1 = (matroidRank V H : ℝ) := by exact_mod_cast hdim_M₀
+      linarith
+    linarith
+  have hPK_w_le : ‖PK (uH - d)‖ ^ 2 ≤
+      (1 - lam) ^ 2 * (1 - subsetWeight q v H / wNormSq q v) +
+        lam ^ 2 * (subsetWeight q v (H \ G) / subsetWeight q v G) := by
+    have hv_ne : v ≠ 0 := fun h => (hv hG.choose).ne' (congrFun h hG.choose)
+    let Φ := weightEquiv q hq
+    have hv_norm_pos : 0 < ‖Φ v‖ := by
+      rw [norm_pos_iff]; intro h0; exact hv_ne (Φ.injective (by simpa [Φ] using h0))
+    let u_hat := (‖Φ v‖)⁻¹ • Φ v
+    have huV : u_hat ∈ weightedSubspace q hq V := (weightedSubspace q hq V).smul_mem _ ⟨v, hvV, rfl⟩
+    have hu_norm : ‖u_hat‖ = 1 := by
+      simp only [u_hat, norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hv_norm_pos]
+      exact inv_mul_cancel₀ hv_norm_pos.ne'
+    have hsub := weightedSubspace_inf_eq_orth hq V hv_ne
+    have hp : ‖K.starProjection (uH - d)‖ ^ 2 =
+        ‖(weightedSubspace q hq V).starProjection (uH - d)‖ ^ 2 - (inner ℝ (uH - d) u_hat) ^ 2 := by
+      change ‖(weightedSubspace q hq (V ⊓ wOrthogonal q v)).starProjection (uH - d)‖ ^ 2 = _
+      rw [starProjection_congr_n2 hsub (uH - d)]
+      exact proj_sub_unit_sq (weightedSubspace q hq V) huV hu_norm (uH - d)
+    have hcontr : ‖(weightedSubspace q hq V).starProjection (uH - d)‖ ^ 2 ≤ ‖uH - d‖ ^ 2 :=
+      pow_le_pow_left₀ (norm_nonneg _) ((weightedSubspace q hq V).norm_starProjection_apply_le (uH - d)) 2
+    have hWH_sq : ‖vH_e‖ ^ 2 = subsetWeight q v H := by
+      rw [← wNormSq_eq_norm_sq q hq, wNormSq_restrictVec]
+    have hWG_sq : ‖vG_e‖ ^ 2 = subsetWeight q v G := by
+      rw [← wNormSq_eq_norm_sq q hq, wNormSq_restrictVec]
+    have hW_sq : ‖Φ v‖ ^ 2 = wNormSq q v := (wNormSq_eq_norm_sq q hq v).symm
+    have hW_pos : 0 < wNormSq q v := by rw [← hW_sq]; exact sq_pos_of_pos hv_norm_pos
+    have hinner_vHvG : inner ℝ vH_e vG_e = subsetWeight q v G := by
+      rw [← wInner_eq_inner q hq, wInner_restrictVec_right]
+      unfold subsetWeight coordWeight
+      refine Finset.sum_congr rfl fun k hk => ?_
+      simp [restrictVec, hGH hk]; ring
+    have hinner_uHd : inner ℝ uH d = lam := by
+      simp only [uH, d, real_inner_smul_left, real_inner_smul_right, hinner_vHvG]
+      field_simp [hWH_norm_pos.ne', hWG_pos.ne']
+    have hd_sq : ‖d‖ ^ 2 = lam ^ 2 * (subsetWeight q v H / subsetWeight q v G) := by
+      simp only [d, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, hWG_sq]
+      rw [div_pow, mul_pow, hWH_sq]
+      field_simp [hWG_pos.ne']
+    have hWH_split : subsetWeight q v H = subsetWeight q v G + subsetWeight q v (H \ G) := by
+      unfold subsetWeight
+      have := Finset.sum_sdiff hGH (f := fun k => coordWeight q v k)
+      linarith
+    have hw_sq : ‖uH - d‖ ^ 2 = (1 - lam) ^ 2 + lam ^ 2 * (subsetWeight q v (H \ G) / subsetWeight q v G) := by
+      rw [norm_sub_sq_real, huH_norm, one_pow, hinner_uHd, hd_sq, hWH_split]
+      field_simp [hWG_pos.ne']; ring
+    have hinner_vHv : inner ℝ vH_e (Φ v) = subsetWeight q v H := by
+      dsimp [Φ, vH_e]; rw [← wInner_eq_inner q hq, wInner_comm, wInner_restrictVec_self]
+    have hinner_vGv : inner ℝ vG_e (Φ v) = subsetWeight q v G := by
+      dsimp [Φ, vG_e]; rw [← wInner_eq_inner q hq, wInner_comm, wInner_restrictVec_self]
+    have hinner_wu : (inner ℝ (uH - d) u_hat) ^ 2 = (1 - lam) ^ 2 * (subsetWeight q v H / wNormSq q v) := by
+      rw [inner_sub_left]
+      simp only [uH, d, u_hat, real_inner_smul_left, real_inner_smul_right, hinner_vHv, hinner_vGv]
+      have h1 : (‖Φ v‖)⁻¹ * ((‖vH_e‖)⁻¹ * subsetWeight q v H) -
+          (‖Φ v‖)⁻¹ * (lam * ‖vH_e‖ / subsetWeight q v G * subsetWeight q v G) =
+          (1 - lam) * ‖vH_e‖ / ‖Φ v‖ := by
+        rw [← hWH_sq]
+        field_simp [hWH_norm_pos.ne', hv_norm_pos.ne', hWG_pos.ne']
+      rw [h1, div_pow, mul_pow, hWH_sq, hW_sq]; ring
+    change ‖K.starProjection (uH - d)‖ ^ 2 ≤ _
+    rw [hp, hinner_wu]
+    have h1 : ‖(weightedSubspace q hq V).starProjection (uH - d)‖ ^ 2 ≤
+        (1 - lam) ^ 2 + lam ^ 2 * (subsetWeight q v (H \ G) / subsetWeight q v G) := by
+      rw [← hw_sq]; exact hcontr
+    linarith
+  linarith
+
 /-- **Exact Shifted-Leverage Sum on Disjoint `H` (`Disjoint H G`, ANY `lam ∈ ℝ`):**
 `∑ k ∈ H, shiftedLeverage q hq V v G lam k ≤ matroidRank V H + lam² * W_H / W_G - (1 - lam)² * W_H / W`! -/
 theorem sum_shiftedLeverage_disjoint_le {q : Fin n → ℝ} (hq : ∀ k, 0 < q k)
@@ -3494,10 +3784,10 @@ def checkRppN2CellQ (n j s kG : ℕ) (W_hi : ℚ) (caseA : Bool) (c : RppN2CellQ
   let wGHi : ℚ := if caseA then min c.wHi (min ((kG : ℚ) / 2) W_hi)
                   else min c.wHi (min ((kG : ℚ) / 2) (W_hi - 1 / 2))
   let wOffHi : ℚ := if caseA then max 0 (W_hi - max (1 / 2) c.wLo) else max 0 (W_hi - c.wLo)
-  let hOffSingle : ℚ := if c.lam = 0 then 1 else 1 + (1 / 2) / c.wLo
+  let hOffSingle : ℚ := if c.lam = 0 then 1 else 1 + c.lam ^ 2 * (1 / 2) / c.wLo
   let hGUp : ℚ := 1 + (1 - c.lam) ^ 2 * (1 - c.wLo / W_hi)
   decide (2 ≤ j - s ∧ j ≤ n - 2 ∧ 2 ≤ kG ∧ kG ≤ n - j ∧ 0 < W_hi ∧
-    0 ≤ c.wLo ∧ c.wLo ≤ c.wHi ∧ (c.lam = 0 ∨ (c.lam = 1 ∧ 0 < c.wLo)) ∧
+    0 ≤ c.wLo ∧ c.wLo ≤ c.wHi ∧ 0 ≤ c.lam ∧ c.lam ≤ 1 ∧ (c.lam = 0 ∨ 0 < c.wLo) ∧
     0 ≤ c.r1 ∧ 0 ≤ c.r2 ∧ 0 < c.alphaSq ∧ c.alphaSq ≤ 1 ∧
     c.r1 ^ 2 ≤ c.alphaSq * c.r2 ^ 2 ∧
     8 * c.r2 ^ 2 * hOffSingle ≤ (1 - 2 * g) ^ 2 ∧
@@ -3514,14 +3804,16 @@ def checkRppN2CellQ (n j s kG : ℕ) (W_hi : ℚ) (caseA : Bool) (c : RppN2CellQ
       let kA := aOff + 1
       let kH := kG + kA
       let wA := min ((kA : ℚ) / 2) wOffHi
-      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + wA / c.wLo
-      let wHTrue := min ((kH : ℚ) / 2) W_hi
-      let wHFalse := min ((kH : ℚ) / 2) (W_hi - 1 / 2)
-      let hH := if c.lam = 0 then (rho : ℚ) else ((rho : ℚ) - 1) + wA / c.wLo
+      let tl := if c.lam = 0 then (0 : ℚ) else c.lam ^ 2 * wA / c.wLo
+      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + c.lam ^ 2 * wA / c.wLo
+      let wHTrue := min ((kH : ℚ) / 2) (min (c.wHi + (kA : ℚ) / 2) W_hi)
+      let wHFalse := min ((kH : ℚ) / 2) (min (c.wHi + (kA : ℚ) / 2) (W_hi - 1 / 2))
+      let hHTrue := ((rho : ℚ) - 1) + (1 - c.lam) ^ 2 * max 0 (1 - max (1 / 2) c.wLo / W_hi) + tl
+      let hHFalse := ((rho : ℚ) - 1) + (1 - c.lam) ^ 2 * max 0 (1 - c.wLo / W_hi) + tl
       let directOk :=
         decide (2 * (kH : ℚ) * g ≤ (rho : ℚ)) &&
-        checkTangEdgeQ true kH c.r2 wHTrue hH (((rho : ℚ) - 2 * (kH : ℚ) * g) ^ 2) &&
-        (caseA || checkTangEdgeQ false kH c.r2 wHFalse hH (((rho : ℚ) - 2 * (kH : ℚ) * g) ^ 2))
+        checkTangEdgeQ true kH c.r2 wHTrue hHTrue (((rho : ℚ) - 2 * (kH : ℚ) * g) ^ 2) &&
+        (caseA || checkTangEdgeQ false kH c.r2 wHFalse hHFalse (((rho : ℚ) - 2 * (kH : ℚ) * g) ^ 2))
       let splitOk :=
         decide (2 * (kA : ℚ) * g ≤ (rho : ℚ) - 2) &&
         checkTangEdgeQ (!caseA) kA c.r2 wA hA (((rho : ℚ) - 2 - 2 * (kA : ℚ) * g) ^ 2) &&
@@ -3539,14 +3831,14 @@ def checkRppN2CellQ (n j s kG : ℕ) (W_hi : ℚ) (caseA : Bool) (c : RppN2CellQ
     ((List.range maxDisj).all fun dOff =>
       let kD := dOff + 1
       let wD := min ((kD : ℚ) / 2) wOffHi
-      let hD := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + wD / c.wLo
+      let hD := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + c.lam ^ 2 * wD / c.wLo
       decide (2 * (kD : ℚ) * g ≤ (rho : ℚ)) &&
       checkTangEdgeQ (!caseA) kD c.r2 wD hD (((rho : ℚ) - 2 * (kD : ℚ) * g) ^ 2) &&
       checkTangEdgeQ false kD c.r2 wD hD (((rho : ℚ) - 2 * (kD : ℚ) * g) ^ 2)) &&
     ((List.range maxSd).all fun sOff =>
       let kA := sOff + 1
       let wA := min ((kA : ℚ) / 2) wOffHi
-      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + wA / c.wLo
+      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + c.lam ^ 2 * wA / c.wLo
       decide (2 * (kA : ℚ) * g ≤ (rho : ℚ) - 1) &&
       checkTangEdgeQ (!caseA) kA c.r2 wA hA (((rho : ℚ) - 1 - 2 * (kA : ℚ) * g) ^ 2) &&
       checkTangEdgeQ false kA c.r2 wA hA (((rho : ℚ) - 1 - 2 * (kA : ℚ) * g) ^ 2)))
@@ -5145,17 +5437,17 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
       (prevFs.getD k 0 : ℝ) ≤ ∑ i : Fin (k + 1),
         wNormSq (fun s => speedWeightQuartic ((v s : ℝ) / (v k₀ : ℝ))) (bStar ⟨i.1, by omega⟩))
     (hS_lt : ∑ i : Fin j, wNormSq (fun s => speedWeightQuartic ((v s : ℝ) / (v k₀ : ℝ))) (bStar i) <
-      ((if c.lam = 0 then liftAniso2Hkz3ExactQ j (4 * c.r1 ^ 2) c.alphaSq prevFs
-        else liftAniso1Hkz3Q j (4 * c.r1 ^ 2) c.alphaSq prevFs : ℚ) : ℝ))
+      ((if c.lam = 1 then liftAniso1Hkz3Q j (4 * c.r1 ^ 2) c.alphaSq prevFs
+        else liftAniso2Hkz3ExactQ j (4 * c.r1 ^ 2) c.alphaSq prevFs : ℚ) : ℝ))
     (hchk : checkRppN2CellQ n j s kG W_hi caseA c = true) :
     ∃ C : Finset (Fin n),
       Disjoint (coloopSet V) C ∧ 2 ≤ C.card ∧ C.card ≤ n - j ∧ matroidRank V C = 1 ∧
       ∀ qC : ℝ, (∀ k ∈ C, speedWeightQuartic ((v k : ℝ) / (v k₀ : ℝ)) ≤ qC) →
-        ¬ (Real.sqrt qC * ((c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ))) ≤
+        ¬ (Real.sqrt qC * ((c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ))) ≤
           1 / ((C.card : ℝ) + 1) - 1 / ((n : ℝ) + 1)) := by
   unfold checkRppN2CellQ at hchk
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hchk
-  rcases hchk with ⟨⟨⟨⟨_, _, hkG2, hkG_le, hWhi_pos, hwLo_nn, _, hlam_cases, hr1_nn, hr2_nn,
+  rcases hchk with ⟨⟨⟨⟨_, _, hkG2, hkG_le, hWhi_pos, hwLo_nn, _, hlam0Q, hlam1Q, hlam_cases, hr1_nn, hr2_nn,
     hα0, hα1, hr12_sq, hr2_bud, hr1_bud, hhGUp_nn, h2kGg⟩, hchkG⟩, hall_sup⟩, hall_nonsup⟩
   set M_v : ℝ := (v k₀ : ℝ)
   have hMv_pos : 0 < M_v := Nat.cast_pos.mpr (hv.1 k₀)
@@ -5183,10 +5475,8 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
     rw [hV_dim, hS_eq] at h; omega
   have hF_card : F.card = n - s := by rw [Finset.card_compl, Fintype.card_fin, hS_eq]
   have hG_ne : Gstar.Nonempty := Finset.card_pos.mp (by omega)
-  have hlam01 : (0 : ℝ) ≤ (c.lam : ℝ) ∧ (c.lam : ℝ) ≤ 1 := by
-    rcases hlam_cases with h0 | ⟨h1, _⟩
-    · simp [h0]
-    · simp [h1]
+  have hlam01 : (0 : ℝ) ≤ (c.lam : ℝ) ∧ (c.lam : ℝ) ≤ 1 :=
+    ⟨by exact_mod_cast hlam0Q, by exact_mod_cast hlam1Q⟩
   set E₁ := flatShiftActiveSubspace q hq V vR Gstar (c.lam : ℝ)
   have hE₁_le : E₁ ≤ weightedSubspace q hq (V ⊓ wOrthogonal q vR) :=
     flatShiftActiveSubspace_le q hq V vR Gstar (c.lam : ℝ)
@@ -5208,22 +5498,7 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
     have hquad_le : α ^ 2 * (∑ i : Fin j, t i) +
         (1 - α ^ 2) * (∑ i : Fin j, (‖E₁.starProjection (weightEquiv q hq (bStar i))‖ ^ 2 / t i) * t i) ≤
         4 * (c.r1 : ℝ) ^ 2 := by
-      rcases hlam_cases with hlam0 | ⟨hlam1, _⟩
-      · have hE₁_dim : Module.finrank ℝ E₁ ≤ 2 :=
-          hG_rk ▸ (flatShiftActiveSubspace_finrank_le hq V hvR_pos hvV Gstar (c.lam : ℝ)).1
-        have hp_sum2 : ∑ i : Fin j, ‖E₁.starProjection (weightEquiv q hq (bStar i))‖ ^ 2 / t i ≤ 2 := by
-          rw [hp_sum]; exact_mod_cast hE₁_dim
-        obtain ⟨a, b, hab, htop2⟩ := sum_mul_le_exists_top2_dim2 (by omega : 2 ≤ j)
-          (fun i => (hp_b i).1) (fun i => (hp_b i).2) hp_sum2 (fun i => (hb_pos i).le)
-        have hpair : (c.alphaSq : ℝ) * (∑ i : Fin j, t i) + (1 - (c.alphaSq : ℝ)) * (t a + t b) ≤ 4 * (c.r1 : ℝ) ^ 2 := by
-          by_contra hgt; push Not at hgt
-          have hbind : ((4 * c.r1 ^ 2 : ℚ) : ℝ) ≤ (c.alphaSq : ℝ) * (∑ i : Fin j, t i) + (1 - (c.alphaSq : ℝ)) * (t a + t b) := by
-            push_cast; exact hgt.le
-          have hlb := lift_aniso2_hkz3_exact_sound (by omega : 2 ≤ j) hb_pos ht_kz ht_hkz3 hα0 hα1 hprevF hab hbind
-          simp only [hlam0, ite_true] at hS_lt; linarith
-        rw [hα_sq]
-        have h1 := mul_le_mul_of_nonneg_left htop2 (by linarith : 0 ≤ 1 - (c.alphaSq : ℝ))
-        linarith
+      by_cases hlam1 : c.lam = 1
       · have hE₁_dim : Module.finrank ℝ E₁ ≤ 1 := by
           have h := (flatShiftActiveSubspace_finrank_le hq V hvR_pos hvV Gstar (c.lam : ℝ)).2 hG_ne (by exact_mod_cast hlam1)
           rw [hG_rk] at h; omega
@@ -5236,10 +5511,24 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
           have hbind : ((4 * c.r1 ^ 2 : ℚ) : ℝ) ≤ (c.alphaSq : ℝ) * (∑ i : Fin j, t i) + (1 - (c.alphaSq : ℝ)) * t a := by
             push_cast; exact hgt.le
           have hlb := lift_aniso1_hkz3_sound (by omega : 1 ≤ j) hb_pos ht_kz ht_hkz3 hα0 hα1 hprevF (a := a) hbind
-          have hne0 : c.lam ≠ 0 := by rw [hlam1]; norm_num
-          simp only [hne0, ite_false] at hS_lt; linarith
+          simp only [hlam1, ite_true] at hS_lt; linarith
         rw [hα_sq]
         have h1 := mul_le_mul_of_nonneg_left htop1 (by linarith : 0 ≤ 1 - (c.alphaSq : ℝ))
+        linarith
+      · have hE₁_dim : Module.finrank ℝ E₁ ≤ 2 :=
+          hG_rk ▸ (flatShiftActiveSubspace_finrank_le hq V hvR_pos hvV Gstar (c.lam : ℝ)).1
+        have hp_sum2 : ∑ i : Fin j, ‖E₁.starProjection (weightEquiv q hq (bStar i))‖ ^ 2 / t i ≤ 2 := by
+          rw [hp_sum]; exact_mod_cast hE₁_dim
+        obtain ⟨a, b, hab, htop2⟩ := sum_mul_le_exists_top2_dim2 (by omega : 2 ≤ j)
+          (fun i => (hp_b i).1) (fun i => (hp_b i).2) hp_sum2 (fun i => (hb_pos i).le)
+        have hpair : (c.alphaSq : ℝ) * (∑ i : Fin j, t i) + (1 - (c.alphaSq : ℝ)) * (t a + t b) ≤ 4 * (c.r1 : ℝ) ^ 2 := by
+          by_contra hgt; push Not at hgt
+          have hbind : ((4 * c.r1 ^ 2 : ℚ) : ℝ) ≤ (c.alphaSq : ℝ) * (∑ i : Fin j, t i) + (1 - (c.alphaSq : ℝ)) * (t a + t b) := by
+            push_cast; exact hgt.le
+          have hlb := lift_aniso2_hkz3_exact_sound (by omega : 2 ≤ j) hb_pos ht_kz ht_hkz3 hα0 hα1 hprevF hab hbind
+          simp only [hlam1, ite_false] at hS_lt; linarith
+        rw [hα_sq]
+        have h1 := mul_le_mul_of_nonneg_left htop2 (by linarith : 0 ≤ 1 - (c.alphaSq : ℝ))
         linarith
     refine ⟨z_sum, hyV, ?_, ?_⟩
     · have hsq : ‖E₁.starProjection (weightEquiv q hq (wProjOff q vR (θ - fun s => (z_sum s : ℝ))))‖ ^ 2 ≤ (c.r1 : ℝ) ^ 2 := by linarith
@@ -5266,33 +5555,42 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
     have hnn : 0 ≤ coordWeight q u k / wNormSq q u :=
       div_nonneg (div_nonneg (sq_nonneg _) (hq k).le) (wNormSq_nonneg hq u)
     linarith
-  set hOffSingleR : ℝ := if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ)
+  set hOffSingleR : ℝ := if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ)
   have hhOff_ge1 : 1 ≤ hOffSingleR := by
-    dsimp only [hOffSingleR]; rcases hlam_cases with h0 | ⟨h1, hwpos⟩
-    · simp [h0]
-    · have hne : c.lam ≠ 0 := by rw [h1]; norm_num
-      simp only [hne, ite_false]
+    dsimp only [hOffSingleR]; by_cases hlam0 : c.lam = 0
+    · simp [hlam0]
+    · simp only [hlam0, ite_false]
+      have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
       have hw : (0 : ℝ) < (c.wLo : ℝ) := by exact_mod_cast hwpos
-      linarith [div_pos (by norm_num : (0 : ℝ) < 1 / 2) hw]
+      have hterm_nn : 0 ≤ (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ) := by positivity
+      linarith
   have hlev_off_le : ∀ i ∉ Gstar, shiftedLeverage q hq V vR Gstar (c.lam : ℝ) i ≤ hOffSingleR := fun i hiG => by
     rw [hlev_scale]; dsimp only [hOffSingleR]
-    rcases hlam_cases with h0 | ⟨h1, hwpos⟩
-    · simp only [h0, ite_true, Rat.cast_zero, shiftedLeverage_zero]
+    by_cases hlam0 : c.lam = 0
+    · simp only [hlam0, ite_true, Rat.cast_zero, shiftedLeverage_zero]
       exact leverageScore_le_one q hq _ i
-    · have hne : c.lam ≠ 0 := by rw [h1]; norm_num
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hne), h1, Rat.cast_one]
-      have h1' := shiftedLeverage_le_off_subset hq V (fun k => (hu k).1) huV (G := Gstar) (lam := 1) (Or.inr hG_ne) hiG
+    · simp only [hlam0, ite_false]
+      have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
+      have h1' := shiftedLeverage_le_off_subset hq V (fun k => (hu k).1) huV (G := Gstar) (lam := (c.lam : ℝ)) (Or.inr hG_ne) hiG
       have hwi : coordWeight q u i ≤ 1 / 2 := by
         simpa [coordWeight, rppWQuartic, q] using (rppWQuartic_bounds (hu i).1.le (hu i).2).2
+      have hwi_nn : 0 ≤ coordWeight q u i := div_nonneg (sq_nonneg _) (hq i).le
       have hwLo_posR : (0 : ℝ) < (c.wLo : ℝ) := by exact_mod_cast hwpos
       have hdiv : coordWeight q u i / subsetWeight q u Gstar ≤ (1 / 2 : ℝ) / (c.wLo : ℝ) := by
         rw [hWG_eq]
         exact (div_le_div_of_nonneg_right hwi (hwLo_posR.le.trans hWG_lo)).trans
           (div_le_div_of_nonneg_left (by norm_num) hwLo_posR hWG_lo)
-      have heq : coordWeight q u i * ((1 : ℝ) ^ 2 / subsetWeight q u Gstar - (1 - 1) ^ 2 / wNormSq q u) =
-          coordWeight q u i / subsetWeight q u Gstar := by ring
+      have hsub_nn : 0 ≤ coordWeight q u i * ((1 - (c.lam : ℝ)) ^ 2 / wNormSq q u) := by
+        have hWn : 0 ≤ wNormSq q u := by rw [hW_tot]; exact hW_pos.le
+        positivity
+      have hmul : (c.lam : ℝ) ^ 2 * (coordWeight q u i / subsetWeight q u Gstar) ≤
+          (c.lam : ℝ) ^ 2 * ((1 / 2 : ℝ) / (c.wLo : ℝ)) :=
+        mul_le_mul_of_nonneg_left hdiv (sq_nonneg _)
+      have heq : coordWeight q u i * ((c.lam : ℝ) ^ 2 / subsetWeight q u Gstar - (1 - (c.lam : ℝ)) ^ 2 / wNormSq q u) =
+          (c.lam : ℝ) ^ 2 * (coordWeight q u i / subsetWeight q u Gstar) -
+            coordWeight q u i * ((1 - (c.lam : ℝ)) ^ 2 / wNormSq q u) := by ring
       rw [heq] at h1'
-      linarith
+      linarith [show (c.lam : ℝ) ^ 2 * ((1 / 2 : ℝ) / (c.wLo : ℝ)) = (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ) by ring]
   have hr1_le_r2 : (c.r1 : ℝ) ≤ (c.r2 : ℝ) := by
     have hsq : (c.r1 : ℝ) ^ 2 ≤ (c.r2 : ℝ) ^ 2 := by
       have h1 : (c.r1 : ℝ) ^ 2 ≤ (c.alphaSq : ℝ) * (c.r2 : ℝ) ^ 2 := by
@@ -5415,7 +5713,7 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
       Disjoint A Gstar → matroidRank V A ≤ rho →
       (2 * (A.card : ℚ) * (1 / ((n : ℚ) + 1)) ≤ rhs) →
       let wA := min ((A.card : ℚ) / 2) (if caseA then max 0 (W_hi - max (1 / 2) c.wLo) else max 0 (W_hi - c.wLo))
-      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + wA / c.wLo
+      let hA := if c.lam = 0 then (rho : ℚ) else (rho : ℚ) + c.lam ^ 2 * wA / c.wLo
       (checkTangEdgeQ (!caseA) A.card c.r2 wA hA ((rhs - 2 * (A.card : ℚ) * (1 / ((n : ℚ) + 1))) ^ 2) = true ∧
        checkTangEdgeQ false A.card c.r2 wA hA ((rhs - 2 * (A.card : ℚ) * (1 / ((n : ℚ) + 1))) ^ 2) = true) →
       ∑ k ∈ A, mTerm k ≤ (rhs : ℝ) := by
@@ -5430,42 +5728,43 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
       unfold subsetWeight coordWeight rppWQuartic; exact Finset.sum_congr rfl fun i _ => by ring
     have hwA_le : ∑ i ∈ A, rppWQuartic (u i) ≤ (wA : ℝ) := hwOff_le A hdisj
     have hhA_nn : (0 : ℚ) ≤ hA := by
-      dsimp only [hA]; rcases hlam_cases with h0 | ⟨h1, hwpos⟩
-      · simp [h0]
-      · have hne : c.lam ≠ 0 := by rw [h1]; norm_num
-        simp only [hne, ite_false]
+      dsimp only [hA]; by_cases hlam0 : c.lam = 0
+      · simp [hlam0]
+      · simp only [hlam0, ite_false]
+        have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
         have hwA_nn : (0 : ℚ) ≤ wA := by
           dsimp only [wA]
           refine le_min (div_nonneg (Nat.cast_nonneg _) (by norm_num)) ?_
           cases caseA <;> exact le_max_left 0 _
-        exact add_nonneg (Nat.cast_nonneg rho) (div_nonneg hwA_nn hwpos.le)
+        exact add_nonneg (Nat.cast_nonneg rho) (div_nonneg (mul_nonneg (sq_nonneg _) hwA_nn) hwpos.le)
     have hlev_A : ∑ k ∈ A, shiftedLeverage q hq V u Gstar (c.lam : ℝ) k ≤ (hA : ℝ) := by
       have h1 := sum_shiftedLeverage_disjoint_le hq V (fun k => (hu k).1) huV
         (G := Gstar) (H := A) (lam := (c.lam : ℝ)) (Or.inr hG_ne) hdisj
       rw [hWA_eq, hWG_eq] at h1
       dsimp only [hA]
-      rcases hlam_cases with h0 | ⟨h1', hwpos⟩
-      · simp only [h0, ite_true, Rat.cast_zero] at h1 ⊢
+      have hsub0 : 0 ≤ ((1 - (c.lam : ℝ)) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / wNormSq q u := by
+        have : 0 ≤ ∑ i ∈ A, rppWQuartic (u i) := Finset.sum_nonneg fun i _ => rppWQuartic_nonneg (u i)
+        have : 0 ≤ wNormSq q u := by rw [hW_tot]; exact hW_pos.le
+        positivity
+      have hrk_cast : (matroidRank V A : ℝ) ≤ (rho : ℝ) := by exact_mod_cast hrkA
+      by_cases hlam0 : c.lam = 0
+      · simp only [hlam0, ite_true, Rat.cast_zero] at h1 ⊢
         have hzero : ((0 : ℝ) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / ∑ i ∈ Gstar, rppWQuartic (u i) = 0 := by ring
-        have hsub0 : 0 ≤ ((1 - (0 : ℝ)) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / wNormSq q u := by
-          have : 0 ≤ ∑ i ∈ A, rppWQuartic (u i) := Finset.sum_nonneg fun i _ => rppWQuartic_nonneg (u i)
-          have : 0 ≤ wNormSq q u := by rw [hW_tot]; exact hW_pos.le
-          positivity
-        have hrk_cast : (matroidRank V A : ℝ) ≤ (rho : ℝ) := by exact_mod_cast hrkA
+        have hsub0' : 0 ≤ ((1 - (0 : ℝ)) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / wNormSq q u := by
+          simpa [hlam0] using hsub0
         push_cast; linarith
-      · have hne : c.lam ≠ 0 := by rw [h1']; norm_num
-        simp only [hne, ite_false]
-        rw [h1'] at h1 ⊢
-        have hsub0 : ((1 - ((1 : ℚ) : ℝ)) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / wNormSq q u = 0 := by
-          push_cast; ring
-        have hone : (((1 : ℚ) : ℝ) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / ∑ i ∈ Gstar, rppWQuartic (u i) =
-            (∑ i ∈ A, rppWQuartic (u i)) / ∑ i ∈ Gstar, rppWQuartic (u i) := by
-          push_cast; ring
+      · simp only [hlam0, ite_false]
+        have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
         have hwLo_posR : (0 : ℝ) < (c.wLo : ℝ) := by exact_mod_cast hwpos
         have hdiv : (∑ i ∈ A, rppWQuartic (u i)) / (∑ i ∈ Gstar, rppWQuartic (u i)) ≤ (wA : ℝ) / (c.wLo : ℝ) :=
           (div_le_div_of_nonneg_right hwA_le (hwLo_posR.le.trans hWG_lo)).trans
             (div_le_div_of_nonneg_left ((Finset.sum_nonneg fun i _ => rppWQuartic_nonneg (u i)).trans hwA_le) hwLo_posR hWG_lo)
-        have hrk_cast : (matroidRank V A : ℝ) ≤ (rho : ℝ) := by exact_mod_cast hrkA
+        have hmul : (c.lam : ℝ) ^ 2 * ((∑ i ∈ A, rppWQuartic (u i)) / (∑ i ∈ Gstar, rppWQuartic (u i))) ≤
+            (c.lam : ℝ) ^ 2 * ((wA : ℝ) / (c.wLo : ℝ)) :=
+          mul_le_mul_of_nonneg_left hdiv (sq_nonneg _)
+        have hrew : ((c.lam : ℝ) ^ 2 * ∑ i ∈ A, rppWQuartic (u i)) / ∑ i ∈ Gstar, rppWQuartic (u i) =
+            (c.lam : ℝ) ^ 2 * ((∑ i ∈ A, rppWQuartic (u i)) / (∑ i ∈ Gstar, rppWQuartic (u i))) := by ring
+        have hrew2 : (c.lam : ℝ) ^ 2 * ((wA : ℝ) / (c.wLo : ℝ)) = (c.lam : ℝ) ^ 2 * (wA : ℝ) / (c.wLo : ℝ) := by ring
         push_cast; linarith
     by_cases hk0A : k₀ ∈ A
     · have hca_false : caseA = false := by
@@ -5519,8 +5818,7 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
         rw [hadd1] at hsup
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hsup
         rcases hsup with ⟨⟨h2kHg, hchk_t⟩, hchk_f⟩ | ⟨⟨h2kAg, hchk_a1⟩, hchk_a2⟩
-        · -- Direct `H` bound using `c.r1 ≤ c.r2`, `sum_leverageScore_projOff_subset_le` (lam=0),
-          -- and `sum_shiftedLeverage_superset_lam1_le` (lam=1)!
+        · -- Direct `H` bound using `c.r1 ≤ c.r2` and `sum_shiftedLeverage_superset_le` (ANY `0 ≤ c.lam ≤ 1`)!
           have hcard_H : kG + A.card = H.card := by
             have hcs := Finset.card_sdiff_add_card_eq_card hGH
             change A.card + Gstar.card = H.card at hcs; omega
@@ -5535,54 +5833,93 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
               nlinarith
             · simp only [hkG, ite_false]; exact le_rfl
           set wA : ℚ := min ((A.card : ℚ) / 2) (if caseA then max 0 (W_hi - max (1 / 2) c.wLo) else max 0 (W_hi - c.wLo))
-          set hH : ℚ := if c.lam = 0 then (rho : ℚ) else ((rho : ℚ) - 1) + wA / c.wLo
+          set tl : ℚ := if c.lam = 0 then 0 else c.lam ^ 2 * wA / c.wLo
+          set hHTrue : ℚ := ((rho : ℚ) - 1) + (1 - c.lam) ^ 2 * max 0 (1 - max (1 / 2) c.wLo / W_hi) + tl
+          set hHFalse : ℚ := ((rho : ℚ) - 1) + (1 - c.lam) ^ 2 * max 0 (1 - c.wLo / W_hi) + tl
           have hwA_le : ∑ i ∈ A, rppWQuartic (u i) ≤ (wA : ℝ) := hwOff_le A hdisjA
-          have hhH_nn : (0 : ℚ) ≤ hH := by
-            dsimp only [hH]; rcases hlam_cases with h0 | ⟨h1, hwpos⟩
-            · simp [h0]
-            · have hne : c.lam ≠ 0 := by rw [h1]; norm_num
-              simp only [hne, ite_false]
+          have htl_nn : (0 : ℚ) ≤ tl := by
+            dsimp only [tl]; by_cases hlam0 : c.lam = 0
+            · simp [hlam0]
+            · simp only [hlam0, ite_false]
+              have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
               have hwA_nn : (0 : ℚ) ≤ wA := by
                 dsimp only [wA]
                 refine le_min (div_nonneg (Nat.cast_nonneg _) (by norm_num)) ?_
                 cases caseA <;> exact le_max_left 0 _
-              have hrho1 : (1 : ℚ) ≤ (rho : ℚ) := by exact_mod_cast (by omega : 1 ≤ rho)
-              linarith [div_nonneg hwA_nn hwpos.le]
-          have hlev_H : ∑ k ∈ H, shiftedLeverage q hq V u Gstar (c.lam : ℝ) k ≤ (hH : ℝ) := by
-            dsimp only [hH]
-            rcases hlam_cases with h0 | ⟨h1', hwpos⟩
-            · simp only [h0, ite_true, Rat.cast_zero, shiftedLeverage_zero]
-              have hu_ne : u ≠ 0 := fun h0' => by have := congr_fun h0' k₀; simp [hk₀] at this
-              have h1 := sum_leverageScore_projOff_subset_le q hq V huV hu_ne H
-              change ∑ k ∈ H, leverageScore q hq (V ⊓ wOrthogonal q u) k ≤ (rho : ℝ) - (∑ k ∈ H, u k ^ 2 / q k) / (∑ i : Fin n, u i ^ 2 / q i) at h1
-              have hws_nn : 0 ≤ (∑ k ∈ H, u k ^ 2 / q k) / (∑ i : Fin n, u i ^ 2 / q i) :=
-                div_nonneg (Finset.sum_nonneg fun k _ => div_nonneg (sq_nonneg _) (hq k).le)
-                  (Finset.sum_nonneg fun i _ => div_nonneg (sq_nonneg _) (hq i).le)
-              push_cast; linarith
-            · have hne : c.lam ≠ 0 := by rw [h1']; norm_num
-              simp only [hne, ite_false]
-              rw [h1', Rat.cast_one]
-              have h1 := sum_shiftedLeverage_superset_lam1_le hq V (fun k => (hu k).1) huV hG_ne hGH
-              have hWA_eq : subsetWeight q u A = ∑ i ∈ A, rppWQuartic (u i) := by
-                unfold subsetWeight coordWeight rppWQuartic; exact Finset.sum_congr rfl fun i _ => by ring
-              change ∑ k ∈ H, shiftedLeverage q hq V u Gstar 1 k ≤ ((rho : ℝ) - 1) + subsetWeight q u A / subsetWeight q u Gstar at h1
-              rw [hWA_eq, hWG_eq] at h1
+              exact div_nonneg (mul_nonneg (sq_nonneg _) hwA_nn) hwpos.le
+          have hrho1Q : (1 : ℚ) ≤ (rho : ℚ) := by exact_mod_cast (by omega : 1 ≤ rho)
+          have hhHTrue_nn : (0 : ℚ) ≤ hHTrue := by
+            dsimp only [hHTrue]
+            have h1 : (0 : ℚ) ≤ (1 - c.lam) ^ 2 * max 0 (1 - max (1 / 2) c.wLo / W_hi) :=
+              mul_nonneg (sq_nonneg _) (le_max_left 0 _)
+            linarith
+          have hhHFalse_nn : (0 : ℚ) ≤ hHFalse := by
+            dsimp only [hHFalse]
+            have h1 : (0 : ℚ) ≤ (1 - c.lam) ^ 2 * max 0 (1 - c.wLo / W_hi) :=
+              mul_nonneg (sq_nonneg _) (le_max_left 0 _)
+            linarith
+          have hWH_eq : subsetWeight q u H = ∑ i ∈ H, rppWQuartic (u i) := by
+            unfold subsetWeight coordWeight rppWQuartic; exact Finset.sum_congr rfl fun i _ => by ring
+          have hWA_eq : subsetWeight q u A = ∑ i ∈ A, rppWQuartic (u i) := by
+            unfold subsetWeight coordWeight rppWQuartic; exact Finset.sum_congr rfl fun i _ => by ring
+          have htl_le : (c.lam : ℝ) ^ 2 * (subsetWeight q u A / subsetWeight q u Gstar) ≤ (tl : ℝ) := by
+            dsimp only [tl]
+            by_cases hlam0 : c.lam = 0
+            · simp [hlam0]
+            · simp only [hlam0, ite_false]
+              have hwpos : 0 < c.wLo := hlam_cases.resolve_left hlam0
               have hwLo_posR : (0 : ℝ) < (c.wLo : ℝ) := by exact_mod_cast hwpos
+              rw [hWA_eq, hWG_eq]
               have hdiv : (∑ i ∈ A, rppWQuartic (u i)) / (∑ i ∈ Gstar, rppWQuartic (u i)) ≤ (wA : ℝ) / (c.wLo : ℝ) :=
                 (div_le_div_of_nonneg_right hwA_le (hwLo_posR.le.trans hWG_lo)).trans
                   (div_le_div_of_nonneg_left ((Finset.sum_nonneg fun i _ => rppWQuartic_nonneg (u i)).trans hwA_le) hwLo_posR hWG_lo)
-              push_cast; linarith
+              have hmul := mul_le_mul_of_nonneg_left hdiv (sq_nonneg (c.lam : ℝ))
+              push_cast; linarith [show (c.lam : ℝ) ^ 2 * ((wA : ℝ) / (c.wLo : ℝ)) = (c.lam : ℝ) ^ 2 * (wA : ℝ) / (c.wLo : ℝ) by ring]
+          have hWH_ge_wLo : (c.wLo : ℝ) ≤ ∑ i ∈ H, rppWQuartic (u i) :=
+            hWG_lo.trans (Finset.sum_le_sum_of_subset_of_nonneg hGH fun i _ _ => rppWQuartic_nonneg (u i))
+          have hWH_le_add : ∑ i ∈ H, rppWQuartic (u i) ≤ (c.wHi : ℝ) + (A.card : ℝ) / 2 := by
+            have hunion : A ∪ Gstar = H := Finset.sdiff_union_of_subset hGH
+            rw [← hunion, Finset.sum_union hdisjA]
+            have hA_half : ∑ i ∈ A, rppWQuartic (u i) ≤ (A.card : ℝ) / 2 := by
+              calc ∑ i ∈ A, rppWQuartic (u i)
+                  ≤ ∑ _i ∈ A, (1 / 2 : ℝ) := Finset.sum_le_sum fun i _ => (rppWQuartic_bounds (hu i).1.le (hu i).2).2
+                _ = (A.card : ℝ) / 2 := by simp [div_eq_mul_inv]
+            linarith
           have hWH_half : ∑ i ∈ H, rppWQuartic (u i) ≤ (H.card : ℝ) / 2 := by
             calc ∑ i ∈ H, rppWQuartic (u i)
                 ≤ ∑ _i ∈ H, (1 / 2 : ℝ) := Finset.sum_le_sum fun i _ => (rppWQuartic_bounds (hu i).1.le (hu i).2).2
               _ = (H.card : ℝ) / 2 := by simp [div_eq_mul_inv]
+          have hsup_base := sum_shiftedLeverage_superset_le hq V (fun k => (hu k).1) huV hG_ne hGH (c.lam : ℝ)
+          change ∑ k ∈ H, shiftedLeverage q hq V u Gstar (c.lam : ℝ) k ≤
+            ((rho : ℝ) - 1) + (1 - (c.lam : ℝ)) ^ 2 * (1 - subsetWeight q u H / wNormSq q u) +
+              (c.lam : ℝ) ^ 2 * (subsetWeight q u A / subsetWeight q u Gstar) at hsup_base
+          rw [hWH_eq, hW_tot] at hsup_base
           rw [hcard_H] at h2kHg hchk_t hchk_f
           by_cases hk0H : k₀ ∈ H
-          · have hwH_le : ∑ i ∈ H, rppWQuartic (u i) ≤ ((min ((H.card : ℚ) / 2) W_hi : ℚ) : ℝ) := by
-              rw [Rat.cast_min]
+          · have hWH_ge_max : ((max (1 / 2) c.wLo : ℚ) : ℝ) ≤ ∑ i ∈ H, rppWQuartic (u i) := by
+              rw [Rat.cast_max]; refine max_le ?_ hWH_ge_wLo
+              have h1 := Finset.single_le_sum (fun i _ => rppWQuartic_nonneg (u i)) hk0H
+              rw [hk₀, rppWQuartic_one] at h1; push_cast; exact h1
+            have hdiv : ((max (1 / 2) c.wLo : ℚ) : ℝ) / (W_hi : ℝ) ≤ (∑ i ∈ H, rppWQuartic (u i)) / totalWQuartic u := by
+              have hmax_nn : (0 : ℝ) ≤ ((max (1 / 2) c.wLo : ℚ) : ℝ) := by
+                rw [Rat.cast_max]; exact le_max_of_le_left (by norm_num)
+              exact (div_le_div_of_nonneg_left hmax_nn hW_pos hW_hi).trans
+                (div_le_div_of_nonneg_right hWH_ge_max hW_pos.le)
+            have hlev_H : ∑ k ∈ H, shiftedLeverage q hq V u Gstar (c.lam : ℝ) k ≤ (hHTrue : ℝ) := by
+              dsimp only [hHTrue]
+              have h1m : 1 - (∑ i ∈ H, rppWQuartic (u i)) / totalWQuartic u ≤
+                  ((max 0 (1 - max (1 / 2) c.wLo / W_hi) : ℚ) : ℝ) := by
+                rw [Rat.cast_max]; refine le_max_of_le_right ?_
+                rw [Rat.cast_sub, Rat.cast_one, Rat.cast_div]; linarith
+              have hmul := mul_le_mul_of_nonneg_left h1m (sq_nonneg (1 - (c.lam : ℝ)))
+              push_cast at hmul ⊢; linarith
+            have hwH_le : ∑ i ∈ H, rppWQuartic (u i) ≤
+                ((min ((H.card : ℚ) / 2) (min (c.wHi + (A.card : ℚ) / 2) W_hi) : ℚ) : ℝ) := by
+              rw [Rat.cast_min, Rat.cast_min]
               exact le_min (by push_cast; exact hWH_half)
-                ((Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ H) fun i _ _ => rppWQuartic_nonneg (u i)).trans hW_hi)
-            have hres := sum_margin_le_of_checkTangEdgeQ hu hk₀ (fun _ => hk0H) hr2_nn hhH_nn h2kHg hwH_le
+                (le_min (by push_cast; exact hWH_le_add)
+                  ((Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ H) fun i _ _ => rppWQuartic_nonneg (u i)).trans hW_hi))
+            have hres := sum_margin_le_of_checkTangEdgeQ hu hk₀ (fun _ => hk0H) hr2_nn hhHTrue_nn h2kHg hwH_le
               (fun i _ => shiftedLeverage_nonneg q hq V u Gstar (c.lam : ℝ) i) hlev_H hchk_t
             exact hsum_le_r2.trans (by simpa using hres)
           · have hca_f : caseA = false := by
@@ -5590,14 +5927,27 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
               | false => rfl
               | true => exact False.elim (hk0H (hGH (hcaseA hca)))
             simp only [hca_f, Bool.false_eq_true, false_or] at hchk_f
-            have hwH_le : ∑ i ∈ H, rppWQuartic (u i) ≤ ((min ((H.card : ℚ) / 2) (W_hi - 1 / 2) : ℚ) : ℝ) := by
-              rw [Rat.cast_min]; refine le_min (by push_cast; exact hWH_half) ?_
+            have hdiv : (c.wLo : ℝ) / (W_hi : ℝ) ≤ (∑ i ∈ H, rppWQuartic (u i)) / totalWQuartic u :=
+              (div_le_div_of_nonneg_left (by exact_mod_cast hwLo_nn) hW_pos hW_hi).trans
+                (div_le_div_of_nonneg_right hWH_ge_wLo hW_pos.le)
+            have hlev_H : ∑ k ∈ H, shiftedLeverage q hq V u Gstar (c.lam : ℝ) k ≤ (hHFalse : ℝ) := by
+              dsimp only [hHFalse]
+              have h1m : 1 - (∑ i ∈ H, rppWQuartic (u i)) / totalWQuartic u ≤
+                  ((max 0 (1 - c.wLo / W_hi) : ℚ) : ℝ) := by
+                rw [Rat.cast_max]; refine le_max_of_le_right ?_
+                rw [Rat.cast_sub, Rat.cast_one, Rat.cast_div]; linarith
+              have hmul := mul_le_mul_of_nonneg_left h1m (sq_nonneg (1 - (c.lam : ℝ)))
+              push_cast at hmul ⊢; linarith
+            have hwH_le : ∑ i ∈ H, rppWQuartic (u i) ≤
+                ((min ((H.card : ℚ) / 2) (min (c.wHi + (A.card : ℚ) / 2) (W_hi - 1 / 2)) : ℚ) : ℝ) := by
+              rw [Rat.cast_min, Rat.cast_min]
+              refine le_min (by push_cast; exact hWH_half) (le_min (by push_cast; exact hWH_le_add) ?_)
               have h1 := Finset.add_sum_erase Finset.univ (fun i => rppWQuartic (u i)) (Finset.mem_univ k₀)
               rw [hk₀, rppWQuartic_one] at h1
               have hsub : H ⊆ Finset.univ.erase k₀ := fun i hi => Finset.mem_erase.mpr ⟨fun h => hk0H (h ▸ hi), Finset.mem_univ i⟩
               have h2 := Finset.sum_le_sum_of_subset_of_nonneg hsub fun i _ _ => rppWQuartic_nonneg (u i)
               unfold totalWQuartic at hW_hi; push_cast; linarith
-            have hres := sum_margin_le_of_checkTangEdgeQ hu hk₀ (fun h => by cases h) hr2_nn hhH_nn h2kHg hwH_le
+            have hres := sum_margin_le_of_checkTangEdgeQ hu hk₀ (fun h => by cases h) hr2_nn hhHFalse_nn h2kHg hwH_le
               (fun i _ => shiftedLeverage_nonneg q hq V u Gstar (c.lam : ℝ) i) hlev_H hchk_f
             exact hsum_le_r2.trans (by simpa using hres)
         · have hA_le := hdisj_sum_le A rho ((rho : ℚ) - 2) hdisjA (matroidRank_mono V Finset.sdiff_subset)
@@ -6642,17 +6992,17 @@ def checkRppN2Rank2CoverQ (n j s : ℕ) (W_lo W_hi rT3wSq : ℚ) (geList : List 
         checkRppN2CoverQ loA hiA ent.cellsA &&
         ent.cellsA.all (fun c =>
           checkRppN2CellQ n j s kG W_hi true c &&
-          decide (c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + (1 / 2) / c.wLo) ≤ rT3wSq)) &&
+          decide (c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + c.lam ^ 2 * (1 / 2) / c.wLo) ≤ rT3wSq)) &&
         checkRppN2CoverQ loB hiB ent.cellsB &&
         ent.cellsB.all (fun c =>
           checkRppN2CellQ n j s kG W_hi false c &&
-          decide (c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + (1 / 2) / c.wLo) ≤ rT3wSq))
+          decide (c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + c.lam ^ 2 * (1 / 2) / c.wLo) ≤ rT3wSq))
 
 def checkRppN2Rank2FjQ (j : ℕ) (Fj : ℚ) (prevFs : List ℚ) (entries : List RppN2Rank2Entry) : Bool :=
   entries.all fun ent =>
     (ent.cellsA ++ ent.cellsB).all fun c =>
-      decide (Fj ≤ (if c.lam = 0 then liftAniso2Hkz3ExactQ j (4 * c.r1 ^ 2) c.alphaSq prevFs
-        else liftAniso1Hkz3Q j (4 * c.r1 ^ 2) c.alphaSq prevFs))
+      decide (Fj ≤ (if c.lam = 1 then liftAniso1Hkz3Q j (4 * c.r1 ^ 2) c.alphaSq prevFs
+        else liftAniso2Hkz3ExactQ j (4 * c.r1 ^ 2) c.alphaSq prevFs))
 
 def checkRppN2Sjm1WfCellQ (n j : ℕ) (g r_rad W_hi : ℚ) (caseA : Bool) : RppN2WfCell → Bool
   | .iso wLo wHi lam => checkColoopLambdaTangCellSkipQ n j (j - 1) g r_rad W_hi (n + 1) caseA ⟨wLo, wHi, lam⟩
@@ -6996,28 +7346,28 @@ private theorem rpp_n2_rank2_cover_closure_qC {j s skipMinK : ℕ} (_hj1 : 1 ≤
       (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ Gstar) fun i _ _ => rppWQuartic_nonneg (u i)).trans hW_hi
     have hlift_cell : ∀ {C : Finset (Fin n)} {c : RppN2CellQ},
         (0 : ℚ) ≤ c.r2 →
-        (c.lam = 0 ∨ (c.lam = 1 ∧ 0 < c.wLo)) →
-        c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + (1 / 2) / c.wLo) ≤ rT3wSq →
+        (c.lam = 0 ∨ 0 < c.wLo) →
+        c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + c.lam ^ 2 * (1 / 2) / c.wLo) ≤ rT3wSq →
         (∀ qC : ℝ, (∀ k ∈ C, speedWeightQuartic ((v k : ℝ) / (v k₀ : ℝ)) ≤ qC) →
-          ¬ (Real.sqrt qC * ((c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ))) ≤
+          ¬ (Real.sqrt qC * ((c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ))) ≤
             1 / ((C.card : ℝ) + 1) - 1 / ((n : ℝ) + 1))) →
         ∀ qC : ℝ, (∀ k ∈ C, speedWeightQuartic ((v k : ℝ) / (v k₀ : ℝ)) ≤ qC) →
           ¬ (Real.sqrt qC * Real.sqrt (rT3wSq : ℝ) ≤ 1 / ((C.card : ℝ) + 1) - 1 / ((n : ℝ) + 1)) := by
       intro C c hr2_nn hlam_c hle hnot qC hqC hqle
-      have hh_nn : (0 : ℝ) ≤ if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ) := by
-        rcases hlam_c with h0 | ⟨h1, hwpos⟩
+      have hh_nn : (0 : ℝ) ≤ if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ) := by
+        by_cases h0 : c.lam = 0
         · simp [h0]
-        · have hne : c.lam ≠ 0 := by rw [h1]; norm_num
-          rw [ite_eq_right_of_eq_false _ _ (eq_false hne)]
+        · simp only [h0, ite_false]
+          have hwpos : 0 < c.wLo := hlam_c.resolve_left h0
           have hw : (0 : ℝ) < (c.wLo : ℝ) := by exact_mod_cast hwpos
           positivity
-      have hr_le : (c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ)) ≤
+      have hr_le : (c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ)) ≤
           Real.sqrt (rT3wSq : ℝ) := by
-        have hnn : 0 ≤ (c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (1 / 2) / (c.wLo : ℝ)) :=
+        have hnn : 0 ≤ (c.r2 : ℝ) * Real.sqrt (if c.lam = 0 then 1 else 1 + (c.lam : ℝ) ^ 2 * (1 / 2) / (c.wLo : ℝ)) :=
           mul_nonneg (by exact_mod_cast hr2_nn) (Real.sqrt_nonneg _)
         rw [← Real.sqrt_sq hnn]; refine Real.sqrt_le_sqrt ?_
         rw [mul_pow, Real.sq_sqrt hh_nn]
-        have hR : ((c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + (1 / 2) / c.wLo) : ℚ) : ℝ) ≤ (rT3wSq : ℝ) :=
+        have hR : ((c.r2 ^ 2 * (if c.lam = 0 then 1 else 1 + c.lam ^ 2 * (1 / 2) / c.wLo) : ℚ) : ℝ) ≤ (rT3wSq : ℝ) :=
           Rat.cast_le.mpr hle
         split_ifs at hR ⊢ <;> (push_cast at hR; exact hR)
       exact hnot qC hqC ((mul_le_mul_of_nonneg_left hr_le (Real.sqrt_nonneg _)).trans hqle)
@@ -7037,10 +7387,10 @@ private theorem rpp_n2_rank2_cover_closure_qC {j s skipMinK : ℕ} (_hj1 : 1 ≤
         hV_intSpan hV_span_z hV_dim hvV hzV bStar hb_pos horth hgs ht_kz ht_hkz3 hS_eq
         Gstar hGstarF hGstar_rk hGstar_flat rfl (caseA := true) (fun _ => hk0G) (fun h => by cases h)
         hW_hi hc_lo hc_hi hprevF (hS_lt.trans_le (Rat.cast_le.mpr hc_Fj)) hc_ok
-      have hc_meta : (0 : ℚ) ≤ c.r2 ∧ (c.lam = 0 ∨ (c.lam = 1 ∧ 0 < c.wLo)) := by
+      have hc_meta : (0 : ℚ) ≤ c.r2 ∧ (c.lam = 0 ∨ 0 < c.wLo) := by
         unfold checkRppN2CellQ at hc_ok
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc_ok
-        exact ⟨hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.1, hc_ok.1.1.1.2.2.2.2.2.2.2.1⟩
+        exact ⟨hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.2.2.1, hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.1⟩
       exact ⟨C, h1, h2, h3, h4, hlift_cell hc_meta.1 hc_meta.2 hc_t3w hnot⟩
     · have hWG_ge_fl : ((tailGeListWfFloor geList (n - Gstar.card) : ℚ) : ℝ) ≤ ∑ i ∈ Gstar, rppWQuartic (u i) := by
         unfold tailGeListWfFloor
@@ -7084,10 +7434,10 @@ private theorem rpp_n2_rank2_cover_closure_qC {j s skipMinK : ℕ} (_hj1 : 1 ≤
         hV_intSpan hV_span_z hV_dim hvV hzV bStar hb_pos horth hgs ht_kz ht_hkz3 hS_eq
         Gstar hGstarF hGstar_rk hGstar_flat rfl (caseA := false) (fun h => by cases h) (fun _ => hk0G)
         hW_hi hc_lo hc_hi hprevF (hS_lt.trans_le (Rat.cast_le.mpr hc_Fj)) hc_ok
-      have hc_meta : (0 : ℚ) ≤ c.r2 ∧ (c.lam = 0 ∨ (c.lam = 1 ∧ 0 < c.wLo)) := by
+      have hc_meta : (0 : ℚ) ≤ c.r2 ∧ (c.lam = 0 ∨ 0 < c.wLo) := by
         unfold checkRppN2CellQ at hc_ok
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc_ok
-        exact ⟨hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.1, hc_ok.1.1.1.2.2.2.2.2.2.2.1⟩
+        exact ⟨hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.2.2.1, hc_ok.1.1.1.2.2.2.2.2.2.2.2.2.1⟩
       exact ⟨C, h1, h2, h3, h4, hlift_cell hc_meta.1 hc_meta.2 hc_t3w hnot⟩
 
 set_option maxHeartbeats 800000 in
