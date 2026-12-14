@@ -3799,7 +3799,7 @@ def checkRppN2CellQ (n j s kG : ℕ) (W_hi : ℚ) (caseA : Bool) (c : RppN2CellQ
   --    OR split `H = G_* ∪ A` (`A = H \ G_*`, `|A| ≤ maxA`)
   (List.range (j - s - 1)).all (fun off =>
     let rho := off + 3
-    let maxA := if rho < j - s then n + rho - j - 2 - kG else n - s - kG
+    let maxA := if rho ≤ j - s then n + rho - j - 2 - kG else n - s - kG
     (List.range maxA).all fun aOff =>
       let kA := aOff + 1
       let kH := kG + kA
@@ -5801,7 +5801,7 @@ theorem rpp_n2_rank2_closure_qC {j s kG : ℕ} (hjs3 : 2 ≤ j - s) (hjn : j ≤
           by_contra hemp; rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hemp
           exact hHEq (Finset.Subset.antisymm hemp hGH)
         have hA_card_pos : 1 ≤ A.card := hA_ne.card_pos
-        have hA_card_le : A.card ≤ if rho < j - s then n + rho - j - 2 - kG else n - s - kG := by
+        have hA_card_le : A.card ≤ if rho ≤ j - s then n + rho - j - 2 - kG else n - s - kG := by
           have hcard_eq : A.card + kG = H.card := by
             have hcs := Finset.card_sdiff_add_card_eq_card hGH
             change A.card + Gstar.card = H.card at hcs; omega
