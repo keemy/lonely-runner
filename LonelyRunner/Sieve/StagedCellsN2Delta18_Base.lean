@@ -1,0 +1,62 @@
+module
+
+public import LonelyRunner.Sieve.QuarticN2Kernel
+public import LonelyRunner.Sieve.RelationCapsSpecConeV5
+public import LonelyRunner.Sieve.GenumCapsN2
+
+@[expose] public section
+
+namespace LonelyRunner.StagedCellsN2Delta18
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5
+
+def capN2_17 (r a : ℕ) : ℕ :=
+  min (RelationCapsSpecConeV5.scCapConeV5_17Full r a)
+    (capFromList GenumCapsN2.genumCaps17_n2 RelationCapsSpecConeV5.scCapConeV5_17Full r a)
+
+theorem hasCapSound_capN2_17
+    (hgen : GenumCaps.HasRelationCellCaps 17 GenumCapsN2.genumCaps17_n2) :
+    HasCapSound 17 capN2_17 :=
+  hasCapSound_min RelationCapsSpecConeV5.scCapConeV5_17Full_sound
+    (hasCapSound_of_hasRelationCellCaps hgen RelationCapsSpecConeV5.scCapConeV5_17Full_sound)
+
+def B_target_n2_17 : ℚ := 472
+def facs_n2_17 : List (ℕ × ℕ) := [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1)]
+theorem facs_n2_17_ok : checkDvdFacs 12252240 facs_n2_17 = true := by decide +kernel
+def NQ_floor_n2_17 : ℕ := 753400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+def nqFloorCert_n2_17 : RatLogCert := ⟨944, 18, 0⟩
+theorem nqFloorCert_n2_17_ok : checkRatLogCert 2 ((12252240 * NQ_floor_n2_17 : ℕ) : ℚ) B_target_n2_17 nqFloorCert_n2_17 = true := by decide +kernel
+def pddCtx_n2_17 : Option (ℕ × List (ℕ × ℕ)) := some (NQ_floor_n2_17, facs_n2_17)
+
+theorem checkWTailLayersN2_term_of_parts {n r_hi : ℕ} {cap : ℕ → ℕ → ℕ}
+    {bPrior : Option ℚ} {B_scen B_lower : ℚ} {pddCtx : Option (ℕ × List (ℕ × ℕ))}
+    {regLo regHi : ℚ} {tailLeCtx : Option (ℕ × ℚ)} {geList : List (ℕ × ℚ)}
+    {layer : WTailLayerN2} {rest : List WTailLayerN2}
+    (hs0 : layer.s_cut = 0)
+    (hsub : checkWSubCoverQ regLo (effRegHi regHi tailLeCtx) (layer.chains.map fun iv => (iv.lo, iv.hi)) = true)
+    (hch : layer.chains.all (checkWIntervalChainN2 n r_hi cap bPrior B_scen B_lower tailLeCtx geList pddCtx) = true) :
+    checkWTailLayersN2 n r_hi cap bPrior B_scen B_lower pddCtx regLo regHi tailLeCtx geList (layer :: rest) = true := by
+  simp only [checkWTailLayersN2, hs0, ↓reduceIte, hsub, hch, Bool.and_true]
+
+theorem checkWTailLayersN2_tailLe_of_parts {n r_hi : ℕ} {cap : ℕ → ℕ → ℕ}
+    {bPrior : Option ℚ} {B_scen B_lower : ℚ} {pddCtx : Option (ℕ × List (ℕ × ℕ))}
+    {regLo regHi : ℚ} {tailLeCtx : Option (ℕ × ℚ)} {geList : List (ℕ × ℚ)}
+    {layer : WTailLayerN2} {rest : List WTailLayerN2}
+    (hs0 : layer.s_cut ≠ 0) (hcl : layer.closeTailLe = true)
+    (hbnd : decide (1 ≤ layer.s_cut ∧ layer.s_cut ≤ n ∧ 0 ≤ layer.w_cut ∧ layer.w_cut ≤ 1 / 2) = true)
+    (hsub : checkWSubCoverQ regLo (effRegHi regHi (some (layer.s_cut, layer.w_cut)))
+      (layer.chains.map fun iv => (iv.lo, iv.hi)) = true)
+    (hch : layer.chains.all (checkWIntervalChainN2 n r_hi cap bPrior B_scen B_lower
+      (some (layer.s_cut, layer.w_cut)) geList pddCtx) = true)
+    (hrest : checkWTailLayersN2 n r_hi cap bPrior B_scen B_lower pddCtx regLo regHi tailLeCtx
+      ((layer.s_cut, layer.w_cut) :: geList) rest = true) :
+    checkWTailLayersN2 n r_hi cap bPrior B_scen B_lower pddCtx regLo regHi tailLeCtx geList (layer :: rest) = true := by
+  simp only [checkWTailLayersN2, hs0, ↓reduceIte, hcl, hbnd, hsub, hch, hrest, Bool.and_true]
+
+end LonelyRunner.StagedCellsN2Delta18
