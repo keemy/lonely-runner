@@ -211,17 +211,50 @@ def audit_run(
             errors.append(f"p={p}: unknown modulus_kind={mod_kind!r}")
         shard_totals = {r["shard_total"] for r in p_rows}
         split_depths = {r["split_depth"] for r in p_rows}
-        if len(shard_totals) != 1:
-            errors.append(f"p={p}: inconsistent shard_total values {sorted(shard_totals)}")
-            continue
         if len(split_depths) != 1:
             errors.append(f"p={p}: inconsistent split_depth values {sorted(split_depths)}")
-        n_shards = next(iter(shard_totals))
-        seen_idx = [r["shard_idx"] for r in p_rows]
-        expected_idx = list(range(n_shards))
-        if seen_idx != expected_idx:
-            missing = sorted(set(expected_idx) - set(seen_idx))
-            errors.append(f"p={p}: missing/extra shards (missing={missing}, got={len(seen_idx)}/{n_shards})")
+
+        partition_ok = False
+        if len(shard_totals) == 1:
+            n_shards = next(iter(shard_totals))
+            seen_idx = [r["shard_idx"] for r in p_rows]
+            expected_idx = list(range(n_shards))
+            if seen_idx != expected_idx:
+                missing = sorted(set(expected_idx) - set(seen_idx))
+                errors.append(f"p={p}: missing/extra shards (missing={missing}, got={len(seen_idx)}/{n_shards})")
+            else:
+                partition_ok = True
+        else:
+            # Dynamic stride-split partition: verify exact disjoint union of residue classes mod lcm(shard_total)
+            lcm_t = 1
+            for t_val in shard_totals:
+                lcm_t = math.lcm(lcm_t, int(t_val))
+            n_shards = len(p_rows)
+            if lcm_t <= 0 or lcm_t > 262144:
+                errors.append(f"p={p}: unsupported mixed shard_total lcm={lcm_t} ({sorted(shard_totals)})")
+            else:
+                covered = bytearray(lcm_t)
+                overlap = 0
+                out_of_range = 0
+                for r in p_rows:
+                    si = int(r["shard_idx"])
+                    st = int(r["shard_total"])
+                    if si < 0 or si >= st:
+                        out_of_range += 1
+                        continue
+                    for pos in range(si, lcm_t, st):
+                        if covered[pos]:
+                            overlap += 1
+                        covered[pos] = 1
+                missing_cnt = lcm_t - sum(covered)
+                if out_of_range or overlap or missing_cnt:
+                    errors.append(
+                        f"p={p}: incomplete/overlapping stride-split partition "
+                        f"(totals={sorted(shard_totals)}, lcm={lcm_t}, missing={missing_cnt}, "
+                        f"overlap={overlap}, out_of_range={out_of_range})"
+                    )
+                else:
+                    partition_ok = True
 
         not_done = [r["shard_idx"] for r in p_rows if r["status"] != "done"]
         if not_done:
@@ -236,7 +269,7 @@ def audit_run(
             errors.append(f"p={p}: FAILED verdict(s): {bad_verdicts[:5]}")
 
         # Partition completeness check using LR_SHARD_INFO work_items/total_work_items
-        if not not_done and seen_idx == expected_idx:
+        if not not_done and partition_ok:
             wi_vals = [r["work_items"] for r in p_rows]
             twi_vals = [r["total_work_items"] for r in p_rows]
             if all(v is not None for v in wi_vals) and all(v is not None for v in twi_vals):

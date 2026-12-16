@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import signal
@@ -553,13 +554,45 @@ class BudgetGuard:
 
 
 class SlowHostWatchdog:
-    """Rolling median nodes/s tracker per (engine, n, p) to recycle slow hosts."""
+    """Rolling median nodes/s + wall-time tracker per (engine, n, p) for smart box recycling."""
 
     def __init__(self, *, min_samples: int = DEFAULT_WATCHDOG_MIN_SAMPLES, ratio: float = DEFAULT_WATCHDOG_RATIO) -> None:
         self.min_samples = max(1, int(min_samples))
         self.ratio = float(ratio)
         self._lock = threading.Lock()
         self._samples: Dict[Tuple[str, int, int], Deque[float]] = {}
+        self._walls: Dict[Tuple[str, int, int], Deque[float]] = {}
+
+    def record_wall(self, *, engine: str, n: int, p: int, wall_s: float) -> None:
+        if wall_s <= 0.0:
+            return
+        key = (engine, n, p)
+        with self._lock:
+            self._walls.setdefault(key, deque(maxlen=64)).append(float(wall_s))
+
+    def required_ttl_s(
+        self,
+        *,
+        engine: str,
+        n: int,
+        p: int,
+        max_lifetime_s: float,
+        last_wall_s: float = 0.0,
+    ) -> float:
+        """Minimum remaining Sailbox TTL required before starting a shard on an existing box."""
+        max_cap = max(60.0, 0.75 * float(max_lifetime_s))
+        floor_s = min(120.0, 0.5 * float(max_lifetime_s))
+        key = (engine, n, p)
+        with self._lock:
+            walls = list(self._walls.get(key, ()))
+        if walls:
+            walls.sort()
+            p90 = walls[-1] if len(walls) < 5 else walls[int(0.9 * (len(walls) - 1))]
+            est = max(300.0, 2.0 * p90 + 300.0, 1.5 * float(last_wall_s) + 300.0)
+        else:
+            default_unknown = 3900.0 if max_lifetime_s >= 7200.0 else 0.55 * float(max_lifetime_s)
+            est = max(default_unknown, 2.0 * float(last_wall_s) + 300.0)
+        return max(floor_s, min(max_cap, est))
 
     def evaluate(
         self,
@@ -571,6 +604,7 @@ class SlowHostWatchdog:
         wall_s: float,
     ) -> Tuple[bool, Optional[float], Optional[float], int]:
         """Return (should_recycle, shard_nps, rolling_median_nps, sample_count)."""
+        self.record_wall(engine=engine, n=n, p=p, wall_s=wall_s)
         if not cover_nodes or cover_nodes <= 0 or wall_s < 0.5:
             return False, None, None, 0
         nps = float(cover_nodes) / float(wall_s)
@@ -582,6 +616,38 @@ class SlowHostWatchdog:
             slow = bool(med is not None and med > 0.0 and nps < self.ratio * med)
             buf.append(nps)
         return slow, nps, med, sample_count
+
+
+class RunTimeoutBreaker:
+    """Stops the Sailbox fleet if a run repeatedly hits internal TIMEOUT with no progress."""
+
+    def __init__(self, *, zero_done_limit: int = 4, consec_limit: int = 8) -> None:
+        self.zero_done_limit = max(1, int(zero_done_limit))
+        self.consec_limit = max(self.zero_done_limit, int(consec_limit))
+        self._lock = threading.Lock()
+        self._done: Dict[str, int] = {}
+        self._consec_to: Dict[str, int] = {}
+        self._tripped: Set[str] = set()
+
+    def record_done(self, run_id: str) -> None:
+        with self._lock:
+            self._done[run_id] = self._done.get(run_id, 0) + 1
+            self._consec_to[run_id] = 0
+
+    def record_timeout(self, run_id: str) -> Tuple[bool, int, int]:
+        with self._lock:
+            c = self._consec_to.get(run_id, 0) + 1
+            self._consec_to[run_id] = c
+            d = self._done.get(run_id, 0)
+            tripped = (d == 0 and c >= self.zero_done_limit) or (c >= self.consec_limit)
+            if tripped:
+                self._tripped.add(run_id)
+                _BUDGET_STOP_EVENT.set()
+            return tripped, c, d
+
+    def is_tripped(self, run_id: str) -> bool:
+        with self._lock:
+            return run_id in self._tripped
 
 
 def _pack_solver_sources(out_tar: Path) -> None:
@@ -1110,12 +1176,15 @@ def execute_task_on_box(
     sail_cmd += [box_id, "--"] + remote_cmd
 
     hb_stop = threading.Event()
+    lease_lost = threading.Event()
+    proc_ref: List[Optional[subprocess.Popen]] = [None]
     eff_hb_s = min(heartbeat_s, max(2.0, float(task.get("lease_ttl_s", 180.0)) / 3.0))
 
     def hb_loop() -> None:
+        consecutive_409 = 0
         while not hb_stop.wait(eff_hb_s):
             try:
-                http_json(
+                hb_code, _ = http_json(
                     server_url,
                     "/heartbeat",
                     {
@@ -1126,6 +1195,24 @@ def execute_task_on_box(
                     token=token,
                     timeout=10.0,
                 )
+                if hb_code == 200:
+                    consecutive_409 = 0
+                elif hb_code == 409:
+                    consecutive_409 += 1
+                    if consecutive_409 >= 3:
+                        lease_lost.set()
+                        log(
+                            f"[{worker_id}] Lease lost (3x HTTP 409) on task={task['task_id']}; "
+                            f"aborting shard to avoid wasted compute.",
+                            err=True,
+                        )
+                        p_obj = proc_ref[0]
+                        if p_obj is not None and p_obj.poll() is None:
+                            try:
+                                p_obj.terminate()
+                            except Exception:
+                                pass
+                        break
             except Exception:
                 pass
 
@@ -1135,15 +1222,25 @@ def execute_task_on_box(
     t0 = time.perf_counter()
     local_timeout = (hard_timeout_s + 30.0) if (hard_timeout_s is not None and hard_timeout_s > 0) else None
     try:
-        proc = subprocess.run(
+        p_obj = subprocess.Popen(
             sail_cmd,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=local_timeout,
             env=load_sail_env(),
         )
+        proc_ref[0] = p_obj
+        stdout_txt, stderr_txt = p_obj.communicate(timeout=local_timeout)
+        returncode = p_obj.returncode
         wall_s = time.perf_counter() - t0
     except subprocess.TimeoutExpired:
+        p_obj = proc_ref[0]
+        if p_obj is not None and p_obj.poll() is None:
+            try:
+                p_obj.kill()
+                p_obj.communicate(timeout=5.0)
+            except Exception:
+                pass
         hb_stop.set()
         hb_thread.join(timeout=2.0)
         return (
@@ -1174,6 +1271,21 @@ def execute_task_on_box(
     finally:
         hb_stop.set()
         hb_thread.join(timeout=2.0)
+
+    if lease_lost.is_set():
+        return (
+            {
+                "task_id": task["task_id"],
+                "lease_token": task["lease_token"],
+                "worker_id": worker_id,
+                "ok": False,
+                "wall_s": wall_s,
+                "error_msg": "aborted after 3x HTTP 409 heartbeat (lease lost)",
+            },
+            False,
+        )
+
+    proc = subprocess.CompletedProcess(sail_cmd, returncode, stdout_txt, stderr_txt)
 
     if proc.returncode != 0:
         err_str = (proc.stderr or proc.stdout).strip()[:1000]
@@ -1361,6 +1473,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         min_samples=args.watchdog_min_samples,
         ratio=args.watchdog_ratio,
     )
+    timeout_breaker = RunTimeoutBreaker(zero_done_limit=12, consec_limit=16)
     counter = TaskCounter(args.max_tasks)
     bins_dir = Path(args.bins_dir).resolve()
 
@@ -1392,8 +1505,7 @@ def cmd_run(args: argparse.Namespace) -> None:
                 worker_id = f"{args.worker_prefix}-{slot_idx + 1:02d}"
                 box_id: Optional[str] = None
                 box_created_at: float = 0.0
-                # Refresh box proactively 120s before max_lifetime_s so long runs never hit TTL mid-shard
-                box_recycle_age_s = max(60.0, float(args.max_lifetime_s) - 120.0)
+                last_wall_s: float = 0.0
 
                 try:
                     while not _STOP_EVENT.is_set() and not _BUDGET_STOP_EVENT.is_set():
@@ -1407,26 +1519,38 @@ def cmd_run(args: argparse.Namespace) -> None:
 
                         # Claim BEFORE provisioning a box so idle/tail slots never boot unused Sailboxes
                         hostname_tag = f"sailbox-{box_id[:11]}" if box_id else f"sailbox-{worker_id}"
-                        try:
-                            c_code, c_resp = http_json(
-                                server_url,
-                                "/claim",
-                                {
-                                    "worker_id": worker_id,
-                                    "hostname": hostname_tag,
-                                    "gpu_name": "CPU (Sailbox)",
-                                    "threads": args.vcpus,
-                                    "os_name": "Linux-x86_64",
-                                    "run_id": args.run_id,
-                                    "cpu_only": True,
-                                    "engines": engines,
-                                },
-                                token=args.token,
-                                timeout=20.0,
-                            )
-                        except Exception as exc:
+                        claim_payload = {
+                            "worker_id": worker_id,
+                            "hostname": hostname_tag,
+                            "gpu_name": "CPU (Sailbox)",
+                            "threads": args.vcpus,
+                            "os_name": "Linux-x86_64",
+                            "run_id": args.run_id,
+                            "cpu_only": True,
+                            "engines": engines,
+                            "supports_wait": True,
+                        }
+                        c_code = 0
+                        c_resp: Dict[str, Any] = {}
+                        claim_err: Optional[Exception] = None
+                        for attempt in range(5):
+                            try:
+                                c_code, c_resp = http_json(
+                                    server_url,
+                                    "/claim",
+                                    claim_payload,
+                                    token=args.token,
+                                    timeout=20.0,
+                                )
+                                claim_err = None
+                                break
+                            except Exception as exc:
+                                claim_err = exc
+                                if attempt < 4 and not _STOP_EVENT.is_set():
+                                    time.sleep(0.25 * (2**attempt) + random.uniform(0.0, 0.25))
+                        if claim_err is not None:
                             counter.release_unused_claim()
-                            log(f"[{worker_id}] /claim failed ({exc}); stopping slot.", err=True)
+                            log(f"[{worker_id}] /claim failed after retries ({claim_err}); stopping slot.", err=True)
                             break
 
                         if c_code != 200:
@@ -1437,6 +1561,14 @@ def cmd_run(args: argparse.Namespace) -> None:
                         task = c_resp.get("task")
                         if task is None:
                             counter.release_unused_claim()
+                            retry_s = int(c_resp.get("retry_after_s") or 0)
+                            if retry_s > 0:
+                                if box_id is not None:
+                                    registry.unregister_and_terminate(sail_bin, box_id)
+                                    box_id = None
+                                log(f"[{worker_id}] Probe gate active; waiting {retry_s}s without holding a box.")
+                                _STOP_EVENT.wait(retry_s)
+                                continue
                             log(f"[{worker_id}] Queue empty for cpu_only engines={engines}; exiting slot.")
                             break
 
@@ -1464,12 +1596,24 @@ def cmd_run(args: argparse.Namespace) -> None:
                             counter.record_failed()
                             break
 
-                        # Recycle box if nearing max lifetime
-                        if box_id is not None and (time.monotonic() - box_created_at) >= box_recycle_age_s:
-                            log(f"[{worker_id}] Recycling box {box_id} ahead of max_lifetime_s.")
-                            registry.unregister_and_terminate(sail_bin, box_id)
-                            box_id = None
-                            counter.record_recycle()
+                        # Recycle box proactively if remaining TTL cannot safely cover this shard
+                        if box_id is not None:
+                            rem_ttl_s = max(0.0, float(args.max_lifetime_s) - (time.monotonic() - box_created_at))
+                            needed_ttl_s = watchdog.required_ttl_s(
+                                engine=task_engine,
+                                n=int(task["n"]),
+                                p=int(task["p"]),
+                                max_lifetime_s=float(args.max_lifetime_s),
+                                last_wall_s=last_wall_s,
+                            )
+                            if rem_ttl_s < needed_ttl_s:
+                                log(
+                                    f"[{worker_id}] Recycling box {box_id} ahead of max_lifetime_s "
+                                    f"(rem={rem_ttl_s:.0f}s < needed={needed_ttl_s:.0f}s for {task_engine} n={task['n']} p={task['p']})."
+                                )
+                                registry.unregister_and_terminate(sail_bin, box_id)
+                                box_id = None
+                                counter.record_recycle()
 
                         # Provision --no-network Sailbox lazily on first claimed task (or after recycle)
                         if box_id is None:
@@ -1547,6 +1691,8 @@ def cmd_run(args: argparse.Namespace) -> None:
 
                         needs_replace = not box_healthy
                         if res["ok"]:
+                            last_wall_s = float(res["wall_s"])
+                            timeout_breaker.record_done(str(task["run_id"]))
                             counter.record_done()
                             nps_str = ""
                             slow, nps, med, scnt = watchdog.evaluate(
@@ -1573,10 +1719,20 @@ def cmd_run(args: argparse.Namespace) -> None:
                                 needs_replace = True
                         else:
                             counter.record_failed()
+                            err_text = str(res.get("error_msg") or "")
                             log(
-                                f"[{worker_id}] FAIL  {tag} -> {res.get('error_msg')} reported={reported}",
+                                f"[{worker_id}] FAIL  {tag} -> {err_text} reported={reported}",
                                 err=True,
                             )
+                            if "verdict=TIMEOUT" in err_text or "hard timeout" in err_text:
+                                tripped, c_to, d_cnt = timeout_breaker.record_timeout(str(task["run_id"]))
+                                if tripped:
+                                    log(
+                                        f"[circuit-breaker] TRIPPED on run={task['run_id']}: "
+                                        f"{c_to} consecutive TIMEOUTs (done={d_cnt}); stopping Sailbox fleet "
+                                        f"to prevent wasted budget.",
+                                        err=True,
+                                    )
 
                         if needs_replace and box_id is not None:
                             registry.unregister_and_terminate(sail_bin, box_id)

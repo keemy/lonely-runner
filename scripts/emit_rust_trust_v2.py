@@ -2,9 +2,9 @@
 """Generate LonelyRunner/Sieve/RustTrustV2.lean from audited lr-proof-bundle-v2 bundles.
 
 Reads:
-  - proof_bundles/k*/{manifest.json,primes.tsv}  (k = 12..17, and drop-in k = 18..21)
-  - proof_bundles/pp_gates/*/manifest.json       (audited EMPTY prime-power gates)
-  - LonelyRunner/Sieve/StagedCellsW17Quartic{k}.lean (B_target rational for W17QuarticPrimeCert)
+  - proof_bundles/k*/{manifest.json,primes.tsv}  (k = 12..17, and drop-in k = 18..21;
+    includes each bundle's embedded in_bundle_pp_gates)
+  - LonelyRunner/Sieve/StagedCellsW17Sound{k}.lean (B_target rational for W17QuarticPrimeCert)
 
 Verifies schema_version == "lr-proof-bundle-v2", audit_verdict == "NO GAP", and
 verdict in {"EMPTY", "TIGHT"} before emitting LonelyRunner/Sieve/RustTrustV2.lean.
@@ -184,67 +184,6 @@ def load_prime_bundles(bundles_root: Path) -> List[dict]:
     return bundles
 
 
-def load_pp_gate_bundles(bundles_root: Path) -> List[dict]:
-    """Load and validate all proof_bundles/pp_gates/*/manifest.json entries."""
-    pp_root = bundles_root / "pp_gates"
-    if not pp_root.is_dir():
-        return []
-
-    entries: List[dict] = []
-    for entry in sorted(pp_root.iterdir(), key=lambda p: p.name):
-        if not entry.is_dir():
-            continue
-        manifest_path = entry / "manifest.json"
-        if not manifest_path.is_file():
-            continue
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest.get("schema_version") != SCHEMA_VERSION:
-            raise ValueError(
-                "%s: schema_version=%r != %r"
-                % (manifest_path, manifest.get("schema_version"), SCHEMA_VERSION)
-            )
-        if manifest.get("audit_verdict") != "NO GAP":
-            raise ValueError(
-                "%s: audit_verdict=%r != 'NO GAP'"
-                % (manifest_path, manifest.get("audit_verdict"))
-            )
-        expect = manifest.get("expect")
-        if expect not in VALID_VERDICTS or expect != "EMPTY":
-            raise ValueError(
-                "%s: pp_gate expect=%r (must be 'EMPTY')" % (manifest_path, expect)
-            )
-        if int(manifest.get("survivors_count", -1)) != 0:
-            raise ValueError(
-                "%s: pp_gate survivors_count=%r != 0"
-                % (manifest_path, manifest.get("survivors_count"))
-            )
-        k = int(manifest["k"])
-        n = int(manifest["n"])
-        ell = int(manifest["ell"])
-        if n != k - 1 or ell <= 0:
-            raise ValueError(
-                "%s: inconsistent k=%d, n=%d, ell=%d" % (manifest_path, k, n, ell)
-            )
-        pp_list = [int(x) for x in manifest.get("prime_power_gates", [])]
-        if not pp_list:
-            raise ValueError("%s: empty prime_power_gates" % manifest_path)
-        for qa in pp_list:
-            q, a = factor_prime_power(qa)
-            entries.append(
-                {
-                    "name": entry.name,
-                    "k": k,
-                    "n": n,
-                    "ell": ell,
-                    "q": q,
-                    "a": a,
-                    "qa": qa,
-                }
-            )
-    entries.sort(key=lambda e: (e["n"], e["q"], e["a"], e["ell"]))
-    return entries
-
-
 def parse_w17_quartic_target(repo_root: Path, k: int) -> Optional[Tuple[str, str, Fraction]]:
     """Parse (module_stem, def_name, Fraction(num, den)) of B_target from StagedCellsW17Sound{k}.lean
     (falling back to legacy StagedCellsW17Quartic{k}.lean if the Sound module is absent)."""
@@ -379,9 +318,9 @@ def emit_lean(
     if q0_gaps:
         raise ValueError("Q0 gap(s) detected in TIGHT bundles: " + "; ".join(q0_gaps))
 
-    # Merge in-bundle pp_gates into pp_entries (preserving standalone proof_bundles/pp_gates/ entries)
-    merged_pp_entries: List[dict] = list(pp_entries)
-    seen_pp = set((e["k"], e["qa"], e["ell"]) for e in merged_pp_entries)
+    # Collect in-bundle pp_gates from proof_bundles/k*/
+    merged_pp_entries: List[dict] = []
+    seen_pp = set()
     for b in bundles:
         for e in b.get("in_bundle_pp_rows", []):
             key = (e["k"], e["qa"], e["ell"])
@@ -423,11 +362,9 @@ def emit_lean(
         for qa in b["prime_power_gates"]:
             matches = [e for e in in_b_pp if e["k"] == k and e["qa"] == qa]
             if not matches:
-                matches = [e for e in merged_pp_entries if e["k"] == k and e["qa"] == qa]
-            if not matches:
                 raise ValueError(
-                    "k=%d requires pp_gate %d, not found in bundle or proof_bundles/pp_gates/"
-                    % (k, qa)
+                    "k=%d requires pp_gate %d, not found in proof_bundles/k%d/primes.tsv"
+                    % (k, qa, k)
                 )
             pp_used.append(matches[0])
         cert_infos.append(
@@ -488,8 +425,8 @@ def emit_lean(
     lines.append("")
     lines.append("Also provides `decide +kernel` `W17QuarticPrimeCert` certificates (`bundleCert_W17_k{12..17}`)")
     lines.append("and pure-kernel `decide` membership / `Q0` / coprimality lemmas connecting the audited")
-    lines.append("`proof_bundles/k{12..17}` (+ `proof_bundles/pp_gates/`) runs directly to")
-    lines.append("`StagedCellsW17Quartic{12..17}`, ready as a drop-in layer for `k = 18..21`.")
+    lines.append("`proof_bundles/k{12..17}` runs (including embedded prime-power gates) directly to")
+    lines.append("`StagedCellsW17Sound{12..17}`, ready as a drop-in layer for `k = 18..21`.")
     lines.append("-/")
     lines.append("")
     lines.append("namespace LonelyRunner")
@@ -510,7 +447,7 @@ def emit_lean(
     lines.append("def rustTightLiftLogV2 : List (Nat × Nat × Nat) :=")
     lines.append(format_triple_list(tight_lift_log))
     lines.append("")
-    lines.append("/-- Audited `(n, ell, q, a)` prime-power gates `q ^ a` with `EMPTY` verdict in `proof_bundles/pp_gates/`. -/")
+    lines.append("/-- Audited `(n, ell, q, a)` prime-power gates `q ^ a` with `EMPTY` verdict embedded in `proof_bundles/k*/`. -/")
     lines.append("def rustPrimePowEmptyLogV2 : List (Nat × Nat × Nat × Nat) :=")
     lines.append(format_quad_list(pp_log))
     lines.append("")
@@ -842,7 +779,7 @@ def main() -> int:
     out_path: Path = args.out.resolve() if args.out else (repo_root / "LonelyRunner" / "Sieve" / "RustTrustV2.lean")
 
     bundles = load_prime_bundles(bundles_root)
-    pp_entries = load_pp_gate_bundles(bundles_root)
+    pp_entries = [e for b in bundles for e in b.get("in_bundle_pp_rows", [])]
     lean_src, cert_infos = emit_lean(repo_root, bundles, pp_entries)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

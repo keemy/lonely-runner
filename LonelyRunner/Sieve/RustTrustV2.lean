@@ -28,12 +28,12 @@ and 4 uniform trust axioms, leaving legacy `RustTrust.lean` / `RustTrustLog.lean
 1. `rustEmptyLogV2` (`158` entries) / `rustEmptyLogV2_sound` -> `ExtAssembly`
 2. `rustTightLogV2` (`106` entries) / `rustTightLogV2_sound` -> `TightOrbitAssembly`
 3. `rustTightLiftLogV2` (`136` entries) / `rustTightLiftLogV2_sound` -> `CompositeTightBridge` / `ConcreteQCertsK17`
-4. `rustPrimePowEmptyLogV2` (`18` entries) / `rustPrimePowEmptyLogV2_sound` -> `PrimePowerGate` / `PrimePowerGateHigh`
+4. `rustPrimePowEmptyLogV2` (`12` entries) / `rustPrimePowEmptyLogV2_sound` -> `PrimePowerGate` / `PrimePowerGateHigh`
 
 Also provides `decide +kernel` `W17QuarticPrimeCert` certificates (`bundleCert_W17_k{12..17}`)
 and pure-kernel `decide` membership / `Q0` / coprimality lemmas connecting the audited
-`proof_bundles/k{12..17}` (+ `proof_bundles/pp_gates/`) runs directly to
-`StagedCellsW17Quartic{12..17}`, ready as a drop-in layer for `k = 18..21`.
+`proof_bundles/k{12..17}` runs (including embedded prime-power gates) directly to
+`StagedCellsW17Sound{12..17}`, ready as a drop-in layer for `k = 18..21`.
 -/
 
 namespace LonelyRunner
@@ -457,25 +457,19 @@ def rustTightLiftLogV2 : List (Nat × Nat × Nat) :=
     (16, 128, 67)
   ]
 
-/-- Audited `(n, ell, q, a)` prime-power gates `q ^ a` with `EMPTY` verdict in `proof_bundles/pp_gates/`. -/
+/-- Audited `(n, ell, q, a)` prime-power gates `q ^ a` with `EMPTY` verdict embedded in `proof_bundles/k*/`. -/
 def rustPrimePowEmptyLogV2 : List (Nat × Nat × Nat × Nat) :=
   [
     (11, 4, 2, 8),
     (11, 12, 3, 5),
     (11, 12, 11, 2),
-    (11, 36, 3, 4),
-    (11, 60, 5, 3),
     (12, 4, 2, 8),
     (12, 4, 13, 2),
     (12, 6, 3, 5),
     (13, 4, 2, 8),
-    (13, 9, 3, 5),
-    (13, 112, 13, 2),
     (14, 4, 2, 8),
-    (14, 9, 3, 5),
     (14, 15, 7, 3),
     (15, 4, 2, 8),
-    (15, 80, 5, 3),
     (16, 4, 2, 9),
     (16, 4, 17, 2)
   ]

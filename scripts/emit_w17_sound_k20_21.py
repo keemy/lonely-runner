@@ -968,6 +968,8 @@ def synthesize_stage2_dmax_eta_row(
             bound_s, scert = synthesize_stage2_split_cert_fast(
                 n, k, r_c, r_e, is_sharp, w_lo, w_hi, rho_hi, budget_log=None
             )
+            if 0.5 * (e0.frac_log(bound_s) + n * e0.frac_log(lam_hi)) >= float(b_lower) - 1e-4:
+                return None
         split_certs.append(scert)
         if bound_s > max_lag:
             max_lag = bound_s

@@ -9,3 +9,6 @@ scripts/staged_cells_w*_data.json
 *.db-wal
 
 tools/fleet/fleet.db*
+tools/fleet/.gpu_*
+scripts/_n2_fast.dylib
+scripts/__pycache__/
