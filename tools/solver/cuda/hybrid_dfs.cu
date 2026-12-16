@@ -387,7 +387,9 @@ __device__ inline bool cu_canon_lex_min_hash_and_tight_log(
         }
     }
     cu_l1_tuple_hash128(p, best, len, out_lo, out_hi);
-    return (best[len - 1u] == (uint16_t)len);
+    bool is_std = (best[len - 1u] == (uint16_t)len);
+    bool is_u19 = (len == 19u && best[16] == 17u && best[17] == 19u && best[18] == 36u);
+    return is_std || is_u19;
 }
 
 // ============================================================================

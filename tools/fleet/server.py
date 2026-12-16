@@ -92,13 +92,32 @@ PP_GATE_SUITES: Dict[int, Dict[str, List[int]]] = {
     15: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
     16: {"no7": [121, 169], "q2_7c": [343, 121, 169], "5c_7c": [125, 343, 121, 169]},
     17: {"no7": [121, 169, 289], "q2_7c": [343, 121, 169, 289], "5c_7c": [125, 343, 121, 169, 289]},
-    18: {"no7": [121, 169, 289], "q2_7c": [343, 121, 169, 289], "5c_7c": [125, 343, 121, 169, 289]},
-    19: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361], "5c_7c": [125, 343, 121, 169, 289, 361]},
-    20: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361]},
-    21: {"no7": [121, 169, 289, 361], "q2_7c": [343, 121, 169, 289, 361]},
+    18: {
+        "no7": [289, 512, 529, 625],
+        "q2_7c": [289, 512, 529, 625],
+        "5c_7c": [289, 512, 529, 625],
+        "screened": [289, 512, 529, 625],
+    },
+    19: {
+        "no7": [243, 361, 512, 529, 625],
+        "q2_7c": [243, 361, 512, 529, 625],
+        "5c_7c": [243, 361, 512, 529, 625],
+        "screened": [243, 361, 512, 529, 625],
+    },
+    20: {
+        "no7": [512, 361, 529, 625, 243],
+        "q2_7c": [512, 361, 529, 625, 243, 343],
+        "screened": [512, 361, 529, 625, 243, 343],
+    },
+    21: {
+        "no7": [512, 529, 625, 729, 841],
+        "q2_7c": [343, 512, 529, 625, 729, 841],
+        "screened": [343, 512, 529, 625, 729, 841],
+    },
 }
 
 # Recommended safe lift chains per (k, q^e) from ideas/RESULTS_pp_gates_k12_k21.md
+# (k = 18..21 screened to remove obstructed/dominated powers and enforce valid lift chains).
 PP_GATE_SAFE_CHAINS: Dict[int, Dict[int, str]] = {
     12: {125: "2,2,3", 343: "2,2,3", 121: "2,2,3"},
     13: {125: "13", 343: "13", 121: "13", 169: "2,2"},
@@ -106,10 +125,10 @@ PP_GATE_SAFE_CHAINS: Dict[int, Dict[int, str]] = {
     15: {125: "2,2,3", 343: "3,5", 121: "3,5", 169: "3,5"},
     16: {125: "2,2,2,2", 343: "2,2,2,2", 121: "2,2,2,2", 169: "2,2,2,2"},
     17: {125: "17", 343: "17", 121: "17", 169: "17", 289: "2,2"},
-    18: {125: "2,3,3", 343: "2,3,3", 121: "2,3,3", 169: "2,3,3", 289: "2,3,3"},
-    19: {125: "19", 343: "19", 121: "19", 169: "19", 289: "19", 361: "2,2"},
-    20: {343: "2,2,5", 121: "2,2,5,7", 169: "2,2,7", 289: "2,2,5", 361: "2,2,5"},
-    21: {343: "3,5", 121: "3,3,7", 169: "3,7", 289: "3,7", 361: "3,7"},
+    18: {289: "2,3,3", 512: "2,3,3", 529: "2,3,3", 625: "2,3,3"},
+    19: {243: "3,2", 361: "2,2", 512: "2,2", 529: "2", 625: "5"},
+    20: {512: "2,2", 361: "2,2,5", 529: "2,2,5", 625: "2,2", 243: "2,2,5", 343: "2,2,5"},
+    21: {343: "3,5", 512: "3,7", 529: "3,7", 625: "3,7", 729: "3,7", 841: "3,7"},
 }
 
 
@@ -317,11 +336,30 @@ def pick_primes_via_wbounds(
     return [int(x.strip()) for x in m.group(1).split(",") if x.strip()]
 
 
+# Default per-run 1-box (8-vCPU Sailbox) wall-time ROI caps (hours) for tree-pure cherry runs by k,
+# calibrated against Campaign E 5-PC Hybrid full-proof times & per-cherry GPU savings (~$0.16/box-hr).
+# Overridable per run by including `max_1n_h=<hours>` in runs.notes.
+TREE_PURE_DEFAULT_MAX_1N_HOURS: Dict[int, float] = {
+    14: 0.1,
+    15: 0.2,
+    16: 0.25,
+    17: 1.0,
+    18: 6.0,
+    19: 40.0,
+    20: 250.0,
+    21: 300.0,
+}
+TREE_PURE_PROBE_DONE_THRESH = 4
+TREE_PURE_PROBE_MAX_CONCURRENT = 2
+
+
 class FleetStore:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
         self.conn = open_db(db_path)
         self.lock = threading.Lock()
+        self._timeout_splits: Dict[Tuple[str, int, int], int] = {}
+        self._wi1_timeouts: Dict[Tuple[str, int], int] = {}
 
     def close(self) -> None:
         with self.lock:
@@ -529,6 +567,7 @@ class FleetStore:
         run_id: Optional[str] = None,
         cpu_only: bool = False,
         engines: Optional[List[str]] = None,
+        supports_wait: bool = False,
     ) -> Optional[Dict[str, Any]]:
         now = time.time()
         with self.lock:
@@ -541,6 +580,22 @@ class FleetStore:
                 params.append(run_id)
             if cpu_only:
                 clauses.append("use_gpu = 0")
+            fleet_dir = os.path.dirname(os.path.abspath(__file__))
+            bench_res_path = os.path.join(fleet_dir, ".gpu_bench_reserved")
+            if os.path.exists(bench_res_path):
+                try:
+                    reserved = {
+                        w.strip()
+                        for w in open(bench_res_path, encoding="utf-8").read().replace(",", "\n").splitlines()
+                        if w.strip()
+                    }
+                except OSError:
+                    reserved = set()
+                if worker_id in reserved:
+                    self.conn.commit()
+                    return None
+            if not cpu_only and not str(worker_id).startswith("sail-") and os.path.exists(os.path.join(fleet_dir, ".gpu_no_tree_pure")):
+                clauses.append("engine != 'tree-pure'")
             if engines is not None:
                 eng_list = [str(e).strip() for e in engines if str(e).strip()]
                 if not eng_list:
@@ -550,16 +605,63 @@ class FleetStore:
                 clauses.append(f"engine IN ({placeholders})")
                 params.extend(eng_list)
             where_sql = " AND ".join(clauses)
+
+            # Layer 3 (Probe-first gate, O(1) indexed): find any unprobed tree-pure (run_id, p)
+            # that already has >=2 leased shards and <4 done shards, and exclude them cleanly.
+            leased_tp = self.conn.execute(
+                """
+                SELECT run_id, p, COUNT(*) AS leased_cnt
+                  FROM tasks
+                 WHERE status = 'leased' AND engine = 'tree-pure'
+                 GROUP BY run_id, p
+                HAVING leased_cnt >= ?
+                """,
+                (TREE_PURE_PROBE_MAX_CONCURRENT,),
+            ).fetchall()
+            blocked_pairs: List[Tuple[str, int]] = []
+            for lr in leased_tp:
+                done_cnt = self.conn.execute(
+                    "SELECT COUNT(*) FROM tasks WHERE run_id = ? AND p = ? AND status = 'done'",
+                    (lr["run_id"], int(lr["p"])),
+                ).fetchone()[0]
+                if done_cnt < TREE_PURE_PROBE_DONE_THRESH:
+                    blocked_pairs.append((str(lr["run_id"]), int(lr["p"])))
+
+            gated_clauses = list(clauses)
+            gated_params = list(params)
+            for b_rid, b_p in blocked_pairs:
+                gated_clauses.append("NOT (run_id = ? AND p = ?)")
+                gated_params.extend([b_rid, b_p])
+            gated_where = " AND ".join(gated_clauses)
+
             row = self.conn.execute(
                 f"""
                 SELECT * FROM tasks
-                 WHERE {where_sql}
+                 WHERE {gated_where}
                  ORDER BY priority DESC, p DESC, shard_idx ASC
                  LIMIT 1
                 """,
-                params,
+                gated_params,
             ).fetchone()
-            if row is None:
+            if row is None and blocked_pairs:
+                # Pending tasks exist only in probe-gated runs
+                any_pending = self.conn.execute(
+                    f"""
+                    SELECT * FROM tasks
+                     WHERE {where_sql}
+                     ORDER BY priority DESC, p DESC, shard_idx ASC
+                     LIMIT 1
+                    """,
+                    params,
+                ).fetchone()
+                if any_pending is None:
+                    self.conn.commit()
+                    return None
+                if supports_wait:
+                    self.conn.commit()
+                    return {"_wait": True, "retry_after_s": 30}
+                row = any_pending
+            elif row is None:
                 self.conn.commit()
                 return None
 
@@ -609,8 +711,205 @@ class FleetStore:
                 """,
                 (now, task_id, lease_token),
             )
+            if (cur.rowcount or 0) > 0:
+                self.conn.commit()
+                return True
+            if lease_token and worker_id:
+                adopt = self.conn.execute(
+                    """
+                    UPDATE tasks
+                       SET status = 'leased',
+                           worker_id = ?,
+                           lease_token = ?,
+                           leased_at = ?,
+                           heartbeat_at = ?
+                     WHERE task_id = ? AND status = 'pending' AND lease_token IS NULL
+                    """,
+                    (worker_id, lease_token, now, now, task_id),
+                )
+                if (adopt.rowcount or 0) > 0:
+                    self.conn.commit()
+                    print(
+                        f"[fleet-server] ADOPT heartbeat worker={worker_id} task={task_id} lease_token={lease_token}",
+                        flush=True,
+                    )
+                    return True
             self.conn.commit()
-            return (cur.rowcount or 0) > 0
+            return False
+
+    @staticmethod
+    def _parse_timeout_work_items(err_msg: str) -> Tuple[Optional[int], Optional[int]]:
+        wi: Optional[int] = None
+        twi: Optional[int] = None
+        m_wi = re.search(r'"work_items"\s*:\s*(\d+)', err_msg)
+        if m_wi:
+            wi = int(m_wi.group(1))
+        m_twi = re.search(r'"total_work_items"\s*:\s*(\d+)', err_msg)
+        if m_twi:
+            twi = int(m_twi.group(1))
+        return wi, twi
+
+    def _split_row_locked(self, row: sqlite3.Row, factor: int, target_status: str = "pending") -> int:
+        old_idx = int(row["shard_idx"])
+        old_total = int(row["shard_total"])
+        new_total = old_total * factor
+        mod_kind = row["modulus_kind"] if "modulus_kind" in row.keys() and row["modulus_kind"] else "prime"
+        engine = row["engine"] if "engine" in row.keys() and row["engine"] else "lr-solver"
+        inserted = 0
+        for j in range(factor):
+            child_idx = old_idx + j * old_total
+            cur = self.conn.execute(
+                """
+                INSERT OR IGNORE INTO tasks
+                    (run_id, n, p, modulus_kind, engine, chain, expect, split_depth,
+                     shard_idx, shard_total, use_gpu, priority, env_json,
+                     status, lease_ttl_s, attempts, max_attempts)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    row["run_id"],
+                    int(row["n"]),
+                    int(row["p"]),
+                    mod_kind,
+                    engine,
+                    row["chain"],
+                    row["expect"],
+                    int(row["split_depth"]),
+                    child_idx,
+                    new_total,
+                    int(row["use_gpu"]),
+                    int(row["priority"]),
+                    row["env_json"],
+                    target_status,
+                    float(row["lease_ttl_s"]),
+                    int(row["max_attempts"]),
+                ),
+            )
+            inserted += cur.rowcount or 0
+        self.conn.execute("DELETE FROM tasks WHERE task_id = ?", (int(row["task_id"]),))
+        return inserted
+
+    def split_run_shards(
+        self,
+        run_id: str,
+        factor: int,
+        *,
+        include_paused: bool = True,
+        include_failed: bool = True,
+        target_status: Optional[str] = None,
+    ) -> Tuple[int, int]:
+        """Exact stride-split of non-done, non-leased tree-pure shards in a run by `factor`."""
+        if factor < 2 or factor > 64:
+            raise ValueError(f"factor must be between 2 and 64 (got {factor})")
+        statuses = ["pending"]
+        if include_paused:
+            statuses.append("paused")
+        if include_failed:
+            statuses.append("failed")
+        placeholders = ",".join("?" for _ in statuses)
+        with self.lock:
+            rows = self.conn.execute(
+                f"SELECT * FROM tasks WHERE run_id = ? AND status IN ({placeholders}) ORDER BY task_id",
+                (run_id, *statuses),
+            ).fetchall()
+            n_src = 0
+            n_dst = 0
+            for r in rows:
+                eng = r["engine"] if "engine" in r.keys() and r["engine"] else "lr-solver"
+                if eng != "tree-pure":
+                    continue
+                if int(r["shard_total"]) * factor > 262144:
+                    continue
+                dst_st = target_status if target_status else (
+                    "paused" if r["status"] == "paused" else "pending"
+                )
+                n_dst += self._split_row_locked(r, factor, target_status=dst_st)
+                n_src += 1
+            self.conn.commit()
+            return n_src, n_dst
+
+    def _append_run_note_locked(self, run_id: str, tag: str) -> None:
+        r = self.conn.execute("SELECT notes FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        if r is None:
+            return
+        cur_notes = str(r["notes"] or "")
+        if tag in cur_notes:
+            return
+        new_notes = f"{cur_notes} | {tag}".strip(" |")
+        self.conn.execute("UPDATE runs SET notes = ? WHERE run_id = ?", (new_notes, run_id))
+
+    def _get_tree_pure_roi_cap_s_locked(self, run_id: str, k_val: int) -> float:
+        r = self.conn.execute("SELECT notes FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        if r is not None and r["notes"]:
+            m = re.search(r"max_1n_h\s*=\s*([0-9]+(?:\.[0-9]+)?)", str(r["notes"]))
+            if m:
+                return float(m.group(1)) * 3600.0
+        default_h = TREE_PURE_DEFAULT_MAX_1N_HOURS.get(int(k_val), 2000.0 if int(k_val) > 21 else 1.0)
+        return default_h * 3600.0
+
+    def _check_tree_pure_roi_locked(self, run_id: str, p_val: int, k_val: int) -> Optional[str]:
+        """Layer 1: Auto-pause tree-pure (run_id, p) if projected 1-box wall time exceeds ROI cap."""
+        agg = self.conn.execute(
+            """
+            SELECT COUNT(*) AS tot,
+                   SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done_cnt,
+                   SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pend_cnt,
+                   SUM(CASE WHEN status = 'done' THEN COALESCE(wall_s, 0.0) ELSE 0.0 END) AS sum_wall,
+                   SUM(CASE WHEN status = 'done' THEN COALESCE(work_items, 0) ELSE 0 END) AS sum_wi,
+                   MAX(CASE WHEN status = 'done' THEN COALESCE(total_work_items, 0) ELSE 0 END) AS max_twi
+              FROM tasks
+             WHERE run_id = ? AND p = ? AND engine = 'tree-pure'
+            """,
+            (run_id, p_val),
+        ).fetchone()
+        if agg is None:
+            return None
+        pend_cnt = int(agg["pend_cnt"] or 0)
+        if pend_cnt <= 0:
+            return None
+        done_cnt = int(agg["done_cnt"] or 0)
+        sum_wall = float(agg["sum_wall"] or 0.0)
+        cap_s = self._get_tree_pure_roi_cap_s_locked(run_id, k_val)
+        if cap_s <= 0:
+            return None
+
+        proj_s: Optional[float] = None
+        if done_cnt >= 8:
+            sum_wi = int(agg["sum_wi"] or 0)
+            max_twi = int(agg["max_twi"] or 0)
+            tot = int(agg["tot"] or 0)
+            if sum_wi > 0 and max_twi > 0:
+                proj_s = max(sum_wall, (sum_wall / float(sum_wi)) * float(max_twi))
+            elif tot > 0:
+                proj_s = max(sum_wall, (sum_wall / float(done_cnt)) * float(tot))
+            safety = 1.25 if done_cnt < 32 else 1.0
+            if proj_s is not None and proj_s > cap_s * safety:
+                cur = self.conn.execute(
+                    "UPDATE tasks SET status = 'paused' WHERE run_id = ? AND p = ? AND status = 'pending'",
+                    (run_id, p_val),
+                )
+                reason = f"[AUTO-PAUSED ROI: proj={proj_s / 3600.0:.1f}h > cap={cap_s / 3600.0:.1f}h at done={done_cnt}]"
+                self._append_run_note_locked(run_id, reason)
+                print(
+                    f"[fleet-server] AUTO_PAUSE_ROI run={run_id} p={p_val} paused={cur.rowcount} "
+                    f"proj={proj_s / 3600.0:.1f}h cap={cap_s / 3600.0:.1f}h done={done_cnt}",
+                    flush=True,
+                )
+                return reason
+        elif sum_wall > cap_s * 1.1:
+            cur = self.conn.execute(
+                "UPDATE tasks SET status = 'paused' WHERE run_id = ? AND p = ? AND status = 'pending'",
+                (run_id, p_val),
+            )
+            reason = f"[AUTO-PAUSED ROI: spent={sum_wall / 3600.0:.1f}h > cap={cap_s / 3600.0:.1f}h at done={done_cnt}]"
+            self._append_run_note_locked(run_id, reason)
+            print(
+                f"[fleet-server] AUTO_PAUSE_ROI run={run_id} p={p_val} paused={cur.rowcount} "
+                f"spent={sum_wall / 3600.0:.1f}h cap={cap_s / 3600.0:.1f}h done={done_cnt}",
+                flush=True,
+            )
+            return reason
+        return None
 
     def complete(self, payload: Dict[str, Any]) -> Tuple[bool, str]:
         now = time.time()
@@ -627,58 +926,226 @@ class FleetStore:
             ).fetchone()
             if row is None:
                 return False, "task_id not found"
+            adopted = False
             if row["status"] != "leased" or row["lease_token"] != lease_token:
-                return False, "stale or mismatched lease_token"
+                if ok and row["status"] == "pending" and row["lease_token"] is None and lease_token:
+                    adopted = True
+                else:
+                    return False, "stale or mismatched lease_token"
 
             if ok:
                 verdict = str(payload.get("verdict", "UNKNOWN"))
-                self.conn.execute(
-                    """
-                    UPDATE tasks
-                       SET status = 'done',
-                           finished_at = ?,
-                           wall_s = ?,
-                           verdict = ?,
-                           tight_only = ?,
-                           non_tight = ?,
-                           l1_covers = ?,
-                           l1_hash = ?,
-                           lifts = ?,
-                           cover_nodes = ?,
-                           gpu_nodes = ?,
-                           work_items = ?,
-                           total_work_items = ?,
-                           binary_sha256 = ?,
-                           git_sha = ?,
-                           stdout_line = ?,
-                           error_msg = NULL
-                     WHERE task_id = ? AND lease_token = ?
-                    """,
-                    (
-                        now,
-                        wall_s,
-                        verdict,
-                        payload.get("tight_only"),
-                        payload.get("non_tight"),
-                        payload.get("l1_covers"),
-                        payload.get("l1_hash"),
-                        payload.get("lifts"),
-                        payload.get("cover_nodes"),
-                        payload.get("gpu_nodes"),
-                        payload.get("work_items"),
-                        payload.get("total_work_items"),
-                        payload.get("binary_sha256"),
-                        payload.get("git_sha"),
-                        payload.get("stdout_line"),
-                        task_id,
-                        lease_token,
-                    ),
-                )
+                if adopted:
+                    cur = self.conn.execute(
+                        """
+                        UPDATE tasks
+                           SET status = 'done',
+                               worker_id = ?,
+                               lease_token = ?,
+                               leased_at = COALESCE(leased_at, ?),
+                               heartbeat_at = ?,
+                               finished_at = ?,
+                               wall_s = ?,
+                               verdict = ?,
+                               tight_only = ?,
+                               non_tight = ?,
+                               l1_covers = ?,
+                               l1_hash = ?,
+                               lifts = ?,
+                               cover_nodes = ?,
+                               gpu_nodes = ?,
+                               work_items = ?,
+                               total_work_items = ?,
+                               binary_sha256 = ?,
+                               git_sha = ?,
+                               stdout_line = ?,
+                               error_msg = NULL
+                         WHERE task_id = ? AND status = 'pending' AND lease_token IS NULL
+                        """,
+                        (
+                            worker_id,
+                            lease_token,
+                            max(0.0, now - wall_s),
+                            now,
+                            now,
+                            wall_s,
+                            verdict,
+                            payload.get("tight_only"),
+                            payload.get("non_tight"),
+                            payload.get("l1_covers"),
+                            payload.get("l1_hash"),
+                            payload.get("lifts"),
+                            payload.get("cover_nodes"),
+                            payload.get("gpu_nodes"),
+                            payload.get("work_items"),
+                            payload.get("total_work_items"),
+                            payload.get("binary_sha256"),
+                            payload.get("git_sha"),
+                            payload.get("stdout_line"),
+                            task_id,
+                        ),
+                    )
+                    if (cur.rowcount or 0) == 0:
+                        return False, "stale or mismatched lease_token"
+                    print(
+                        f"[fleet-server] ADOPT complete worker={worker_id} task={task_id} "
+                        f"verdict={verdict} lease_token={lease_token}",
+                        flush=True,
+                    )
+                else:
+                    self.conn.execute(
+                        """
+                        UPDATE tasks
+                           SET status = 'done',
+                               finished_at = ?,
+                               wall_s = ?,
+                               verdict = ?,
+                               tight_only = ?,
+                               non_tight = ?,
+                               l1_covers = ?,
+                               l1_hash = ?,
+                               lifts = ?,
+                               cover_nodes = ?,
+                               gpu_nodes = ?,
+                               work_items = ?,
+                               total_work_items = ?,
+                               binary_sha256 = ?,
+                               git_sha = ?,
+                               stdout_line = ?,
+                               error_msg = NULL
+                         WHERE task_id = ? AND lease_token = ?
+                        """,
+                        (
+                            now,
+                            wall_s,
+                            verdict,
+                            payload.get("tight_only"),
+                            payload.get("non_tight"),
+                            payload.get("l1_covers"),
+                            payload.get("l1_hash"),
+                            payload.get("lifts"),
+                            payload.get("cover_nodes"),
+                            payload.get("gpu_nodes"),
+                            payload.get("work_items"),
+                            payload.get("total_work_items"),
+                            payload.get("binary_sha256"),
+                            payload.get("git_sha"),
+                            payload.get("stdout_line"),
+                            task_id,
+                            lease_token,
+                        ),
+                    )
                 self._touch_worker_locked(worker_id, now, add_done=1, add_wall_s=wall_s)
+                row_engine = row["engine"] if "engine" in row.keys() and row["engine"] else "lr-solver"
+                if row_engine == "tree-pure":
+                    self._check_tree_pure_roi_locked(str(row["run_id"]), int(row["p"]), int(row["n"]) + 1)
                 self.conn.commit()
-                return True, "recorded done"
+                return True, "recorded done (adopted)" if adopted else "recorded done"
             else:
                 err_msg = str(payload.get("error_msg", "worker reported error"))[:2000]
+                is_timeout = ("verdict=TIMEOUT" in err_msg) or ("hard timeout" in err_msg)
+                row_engine = row["engine"] if "engine" in row.keys() and row["engine"] else "lr-solver"
+                if is_timeout and row_engine == "tree-pure":
+                    wi, twi = self._parse_timeout_work_items(err_msg)
+                    if wi is None and payload.get("work_items") is not None:
+                        wi = int(payload["work_items"])
+                    if twi is None and payload.get("total_work_items") is not None:
+                        twi = int(payload["total_work_items"])
+                    old_total = int(row["shard_total"])
+                    if wi is not None and wi <= 1:
+                        factor = 0
+                    elif wi is not None:
+                        capped = min(32, wi)
+                        factor = 1 << (capped.bit_length() - 1)
+                    else:
+                        factor = 32
+                    if (
+                        factor >= 2
+                        and old_total * factor <= 262144
+                        and (twi is None or old_total < twi)
+                    ):
+                        new_total = old_total * factor
+                        self._split_row_locked(row, factor, target_status="pending")
+                        key = (str(row["run_id"]), int(row["p"]), old_total)
+                        self._timeout_splits[key] = self._timeout_splits.get(key, 0) + 1
+                        print(
+                            f"[fleet-server] AUTO_SPLIT task={task_id} run={row['run_id']} p={row['p']} "
+                            f"shard={row['shard_idx']}/{old_total} -> {factor}x (total={new_total}, wi={wi})",
+                            flush=True,
+                        )
+                        bulk_n = 0
+                        if self._timeout_splits[key] >= 1:
+                            done_at_t = self.conn.execute(
+                                "SELECT COUNT(*) FROM tasks WHERE run_id = ? AND p = ? AND shard_total = ? AND status = 'done'",
+                                (row["run_id"], int(row["p"]), old_total),
+                            ).fetchone()[0]
+                            if done_at_t == 0:
+                                pend_rows = self.conn.execute(
+                                    "SELECT * FROM tasks WHERE run_id = ? AND p = ? AND shard_total = ? AND status = 'pending'",
+                                    (row["run_id"], int(row["p"]), old_total),
+                                ).fetchall()
+                                for pr in pend_rows:
+                                    self._split_row_locked(pr, factor, target_status="pending")
+                                bulk_n = len(pend_rows)
+                                if bulk_n > 0:
+                                    print(
+                                        f"[fleet-server] BULK_SPLIT run={row['run_id']} p={row['p']} "
+                                        f"{old_total} -> {new_total} ({bulk_n} pending -> {bulk_n * factor} sub-shards "
+                                        f"after 1st TIMEOUT with 0 done)",
+                                        flush=True,
+                                    )
+                        self._touch_worker_locked(worker_id, now)
+                        self.conn.commit()
+                        return (
+                            True,
+                            f"auto-split {row['shard_idx']}/{old_total} -> {factor}x (total={new_total}, bulk={bulk_n})",
+                        )
+                    elif wi is not None and wi <= 1:
+                        # Layer 2: Unsplittable single L1 item hit 60m TIMEOUT — pause it immediately
+                        # instead of retrying 3x, and auto-pause the whole run after 3 such items.
+                        self.conn.execute(
+                            """
+                            UPDATE tasks
+                               SET status = 'paused',
+                                   worker_id = NULL,
+                                   lease_token = NULL,
+                                   leased_at = NULL,
+                                   heartbeat_at = NULL,
+                                   finished_at = ?,
+                                   wall_s = ?,
+                                   verdict = 'TIMEOUT',
+                                   error_msg = ?
+                             WHERE task_id = ? AND lease_token = ?
+                            """,
+                            (now, wall_s, f"needs LR_E1_SHARD (wi=1 timeout): {err_msg}"[:2000], task_id, lease_token),
+                        )
+                        wkey = (str(row["run_id"]), int(row["p"]))
+                        self._wi1_timeouts[wkey] = self._wi1_timeouts.get(wkey, 0) + 1
+                        wcnt = self._wi1_timeouts[wkey]
+                        print(
+                            f"[fleet-server] PAUSE_WI1 task={task_id} run={row['run_id']} p={row['p']} "
+                            f"shard={row['shard_idx']}/{old_total} (wi=1 timeout #{wcnt}; needs LR_E1_SHARD)",
+                            flush=True,
+                        )
+                        run_paused = 0
+                        if wcnt >= 3:
+                            pcur = self.conn.execute(
+                                "UPDATE tasks SET status = 'paused' WHERE run_id = ? AND p = ? AND status = 'pending'",
+                                (row["run_id"], int(row["p"])),
+                            )
+                            run_paused = pcur.rowcount or 0
+                            self._append_run_note_locked(
+                                str(row["run_id"]),
+                                f"[AUTO-PAUSED WI1: {wcnt} single-item 60m timeouts]",
+                            )
+                            print(
+                                f"[fleet-server] AUTO_PAUSE_WI1 run={row['run_id']} p={row['p']} "
+                                f"paused={run_paused} pending shards after {wcnt} single-item timeouts",
+                                flush=True,
+                            )
+                        self._touch_worker_locked(worker_id, now)
+                        self.conn.commit()
+                        return True, f"paused wi=1 timeout (count={wcnt}, run_paused={run_paused})"
                 if row["attempts"] < row["max_attempts"]:
                     self.conn.execute(
                         """
@@ -896,8 +1363,9 @@ def make_handler(store: FleetStore, auth_token: Optional[str]):
                     cpu_only_arg = raw_cpu_only.strip().lower() in ("1", "true", "yes")
                 else:
                     cpu_only_arg = bool(raw_cpu_only)
+                worker_id_arg = str(data.get("worker_id", "unknown"))
                 task = store.claim(
-                    worker_id=str(data.get("worker_id", "unknown")),
+                    worker_id=worker_id_arg,
                     hostname=data.get("hostname"),
                     gpu_name=data.get("gpu_name"),
                     threads=data.get("threads"),
@@ -905,8 +1373,19 @@ def make_handler(store: FleetStore, auth_token: Optional[str]):
                     run_id=data.get("run_id"),
                     cpu_only=cpu_only_arg,
                     engines=engines_arg,
+                    supports_wait=bool(data.get("supports_wait", False)),
                 )
-                self._send_json(200, {"task": task})
+                if isinstance(task, dict) and task.get("_wait"):
+                    self._send_json(200, {"task": None, "retry_after_s": int(task.get("retry_after_s", 30))})
+                else:
+                    if task is not None:
+                        print(
+                            f"[fleet-server] CLAIM worker={worker_id_arg} task={task['task_id']} "
+                            f"run={task['run_id']} p={task['p']} shard={task['shard_idx']}/{task['shard_total']} "
+                            f"lease_token={task['lease_token']}",
+                            flush=True,
+                        )
+                    self._send_json(200, {"task": task})
             elif parsed.path == "/heartbeat":
                 ok = store.heartbeat(
                     task_id=int(data["task_id"]),
@@ -1149,7 +1628,11 @@ def main() -> None:
             f"{ins} new shards ({tot} total)."
         )
     elif args.cmd == "serve":
-        httpd = ThreadingHTTPServer((args.host, args.port), make_handler(store, args.token))
+        class FleetHTTPServer(ThreadingHTTPServer):
+            request_queue_size = 128
+            allow_reuse_address = True
+
+        httpd = FleetHTTPServer((args.host, args.port), make_handler(store, args.token))
         print(f"[fleet-server] Listening on http://{args.host}:{args.port} (db={args.db})", flush=True)
         try:
             httpd.serve_forever()

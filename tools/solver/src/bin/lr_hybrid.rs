@@ -1085,6 +1085,82 @@ fn is_tight_orbit_mod_q(v: &[u32], q: u32, e: u32) -> bool {
     false
 }
 
+/// Second `k = 20` (`n = 19`) tight base tuple (`CompositeTightBase.u19Base`):
+/// `(1, 2, ..., 17, 19, 36)`.
+#[cfg(test)]
+const U19_BASE: [u32; 19] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 36,
+];
+
+/// Verified tight-orbit modulus threshold for `u19Base` (`[1..=17, 19, 36]`):
+/// `CompositeTightK20` proves `u19Base` for all `Q >= 2081`, and `CompositeTightConcreteQ`
+/// proves `u19Base` at `Q = 743`. Kept strictly separate from the standard `q0` threshold.
+#[inline(always)]
+fn u19_modulus_ok(n: usize, m: u32) -> bool {
+    n == 19 && (m >= 2081 || m == 743)
+}
+
+/// Checks if `v` (of length `19`) lies in the signed unit-orbit of `u19Base = (1..=17, 19, 36)`
+/// modulo `q = 2^e * p`.
+fn is_u19_tight_orbit_mod_q(v: &[u32], q: u32, e: u32) -> bool {
+    if v.len() != 19 || q <= 72 {
+        return false;
+    }
+    // Exact 2-adic valuation counts for U19_BASE = [1..=17, 19, 36]:
+    // divisible by 2: 9, by 4: 5, by 8: 2, by 16: 1, by 32+: 0.
+    const WANT_V2: [usize; 5] = [19, 9, 5, 2, 1];
+    for a in 1..=e {
+        let mask = (1u32 << a) - 1;
+        let want = if (a as usize) < WANT_V2.len() {
+            WANT_V2[a as usize]
+        } else {
+            0
+        };
+        let mut got = 0usize;
+        for &x in v {
+            if (x & mask) == 0 {
+                got += 1;
+            }
+        }
+        if got != want {
+            return false;
+        }
+    }
+    const FULL_MASK: u32 = (1u32 << 19) - 1;
+    let q64 = q as u64;
+    for &x in v {
+        if e > 0 && (x & 1) == 0 {
+            continue;
+        }
+        if let Some(inv) = mod_inv(x, q) {
+            let inv64 = inv as u64;
+            let mut seen = 0u32;
+            let mut ok = true;
+            for &y in v {
+                let r = fold_mod(inv64 * (y as u64), q64);
+                let bit = match r {
+                    1..=17 => 1u32 << (r - 1),
+                    19 => 1u32 << 17,
+                    36 => 1u32 << 18,
+                    _ => {
+                        ok = false;
+                        break;
+                    }
+                };
+                if (seen & bit) != 0 {
+                    ok = false;
+                    break;
+                }
+                seen |= bit;
+            }
+            if ok && seen == FULL_MASK {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Global canonical unit-orbit representative of a sorted set `v` of folded `p`-unit residues
 /// modulo `m = 2^e * p`. Returns a fixed-size canonical key `(len, [u32; MAX_N])`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
@@ -1589,6 +1665,48 @@ impl<M: BitMask> PrimeTables<M> {
                 }
             }
             if ok {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Fast O(n^2) zero-division check whether a 19-element set `c ⊆ {1, ..., h}`
+    /// lies in the `(Z/pZ)^*` unit-orbit of `u19Base = {1..=17, 19, 36}` modulo `p`.
+    #[inline]
+    fn is_u19_tight_mod_p(&self, c: &[u32]) -> bool {
+        if c.len() != 19 || self.h < 19 {
+            return false;
+        }
+        let r36 = fold_mod(36, self.p as u64) as u16;
+        if r36 == 0 || r36 <= 17 || r36 == 19 {
+            return false;
+        }
+        let h = self.h;
+        const FULL_MASK: u32 = (1u32 << 19) - 1;
+        for &x in c {
+            let row = ((x - 1) as usize) * h;
+            let mut seen = 0u32;
+            let mut ok = true;
+            for &y in c {
+                let r = self.ratio[row + (y - 1) as usize];
+                let bit = if (1..=17).contains(&r) {
+                    1u32 << (r - 1)
+                } else if r == 19 {
+                    1u32 << 17
+                } else if r == r36 {
+                    1u32 << 18
+                } else {
+                    ok = false;
+                    break;
+                };
+                if (seen & bit) != 0 {
+                    ok = false;
+                    break;
+                }
+                seen |= bit;
+            }
+            if ok && seen == FULL_MASK {
                 return true;
             }
         }
@@ -2841,15 +2959,18 @@ fn close_census_cover<M: BitMask>(
         return LiftOutcome::TimedOut;
     }
     let n = cfg.n;
-    // Exact O(n^2) zero-division check mod p: no lift mod 2^e p can be tight unless c is tight mod p!
-    let may_be_tight = tbl.is_tight_mod_p(c);
-    // Check e = 0 tight orbit if p >= q0 (non-strict mode)
-    if !cfg.strict_parity && cfg.p >= cfg.q0 && may_be_tight {
+    // Exact O(n^2) zero-division checks mod p: no lift mod 2^e p can be tight unless c is tight mod p!
+    let may_be_std = tbl.is_tight_mod_p(c);
+    let may_be_u19 = tbl.is_u19_tight_mod_p(c);
+    // Check e = 0 tight orbits if modulus meets the respective threshold (non-strict mode)
+    if !cfg.strict_parity
+        && ((may_be_std && cfg.p >= cfg.q0) || (may_be_u19 && u19_modulus_ok(n, cfg.p)))
+    {
         *saw_tight = true;
         return LiftOutcome::TightOnly;
     }
     if cfg.max_e == 0 {
-        if may_be_tight {
+        if may_be_std || (may_be_u19 && u19_modulus_ok(n, cfg.p)) {
             *saw_tight = true;
             return LiftOutcome::TightOnly;
         }
@@ -2977,11 +3098,15 @@ fn close_census_cover<M: BitMask>(
                 return true;
             }
             let q1 = 2 * cfg.p;
-            if may_be_tight
+            let std_tight_e1 = may_be_std
                 && !cfg.strict_parity
                 && q1 >= cfg.q0
-                && is_tight_orbit_mod_q(&w1[..n], q1, 1)
-            {
+                && is_tight_orbit_mod_q(&w1[..n], q1, 1);
+            let u19_tight_e1 = may_be_u19
+                && !cfg.strict_parity
+                && u19_modulus_ok(n, q1)
+                && is_u19_tight_orbit_mod_q(&w1[..n], q1, 1);
+            if std_tight_e1 || u19_tight_e1 {
                 *saw_tight = true;
                 if outcome == LiftOutcome::Closed {
                     outcome = LiftOutcome::TightOnly;
@@ -2989,7 +3114,11 @@ fn close_census_cover<M: BitMask>(
                 return true;
             }
             if cfg.max_e == 1 {
-                if may_be_tight && is_tight_orbit_mod_q(&w1[..n], q1, 1) {
+                let std_max_e1 = may_be_std && is_tight_orbit_mod_q(&w1[..n], q1, 1);
+                let u19_max_e1 = may_be_u19
+                    && u19_modulus_ok(n, q1)
+                    && is_u19_tight_orbit_mod_q(&w1[..n], q1, 1);
+                if std_max_e1 || u19_max_e1 {
                     *saw_tight = true;
                     if outcome == LiftOutcome::Closed {
                         outcome = LiftOutcome::TightOnly;
@@ -3008,7 +3137,8 @@ fn close_census_cover<M: BitMask>(
                 cfg,
                 1,
                 &w1[..n],
-                may_be_tight,
+                may_be_std,
+                may_be_u19,
                 clauses_stack,
                 saw_tight,
                 example_survivor,
@@ -3043,7 +3173,8 @@ fn lift_full_recursive(
     cfg: &LiftCfg,
     e: u32,
     w: &[u32],
-    may_be_tight: bool,
+    may_be_std: bool,
+    may_be_u19: bool,
     clauses_stack: &mut [Vec<Clause>],
     saw_tight: &mut bool,
     example_survivor: &mut Option<Vec<u32>>,
@@ -3066,11 +3197,15 @@ fn lift_full_recursive(
         if wshift.closes(cfg.n, next_e, w_next) {
             return true;
         }
-        if may_be_tight
+        let std_tight = may_be_std
             && !cfg.strict_parity
             && next_m >= cfg.q0
-            && is_tight_orbit_mod_q(w_next, next_m, next_e)
-        {
+            && is_tight_orbit_mod_q(w_next, next_m, next_e);
+        let u19_tight = may_be_u19
+            && !cfg.strict_parity
+            && u19_modulus_ok(cfg.n, next_m)
+            && is_u19_tight_orbit_mod_q(w_next, next_m, next_e);
+        if std_tight || u19_tight {
             *saw_tight = true;
             if outcome == LiftOutcome::Closed {
                 outcome = LiftOutcome::TightOnly;
@@ -3078,7 +3213,11 @@ fn lift_full_recursive(
             return true;
         }
         if next_e == cfg.max_e {
-            if may_be_tight && is_tight_orbit_mod_q(w_next, next_m, next_e) {
+            let std_max = may_be_std && is_tight_orbit_mod_q(w_next, next_m, next_e);
+            let u19_max = may_be_u19
+                && u19_modulus_ok(cfg.n, next_m)
+                && is_u19_tight_orbit_mod_q(w_next, next_m, next_e);
+            if std_max || u19_max {
                 *saw_tight = true;
                 if outcome == LiftOutcome::Closed {
                     outcome = LiftOutcome::TightOnly;
@@ -3096,7 +3235,8 @@ fn lift_full_recursive(
             cfg,
             next_e,
             w_next,
-            may_be_tight,
+            may_be_std,
+            may_be_u19,
             rest_stack,
             saw_tight,
             example_survivor,
@@ -4424,7 +4564,7 @@ fn run_tree_half(
         }
 
         let has_partial = cur_nodes.iter().any(|k| (k.len as usize) < cfg.n);
-        let free_tbl = if has_partial {
+        let free_tbl = if has_partial || e == 1 {
             Some(LevelFreeTable::new(cfg.n, cfg.p, e))
         } else {
             None
@@ -4476,15 +4616,21 @@ fn run_tree_half(
                                 return true;
                             }
                             if z.len() == cfg.n {
-                                if !cfg.strict_parity
+                                let std_tight = !cfg.strict_parity
                                     && m_next >= cfg.q0
-                                    && is_tight_orbit_mod_q(z, m_next, e)
-                                {
+                                    && is_tight_orbit_mod_q(z, m_next, e);
+                                let u19_tight = !cfg.strict_parity
+                                    && u19_modulus_ok(cfg.n, m_next)
+                                    && is_u19_tight_orbit_mod_q(z, m_next, e);
+                                if std_tight || u19_tight {
                                     any_tight_ref.store(true, Ordering::Relaxed);
                                     return true;
                                 }
                                 if e == cfg.max_e {
-                                    if is_tight_orbit_mod_q(z, m_next, e) {
+                                    let std_max = is_tight_orbit_mod_q(z, m_next, e);
+                                    let u19_max = u19_modulus_ok(cfg.n, m_next)
+                                        && is_u19_tight_orbit_mod_q(z, m_next, e);
+                                    if std_max || u19_max {
                                         any_tight_ref.store(true, Ordering::Relaxed);
                                         return true;
                                     }
@@ -6423,5 +6569,319 @@ mod tests {
         }
         assert_eq!(sum_l1, full_cpu.l1_covers);
         assert_eq!(sum_hash, full_cpu.l1_hash);
+    }
+
+    #[test]
+    fn test_u19_base_orbit_and_census_closure() {
+        // 1. Threshold separation: u19Base is valid ONLY at n == 19 with m >= 2081 || m == 743.
+        assert!(u19_modulus_ok(19, 743));
+        assert!(u19_modulus_ok(19, 2081));
+        assert!(u19_modulus_ok(19, 2768));
+        assert!(!u19_modulus_ok(19, 742));
+        assert!(!u19_modulus_ok(19, 744));
+        assert!(!u19_modulus_ok(19, 2080));
+        assert!(!u19_modulus_ok(19, 1384));
+        assert!(!u19_modulus_ok(18, 2081));
+        assert!(!u19_modulus_ok(20, 2081));
+
+        // 2. Direct orbit recognition mod Q (including concrete Q = 743 and dyadic lifts).
+        let std19: Vec<u32> = (1..=19).collect();
+        let mut perturbed = U19_BASE.to_vec();
+        perturbed[18] = 35; // 36 -> 35
+        assert!(is_u19_tight_orbit_mod_q(&U19_BASE, 743, 0));
+        let scaled743: Vec<u32> = U19_BASE
+            .iter()
+            .map(|&x| fold_mod(29 * (x as u64), 743))
+            .collect();
+        assert!(is_u19_tight_orbit_mod_q(&scaled743, 743, 0));
+        assert!(!is_u19_tight_orbit_mod_q(&std19, 743, 0));
+        assert!(!is_u19_tight_orbit_mod_q(&perturbed, 743, 0));
+
+        // 3. All 10 minimal u19Base covers in [83, 251]:
+        //    173, 197, 199, 211, 223, 229, 233, 239, 241, 251.
+        let minimal_u19_primes: [u32; 10] = [173, 197, 199, 211, 223, 229, 233, 239, 241, 251];
+        for &p in &minimal_u19_primes {
+            let tbl = PrimeTables::<u128>::new(19, p);
+            assert!(
+                tbl.is_u19_tight_mod_p(&U19_BASE),
+                "p={p}: expected u19Base recognized mod p"
+            );
+            assert!(
+                !tbl.is_tight_mod_p(&U19_BASE),
+                "p={p}: u19Base must NOT be recognized as std mod p"
+            );
+            assert!(
+                !tbl.is_u19_tight_mod_p(&std19),
+                "p={p}: std tuple must be rejected as u19Base"
+            );
+            assert!(
+                !tbl.is_u19_tight_mod_p(&perturbed),
+                "p={p}: perturbed 36->35 must be rejected as u19Base"
+            );
+
+            // At max_e = 6 (m = 64*p >= 11072 >= 2081), close_census_cover must return TightOnly!
+            let cfg_ok = LiftCfg {
+                n: 19,
+                p,
+                max_e: 6,
+                q0: default_q0(19, p),
+                strict_parity: false,
+            };
+            let mut clauses_e1 = Vec::with_capacity(tbl.h);
+            let mut clauses_stack = vec![Vec::with_capacity(512); 7];
+            let mut pos_arr = [0u32; 256];
+            let mut neg_arr = [0u32; 256];
+            let mut saw_tight = false;
+            let mut example_survivor = None;
+            let timed_out = AtomicBool::new(false);
+            let out = close_census_cover(
+                &tbl,
+                &cfg_ok,
+                &U19_BASE,
+                &mut clauses_e1,
+                &mut clauses_stack,
+                &mut pos_arr,
+                &mut neg_arr,
+                &mut saw_tight,
+                &mut example_survivor,
+                None,
+                &timed_out,
+            );
+            assert_eq!(
+                out,
+                LiftOutcome::TightOnly,
+                "p={p}: expected TightOnly for u19Base at max_e=6, got {out:?} (surv={example_survivor:?})"
+            );
+            assert!(saw_tight, "p={p}: expected saw_tight == true");
+            assert!(example_survivor.is_none(), "p={p}: expected no survivor");
+
+            // Negative control: at max_e = 3, m = 8*p <= 2008 < 2081 (and != 743),
+            // even though 8*p >= default_q0(19, p) (std threshold!).
+            // u19Base MUST NOT be closed prematurely!
+            assert!(8 * p < 2081 && 8 * p != 743);
+            assert!(8 * p >= default_q0(19, p));
+            let cfg_low = LiftCfg {
+                n: 19,
+                p,
+                max_e: 3,
+                q0: default_q0(19, p),
+                strict_parity: false,
+            };
+            let mut saw_tight_low = false;
+            let mut surv_low = None;
+            let out_low = close_census_cover(
+                &tbl,
+                &cfg_low,
+                &U19_BASE,
+                &mut clauses_e1,
+                &mut clauses_stack,
+                &mut pos_arr,
+                &mut neg_arr,
+                &mut saw_tight_low,
+                &mut surv_low,
+                None,
+                &timed_out,
+            );
+            assert_eq!(
+                out_low,
+                LiftOutcome::NonTightSurvivor,
+                "p={p}: u19Base must NOT close prematurely at m={} < 2081",
+                8 * p
+            );
+            assert!(!saw_tight_low, "p={p}: saw_tight must remain false when m < 2081");
+            assert!(surv_low.is_some(), "p={p}: expected survivor witness at m < 2081");
+        }
+
+        // 4. Tree-half check on p = 173: closes at max_e = 4 (16*173 = 2768 >= 2081),
+        //    rejected at max_e = 3 (8*173 = 1384 < 2081).
+        let ws = WShiftTable::new(19);
+        let root_u19 = NodeKey::from_slice(&U19_BASE);
+        let cfg_tree_ok = LiftCfg {
+            n: 19,
+            p: 173,
+            max_e: 4,
+            q0: default_q0(19, 173),
+            strict_parity: false,
+        };
+        let mut lvl_ok = Vec::new();
+        let (out_t_ok, surv_t_ok) = run_tree_half(
+            &cfg_tree_ok,
+            &ws,
+            vec![root_u19],
+            2,
+            None,
+            &AtomicBool::new(false),
+            &AtomicBool::new(false),
+            &mut lvl_ok,
+        );
+        assert_eq!(out_t_ok, LiftOutcome::TightOnly);
+        assert!(surv_t_ok.is_none());
+
+        let cfg_tree_low = LiftCfg {
+            n: 19,
+            p: 173,
+            max_e: 3,
+            q0: default_q0(19, 173),
+            strict_parity: false,
+        };
+        let mut lvl_low = Vec::new();
+        let (out_t_low, surv_t_low) = run_tree_half(
+            &cfg_tree_low,
+            &ws,
+            vec![root_u19],
+            2,
+            None,
+            &AtomicBool::new(false),
+            &AtomicBool::new(false),
+            &mut lvl_low,
+        );
+        assert_eq!(out_t_low, LiftOutcome::NonTightSurvivor);
+        assert!(surv_t_low.is_some());
+    }
+
+    #[test]
+    fn test_k18_to_k21_tight_orbit_and_q0_parity() {
+        // k = 18 (n = 17): ConcreteQCertsK18 schedule + std17 orbit closure, no u19Base.
+        assert_eq!(default_q0(17, 17), 1621);
+        assert_eq!(default_q0(17, 19), 608);
+        assert_eq!(default_q0(17, 79), 158);
+        assert_eq!(default_q0(17, 173), 173);
+        assert_eq!(default_q0(17, 331), 662);
+        assert_eq!(default_q0(17, 337), 337);
+        assert_eq!(default_q0(17, 509), 509);
+        assert!(!u19_modulus_ok(17, 2081));
+        assert!(!u19_modulus_ok(17, 743));
+
+        let std17: Vec<u32> = (1..=17).collect();
+        let scaled17: Vec<u32> = std17
+            .iter()
+            .map(|&x| fold_mod(19 * (x as u64), 662))
+            .collect();
+        assert!(is_tight_orbit_mod_q(&std17, 173, 0));
+        assert!(is_tight_orbit_mod_q(&scaled17, 662, 1));
+        let mut bad17 = std17.clone();
+        bad17[16] = 18;
+        assert!(!is_tight_orbit_mod_q(&bad17, 173, 0));
+
+        let tbl17 = PrimeTables::<u128>::new(17, 173);
+        assert!(tbl17.is_tight_mod_p(&std17));
+        assert!(!tbl17.is_u19_tight_mod_p(&std17));
+        {
+            let cfg17 = LiftCfg {
+                n: 17,
+                p: 173,
+                max_e: 0,
+                q0: default_q0(17, 173),
+                strict_parity: false,
+            };
+            let mut cl_e1 = Vec::new();
+            let mut cl_stk = vec![Vec::new(); 1];
+            let mut pa = [0u32; 256];
+            let mut na = [0u32; 256];
+            let mut saw_t = false;
+            let mut ex = None;
+            let to = AtomicBool::new(false);
+            let out = close_census_cover(
+                &tbl17, &cfg17, &std17, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+                &mut saw_t, &mut ex, None, &to,
+            );
+            assert_eq!(out, LiftOutcome::TightOnly);
+            assert!(saw_t && ex.is_none());
+        }
+
+        // k = 19 (n = 18, prime k = 19): Q0 = 325 + std18 orbit closure, no u19Base.
+        for &p in &[37u32, 127, 173, 331, 337] {
+            assert_eq!(default_q0(18, p), 325);
+        }
+        assert!(!u19_modulus_ok(18, 2081));
+        assert!(!u19_modulus_ok(18, 743));
+
+        let std18: Vec<u32> = (1..=18).collect();
+        let scaled18: Vec<u32> = std18
+            .iter()
+            .map(|&x| fold_mod(23 * (x as u64), 346))
+            .collect();
+        assert!(is_tight_orbit_mod_q(&std18, 331, 0));
+        assert!(is_tight_orbit_mod_q(&scaled18, 346, 1));
+        let mut bad18 = std18.clone();
+        bad18[17] = 19;
+        assert!(!is_tight_orbit_mod_q(&bad18, 331, 0));
+
+        let tbl18 = PrimeTables::<u128>::new(18, 173);
+        assert!(tbl18.is_tight_mod_p(&std18));
+        assert!(!tbl18.is_u19_tight_mod_p(&std18));
+        {
+            let cfg18 = LiftCfg {
+                n: 18,
+                p: 173,
+                max_e: 4,
+                q0: default_q0(18, 173), // 325 <= 2*173 = 346
+                strict_parity: false,
+            };
+            let mut cl_e1 = Vec::with_capacity(tbl18.h);
+            let mut cl_stk = vec![Vec::with_capacity(512); 5];
+            let mut pa = [0u32; 256];
+            let mut na = [0u32; 256];
+            let mut saw_t = false;
+            let mut ex = None;
+            let to = AtomicBool::new(false);
+            let out = close_census_cover(
+                &tbl18, &cfg18, &std18, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+                &mut saw_t, &mut ex, None, &to,
+            );
+            assert_eq!(out, LiftOutcome::TightOnly);
+            assert!(saw_t && ex.is_none());
+        }
+
+        // k = 20 (n = 19): std19 closes at default_q0(19, 173) = 346 (e = 1),
+        // while u19Base is gated separately at m >= 2081 || m == 743.
+        let std19: Vec<u32> = (1..=19).collect();
+        let tbl19 = PrimeTables::<u128>::new(19, 173);
+        assert!(tbl19.is_tight_mod_p(&std19));
+        assert!(!tbl19.is_u19_tight_mod_p(&std19));
+        {
+            let cfg19 = LiftCfg {
+                n: 19,
+                p: 173,
+                max_e: 4,
+                q0: default_q0(19, 173), // 346 == 2*173
+                strict_parity: false,
+            };
+            let mut cl_e1 = Vec::with_capacity(tbl19.h);
+            let mut cl_stk = vec![Vec::with_capacity(512); 5];
+            let mut pa = [0u32; 256];
+            let mut na = [0u32; 256];
+            let mut saw_t = false;
+            let mut ex = None;
+            let to = AtomicBool::new(false);
+            let out = close_census_cover(
+                &tbl19, &cfg19, &std19, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+                &mut saw_t, &mut ex, None, &to,
+            );
+            assert_eq!(out, LiftOutcome::TightOnly);
+            assert!(saw_t && ex.is_none());
+        }
+
+        // k = 21 (n = 20): Q0 = 2311 + std20 orbit recognition, no u19Base.
+        for &p in &[43u32, 127, 173, 257, 337, 509] {
+            assert_eq!(default_q0(20, p), 2311);
+        }
+        assert!(!u19_modulus_ok(20, 2081));
+        assert!(!u19_modulus_ok(20, 743));
+
+        let std20: Vec<u32> = (1..=20).collect();
+        let scaled20: Vec<u32> = std20
+            .iter()
+            .map(|&x| fold_mod(31 * (x as u64), 2768))
+            .collect();
+        assert!(is_tight_orbit_mod_q(&std20, 2768, 4));
+        assert!(is_tight_orbit_mod_q(&scaled20, 2768, 4));
+        let mut bad20 = std20.clone();
+        bad20[19] = 21;
+        assert!(!is_tight_orbit_mod_q(&bad20, 2768, 4));
+
+        let tbl20 = PrimeTables::<u128>::new(20, 173);
+        assert!(tbl20.is_tight_mod_p(&std20));
+        assert!(!tbl20.is_u19_tight_mod_p(&std20));
     }
 }
