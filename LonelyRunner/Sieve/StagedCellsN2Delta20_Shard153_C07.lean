@@ -1,0 +1,27 @@
+
+import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard153_Head
+
+
+namespace LonelyRunner.StagedCellsN2Delta20
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel
+open LonelyRunner.QuarticStage0Boost
+
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+def cell_r10_s153_0_l0_i0_c56 : QuarticCellChainN2Cert := ⟨.vor2D, 14, 16, 72057594037927936, 3, 9, ⟨(41869 / 62), ⟨14, 4, 72057594037927936, (416204663163071758336 : ℚ) / 823, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (41869 : ℚ) / 62, ⟨1350, 18, (19 : ℚ) / 31⟩⟩⟩, [], [⟨⟨(16311 / 28), ⟨14, 4, 72057594037927936, (416204663163071758336 : ℚ) / 823, [(6561 : ℚ) / 25000000, (441 : ℚ) / 390625, (16641 : ℚ) / 6250000, (31329 : ℚ) / 6250000], [26244, 112896, 266256, 501263], [26244, 2274095088, 348755222695680, 81959918620043669760], (16311 : ℚ) / 28, ⟨1165, 18, (1 : ℚ) / 14⟩⟩⟩, [⟨0, 0, [(16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16)), (18, .ign (.wComplDmax 16))]⟩, ⟨1, 1, [(13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16))]⟩, ⟨2, 2, [(11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16))]⟩, ⟨3, 3, [(9, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (10, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16))]⟩]⟩]⟩
+theorem cell_r10_s153_0_l0_i0_c56_ok : checkQuarticCellChainN2 19 (57 / 10) 7 (some 635) (62799 / 100) 628 none [] pddCtx_n2_19 hw_r10_s153_0_l0_i0 rpp_r10_s153_0_l0_i0 cell_r10_s153_0_l0_i0_c56 = true := by native_decide
+def cell_r10_s153_0_l0_i0_c57 : QuarticCellChainN2Cert := ⟨.vor2D, 14, 15, 29192926025390625, 4, 9, ⟨(67339 / 101), ⟨14, 4, 29192926025390625, (168618340722656250000 : ℚ) / 823, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (67339 : ℚ) / 101, ⟨1333, 18, (45 : ℚ) / 101⟩⟩⟩, [], [⟨⟨(95850 / 167), ⟨14, 4, 29192926025390625, (168618340722656250000 : ℚ) / 823, [(6561 : ℚ) / 25000000, (441 : ℚ) / 390625, (16641 : ℚ) / 6250000, (31329 : ℚ) / 6250000], [26244, 112896, 266256, 501263], [26244, 2274095088, 348755222695680, 81959918620043669760], (95850 : ℚ) / 167, ⟨1147, 18, (151 : ℚ) / 167⟩⟩⟩, [⟨0, 0, [(16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16)), (18, .ign (.wComplDmax 16))]⟩, ⟨1, 1, [(13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16))]⟩, ⟨2, 2, [(11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16))]⟩, ⟨3, 3, [(9, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (10, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16))]⟩]⟩]⟩
+theorem cell_r10_s153_0_l0_i0_c57_ok : checkQuarticCellChainN2 19 (57 / 10) 7 (some 635) (62799 / 100) 628 none [] pddCtx_n2_19 hw_r10_s153_0_l0_i0 rpp_r10_s153_0_l0_i0 cell_r10_s153_0_l0_i0_c57 = true := by native_decide
+def ov_r10_s153_0_l0_i0 : QuarticCellChainN2Cert := ⟨.vor2D, 14, 15, 799006685782884121, 4, 9, ⟨(55853 / 80), ⟨14, 4, 799006685782884121, (4615062617081938682896 : ℚ) / 823, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (55853 : ℚ) / 80, ⟨1396, 18, (13 : ℚ) / 40⟩⟩⟩, [], [⟨⟨(44799 / 74), ⟨14, 4, 799006685782884121, (4615062617081938682896 : ℚ) / 823, [(6561 : ℚ) / 25000000, (441 : ℚ) / 390625, (16641 : ℚ) / 6250000, (31329 : ℚ) / 6250000], [26244, 112896, 266256, 501263], [26244, 2274095088, 348755222695680, 81959918620043669760], (44799 : ℚ) / 74, ⟨1210, 18, (29 : ℚ) / 37⟩⟩⟩, [⟨0, 0, [(16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16)), (18, .ign (.wComplDmax 16))]⟩, ⟨1, 1, [(13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16)), (17, .ign (.wComplDmax 16))]⟩, ⟨2, 2, [(11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16)), (16, .ign (.wComplDmax 16))]⟩, ⟨3, 3, [(9, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (10, .ign (.wComplPdd 16 ⟨4, 635, 0, 0, 1⟩)), (11, .ign (.wComplPdd 16 ⟨3, 635, 0, 0, 1⟩)), (12, .ign (.wComplDmax 16)), (13, .ign (.wComplDmax 16)), (14, .ign (.wComplDmax 16)), (15, .ign (.wComplDmax 16))]⟩]⟩]⟩
+theorem ov_r10_s153_0_l0_i0_ok : checkQuarticCellChainN2 19 (57 / 10) 7 (some 635) (62799 / 100) 628 none [] pddCtx_n2_19 hw_r10_s153_0_l0_i0 rpp_r10_s153_0_l0_i0 ov_r10_s153_0_l0_i0 = true := by native_decide
+
+end LonelyRunner.StagedCellsN2Delta20

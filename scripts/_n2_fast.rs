@@ -795,6 +795,7 @@ pub extern "C" fn n2_check_tang_edge(
     }
 }
 
+
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn n2_check_tang_quad_pair(
@@ -833,6 +834,7 @@ pub extern "C" fn n2_check_tang_quad_pair(
     }
 }
 
+
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn n2_check_rpp_s0_tang_skip(
@@ -865,6 +867,7 @@ pub extern "C" fn n2_check_rpp_s0_tang_skip(
         None => -1,
     }
 }
+
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
@@ -919,6 +922,7 @@ pub extern "C" fn n2_check_coloop_lambda_tang_cell_skip(
         None => -1,
     }
 }
+
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
@@ -977,6 +981,7 @@ pub extern "C" fn n2_check_rpp_n2_cell(
         None => -1,
     }
 }
+
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
@@ -1310,6 +1315,7 @@ pub unsafe extern "C" fn n2_lift_aniso1_ge(
     }
 }
 
+
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn n2_lift_aniso2_ge(
@@ -1343,6 +1349,7 @@ pub unsafe extern "C" fn n2_lift_aniso2_ge(
         None => -1,
     }
 }
+
 
 fn q_pow(mut base: Q, mut exp: u32) -> Option<Q> {
     let mut acc = q_one();
@@ -1427,6 +1434,7 @@ pub extern "C" fn n2_check_exp_div_pow(
         None => -1,
     }
 }
+
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
@@ -1749,4 +1757,657 @@ pub unsafe extern "C" fn n2_split_choose_mu_f(
     };
     *out_mc = mc_fin;
     *out_me = me_fin;
+}
+
+fn check_t3w_boost_branch_a_q(
+    tangs: &[Tang],
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: Q,
+    fj: Q,
+) -> Option<bool> {
+    if k < 2 || k > n || !q_le(q_half(), w_hi)? || fj.n < 0 {
+        return Some(false);
+    }
+    let g = q_div(q_one(), q_int((n + 1) as i128))?;
+    let gap = q_sub(q_div(q_one(), q_int((k + 1) as i128))?, g)?;
+    let one_m = q_sub(q_one(), q_div(q_half(), w_hi)?)?;
+    let lhs_pt = q_mul(fj, one_m)?;
+    let rhs_pt = q_mul(q_int(2), q_sq(gap)?)?;
+    if q_le(lhs_pt, rhs_pt)? {
+        return Some(true);
+    }
+    if allow_edmonds {
+        let two_kg = q_mul(q_int(2 * (k as i128)), g)?;
+        if q_lt(two_kg, q_one())? {
+            let rhs_ed = q_sq(q_sub(q_one(), two_kg)?)?;
+            let w_rem = q_max(q_zero(), q_sub(w_hi, q_half())?)?;
+            let km1 = q_int((k - 1) as i128);
+            for t in tangs {
+                let q_sum = q_add(q_add(q_int(2), q_mul(km1, t.a)?)?, q_mul(t.b, w_rem)?)?;
+                let lhs = q_mul(lhs_pt, q_sum)?;
+                if q_le(lhs, rhs_ed)? {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    Some(false)
+}
+
+fn check_t3w_boost_branch_b_seg_q(
+    tangs: &[Tang],
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: Q,
+    fj: Q,
+    lo: Q,
+    hi: Q,
+) -> Option<bool> {
+    if q_lt(hi, lo)? {
+        return Some(true);
+    }
+    let g = q_div(q_one(), q_int((n + 1) as i128))?;
+    let gap = q_sub(q_div(q_one(), q_int((k + 1) as i128))?, g)?;
+    let c_slope = q_div(q_one(), w_hi)?;
+    let rhs_pt = q_mul(q_int(4), q_sq(gap)?)?;
+    for t in tangs {
+        let m = quad_max_on_q(t.a, t.b, q_one(), c_slope, lo, hi)?;
+        if q_le(q_mul(fj, m)?, rhs_pt)? {
+            return Some(true);
+        }
+    }
+    if allow_edmonds {
+        let two_kg = q_mul(q_int(2 * (k as i128)), g)?;
+        if q_lt(two_kg, q_one())? {
+            let rhs_ed = q_sq(q_sub(q_one(), two_kg)?)?;
+            let kq = q_int(k as i128);
+            for t in tangs {
+                let m = quad_max_on_q(q_mul(kq, t.a)?, t.b, q_one(), c_slope, lo, hi)?;
+                if q_le(q_mul(fj, m)?, rhs_ed)? {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    Some(false)
+}
+
+fn check_t3w_boost_branch_b_q(
+    tangs: &[Tang],
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: Q,
+    x_max: Q,
+    fj: Q,
+    cuts: &[Q],
+) -> Option<bool> {
+    if k < 2 || k > n || !q_le(q_half(), w_hi)? || fj.n < 0 {
+        return Some(false);
+    }
+    let hi = q_min(x_max, q_sub(w_hi, q_half())?)?;
+    if hi.n < 0 {
+        return Some(true);
+    }
+    let mut cur = q_zero();
+    for &c in cuts {
+        if q_le(c, cur)? {
+            continue;
+        }
+        if q_le(hi, c)? {
+            return check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, w_hi, fj, cur, hi);
+        }
+        if !check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, w_hi, fj, cur, c)? {
+            return Some(false);
+        }
+        cur = c;
+    }
+    check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, w_hi, fj, cur, hi)
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn n2_check_t3w_boost(
+    n: i32,
+    k: i32,
+    allow_edmonds_i: i32,
+    w_hi_n: i64,
+    w_hi_d: i64,
+    fj_n: i64,
+    fj_d: i64,
+    cuts_n: *const i64,
+    cuts_d: *const i64,
+    n_cuts: usize,
+) -> i32 {
+    let tangs = match TANGENTS.get() {
+        Some(t) => t,
+        None => return -1,
+    };
+    let res = (|| {
+        let w_hi = q_new(w_hi_n as i128, w_hi_d as i128)?;
+        let fj = q_new(fj_n as i128, fj_d as i128)?;
+        let mut cuts = Vec::with_capacity(n_cuts);
+        if n_cuts > 0 {
+            if cuts_n.is_null() || cuts_d.is_null() {
+                return None;
+            }
+            for i in 0..n_cuts {
+                cuts.push(q_new(*cuts_n.add(i) as i128, *cuts_d.add(i) as i128)?);
+            }
+        }
+        let allow_ed = allow_edmonds_i != 0;
+        if !check_t3w_boost_branch_a_q(tangs, n, k, allow_ed, w_hi, fj)? {
+            return Some(false);
+        }
+        let x_max = q_sub(w_hi, q_half())?;
+        check_t3w_boost_branch_b_q(tangs, n, k, allow_ed, w_hi, x_max, fj, &cuts)
+    })();
+    match res {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn n2_check_rho_t3w_boost_xmax(
+    n: i32,
+    k: i32,
+    allow_edmonds_i: i32,
+    w_hi_n: i64,
+    w_hi_d: i64,
+    x_max_n: i64,
+    x_max_d: i64,
+    fj_n: i64,
+    fj_d: i64,
+    cuts_n: *const i64,
+    cuts_d: *const i64,
+    n_cuts: usize,
+) -> i32 {
+    let tangs = match TANGENTS.get() {
+        Some(t) => t,
+        None => return -1,
+    };
+    let res = (|| {
+        let w_hi = q_new(w_hi_n as i128, w_hi_d as i128)?;
+        let x_max = q_new(x_max_n as i128, x_max_d as i128)?;
+        let fj = q_new(fj_n as i128, fj_d as i128)?;
+        let mut cuts = Vec::with_capacity(n_cuts);
+        if n_cuts > 0 {
+            if cuts_n.is_null() || cuts_d.is_null() {
+                return None;
+            }
+            for i in 0..n_cuts {
+                cuts.push(q_new(*cuts_n.add(i) as i128, *cuts_d.add(i) as i128)?);
+            }
+        }
+        let allow_ed = allow_edmonds_i != 0;
+        let a_ok = q_lt(x_max, q_half())? || check_t3w_boost_branch_a_q(tangs, n, k, allow_ed, w_hi, fj)?;
+        if !a_ok {
+            return Some(false);
+        }
+        check_t3w_boost_branch_b_q(tangs, n, k, allow_ed, w_hi, x_max, fj, &cuts)
+    })();
+    match res {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+
+// ==============================================================================
+// Arbitrary-Precision Unsigned BigInt (`BigUint`) for Exact `exp_div_pow`
+// Eliminates 100% of Python `Fraction` + `math.gcd` overhead in Stage-2 splits!
+// ==============================================================================
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BigUint {
+    limbs: Vec<u64>, // little-endian base 2^64, no trailing zeros
+}
+
+impl BigUint {
+    fn zero() -> Self {
+        BigUint { limbs: Vec::new() }
+    }
+    fn from_u64(v: u64) -> Self {
+        if v == 0 {
+            Self::zero()
+        } else {
+            BigUint { limbs: vec![v] }
+        }
+    }
+    fn from_limbs(slice: &[u64]) -> Self {
+        let mut limbs = slice.to_vec();
+        while limbs.last() == Some(&0) {
+            limbs.pop();
+        }
+        BigUint { limbs }
+    }
+    fn is_zero(&self) -> bool {
+        self.limbs.is_empty()
+    }
+    fn trim(&mut self) {
+        while self.limbs.last() == Some(&0) {
+            self.limbs.pop();
+        }
+    }
+    fn cmp_bu(&self, other: &Self) -> std::cmp::Ordering {
+        let a = self.limbs.len();
+        let b = other.limbs.len();
+        if a != b {
+            return a.cmp(&b);
+        }
+        for i in (0..a).rev() {
+            if self.limbs[i] != other.limbs[i] {
+                return self.limbs[i].cmp(&other.limbs[i]);
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+    fn add(&self, other: &Self) -> Self {
+        let n = self.limbs.len().max(other.limbs.len());
+        let mut out = Vec::with_capacity(n + 1);
+        let mut carry: u128 = 0;
+        for i in 0..n {
+            let a = *self.limbs.get(i).unwrap_or(&0) as u128;
+            let b = *other.limbs.get(i).unwrap_or(&0) as u128;
+            let s = a + b + carry;
+            out.push(s as u64);
+            carry = s >> 64;
+        }
+        if carry != 0 {
+            out.push(carry as u64);
+        }
+        BigUint { limbs: out }
+    }
+    fn sub_checked(&self, other: &Self) -> Option<Self> {
+        if self.cmp_bu(other) == std::cmp::Ordering::Less {
+            return None;
+        }
+        let mut out = Vec::with_capacity(self.limbs.len());
+        let mut borrow: u128 = 0;
+        for i in 0..self.limbs.len() {
+            let a = self.limbs[i] as u128;
+            let b = (*other.limbs.get(i).unwrap_or(&0) as u128) + borrow;
+            if a >= b {
+                out.push((a - b) as u64);
+                borrow = 0;
+            } else {
+                out.push(((1u128 << 64) + a - b) as u64);
+                borrow = 1;
+            }
+        }
+        let mut res = BigUint { limbs: out };
+        res.trim();
+        Some(res)
+    }
+    fn mul_u64(&self, k: u64) -> Self {
+        if k == 0 || self.is_zero() {
+            return Self::zero();
+        }
+        if k == 1 {
+            return self.clone();
+        }
+        let k128 = k as u128;
+        let mut out = Vec::with_capacity(self.limbs.len() + 1);
+        let mut carry: u128 = 0;
+        for &a in &self.limbs {
+            let p = (a as u128) * k128 + carry;
+            out.push(p as u64);
+            carry = p >> 64;
+        }
+        if carry != 0 {
+            out.push(carry as u64);
+        }
+        BigUint { limbs: out }
+    }
+    fn mul(&self, other: &Self) -> Self {
+        if self.is_zero() || other.is_zero() {
+            return Self::zero();
+        }
+        if self.limbs.len() == 1 {
+            return other.mul_u64(self.limbs[0]);
+        }
+        if other.limbs.len() == 1 {
+            return self.mul_u64(other.limbs[0]);
+        }
+        let n = self.limbs.len();
+        let m = other.limbs.len();
+        let mut out = vec![0u64; n + m];
+        for i in 0..n {
+            let a = self.limbs[i] as u128;
+            if a == 0 {
+                continue;
+            }
+            let mut carry: u128 = 0;
+            for j in 0..m {
+                let p = a * (other.limbs[j] as u128) + (out[i + j] as u128) + carry;
+                out[i + j] = p as u64;
+                carry = p >> 64;
+            }
+            let mut idx = i + m;
+            while carry != 0 {
+                let s = (out[idx] as u128) + carry;
+                out[idx] = s as u64;
+                carry = s >> 64;
+                idx += 1;
+            }
+        }
+        let mut res = BigUint { limbs: out };
+        res.trim();
+        res
+    }
+    fn pow(&self, mut e: u32) -> Self {
+        let mut acc = Self::from_u64(1);
+        let mut base = self.clone();
+        while e > 0 {
+            if (e & 1) != 0 {
+                acc = acc.mul(&base);
+            }
+            e >>= 1;
+            if e > 0 {
+                base = base.mul(&base);
+            }
+        }
+        acc
+    }
+    fn to_f64(&self) -> f64 {
+        if self.is_zero() {
+            return 0.0;
+        }
+        let len = self.limbs.len();
+        // Top 2 limbs give >= 53 bits of precision with exact exponent
+        let top = self.limbs[len - 1] as f64;
+        let lo = if len >= 2 {
+            (self.limbs[len - 2] as f64) * 5.421010862427522e-20 // 2^-64
+        } else {
+            0.0
+        };
+        let exp_bits = ((len - 1) * 64) as i32;
+        (top + lo) * (2.0f64).powi(exp_bits)
+    }
+}
+
+/// Exact step numerator & denominator `(sn, sd)` for `taylor_exp_lo_step_q(a/b)` (`x_neg != 0`)
+/// or `taylor_exp_neg_lo_step_q(a/b)` (`x_neg == 0`), where `a/b = |x| / k_exp`.
+/// Returns `None` if `x > 0` and step <= 0.
+fn taylor_step_big(x_neg: bool, a: &BigUint, b: &BigUint) -> Option<(BigUint, BigUint)> {
+    if a.is_zero() {
+        let one = BigUint::from_u64(1);
+        return Some((one.clone(), one));
+    }
+    let a2 = a.mul(a);
+    let b2 = b.mul(b);
+    let a3 = a2.mul(a);
+    let b3 = b2.mul(b);
+    let a4 = a2.mul(&a2);
+    let b4 = b2.mul(&b2);
+    if x_neg {
+        // (24 b^4 + 24 a b^3 + 12 a^2 b^2 + 4 a^3 b + a^4) / (24 b^4)
+        let sd = b4.mul_u64(24);
+        let t1 = a.mul(&b3).mul_u64(24);
+        let t2 = a2.mul(&b2).mul_u64(12);
+        let t3 = a3.mul(b).mul_u64(4);
+        let sn = sd.add(&t1).add(&t2).add(&t3).add(&a4);
+        Some((sn, sd))
+    } else {
+        // ((120 b^5 + 60 a^2 b^3 + 5 a^4 b) - (120 a b^4 + 20 a^3 b^2 + a^5)) / (120 b^5)
+        let a5 = a4.mul(a);
+        let b5 = b4.mul(b);
+        let sd = b5.mul_u64(120);
+        let pos = sd.add(&a2.mul(&b3).mul_u64(60)).add(&a4.mul(b).mul_u64(5));
+        let neg = a.mul(&b4).mul_u64(120).add(&a3.mul(&b2).mul_u64(20)).add(&a5);
+        let sn = pos.sub_checked(&neg)?;
+        if sn.is_zero() {
+            return None;
+        }
+        Some((sn, sd))
+    }
+}
+
+fn check_exp_div_pow_big_inner(
+    k_exp: u32,
+    m: u32,
+    x_neg: bool,
+    xn: &BigUint,
+    xd: &BigUint,
+    wn: u64,
+    wd: u64,
+    cn: &BigUint,
+    cd: &BigUint,
+) -> bool {
+    if k_exp == 0 || wn == 0 || wd == 0 || cn.is_zero() || cd.is_zero() || xd.is_zero() {
+        return false;
+    }
+    let wm_n = BigUint::from_u64(wn).pow(m);
+    let wm_d = BigUint::from_u64(wd).pow(m);
+    if xn.is_zero() {
+        let lhs = cd.mul(&wm_d);
+        let rhs = cn.mul(&wm_n);
+        return lhs.cmp_bu(&rhs) != std::cmp::Ordering::Greater;
+    }
+    let b = xd.mul_u64(k_exp as u64);
+    let (sn, sd) = match taylor_step_big(x_neg, xn, &b) {
+        Some(v) => v,
+        None => return false,
+    };
+    let sn_k = sn.pow(k_exp);
+    let sd_k = sd.pow(k_exp);
+    let lhs = cd.mul(&wm_d).mul(&sd_k);
+    let rhs = cn.mul(&wm_n).mul(&sn_k);
+    lhs.cmp_bu(&rhs) != std::cmp::Ordering::Greater
+}
+
+/// Stern-Brocot / continued-fraction simplest rational `p/q` in `[lo, hi]` with `0 < lo < hi` and `p, q <= i64::MAX`.
+fn simplest_rat_in_f64(lo: f64, hi: f64) -> Option<(i64, i64)> {
+    if !(lo.is_finite() && hi.is_finite() && lo > 0.0 && lo < hi) {
+        return None;
+    }
+    // Check if an integer lies in [lo, hi]
+    let c = lo.ceil();
+    if c <= hi && c <= (i64::MAX as f64) {
+        return Some((c as i64, 1));
+    }
+    // Continued fraction mediant search (max 64 steps)
+    let mut p0: i128 = 0;
+    let mut q0: i128 = 1;
+    let mut p1: i128 = 1;
+    let mut q1: i128 = 0;
+    let mut a_lo = lo;
+    let mut a_hi = hi;
+    for _ in 0..64 {
+        let f_lo = a_lo.floor();
+        let f_hi = a_hi.floor();
+        if !f_lo.is_finite() || !f_hi.is_finite() || f_lo < 0.0 || f_lo > 1e15 {
+            break;
+        }
+        let k = f_lo as i128;
+        if f_lo != f_hi {
+            // Take k + 1 so p/q is inside (lo, hi]
+            let a = k + 1;
+            let pn = a * p1 + p0;
+            let qn = a * q1 + q0;
+            if pn > 0 && qn > 0 && pn <= (i64::MAX as i128) && qn <= (i64::MAX as i128) {
+                return Some((pn as i64, qn as i64));
+            }
+            return None;
+        }
+        let pn = k * p1 + p0;
+        let qn = k * q1 + q0;
+        if pn > (i64::MAX as i128) || qn > (i64::MAX as i128) {
+            return None;
+        }
+        p0 = p1;
+        q0 = q1;
+        p1 = pn;
+        q1 = qn;
+        let r_lo = a_lo - f_lo;
+        let r_hi = a_hi - f_hi;
+        if r_lo <= 1e-15 {
+            if p1 > 0 && q1 > 0 {
+                return Some((p1 as i64, q1 as i64));
+            }
+            return None;
+        }
+        let next_lo = 1.0 / r_hi;
+        let next_hi = 1.0 / r_lo;
+        a_lo = next_lo;
+        a_hi = next_hi;
+    }
+    None
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn n2_check_exp_div_pow_big(
+    k_exp: i32,
+    m: i32,
+    x_neg: i32,
+    xn_ptr: *const u64,
+    xn_len: i32,
+    xd_ptr: *const u64,
+    xd_len: i32,
+    wn: i64,
+    wd: i64,
+    cn_ptr: *const u64,
+    cn_len: i32,
+    cd_ptr: *const u64,
+    cd_len: i32,
+) -> i32 {
+    if k_exp <= 0 || m < 0 || wn <= 0 || wd <= 0 || xn_len < 0 || xd_len <= 0 || cn_len <= 0 || cd_len <= 0 {
+        return 0;
+    }
+    let xn = if xn_len == 0 {
+        BigUint::zero()
+    } else {
+        BigUint::from_limbs(std::slice::from_raw_parts(xn_ptr, xn_len as usize))
+    };
+    let xd = BigUint::from_limbs(std::slice::from_raw_parts(xd_ptr, xd_len as usize));
+    let cn = BigUint::from_limbs(std::slice::from_raw_parts(cn_ptr, cn_len as usize));
+    let cd = BigUint::from_limbs(std::slice::from_raw_parts(cd_ptr, cd_len as usize));
+    if check_exp_div_pow_big_inner(k_exp as u32, m as u32, x_neg != 0, &xn, &xd, wn as u64, wd as u64, &cn, &cd) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn n2_synth_exp_div_pow_big(
+    m: i32,
+    x_neg: i32,
+    xn_ptr: *const u64,
+    xn_len: i32,
+    xd_ptr: *const u64,
+    xd_len: i32,
+    wn: i64,
+    wd: i64,
+    out_k: *mut i32,
+    out_cn: *mut i64,
+    out_cd: *mut i64,
+) -> i32 {
+    if m < 0 || wn <= 0 || wd <= 0 || xn_len < 0 || xd_len <= 0 || out_k.is_null() || out_cn.is_null() || out_cd.is_null() {
+        return -1;
+    }
+    let xn = if xn_len == 0 {
+        BigUint::zero()
+    } else {
+        BigUint::from_limbs(std::slice::from_raw_parts(xn_ptr, xn_len as usize))
+    };
+    let xd = BigUint::from_limbs(std::slice::from_raw_parts(xd_ptr, xd_len as usize));
+    if xd.is_zero() {
+        return -1;
+    }
+    let mu_u = m as u32;
+    let wf = (wn as f64) / (wd as f64);
+    let wm_f = wf.powi(m);
+    if !wm_f.is_finite() || wm_f <= 0.0 {
+        return -1;
+    }
+    let is_neg = x_neg != 0;
+    let abs_x_f = xn.to_f64() / xd.to_f64();
+    if !abs_x_f.is_finite() {
+        return -1;
+    }
+    let (k_exp, exact_f): (u32, f64) = if xn.is_zero() {
+        (1, 1.0 / wm_f)
+    } else if is_neg {
+        let ke: u32 = if abs_x_f <= 0.6 {
+            2
+        } else if abs_x_f <= 1.5 {
+            4
+        } else if abs_x_f <= 3.5 {
+            8
+        } else {
+            14
+        };
+        let y = abs_x_f / (ke as f64);
+        let step_f = 1.0 + y + y * y / 2.0 + y * y * y / 6.0 + y * y * y * y / 24.0;
+        let denom = wm_f * step_f.powi(ke as i32);
+        if !denom.is_finite() || denom <= 0.0 {
+            return -1;
+        }
+        (ke, 1.0 / denom)
+    } else {
+        let mut ke: u32 = (abs_x_f * 1.25).ceil().max(1.0) as u32;
+        if ke > 10000 {
+            return -1;
+        }
+        let mut step_f;
+        loop {
+            let y = abs_x_f / (ke as f64);
+            let y2 = y * y;
+            let y3 = y2 * y;
+            let y4 = y2 * y2;
+            let y5 = y4 * y;
+            step_f = 1.0 - y + y2 / 2.0 - y3 / 6.0 + y4 / 24.0 - y5 / 120.0;
+            if step_f > 1e-6 {
+                break;
+            }
+            ke *= 2;
+            if ke > 10000 {
+                return -1;
+            }
+        }
+        let denom = wm_f * step_f.powi(ke as i32);
+        if !denom.is_finite() || denom <= 0.0 {
+            return -1;
+        }
+        (ke, 1.0 / denom)
+    };
+    if !exact_f.is_finite() || exact_f <= 1e-16 || exact_f >= 1e16 {
+        return -1;
+    }
+    // Precompute wm and step^k once for exact BigUint verification
+    let wm_n = BigUint::from_u64(wn as u64).pow(mu_u);
+    let wm_d = BigUint::from_u64(wd as u64).pow(mu_u);
+    let (lhs_base, rhs_base) = if xn.is_zero() {
+        (wm_d, wm_n)
+    } else {
+        let b = xd.mul_u64(k_exp as u64);
+        let (sn, sd) = match taylor_step_big(is_neg, &xn, &b) {
+            Some(v) => v,
+            None => return -1,
+        };
+        (wm_d.mul(&sd.pow(k_exp)), wm_n.mul(&sn.pow(k_exp)))
+    };
+    // Try tight rational intervals [exact_f * lo_mul, exact_f * hi_mul]
+    for &(lo_m, hi_m) in &[(1.0001, 1.0049), (1.001, 1.005), (1.004, 1.005)] {
+        if let Some((cn, cd)) = simplest_rat_in_f64(exact_f * lo_m, exact_f * hi_m) {
+            let lhs = lhs_base.mul_u64(cd as u64);
+            let rhs = rhs_base.mul_u64(cn as u64);
+            if lhs.cmp_bu(&rhs) != std::cmp::Ordering::Greater {
+                *out_k = k_exp as i32;
+                *out_cn = cn;
+                *out_cd = cd;
+                return 1;
+            }
+        }
+    }
+    -1
 }

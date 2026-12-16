@@ -1,12 +1,9 @@
-module
 
-public import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_Head
-public import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C00
-public import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C01
-public import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C02
-public import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C03
+import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_Head
+import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C00
+import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C01
+import LonelyRunner.Sieve.StagedCellsN2Delta18_Shard07_C02
 
-@[expose] public section
 
 namespace LonelyRunner.StagedCellsN2Delta18
 
@@ -16,78 +13,54 @@ open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
 open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
 open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
 open LonelyRunner.QuarticN2Kernel
+open LonelyRunner.QuarticStage0Boost
 
 set_option exponentiation.threshold 8192
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 set_option Elab.async false
 
-def cells_r0_s07_0_l0_i0 : List QuarticCellChainN2Cert := [cell_r0_s07_0_l0_i0_c0, cell_r0_s07_0_l0_i0_c1, cell_r0_s07_0_l0_i0_c2, cell_r0_s07_0_l0_i0_c3, cell_r0_s07_0_l0_i0_c4, cell_r0_s07_0_l0_i0_c5, cell_r0_s07_0_l0_i0_c6, cell_r0_s07_0_l0_i0_c7, cell_r0_s07_0_l0_i0_c8]
-private theorem cells_r0_s07_0_l0_i0_ok : cells_r0_s07_0_l0_i0.all (checkQuarticCellChainN2 17 (19 / 5) 5 none (5449 / 10) 545 none [] pddCtx_n2_17 hw_r0_s07_0_l0_i0 rpp_r0_s07_0_l0_i0) = true := by
-  simp only [cells_r0_s07_0_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r0_s07_0_l0_i0_c0_ok, cell_r0_s07_0_l0_i0_c1_ok, cell_r0_s07_0_l0_i0_c2_ok, cell_r0_s07_0_l0_i0_c3_ok, cell_r0_s07_0_l0_i0_c4_ok, cell_r0_s07_0_l0_i0_c5_ok, cell_r0_s07_0_l0_i0_c6_ok, cell_r0_s07_0_l0_i0_c7_ok, cell_r0_s07_0_l0_i0_c8_ok]
-def iv_r0_s07_0_l0_i0 : WIntervalChainN2 := ⟨(19 / 5), 5, hw_r0_s07_0_l0_i0, rpp_r0_s07_0_l0_i0, cells_r0_s07_0_l0_i0, ov_r0_s07_0_l0_i0⟩
-private theorem cov_r0_s07_0_l0_i0_ok : checkCapCoverN2 17 13 capN2_17 iv_r0_s07_0_l0_i0 = true := by decide +kernel
-private theorem iv_r0_s07_0_l0_i0_ok : checkWIntervalChainN2 17 13 capN2_17 none (5449 / 10) 545 none [] pddCtx_n2_17 iv_r0_s07_0_l0_i0 = true :=
-  checkWIntervalChainN2_of_parts hw_r0_s07_0_l0_i0_ok rpp_r0_s07_0_l0_i0_ok cov_r0_s07_0_l0_i0_ok cells_r0_s07_0_l0_i0_ok ov_r0_s07_0_l0_i0_ok
-def lay_r0_s07_0_l0 : WTailLayerN2 := ⟨0, 0, false, [iv_r0_s07_0_l0_i0]⟩
-private theorem sub_r0_s07_0_l0_ok : checkWSubCoverQ (19 / 5) (effRegHi 5 none) (lay_r0_s07_0_l0.chains.map fun iv => (iv.lo, iv.hi)) = true := by decide +kernel
-private theorem chs_r0_s07_0_l0_ok : lay_r0_s07_0_l0.chains.all (checkWIntervalChainN2 17 13 capN2_17 none (5449 / 10) 545 none [] pddCtx_n2_17) = true := by
-  simp only [lay_r0_s07_0_l0, List.all_cons, List.all_nil, Bool.and_true, iv_r0_s07_0_l0_i0_ok]
-def reg_r0_s07_0 : WRegionN2 := ⟨(19 / 5), 5, [lay_r0_s07_0_l0]⟩
-private theorem tail_reg_r0_s07_0_0_ok : checkWTailLayersN2 17 13 capN2_17 none (5449 / 10) 545 pddCtx_n2_17 (19 / 5) 5 none [] [lay_r0_s07_0_l0] = true :=
-  checkWTailLayersN2_term_of_parts rfl sub_r0_s07_0_l0_ok chs_r0_s07_0_l0_ok
-private theorem reg_r0_s07_0_ok : checkWRegionN2 17 13 capN2_17 none (5449 / 10) 545 pddCtx_n2_17 reg_r0_s07_0 = true := tail_reg_r0_s07_0_0_ok
-def cells_r0_s07_1_l0_i0 : List QuarticCellChainN2Cert := [cell_r0_s07_1_l0_i0_c0, cell_r0_s07_1_l0_i0_c1, cell_r0_s07_1_l0_i0_c2, cell_r0_s07_1_l0_i0_c3, cell_r0_s07_1_l0_i0_c4, cell_r0_s07_1_l0_i0_c5, cell_r0_s07_1_l0_i0_c6, cell_r0_s07_1_l0_i0_c7, cell_r0_s07_1_l0_i0_c8]
-private theorem cells_r0_s07_1_l0_i0_ok : cells_r0_s07_1_l0_i0.all (checkQuarticCellChainN2 17 5 (17 / 2) none (5449 / 10) 545 none [] pddCtx_n2_17 hw_r0_s07_1_l0_i0 rpp_r0_s07_1_l0_i0) = true := by
-  simp only [cells_r0_s07_1_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r0_s07_1_l0_i0_c0_ok, cell_r0_s07_1_l0_i0_c1_ok, cell_r0_s07_1_l0_i0_c2_ok, cell_r0_s07_1_l0_i0_c3_ok, cell_r0_s07_1_l0_i0_c4_ok, cell_r0_s07_1_l0_i0_c5_ok, cell_r0_s07_1_l0_i0_c6_ok, cell_r0_s07_1_l0_i0_c7_ok, cell_r0_s07_1_l0_i0_c8_ok]
-def iv_r0_s07_1_l0_i0 : WIntervalChainN2 := ⟨5, (17 / 2), hw_r0_s07_1_l0_i0, rpp_r0_s07_1_l0_i0, cells_r0_s07_1_l0_i0, ov_r0_s07_1_l0_i0⟩
-private theorem cov_r0_s07_1_l0_i0_ok : checkCapCoverN2 17 13 capN2_17 iv_r0_s07_1_l0_i0 = true := by decide +kernel
-private theorem iv_r0_s07_1_l0_i0_ok : checkWIntervalChainN2 17 13 capN2_17 none (5449 / 10) 545 none [] pddCtx_n2_17 iv_r0_s07_1_l0_i0 = true :=
-  checkWIntervalChainN2_of_parts hw_r0_s07_1_l0_i0_ok rpp_r0_s07_1_l0_i0_ok cov_r0_s07_1_l0_i0_ok cells_r0_s07_1_l0_i0_ok ov_r0_s07_1_l0_i0_ok
-def lay_r0_s07_1_l0 : WTailLayerN2 := ⟨0, 0, false, [iv_r0_s07_1_l0_i0]⟩
-private theorem sub_r0_s07_1_l0_ok : checkWSubCoverQ 5 (effRegHi (17 / 2) none) (lay_r0_s07_1_l0.chains.map fun iv => (iv.lo, iv.hi)) = true := by decide +kernel
-private theorem chs_r0_s07_1_l0_ok : lay_r0_s07_1_l0.chains.all (checkWIntervalChainN2 17 13 capN2_17 none (5449 / 10) 545 none [] pddCtx_n2_17) = true := by
-  simp only [lay_r0_s07_1_l0, List.all_cons, List.all_nil, Bool.and_true, iv_r0_s07_1_l0_i0_ok]
-def reg_r0_s07_1 : WRegionN2 := ⟨5, (17 / 2), [lay_r0_s07_1_l0]⟩
-private theorem tail_reg_r0_s07_1_0_ok : checkWTailLayersN2 17 13 capN2_17 none (5449 / 10) 545 pddCtx_n2_17 5 (17 / 2) none [] [lay_r0_s07_1_l0] = true :=
-  checkWTailLayersN2_term_of_parts rfl sub_r0_s07_1_l0_ok chs_r0_s07_1_l0_ok
-private theorem reg_r0_s07_1_ok : checkWRegionN2 17 13 capN2_17 none (5449 / 10) 545 pddCtx_n2_17 reg_r0_s07_1 = true := tail_reg_r0_s07_1_0_ok
-def shard_r0_s07 : N2Shard := ⟨[reg_r0_s07_0, reg_r0_s07_1]⟩
-theorem shard_r0_s07_ok : shard_r0_s07.check 17 13 capN2_17 none (5449 / 10) 545 pddCtx_n2_17 = true := by
-  simp only [N2Shard.check, shard_r0_s07, List.all_cons, List.all_nil, Bool.and_true, reg_r0_s07_0_ok, reg_r0_s07_1_ok]
-
-def cells_r1_s07_0_l0_i0 : List QuarticCellChainN2Cert := [cell_r1_s07_0_l0_i0_c0, cell_r1_s07_0_l0_i0_c1, cell_r1_s07_0_l0_i0_c2, cell_r1_s07_0_l0_i0_c3, cell_r1_s07_0_l0_i0_c4, cell_r1_s07_0_l0_i0_c5, cell_r1_s07_0_l0_i0_c6, cell_r1_s07_0_l0_i0_c7, cell_r1_s07_0_l0_i0_c8]
-private theorem cells_r1_s07_0_l0_i0_ok : cells_r1_s07_0_l0_i0.all (checkQuarticCellChainN2 17 (19 / 5) 5 (some 545) (5099 / 10) 510 none [] pddCtx_n2_17 hw_r1_s07_0_l0_i0 rpp_r1_s07_0_l0_i0) = true := by
-  simp only [cells_r1_s07_0_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r1_s07_0_l0_i0_c0_ok, cell_r1_s07_0_l0_i0_c1_ok, cell_r1_s07_0_l0_i0_c2_ok, cell_r1_s07_0_l0_i0_c3_ok, cell_r1_s07_0_l0_i0_c4_ok, cell_r1_s07_0_l0_i0_c5_ok, cell_r1_s07_0_l0_i0_c6_ok, cell_r1_s07_0_l0_i0_c7_ok, cell_r1_s07_0_l0_i0_c8_ok]
-def iv_r1_s07_0_l0_i0 : WIntervalChainN2 := ⟨(19 / 5), 5, hw_r1_s07_0_l0_i0, rpp_r1_s07_0_l0_i0, cells_r1_s07_0_l0_i0, ov_r1_s07_0_l0_i0⟩
-private theorem cov_r1_s07_0_l0_i0_ok : checkCapCoverN2 17 13 capN2_17 iv_r1_s07_0_l0_i0 = true := by decide +kernel
-private theorem iv_r1_s07_0_l0_i0_ok : checkWIntervalChainN2 17 13 capN2_17 (some 545) (5099 / 10) 510 none [] pddCtx_n2_17 iv_r1_s07_0_l0_i0 = true :=
-  checkWIntervalChainN2_of_parts hw_r1_s07_0_l0_i0_ok rpp_r1_s07_0_l0_i0_ok cov_r1_s07_0_l0_i0_ok cells_r1_s07_0_l0_i0_ok ov_r1_s07_0_l0_i0_ok
-def lay_r1_s07_0_l0 : WTailLayerN2 := ⟨0, 0, false, [iv_r1_s07_0_l0_i0]⟩
-private theorem sub_r1_s07_0_l0_ok : checkWSubCoverQ (19 / 5) (effRegHi 5 none) (lay_r1_s07_0_l0.chains.map fun iv => (iv.lo, iv.hi)) = true := by decide +kernel
-private theorem chs_r1_s07_0_l0_ok : lay_r1_s07_0_l0.chains.all (checkWIntervalChainN2 17 13 capN2_17 (some 545) (5099 / 10) 510 none [] pddCtx_n2_17) = true := by
-  simp only [lay_r1_s07_0_l0, List.all_cons, List.all_nil, Bool.and_true, iv_r1_s07_0_l0_i0_ok]
-def reg_r1_s07_0 : WRegionN2 := ⟨(19 / 5), 5, [lay_r1_s07_0_l0]⟩
-private theorem tail_reg_r1_s07_0_0_ok : checkWTailLayersN2 17 13 capN2_17 (some 545) (5099 / 10) 510 pddCtx_n2_17 (19 / 5) 5 none [] [lay_r1_s07_0_l0] = true :=
-  checkWTailLayersN2_term_of_parts rfl sub_r1_s07_0_l0_ok chs_r1_s07_0_l0_ok
-private theorem reg_r1_s07_0_ok : checkWRegionN2 17 13 capN2_17 (some 545) (5099 / 10) 510 pddCtx_n2_17 reg_r1_s07_0 = true := tail_reg_r1_s07_0_0_ok
-def cells_r1_s07_1_l0_i0 : List QuarticCellChainN2Cert := [cell_r1_s07_1_l0_i0_c0, cell_r1_s07_1_l0_i0_c1, cell_r1_s07_1_l0_i0_c2, cell_r1_s07_1_l0_i0_c3, cell_r1_s07_1_l0_i0_c4, cell_r1_s07_1_l0_i0_c5, cell_r1_s07_1_l0_i0_c6, cell_r1_s07_1_l0_i0_c7, cell_r1_s07_1_l0_i0_c8]
-private theorem cells_r1_s07_1_l0_i0_ok : cells_r1_s07_1_l0_i0.all (checkQuarticCellChainN2 17 5 (17 / 2) (some 545) (5099 / 10) 510 none [] pddCtx_n2_17 hw_r1_s07_1_l0_i0 rpp_r1_s07_1_l0_i0) = true := by
-  simp only [cells_r1_s07_1_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r1_s07_1_l0_i0_c0_ok, cell_r1_s07_1_l0_i0_c1_ok, cell_r1_s07_1_l0_i0_c2_ok, cell_r1_s07_1_l0_i0_c3_ok, cell_r1_s07_1_l0_i0_c4_ok, cell_r1_s07_1_l0_i0_c5_ok, cell_r1_s07_1_l0_i0_c6_ok, cell_r1_s07_1_l0_i0_c7_ok, cell_r1_s07_1_l0_i0_c8_ok]
-def iv_r1_s07_1_l0_i0 : WIntervalChainN2 := ⟨5, (17 / 2), hw_r1_s07_1_l0_i0, rpp_r1_s07_1_l0_i0, cells_r1_s07_1_l0_i0, ov_r1_s07_1_l0_i0⟩
-private theorem cov_r1_s07_1_l0_i0_ok : checkCapCoverN2 17 13 capN2_17 iv_r1_s07_1_l0_i0 = true := by decide +kernel
-private theorem iv_r1_s07_1_l0_i0_ok : checkWIntervalChainN2 17 13 capN2_17 (some 545) (5099 / 10) 510 none [] pddCtx_n2_17 iv_r1_s07_1_l0_i0 = true :=
-  checkWIntervalChainN2_of_parts hw_r1_s07_1_l0_i0_ok rpp_r1_s07_1_l0_i0_ok cov_r1_s07_1_l0_i0_ok cells_r1_s07_1_l0_i0_ok ov_r1_s07_1_l0_i0_ok
-def lay_r1_s07_1_l0 : WTailLayerN2 := ⟨0, 0, false, [iv_r1_s07_1_l0_i0]⟩
-private theorem sub_r1_s07_1_l0_ok : checkWSubCoverQ 5 (effRegHi (17 / 2) none) (lay_r1_s07_1_l0.chains.map fun iv => (iv.lo, iv.hi)) = true := by decide +kernel
-private theorem chs_r1_s07_1_l0_ok : lay_r1_s07_1_l0.chains.all (checkWIntervalChainN2 17 13 capN2_17 (some 545) (5099 / 10) 510 none [] pddCtx_n2_17) = true := by
-  simp only [lay_r1_s07_1_l0, List.all_cons, List.all_nil, Bool.and_true, iv_r1_s07_1_l0_i0_ok]
-def reg_r1_s07_1 : WRegionN2 := ⟨5, (17 / 2), [lay_r1_s07_1_l0]⟩
-private theorem tail_reg_r1_s07_1_0_ok : checkWTailLayersN2 17 13 capN2_17 (some 545) (5099 / 10) 510 pddCtx_n2_17 5 (17 / 2) none [] [lay_r1_s07_1_l0] = true :=
-  checkWTailLayersN2_term_of_parts rfl sub_r1_s07_1_l0_ok chs_r1_s07_1_l0_ok
-private theorem reg_r1_s07_1_ok : checkWRegionN2 17 13 capN2_17 (some 545) (5099 / 10) 510 pddCtx_n2_17 reg_r1_s07_1 = true := tail_reg_r1_s07_1_0_ok
-def shard_r1_s07 : N2Shard := ⟨[reg_r1_s07_0, reg_r1_s07_1]⟩
-theorem shard_r1_s07_ok : shard_r1_s07.check 17 13 capN2_17 (some 545) (5099 / 10) 510 pddCtx_n2_17 = true := by
-  simp only [N2Shard.check, shard_r1_s07, List.all_cons, List.all_nil, Bool.and_true, reg_r1_s07_0_ok, reg_r1_s07_1_ok]
+def cells_r1_s07_0_l0_i0 : List QuarticCellChainBoostCert := [cell_r1_s07_0_l0_i0_c0, cell_r1_s07_0_l0_i0_c1, cell_r1_s07_0_l0_i0_c2, cell_r1_s07_0_l0_i0_c3, cell_r1_s07_0_l0_i0_c4, cell_r1_s07_0_l0_i0_c5, cell_r1_s07_0_l0_i0_c6, cell_r1_s07_0_l0_i0_c7, cell_r1_s07_0_l0_i0_c8, cell_r1_s07_0_l0_i0_c9, cell_r1_s07_0_l0_i0_c10, cell_r1_s07_0_l0_i0_c11, cell_r1_s07_0_l0_i0_c12, cell_r1_s07_0_l0_i0_c13, cell_r1_s07_0_l0_i0_c14, cell_r1_s07_0_l0_i0_c15, cell_r1_s07_0_l0_i0_c16, cell_r1_s07_0_l0_i0_c17, cell_r1_s07_0_l0_i0_c18, cell_r1_s07_0_l0_i0_c19, cell_r1_s07_0_l0_i0_c20, cell_r1_s07_0_l0_i0_c21, cell_r1_s07_0_l0_i0_c22, cell_r1_s07_0_l0_i0_c23, cell_r1_s07_0_l0_i0_c24, cell_r1_s07_0_l0_i0_c25, cell_r1_s07_0_l0_i0_c26, cell_r1_s07_0_l0_i0_c27, cell_r1_s07_0_l0_i0_c28, cell_r1_s07_0_l0_i0_c29, cell_r1_s07_0_l0_i0_c30, cell_r1_s07_0_l0_i0_c31, cell_r1_s07_0_l0_i0_c32, cell_r1_s07_0_l0_i0_c33, cell_r1_s07_0_l0_i0_c34, cell_r1_s07_0_l0_i0_c35, cell_r1_s07_0_l0_i0_c36, cell_r1_s07_0_l0_i0_c37, cell_r1_s07_0_l0_i0_c38, cell_r1_s07_0_l0_i0_c39]
+private theorem cells_r1_s07_0_l0_i0_ok : cells_r1_s07_0_l0_i0.all (checkQuarticCellChainBoost 17 (22 / 25) 1 (some 590) (5449 / 10) 545 pddCtx_n2_17 hw_r1_s07_0_l0_i0 rpp_r1_s07_0_l0_i0) = true := by
+  simp only [cells_r1_s07_0_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r1_s07_0_l0_i0_c0_ok, cell_r1_s07_0_l0_i0_c1_ok, cell_r1_s07_0_l0_i0_c2_ok, cell_r1_s07_0_l0_i0_c3_ok, cell_r1_s07_0_l0_i0_c4_ok, cell_r1_s07_0_l0_i0_c5_ok, cell_r1_s07_0_l0_i0_c6_ok, cell_r1_s07_0_l0_i0_c7_ok, cell_r1_s07_0_l0_i0_c8_ok, cell_r1_s07_0_l0_i0_c9_ok, cell_r1_s07_0_l0_i0_c10_ok, cell_r1_s07_0_l0_i0_c11_ok, cell_r1_s07_0_l0_i0_c12_ok, cell_r1_s07_0_l0_i0_c13_ok, cell_r1_s07_0_l0_i0_c14_ok, cell_r1_s07_0_l0_i0_c15_ok, cell_r1_s07_0_l0_i0_c16_ok, cell_r1_s07_0_l0_i0_c17_ok, cell_r1_s07_0_l0_i0_c18_ok, cell_r1_s07_0_l0_i0_c19_ok, cell_r1_s07_0_l0_i0_c20_ok, cell_r1_s07_0_l0_i0_c21_ok, cell_r1_s07_0_l0_i0_c22_ok, cell_r1_s07_0_l0_i0_c23_ok, cell_r1_s07_0_l0_i0_c24_ok, cell_r1_s07_0_l0_i0_c25_ok, cell_r1_s07_0_l0_i0_c26_ok, cell_r1_s07_0_l0_i0_c27_ok, cell_r1_s07_0_l0_i0_c28_ok, cell_r1_s07_0_l0_i0_c29_ok, cell_r1_s07_0_l0_i0_c30_ok, cell_r1_s07_0_l0_i0_c31_ok, cell_r1_s07_0_l0_i0_c32_ok, cell_r1_s07_0_l0_i0_c33_ok, cell_r1_s07_0_l0_i0_c34_ok, cell_r1_s07_0_l0_i0_c35_ok, cell_r1_s07_0_l0_i0_c36_ok, cell_r1_s07_0_l0_i0_c37_ok, cell_r1_s07_0_l0_i0_c38_ok, cell_r1_s07_0_l0_i0_c39_ok]
+def iv_r1_s07_0_l0_i0 : WIntervalChainBoost := ⟨(22 / 25), 1, hw_r1_s07_0_l0_i0, rpp_r1_s07_0_l0_i0, cells_r1_s07_0_l0_i0, ov_r1_s07_0_l0_i0⟩
+private theorem cov_r1_s07_0_l0_i0_ok : checkCapCoverBoost 17 13 capN2_17 iv_r1_s07_0_l0_i0 = true := by native_decide
+private theorem iv_r1_s07_0_l0_i0_ok : checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17 iv_r1_s07_0_l0_i0 = true :=
+  checkWIntervalChainBoost_of_parts (by native_decide) hw_r1_s07_0_l0_i0_ok rpp_r1_s07_0_l0_i0_ok cov_r1_s07_0_l0_i0_ok cells_r1_s07_0_l0_i0_ok ov_r1_s07_0_l0_i0_ok
+def reg_r1_s07_0 : WRegionBoost := ⟨(22 / 25), 1, [iv_r1_s07_0_l0_i0]⟩
+private theorem sub_reg_r1_s07_0_ok : checkWSubCoverQ (22 / 25) 1 (reg_r1_s07_0.chains.map fun iv => (iv.lo, iv.hi)) = true := by native_decide
+private theorem chs_reg_r1_s07_0_ok : reg_r1_s07_0.chains.all (checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17) = true := by
+  simp only [reg_r1_s07_0, List.all_cons, List.all_nil, Bool.and_true, iv_r1_s07_0_l0_i0_ok]
+private theorem reg_r1_s07_0_ok : checkWRegionBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 pddCtx_n2_17 reg_r1_s07_0 = true :=
+  checkWRegionBoost_of_parts sub_reg_r1_s07_0_ok chs_reg_r1_s07_0_ok
+def cells_r1_s07_1_l0_i0 : List QuarticCellChainBoostCert := [cell_r1_s07_1_l0_i0_c0, cell_r1_s07_1_l0_i0_c1, cell_r1_s07_1_l0_i0_c2, cell_r1_s07_1_l0_i0_c3, cell_r1_s07_1_l0_i0_c4, cell_r1_s07_1_l0_i0_c5, cell_r1_s07_1_l0_i0_c6, cell_r1_s07_1_l0_i0_c7, cell_r1_s07_1_l0_i0_c8, cell_r1_s07_1_l0_i0_c9, cell_r1_s07_1_l0_i0_c10, cell_r1_s07_1_l0_i0_c11, cell_r1_s07_1_l0_i0_c12, cell_r1_s07_1_l0_i0_c13, cell_r1_s07_1_l0_i0_c14, cell_r1_s07_1_l0_i0_c15, cell_r1_s07_1_l0_i0_c16, cell_r1_s07_1_l0_i0_c17, cell_r1_s07_1_l0_i0_c18, cell_r1_s07_1_l0_i0_c19, cell_r1_s07_1_l0_i0_c20, cell_r1_s07_1_l0_i0_c21, cell_r1_s07_1_l0_i0_c22, cell_r1_s07_1_l0_i0_c23, cell_r1_s07_1_l0_i0_c24, cell_r1_s07_1_l0_i0_c25, cell_r1_s07_1_l0_i0_c26, cell_r1_s07_1_l0_i0_c27, cell_r1_s07_1_l0_i0_c28, cell_r1_s07_1_l0_i0_c29, cell_r1_s07_1_l0_i0_c30, cell_r1_s07_1_l0_i0_c31, cell_r1_s07_1_l0_i0_c32, cell_r1_s07_1_l0_i0_c33, cell_r1_s07_1_l0_i0_c34, cell_r1_s07_1_l0_i0_c35, cell_r1_s07_1_l0_i0_c36, cell_r1_s07_1_l0_i0_c37, cell_r1_s07_1_l0_i0_c38, cell_r1_s07_1_l0_i0_c39]
+private theorem cells_r1_s07_1_l0_i0_ok : cells_r1_s07_1_l0_i0.all (checkQuarticCellChainBoost 17 1 (28 / 25) (some 590) (5449 / 10) 545 pddCtx_n2_17 hw_r1_s07_1_l0_i0 rpp_r1_s07_1_l0_i0) = true := by
+  simp only [cells_r1_s07_1_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r1_s07_1_l0_i0_c0_ok, cell_r1_s07_1_l0_i0_c1_ok, cell_r1_s07_1_l0_i0_c2_ok, cell_r1_s07_1_l0_i0_c3_ok, cell_r1_s07_1_l0_i0_c4_ok, cell_r1_s07_1_l0_i0_c5_ok, cell_r1_s07_1_l0_i0_c6_ok, cell_r1_s07_1_l0_i0_c7_ok, cell_r1_s07_1_l0_i0_c8_ok, cell_r1_s07_1_l0_i0_c9_ok, cell_r1_s07_1_l0_i0_c10_ok, cell_r1_s07_1_l0_i0_c11_ok, cell_r1_s07_1_l0_i0_c12_ok, cell_r1_s07_1_l0_i0_c13_ok, cell_r1_s07_1_l0_i0_c14_ok, cell_r1_s07_1_l0_i0_c15_ok, cell_r1_s07_1_l0_i0_c16_ok, cell_r1_s07_1_l0_i0_c17_ok, cell_r1_s07_1_l0_i0_c18_ok, cell_r1_s07_1_l0_i0_c19_ok, cell_r1_s07_1_l0_i0_c20_ok, cell_r1_s07_1_l0_i0_c21_ok, cell_r1_s07_1_l0_i0_c22_ok, cell_r1_s07_1_l0_i0_c23_ok, cell_r1_s07_1_l0_i0_c24_ok, cell_r1_s07_1_l0_i0_c25_ok, cell_r1_s07_1_l0_i0_c26_ok, cell_r1_s07_1_l0_i0_c27_ok, cell_r1_s07_1_l0_i0_c28_ok, cell_r1_s07_1_l0_i0_c29_ok, cell_r1_s07_1_l0_i0_c30_ok, cell_r1_s07_1_l0_i0_c31_ok, cell_r1_s07_1_l0_i0_c32_ok, cell_r1_s07_1_l0_i0_c33_ok, cell_r1_s07_1_l0_i0_c34_ok, cell_r1_s07_1_l0_i0_c35_ok, cell_r1_s07_1_l0_i0_c36_ok, cell_r1_s07_1_l0_i0_c37_ok, cell_r1_s07_1_l0_i0_c38_ok, cell_r1_s07_1_l0_i0_c39_ok]
+def iv_r1_s07_1_l0_i0 : WIntervalChainBoost := ⟨1, (28 / 25), hw_r1_s07_1_l0_i0, rpp_r1_s07_1_l0_i0, cells_r1_s07_1_l0_i0, ov_r1_s07_1_l0_i0⟩
+private theorem cov_r1_s07_1_l0_i0_ok : checkCapCoverBoost 17 13 capN2_17 iv_r1_s07_1_l0_i0 = true := by native_decide
+private theorem iv_r1_s07_1_l0_i0_ok : checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17 iv_r1_s07_1_l0_i0 = true :=
+  checkWIntervalChainBoost_of_parts (by native_decide) hw_r1_s07_1_l0_i0_ok rpp_r1_s07_1_l0_i0_ok cov_r1_s07_1_l0_i0_ok cells_r1_s07_1_l0_i0_ok ov_r1_s07_1_l0_i0_ok
+def reg_r1_s07_1 : WRegionBoost := ⟨1, (28 / 25), [iv_r1_s07_1_l0_i0]⟩
+private theorem sub_reg_r1_s07_1_ok : checkWSubCoverQ 1 (28 / 25) (reg_r1_s07_1.chains.map fun iv => (iv.lo, iv.hi)) = true := by native_decide
+private theorem chs_reg_r1_s07_1_ok : reg_r1_s07_1.chains.all (checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17) = true := by
+  simp only [reg_r1_s07_1, List.all_cons, List.all_nil, Bool.and_true, iv_r1_s07_1_l0_i0_ok]
+private theorem reg_r1_s07_1_ok : checkWRegionBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 pddCtx_n2_17 reg_r1_s07_1 = true :=
+  checkWRegionBoost_of_parts sub_reg_r1_s07_1_ok chs_reg_r1_s07_1_ok
+def cells_r1_s07_2_l0_i0 : List QuarticCellChainBoostCert := [cell_r1_s07_2_l0_i0_c0, cell_r1_s07_2_l0_i0_c1, cell_r1_s07_2_l0_i0_c2, cell_r1_s07_2_l0_i0_c3, cell_r1_s07_2_l0_i0_c4, cell_r1_s07_2_l0_i0_c5, cell_r1_s07_2_l0_i0_c6, cell_r1_s07_2_l0_i0_c7, cell_r1_s07_2_l0_i0_c8, cell_r1_s07_2_l0_i0_c9, cell_r1_s07_2_l0_i0_c10, cell_r1_s07_2_l0_i0_c11, cell_r1_s07_2_l0_i0_c12, cell_r1_s07_2_l0_i0_c13, cell_r1_s07_2_l0_i0_c14, cell_r1_s07_2_l0_i0_c15, cell_r1_s07_2_l0_i0_c16, cell_r1_s07_2_l0_i0_c17, cell_r1_s07_2_l0_i0_c18, cell_r1_s07_2_l0_i0_c19, cell_r1_s07_2_l0_i0_c20, cell_r1_s07_2_l0_i0_c21, cell_r1_s07_2_l0_i0_c22, cell_r1_s07_2_l0_i0_c23, cell_r1_s07_2_l0_i0_c24, cell_r1_s07_2_l0_i0_c25, cell_r1_s07_2_l0_i0_c26, cell_r1_s07_2_l0_i0_c27, cell_r1_s07_2_l0_i0_c28, cell_r1_s07_2_l0_i0_c29, cell_r1_s07_2_l0_i0_c30, cell_r1_s07_2_l0_i0_c31, cell_r1_s07_2_l0_i0_c32, cell_r1_s07_2_l0_i0_c33, cell_r1_s07_2_l0_i0_c34, cell_r1_s07_2_l0_i0_c35, cell_r1_s07_2_l0_i0_c36, cell_r1_s07_2_l0_i0_c37, cell_r1_s07_2_l0_i0_c38, cell_r1_s07_2_l0_i0_c39]
+private theorem cells_r1_s07_2_l0_i0_ok : cells_r1_s07_2_l0_i0.all (checkQuarticCellChainBoost 17 (28 / 25) (63 / 50) (some 590) (5449 / 10) 545 pddCtx_n2_17 hw_r1_s07_2_l0_i0 rpp_r1_s07_2_l0_i0) = true := by
+  simp only [cells_r1_s07_2_l0_i0, List.all_cons, List.all_nil, Bool.and_true, cell_r1_s07_2_l0_i0_c0_ok, cell_r1_s07_2_l0_i0_c1_ok, cell_r1_s07_2_l0_i0_c2_ok, cell_r1_s07_2_l0_i0_c3_ok, cell_r1_s07_2_l0_i0_c4_ok, cell_r1_s07_2_l0_i0_c5_ok, cell_r1_s07_2_l0_i0_c6_ok, cell_r1_s07_2_l0_i0_c7_ok, cell_r1_s07_2_l0_i0_c8_ok, cell_r1_s07_2_l0_i0_c9_ok, cell_r1_s07_2_l0_i0_c10_ok, cell_r1_s07_2_l0_i0_c11_ok, cell_r1_s07_2_l0_i0_c12_ok, cell_r1_s07_2_l0_i0_c13_ok, cell_r1_s07_2_l0_i0_c14_ok, cell_r1_s07_2_l0_i0_c15_ok, cell_r1_s07_2_l0_i0_c16_ok, cell_r1_s07_2_l0_i0_c17_ok, cell_r1_s07_2_l0_i0_c18_ok, cell_r1_s07_2_l0_i0_c19_ok, cell_r1_s07_2_l0_i0_c20_ok, cell_r1_s07_2_l0_i0_c21_ok, cell_r1_s07_2_l0_i0_c22_ok, cell_r1_s07_2_l0_i0_c23_ok, cell_r1_s07_2_l0_i0_c24_ok, cell_r1_s07_2_l0_i0_c25_ok, cell_r1_s07_2_l0_i0_c26_ok, cell_r1_s07_2_l0_i0_c27_ok, cell_r1_s07_2_l0_i0_c28_ok, cell_r1_s07_2_l0_i0_c29_ok, cell_r1_s07_2_l0_i0_c30_ok, cell_r1_s07_2_l0_i0_c31_ok, cell_r1_s07_2_l0_i0_c32_ok, cell_r1_s07_2_l0_i0_c33_ok, cell_r1_s07_2_l0_i0_c34_ok, cell_r1_s07_2_l0_i0_c35_ok, cell_r1_s07_2_l0_i0_c36_ok, cell_r1_s07_2_l0_i0_c37_ok, cell_r1_s07_2_l0_i0_c38_ok, cell_r1_s07_2_l0_i0_c39_ok]
+def iv_r1_s07_2_l0_i0 : WIntervalChainBoost := ⟨(28 / 25), (63 / 50), hw_r1_s07_2_l0_i0, rpp_r1_s07_2_l0_i0, cells_r1_s07_2_l0_i0, ov_r1_s07_2_l0_i0⟩
+private theorem cov_r1_s07_2_l0_i0_ok : checkCapCoverBoost 17 13 capN2_17 iv_r1_s07_2_l0_i0 = true := by native_decide
+private theorem iv_r1_s07_2_l0_i0_ok : checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17 iv_r1_s07_2_l0_i0 = true :=
+  checkWIntervalChainBoost_of_parts (by native_decide) hw_r1_s07_2_l0_i0_ok rpp_r1_s07_2_l0_i0_ok cov_r1_s07_2_l0_i0_ok cells_r1_s07_2_l0_i0_ok ov_r1_s07_2_l0_i0_ok
+def reg_r1_s07_2 : WRegionBoost := ⟨(28 / 25), (63 / 50), [iv_r1_s07_2_l0_i0]⟩
+private theorem sub_reg_r1_s07_2_ok : checkWSubCoverQ (28 / 25) (63 / 50) (reg_r1_s07_2.chains.map fun iv => (iv.lo, iv.hi)) = true := by native_decide
+private theorem chs_reg_r1_s07_2_ok : reg_r1_s07_2.chains.all (checkWIntervalChainBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 none none pddCtx_n2_17) = true := by
+  simp only [reg_r1_s07_2, List.all_cons, List.all_nil, Bool.and_true, iv_r1_s07_2_l0_i0_ok]
+private theorem reg_r1_s07_2_ok : checkWRegionBoost 17 13 capN2_17 (some 590) (5449 / 10) 545 pddCtx_n2_17 reg_r1_s07_2 = true :=
+  checkWRegionBoost_of_parts sub_reg_r1_s07_2_ok chs_reg_r1_s07_2_ok
+def shard_r1_s07 : BoostedShard := ⟨[reg_r1_s07_0, reg_r1_s07_1, reg_r1_s07_2]⟩
+theorem shard_r1_s07_ok : shard_r1_s07.check 17 13 capN2_17 (some 590) (5449 / 10) 545 pddCtx_n2_17 = true := by
+  simp only [BoostedShard.check, shard_r1_s07, List.all_cons, List.all_nil, Bool.and_true, reg_r1_s07_0_ok, reg_r1_s07_1_ok, reg_r1_s07_2_ok]
 
 end LonelyRunner.StagedCellsN2Delta18

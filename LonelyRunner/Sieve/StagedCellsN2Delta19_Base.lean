@@ -1,10 +1,9 @@
-module
 
-public import LonelyRunner.Sieve.QuarticN2Kernel
-public import LonelyRunner.Sieve.RelationCapsSpecConeV5
-public import LonelyRunner.Sieve.GenumCapsN2
+import LonelyRunner.Sieve.QuarticN2Kernel
+import LonelyRunner.Sieve.QuarticStage0Boost
+import LonelyRunner.Sieve.RelationCapsSpecConeV5
+import LonelyRunner.Sieve.GenumCapsN2
 
-@[expose] public section
 
 namespace LonelyRunner.StagedCellsN2Delta19
 
@@ -15,6 +14,7 @@ open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
 open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
 open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
 open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5
+open LonelyRunner.QuarticStage0Boost
 
 def capN2_18 (r a : ℕ) : ℕ :=
   min (RelationCapsSpecConeV5.scCapConeV5_18Full r a)
@@ -26,12 +26,12 @@ theorem hasCapSound_capN2_18
   hasCapSound_min RelationCapsSpecConeV5.scCapConeV5_18Full_sound
     (hasCapSound_of_hasRelationCellCaps hgen RelationCapsSpecConeV5.scCapConeV5_18Full_sound)
 
-def B_target_n2_18 : ℚ := 549
+def B_target_n2_18 : ℚ := 542
 def facs_n2_18 : List (ℕ × ℕ) := [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)]
-theorem facs_n2_18_ok : checkDvdFacs 232792560 facs_n2_18 = true := by decide +kernel
-def NQ_floor_n2_18 : ℕ := 109300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-def nqFloorCert_n2_18 : RatLogCert := ⟨1098, 18, 0⟩
-theorem nqFloorCert_n2_18_ok : checkRatLogCert 2 ((232792560 * NQ_floor_n2_18 : ℕ) : ℚ) B_target_n2_18 nqFloorCert_n2_18 = true := by decide +kernel
+theorem facs_n2_18_ok : checkDvdFacs 232792560 facs_n2_18 = true := by native_decide
+def NQ_floor_n2_18 : ℕ := 99750000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+def nqFloorCert_n2_18 : RatLogCert := ⟨1084, 18, 0⟩
+theorem nqFloorCert_n2_18_ok : checkRatLogCert 2 ((232792560 * NQ_floor_n2_18 : ℕ) : ℚ) B_target_n2_18 nqFloorCert_n2_18 = true := by native_decide
 def pddCtx_n2_18 : Option (ℕ × List (ℕ × ℕ)) := some (NQ_floor_n2_18, facs_n2_18)
 
 theorem checkWTailLayersN2_term_of_parts {n r_hi : ℕ} {cap : ℕ → ℕ → ℕ}

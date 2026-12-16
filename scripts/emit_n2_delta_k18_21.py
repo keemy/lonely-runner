@@ -27,7 +27,7 @@ Python 3.9+ clean; `--workers` capped at `<= 4`.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import ctypes
 from fractions import Fraction
 from functools import lru_cache
@@ -63,10 +63,11 @@ K_CONFIGS: Dict[int, Dict[str, Any]] = {
         "r_hi": 13,
         "D": 12_252_240,
         "facs": [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1)],
-        "b_target": Fraction(47200, 100),  # 472.00 (-11.30 nats vs 483.30, 76p at p>=211, zero Stage-0 cliff)
-        "fine_ign_mids": [Fraction(494, 1), Fraction(484, 1)],
+        "b_target": Fraction(46650, 100),  # 466.50 (QuarticStage0Boost -> 503 + 28-slice N2 aniso)
+        "aniso_mids": [Fraction(499, 1), Fraction(496, 1), Fraction(494, 1), Fraction(492, 1), Fraction(486, 1), Fraction(478, 1), Fraction(471, 1)],
+        "fine_ign_mids": [Fraction(503, 1)],
         "ladder_mids": [
-            Fraction(545, 1), Fraction(510, 1),
+            Fraction(590, 1), Fraction(545, 1), Fraction(510, 1),
         ],
         "prime_mins": [("p_gt_18", 19), ("p_ge_163", 163), ("p_ge_211", 211), ("p_ge_257", 257)],
         "genum_def": "genumCaps17_n2",
@@ -79,10 +80,11 @@ K_CONFIGS: Dict[int, Dict[str, Any]] = {
         "r_hi": 13,
         "D": 232_792_560,
         "facs": [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
-        "b_target": Fraction(54900, 100),  # 549.00 (-11.78 nats vs 560.78, 87p at p>=211)
-        "fine_ign_mids": [Fraction(572, 1), Fraction(562, 1)],
+        "b_target": Fraction(54200, 100),  # 542.00 (QuarticStage0Boost -> 579 + 28-slice N2 aniso)
+        "aniso_mids": [Fraction(576, 1), Fraction(573, 1), Fraction(569, 1), Fraction(563, 1), Fraction(555, 1), Fraction(548, 1)],
+        "fine_ign_mids": [Fraction(579, 1)],
         "ladder_mids": [
-            Fraction(692, 1), Fraction(635, 1), Fraction(592, 1),
+            Fraction(692, 1), Fraction(655, 1), Fraction(615, 1), Fraction(592, 1),
         ],
         "prime_mins": [("p_gt_19", 23), ("p_ge_211", 211), ("p_ge_331", 331)],
         "genum_def": "genumCaps18_n2",
@@ -95,11 +97,11 @@ K_CONFIGS: Dict[int, Dict[str, Any]] = {
         "r_hi": 14,
         "D": 232_792_560,
         "facs": [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
-        "b_target": Fraction(62500, 100),  # 625.00 (-19.60 nats vs 644.60, Wave N1c TailLe/TailGe + 2-round aniso)
-        "aniso_mids": [Fraction(634, 1)],
-        "fine_ign_mids": [Fraction(658, 1), Fraction(646, 1)],
+        "b_target": Fraction(62800, 100),  # 628.00 (QuarticStage0Boost -> 647.0 + 27-slice N2 aniso)
+        "aniso_mids": [Fraction(635, 1)],
+        "fine_ign_mids": [Fraction(671, 1), Fraction(660, 1), Fraction(647, 1)],
         "ladder_mids": [
-            Fraction(815, 1), Fraction(780, 1), Fraction(745, 1), Fraction(710, 1), Fraction(680, 1),
+            Fraction(815, 1), Fraction(775, 1), Fraction(745, 1), Fraction(710, 1), Fraction(680, 1),
         ],
         "prime_mins": [("p_gt_20", 23), ("p_ge_211", 211), ("p_ge_347", 347)],
         "genum_def": "genumCaps19_n2",
@@ -112,11 +114,11 @@ K_CONFIGS: Dict[int, Dict[str, Any]] = {
         "r_hi": 14,
         "D": 232_792_560,
         "facs": [(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
-        "b_target": Fraction(71450, 100),  # 714.50 (-23.60 nats vs 738.10, Wave N1c TailLe/TailGe + 2-round aniso)
-        "aniso_mids": [Fraction(726, 1)],
-        "fine_ign_mids": [Fraction(752, 1), Fraction(740, 1)],
+        "b_target": Fraction(72500, 100),  # 725.00 (QuarticStage0Boost -> 765 + 28-slice N2 aniso)
+        "aniso_mids": [Fraction(760, 1), Fraction(755, 1), Fraction(749, 1), Fraction(743, 1), Fraction(737, 1), Fraction(731, 1)],
+        "fine_ign_mids": [Fraction(765, 1)],
         "ladder_mids": [
-            Fraction(920, 1), Fraction(880, 1), Fraction(840, 1), Fraction(800, 1), Fraction(765, 1),
+            Fraction(920, 1), Fraction(860, 1), Fraction(800, 1), Fraction(780, 1),
         ],
         "prime_mins": [("p_gt_21", 23), ("p_ge_211", 211), ("p_ge_401", 401)],
         "genum_def": "genumCaps20_n2",
@@ -861,6 +863,37 @@ def _load_n2_fast_lib() -> Optional[ctypes.CDLL]:
     ]
     lib.n2_split_choose_mu_f.restype = None
 
+    lib.n2_check_t3w_boost.argtypes = [
+        c_i32, c_i32, c_i32,
+        c_i64, c_i64, c_i64, c_i64,
+        ctypes.POINTER(c_i64), ctypes.POINTER(c_i64), ctypes.c_size_t,
+    ]
+    lib.n2_check_t3w_boost.restype = c_i32
+
+    lib.n2_check_rho_t3w_boost_xmax.argtypes = [
+        c_i32, c_i32, c_i32,
+        c_i64, c_i64, c_i64, c_i64, c_i64, c_i64,
+        ctypes.POINTER(c_i64), ctypes.POINTER(c_i64), ctypes.c_size_t,
+    ]
+    lib.n2_check_rho_t3w_boost_xmax.restype = c_i32
+
+    c_u64 = ctypes.c_uint64
+    lib.n2_check_exp_div_pow_big.argtypes = [
+        c_i32, c_i32, c_i32,
+        ctypes.POINTER(c_u64), c_i32, ctypes.POINTER(c_u64), c_i32,
+        c_i64, c_i64,
+        ctypes.POINTER(c_u64), c_i32, ctypes.POINTER(c_u64), c_i32,
+    ]
+    lib.n2_check_exp_div_pow_big.restype = c_i32
+
+    lib.n2_synth_exp_div_pow_big.argtypes = [
+        c_i32, c_i32,
+        ctypes.POINTER(c_u64), c_i32, ctypes.POINTER(c_u64), c_i32,
+        c_i64, c_i64,
+        ctypes.POINTER(c_i32), ctypes.POINTER(c_i64), ctypes.POINTER(c_i64),
+    ]
+    lib.n2_synth_exp_div_pow_big.restype = c_i32
+
     specs = e0.QUARTIC_TANGENT_SPECS
     n_t = len(specs)
     a_n = (c_i64 * n_t)(*[s[2] for s in specs])
@@ -902,8 +935,19 @@ def _install_n2_fast_accel() -> None:
     fn_l1 = lib.n2_lift_aniso1_ge
     fn_l2 = lib.n2_lift_aniso2_ge
     fn_edp = lib.n2_check_exp_div_pow
+    fn_edp_big = lib.n2_check_exp_div_pow_big
+    fn_synth_edp_big = lib.n2_synth_exp_div_pow_big
     fn_split_mu = lib.n2_split_choose_mu_f
     c_i64 = ctypes.c_int64
+    c_u64 = ctypes.c_uint64
+    _synth_edp_py = ew._fast_synthesize_exp_div_pow
+
+    def _to_u64_limbs(val: int):
+        if val == 0:
+            return None, 0
+        n_limbs = (val.bit_length() + 63) >> 6
+        b = val.to_bytes(n_limbs * 8, "little")
+        return (c_u64 * n_limbs).from_buffer_copy(b), n_limbs
 
     def _fast_check_tang_edge(has_k0: bool, k: int, r: Fraction, w_hi: Fraction, h_up: Fraction, rhs_sq: Fraction) -> bool:
         if _fits_i64(r) and _fits_i64(w_hi) and _fits_i64(h_up) and _fits_i64(rhs_sq):
@@ -1063,7 +1107,35 @@ def _install_n2_fast_accel() -> None:
             res = fn_edp(k_exp, m, x.numerator, x.denominator, w.numerator, w.denominator, cap.numerator, cap.denominator)
             if res >= 0:
                 return res == 1
+        if k_exp > 0 and m >= 0 and w > 0 and cap > 0 and _fits_i64(w):
+            x_neg = 1 if x.numerator < 0 else 0
+            xn_arr, xn_len = _to_u64_limbs(abs(x.numerator))
+            xd_arr, xd_len = _to_u64_limbs(x.denominator)
+            cn_arr, cn_len = _to_u64_limbs(cap.numerator)
+            cd_arr, cd_len = _to_u64_limbs(cap.denominator)
+            return fn_edp_big(
+                k_exp, m, x_neg, xn_arr, xn_len, xd_arr, xd_len,
+                w.numerator, w.denominator, cn_arr, cn_len, cd_arr, cd_len,
+            ) == 1
         return _check_exp_div_pow_q_py(k_exp, m, x, w, cap)
+
+    @lru_cache(maxsize=65536)
+    def _fast_synth_exp_div_pow_rust(m: int, x: Fraction, w: Fraction) -> Tuple[int, Fraction]:
+        if m >= 0 and w > 0 and _fits_i64(w):
+            x_neg = 1 if x.numerator < 0 else 0
+            xn_arr, xn_len = _to_u64_limbs(abs(x.numerator))
+            xd_arr, xd_len = _to_u64_limbs(x.denominator)
+            o_k = ctypes.c_int32(0)
+            o_cn = c_i64(0)
+            o_cd = c_i64(0)
+            ok = fn_synth_edp_big(
+                m, x_neg, xn_arr, xn_len, xd_arr, xd_len,
+                w.numerator, w.denominator,
+                ctypes.byref(o_k), ctypes.byref(o_cn), ctypes.byref(o_cd),
+            )
+            if ok == 1:
+                return int(o_k.value), Fraction(int(o_cn.value), int(o_cd.value))
+        return _synth_edp_py(m, x, w)
 
     _min_ok_cache: Dict[Tuple[Any, ...], bool] = {}
     _mout_ok_cache: Dict[Tuple[Any, ...], bool] = {}
@@ -1140,6 +1212,7 @@ def _install_n2_fast_accel() -> None:
     e0.check_rpp_s0_tang_q = _fast_check_rpp_s0_tang
     e0.check_coloop_lambda_tang_cell_q = _fast_check_coloop_cell
     e0.check_exp_div_pow_q = _fast_check_exp_div_pow
+    ew._fast_synthesize_exp_div_pow = _fast_synth_exp_div_pow_rust
     e0.check_lagrange_min_cert = _fast_check_lagrange_min_cert
     e0.check_lagrange_mout_cert = _fast_check_lagrange_mout_cert
     ew.synthesize_stage2_split_cert_fast = _fast_synthesize_stage2_split_cert
@@ -2358,6 +2431,293 @@ def synthesize_stage2_tail_le_lagrange(
     return None
 
 
+_QUARTIC_TANGENTS_AB: List[Tuple[Fraction, Fraction]] = [
+    (Fraction(s[2], s[3]), Fraction(s[4], s[5])) for s in e0.QUARTIC_TANGENT_SPECS
+]
+_QUARTIC_TANGENTS_F: List[Tuple[float, float]] = [(float(a), float(b)) for a, b in _QUARTIC_TANGENTS_AB]
+
+
+def _quad_max_f(alpha: float, b_slope: float, c_slope: float, lo: float, hi: float) -> float:
+    best = max((alpha + b_slope * lo) * (1.0 - c_slope * lo), (alpha + b_slope * hi) * (1.0 - c_slope * hi))
+    if c_slope > 0.0 and b_slope > 0.0:
+        xs = (b_slope - alpha * c_slope) / (2.0 * b_slope * c_slope)
+        if lo < xs < hi:
+            v_c = (alpha + b_slope * xs) * (1.0 - c_slope * xs)
+            if v_c > best:
+                best = v_c
+    return best
+
+
+def _t3w_boost_f(
+    n: int, k: int, allow_ed: bool, w_hi_f: float, x_max_f: float, fv: float,
+    cuts: Sequence[float] = (0.01, 0.05, 0.2, 0.4),
+) -> bool:
+    if k < 2 or k > n or w_hi_f < 0.5 or fv < 0.0:
+        return False
+    g = 1.0 / (n + 1)
+    gap = 1.0 / (k + 1) - g
+    one_m = 1.0 - 0.5 / w_hi_f
+    if x_max_f >= 0.5:
+        a_ok = (fv * one_m <= 2.0 * gap * gap)
+        if not a_ok and allow_ed and 2 * k * g < 1.0:
+            rhs = (1.0 - 2 * k * g) ** 2
+            w_rem = max(0.0, w_hi_f - 0.5)
+            for a, b in _QUARTIC_TANGENTS_F:
+                if fv * one_m * (2.0 + (k - 1) * a + b * w_rem) <= rhs:
+                    a_ok = True
+                    break
+        if not a_ok:
+            return False
+    hi = min(x_max_f, w_hi_f - 0.5)
+    if hi < 0.0:
+        return True
+    c_slope = 1.0 / w_hi_f
+    rhs_pt = 4.0 * gap * gap
+    rhs_ed = (1.0 - 2 * k * g) ** 2 if (allow_ed and 2 * k * g < 1.0) else -1.0
+    cur = 0.0
+    for c in cuts:
+        if c <= cur:
+            continue
+        seg_hi = hi if hi <= c else c
+        seg_ok = False
+        for a, b in _QUARTIC_TANGENTS_F:
+            if fv * _quad_max_f(a, b, c_slope, cur, seg_hi) <= rhs_pt:
+                seg_ok = True
+                break
+        if not seg_ok and rhs_ed > 0.0:
+            for a, b in _QUARTIC_TANGENTS_F:
+                if fv * _quad_max_f(k * a, b, c_slope, cur, seg_hi) <= rhs_ed:
+                    seg_ok = True
+                    break
+        if not seg_ok:
+            return False
+        if hi <= c:
+            return True
+        cur = c
+    for a, b in _QUARTIC_TANGENTS_F:
+        if fv * _quad_max_f(a, b, c_slope, cur, hi) <= rhs_pt:
+            return True
+    if rhs_ed > 0.0:
+        for a, b in _QUARTIC_TANGENTS_F:
+            if fv * _quad_max_f(k * a, b, c_slope, cur, hi) <= rhs_ed:
+                return True
+    return False
+
+
+def _check_t3w_boost_branch_a_py(n: int, k: int, allow_edmonds: bool, w_hi: Fraction, fj: Fraction) -> bool:
+    if not (2 <= k <= n and Fraction(1, 2) <= w_hi and fj >= 0):
+        return False
+    g = Fraction(1, n + 1)
+    gap = Fraction(1, k + 1) - g
+    one_m = Fraction(1, 1) - Fraction(1, 2) / w_hi
+    if fj * one_m <= 2 * gap * gap:
+        return True
+    if allow_edmonds and 2 * k * g < 1:
+        rhs = (1 - 2 * k * g) ** 2
+        w_rem = max(Fraction(0, 1), w_hi - Fraction(1, 2))
+        for a, b in _QUARTIC_TANGENTS_AB:
+            if fj * one_m * (2 + (k - 1) * a + b * w_rem) <= rhs:
+                return True
+    return False
+
+
+def _quad_max_on_q_py(alpha: Fraction, b_slope: Fraction, rho: Fraction, c_slope: Fraction, lo: Fraction, hi: Fraction) -> Fraction:
+    v_lo = (alpha + b_slope * lo) * (rho - c_slope * lo)
+    v_hi = (alpha + b_slope * hi) * (rho - c_slope * hi)
+    if c_slope <= 0 or b_slope <= 0:
+        return max(v_lo, v_hi)
+    x_star = (b_slope * rho - alpha * c_slope) / (2 * b_slope * c_slope)
+    if lo < x_star < hi:
+        v_c = (alpha + b_slope * x_star) * (rho - c_slope * x_star)
+        return max(v_lo, v_hi, v_c)
+    return max(v_lo, v_hi)
+
+
+def _check_t3w_boost_branch_b_seg_py(
+    n: int, k: int, allow_edmonds: bool, w_hi: Fraction, fj: Fraction, lo: Fraction, hi: Fraction
+) -> bool:
+    if hi < lo:
+        return True
+    g = Fraction(1, n + 1)
+    gap = Fraction(1, k + 1) - g
+    c_slope = Fraction(1, 1) / w_hi
+    rhs_pt = 4 * gap * gap
+    for a, b in _QUARTIC_TANGENTS_AB:
+        if fj * _quad_max_on_q_py(a, b, Fraction(1, 1), c_slope, lo, hi) <= rhs_pt:
+            return True
+    if allow_edmonds and 2 * k * g < 1:
+        rhs_ed = (1 - 2 * k * g) ** 2
+        for a, b in _QUARTIC_TANGENTS_AB:
+            if fj * _quad_max_on_q_py(k * a, b, Fraction(1, 1), c_slope, lo, hi) <= rhs_ed:
+                return True
+    return False
+
+
+def _check_t3w_boost_branch_b_py(
+    n: int, k: int, allow_edmonds: bool, w_hi: Fraction, x_max: Fraction, fj: Fraction, cuts: Sequence[Fraction]
+) -> bool:
+    if not (2 <= k <= n and Fraction(1, 2) <= w_hi and fj >= 0):
+        return False
+    hi = min(x_max, w_hi - Fraction(1, 2))
+    if hi < 0:
+        return True
+    cur = Fraction(0, 1)
+    for c in cuts:
+        if c <= cur:
+            continue
+        if hi <= c:
+            return _check_t3w_boost_branch_b_seg_py(n, k, allow_edmonds, w_hi, fj, cur, hi)
+        if not _check_t3w_boost_branch_b_seg_py(n, k, allow_edmonds, w_hi, fj, cur, c):
+            return False
+        cur = c
+    return _check_t3w_boost_branch_b_seg_py(n, k, allow_edmonds, w_hi, fj, cur, hi)
+
+
+def check_t3w_boost_q(n: int, k: int, allow_edmonds: bool, w_hi: Fraction, fj: Fraction, cuts: Sequence[Fraction]) -> bool:
+    lib = _N2_FAST_LIB
+    if lib is not None and _fits_i64(w_hi) and _fits_i64(fj) and all(_fits_i64(c) for c in cuts):
+        nc = len(cuts)
+        c_i64 = ctypes.c_int64
+        cn = (c_i64 * nc)(*[c.numerator for c in cuts]) if nc else None
+        cd = (c_i64 * nc)(*[c.denominator for c in cuts]) if nc else None
+        res = lib.n2_check_t3w_boost(
+            n, k, 1 if allow_edmonds else 0,
+            w_hi.numerator, w_hi.denominator, fj.numerator, fj.denominator,
+            cn, cd, nc,
+        )
+        if res >= 0:
+            return res == 1
+    return (
+        _check_t3w_boost_branch_a_py(n, k, allow_edmonds, w_hi, fj)
+        and _check_t3w_boost_branch_b_py(n, k, allow_edmonds, w_hi, w_hi - Fraction(1, 2), fj, cuts)
+    )
+
+
+def check_rho_t3w_boost_eta_q(
+    n: int, k: int, j: int, m_th2: int, d_cap: int, allow_edmonds: bool,
+    w_hi: Fraction, fj: Fraction, eta_sq: Fraction, cuts: Sequence[Fraction],
+) -> bool:
+    if not (1 <= j and 2 <= k <= n and 1 <= d_cap and m_th2 > 0 and Fraction(1, 2) <= w_hi and fj >= 0):
+        return False
+    th2 = e0.th2_quartic_w(m_th2, j, w_hi, fj, eta_sq)
+    if th2 < 0:
+        return False
+    x_max = (d_cap * d_cap) * th2 * w_hi
+    lib = _N2_FAST_LIB
+    if lib is not None and _fits_i64(w_hi) and _fits_i64(x_max) and _fits_i64(fj) and all(_fits_i64(c) for c in cuts):
+        nc = len(cuts)
+        c_i64 = ctypes.c_int64
+        cn = (c_i64 * nc)(*[c.numerator for c in cuts]) if nc else None
+        cd = (c_i64 * nc)(*[c.denominator for c in cuts]) if nc else None
+        res = lib.n2_check_rho_t3w_boost_xmax(
+            n, k, 1 if allow_edmonds else 0,
+            w_hi.numerator, w_hi.denominator, x_max.numerator, x_max.denominator,
+            fj.numerator, fj.denominator, cn, cd, nc,
+        )
+        if res >= 0:
+            return res == 1
+    a_ok = (x_max < Fraction(1, 2)) or _check_t3w_boost_branch_a_py(n, k, allow_edmonds, w_hi, fj)
+    return a_ok and _check_t3w_boost_branch_b_py(n, k, allow_edmonds, w_hi, x_max, fj, cuts)
+
+
+BOOST_CUT_CANDIDATES: List[List[Fraction]] = [
+    [],
+    [Fraction(1, 5)],
+    [Fraction(1, 20), Fraction(1, 5)],
+    [Fraction(1, 100), Fraction(1, 20), Fraction(1, 5), Fraction(2, 5)],
+]
+
+
+def synthesize_stage2_witness_boost(
+    mode: str, n: int, k: int, r: int, m: int, j: int, d_cell: int, s_max: int,
+    p_prev_nat: int, w_lo: Fraction, w_hi: Fraction, fj: Fraction,
+    b0: Fraction, b_lower: Fraction, n_q: int, facs: Sequence[Tuple[int, int]],
+    subset_dmax: Sequence[int],
+    s2_cache: Optional[Dict[Any, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Synthesize a `QuarticStage2WitnessBoost` witness (`.t3wBoost`, `.rhoT3wBoostDmax`, `.rhoT3wBoostPdd`, or `.ign`)."""
+    allow_ed = s_max < j
+    b0_ceil = Fraction(int(math.ceil(float(b0) * 10)), 10)
+    if s2_cache is not None:
+        dmax_ind_k = ("s2b_dmax", mode, n, k, j, allow_ed, w_lo, w_hi, fj)
+        if dmax_ind_k in s2_cache:
+            return s2_cache[dmax_ind_k]
+        pdd_ind_k = ("s2b_pdd", mode, n, k, j, allow_ed, w_lo, w_hi, fj, b0_ceil)
+        if pdd_ind_k in s2_cache:
+            return s2_cache[pdd_ind_k]
+        full_k = ("s2b_full", mode, n, k, r, m, j, allow_ed, d_cell, p_prev_nat, w_lo, w_hi, fj, b0, b_lower)
+        if full_k in s2_cache:
+            return s2_cache[full_k]
+    # 1. Unconditional `t3wBoost` (zero PDD, zero dMax, zero Lagrange!)
+    for cuts in BOOST_CUT_CANDIDATES:
+        if check_t3w_boost_q(n, k, allow_ed, w_hi, fj, cuts):
+            res = {"kind": "t3wBoost", "cuts": list(cuts)}
+            if s2_cache is not None:
+                s2_cache[dmax_ind_k] = res
+            return res
+    eta_sq = ew.eta_for_mode(mode, j)
+    w_hi_f = float(w_hi)
+    fj_f = float(fj)
+    eta_sq_f = float(eta_sq)
+    qpc_f = ps.q_prod_cap_w_quartic_f(256, w_hi_f, j)
+    th2_f = qpc_f * ((fj_f / j) ** j) / eta_sq_f
+    e_idx = n - k
+    # 2. `rhoT3wBoostDmax` (pre-screened in float so exact Fraction only runs when promising!)
+    if e_idx < len(subset_dmax):
+        d_max = subset_dmax[e_idx]
+        x_max_dm_f = (d_max * d_max) * th2_f * w_hi_f * 0.995
+        if _t3w_boost_f(n, k, allow_ed, w_hi_f, x_max_dm_f, fj_f * 0.999, cuts=(0.05, 0.2)):
+            for cuts in BOOST_CUT_CANDIDATES[:3]:
+                for m_th2 in (16, 64, 256):
+                    if check_rho_t3w_boost_eta_q(n, k, j, m_th2, d_max, allow_ed, w_hi, fj, eta_sq, cuts):
+                        res = {"kind": "rhoT3wBoostDmax", "M": m_th2, "cuts": list(cuts)}
+                        if s2_cache is not None:
+                            s2_cache[dmax_ind_k] = res
+                        return res
+    # 3. `rhoT3wBoostPdd` (pre-screened in float)
+    gp = ew._smallest_valid_gp(k, n_q, facs, b0)
+    if gp >= 2:
+        x_max_gp_f = ((gp - 1) * (gp - 1)) * th2_f * w_hi_f * 0.995
+        if _t3w_boost_f(n, k, allow_ed, w_hi_f, x_max_gp_f, fj_f * 0.999, cuts=(0.05, 0.2)):
+            for cuts in BOOST_CUT_CANDIDATES[:3]:
+                for m_th2 in (16, 64, 256):
+                    if check_rho_t3w_boost_eta_q(n, k, j, m_th2, gp - 1, allow_ed, w_hi, fj, eta_sq, cuts):
+                        pdd_c = None
+                        valid_at_ceil = False
+                        if ew._smallest_valid_gp(k, n_q, facs, b0_ceil) == gp:
+                            pdd_c = ew.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0_ceil)
+                            if pdd_c is not None:
+                                valid_at_ceil = True
+                        if pdd_c is None:
+                            pdd_c = ew.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0)
+                        if pdd_c is not None:
+                            res = {"kind": "rhoT3wBoostPdd", "M": m_th2, "cuts": list(cuts), "Gp": gp, "pdd": pdd_c}
+                            if s2_cache is not None:
+                                s2_cache[full_k] = res
+                                if valid_at_ceil:
+                                    s2_cache[pdd_ind_k] = res
+                            return res
+    # 4. Existing `.ign` witnesses (wrapped as `.ign`)
+    w_ign = ew.synthesize_stage2_witness(
+        mode, n, k, r, m, j, d_cell, p_prev_nat, w_lo, w_hi, fj, b0, b_lower, n_q, facs,
+        allow_pdd_ladder=True, dmax_override=subset_dmax,
+    )
+    if w_ign is not None:
+        res = {"kind": "ign", "inner": w_ign}
+        if s2_cache is not None:
+            s2_cache[full_k] = res
+            if w_ign["kind"] in ("wComplDmax", "rhoT3wDmax"):
+                s2_cache[dmax_ind_k] = res
+            elif w_ign["kind"] in ("wComplPdd", "rhoT3wPdd") and ew._fast_check_pdd_log_cert_q(
+                k, n_q, facs, w_ign["Gp"], b0_ceil, *w_ign["pdd"]
+            ):
+                s2_cache[pdd_ind_k] = res
+        return res
+    if s2_cache is not None:
+        s2_cache[full_k] = None
+    return None
+
+
 def synthesize_stage2_witness_n2(
     mode: str, n: int, k: int, r: int, m: int, j: int, d_cell: int, s_max: int,
     p_prev_nat: int, w_lo: Fraction, w_hi: Fraction, fj: Fraction,
@@ -2368,13 +2728,16 @@ def synthesize_stage2_witness_n2(
 ) -> Optional[Dict[str, Any]]:
     """Try Theorem S2-A (`tailGe`), `.ign` mechanisms (filtering `rhoT3w*` if `not allow_rho_t3w`), then Theorem S2-B (`tailLeLagrange`)."""
     ge_t = tuple(ge_list)
+    b0_ceil = Fraction(int(math.ceil(float(b0) * 10)), 10)
     lam_key = rat_ceil_sig(Fraction(d_cell * (HKZ3_SCALE ** m), p_prev_nat), sig=7) if p_prev_nat > 0 else None
     if s2_cache is not None:
-        b0_fl = Fraction(int(math.floor(float(b0) * 10)), 10)
-        indep_k = ("s2_ind", mode, n, k, j, w_lo, w_hi, fj, b0_fl, tail_le_ctx, ge_t, allow_rho_t3w)
-        if indep_k in s2_cache:
-            return s2_cache[indep_k]
-        full_k = ("s2_full", mode, n, k, r, m, j, lam_key, w_lo, w_hi, fj, b0, b_lower, tail_le_ctx, ge_t, allow_rho_t3w)
+        dmax_ind_k = ("s2_dmax", mode, n, k, j, w_lo, w_hi, fj, tail_le_ctx, ge_t, allow_rho_t3w)
+        if dmax_ind_k in s2_cache:
+            return s2_cache[dmax_ind_k]
+        pdd_ind_k = ("s2_pdd", mode, n, k, j, w_lo, w_hi, fj, b0_ceil, tail_le_ctx, ge_t, allow_rho_t3w)
+        if pdd_ind_k in s2_cache:
+            return s2_cache[pdd_ind_k]
+        full_k = ("s2_full", mode, n, k, r, m, j, d_cell, p_prev_nat, w_lo, w_hi, fj, b0, b_lower, tail_le_ctx, ge_t, allow_rho_t3w)
         if full_k in s2_cache:
             return s2_cache[full_k]
 
@@ -2383,10 +2746,18 @@ def synthesize_stage2_witness_n2(
             s2_cache[full_k] = res
             if res is not None:
                 rk = res["kind"]
-                if rk in ("tailGeDmax", "tailGePdd") or (
-                    rk == "ign" and res["inner"]["kind"] in ("wComplDmax", "wComplPdd", "rhoT3wDmax", "rhoT3wPdd")
+                if rk == "tailGeDmax" or (
+                    rk == "ign" and res["inner"]["kind"] in ("wComplDmax", "rhoT3wDmax")
                 ):
-                    s2_cache[indep_k] = res
+                    s2_cache[dmax_ind_k] = res
+                elif rk == "tailGePdd" and ew._fast_check_pdd_log_cert_q(
+                    k, n_q, facs, res["Gp"], b0_ceil, *res["pdd"]
+                ):
+                    s2_cache[pdd_ind_k] = res
+                elif rk == "ign" and res["inner"]["kind"] in ("wComplPdd", "rhoT3wPdd") and ew._fast_check_pdd_log_cert_q(
+                    k, n_q, facs, res["inner"]["Gp"], b0_ceil, *res["inner"]["pdd"]
+                ):
+                    s2_cache[pdd_ind_k] = res
         return res
 
     eta_sq = ew.eta_for_mode(mode, j)
@@ -2647,6 +3018,73 @@ def _synthesize_ign_adaptive_micro(
     return None
 
 
+def _check_rpp_n2_wf_cell_fj_q(j: int, fj: Fraction, prev_fs: Sequence[Fraction], wf: Dict[str, Any]) -> bool:
+    k = wf["kind"]
+    if k == "iso":
+        return True
+    c = wf["cell"]
+    c1 = 4 * c["r1"] * c["r1"]
+    if fj < c1:
+        return False
+    if k == "aniso1":
+        return _lift_aniso1_ge(j, c1, c["alphaSq"], prev_fs, fj)
+    return _lift_aniso2_ge(j, c1, c["alphaSq"], prev_fs, fj)
+
+
+def _check_rpp_n2_rank2_fj_q(j: int, fj: Fraction, prev_fs: Sequence[Fraction], entries: Sequence[Dict[str, Any]]) -> bool:
+    for ent in entries:
+        for c in list(ent["cellsA"]) + list(ent["cellsB"]):
+            c1 = 4 * c["r1"] * c["r1"]
+            ok = _lift_aniso1_ge(j, c1, c["alphaSq"], prev_fs, fj) if c["lam"] == 1 else _lift_aniso2_ge(j, c1, c["alphaSq"], prev_fs, fj)
+            if not ok:
+                return False
+    return True
+
+
+def _check_rpp_n2_entry_fj_bound_q(ent: Dict[str, Any], fj: Fraction, prev_fs: Sequence[Fraction]) -> bool:
+    """Exact Python mirror of `QuarticRppN2Entry.checkFjBound` in `QuarticN2Kernel.lean`."""
+    r_rad = ent["r_rad"]
+    if fj < 0 or fj > 4 * r_rad * r_rad:
+        return False
+    kind = ent["kind"]
+    if kind == "ign":
+        return True
+    j = ent["j"]
+    s_max = ent["sMax"]
+    if kind == "aniso":
+        if ent["sjm2Cells"] is not None and 3 <= j and j - 2 <= s_max:
+            ca, cb = ent["sjm2Cells"]
+            for c in list(ca) + list(cb):
+                c1 = 4 * c["r1"] * c["r1"]
+                if fj < c1 or not _lift_aniso2_ge(j, c1, c["alphaSq"], prev_fs, fj):
+                    return False
+        if ent["sjm1Cell"] is not None and 2 <= j and j - 1 <= s_max:
+            c = ent["sjm1Cell"]
+            c1 = 4 * c["r1"] * c["r1"]
+            if fj < c1 or not _lift_aniso2_ge(j, c1, c["alphaSq"], prev_fs, fj):
+                return False
+        return True
+    # kind == "anisoFull"
+    if not _check_rpp_n2_rank2_fj_q(j, fj, prev_fs, ent["s0Rank2"]):
+        return False
+    for (_, _), _, r2_list in ent["coloopRows"]:
+        if not _check_rpp_n2_rank2_fj_q(j, fj, prev_fs, r2_list):
+            return False
+    if ent.get("sjm2Row") is not None and 3 <= j and j - 2 <= s_max:
+        (ca2, cb2), _, s2_r2 = ent["sjm2Row"]
+        for wf in list(ca2) + list(cb2):
+            if not _check_rpp_n2_wf_cell_fj_q(j, fj, prev_fs, wf):
+                return False
+        if not _check_rpp_n2_rank2_fj_q(j, fj, prev_fs, s2_r2):
+            return False
+    if ent.get("sjm1Row") is not None and 2 <= j and j - 1 <= s_max:
+        ca1, cb1 = ent["sjm1Row"]
+        for wf in list(ca1) + list(cb1):
+            if not _check_rpp_n2_wf_cell_fj_q(j, fj, prev_fs, wf):
+                return False
+    return True
+
+
 def solve_interval_n2(
     n: int, r_hi: int, active_cells: Sequence[Tuple[int, int, int]],
     w_lo: Fraction, w_hi: Fraction, b_prior: Optional[Fraction],
@@ -2731,10 +3169,13 @@ def solve_interval_n2(
         c_ign = ew.synthesize_cell_chain(
             n, r, s_max, d_cell, hw_idx, h_val, w_lo, w_hi,
             r_rad_by_j, rpp_idx_by_j, b_scen, b_round, n_q, facs, pdd_losses,
-            max_rounds_allowed=max_rounds, b_prior_opt=b_prior, dmax_override=subset_dmax,
+            max_rounds_allowed=(min(3, max_rounds) if not use_aniso_n2 else max_rounds),
+            b_prior_opt=b_prior, dmax_override=subset_dmax,
         )
         if c_ign is not None:
             return _wrap_ign_cell_to_n2(c_ign)
+        if not use_aniso_n2:
+            return None
         # Fallback: adaptive exact-verified sub-1-nat micro-stepping
         if max_rounds <= 0:
             return None
@@ -2773,6 +3214,310 @@ def solve_interval_n2(
             if c_fast is not None:
                 return c_fast
         if not use_aniso_n2:
+            # Boosted ignition fallback (`QuarticStage0Boost`: `Thm1_T3w` + Edmonds rank-1 sum, zero `.anisoFull`!)
+            m_b = n - 1 - r
+            hw_idx_b = hw_idx_by_r[r]
+            h_val_b = hw_table[hw_idx_b]["H_val"]
+            x_val_b = rat_ceil_sig(Fraction(4 * n * n * d_cell, 1) / h_val_b, sig=7)
+            fs0_b = [ew.stage0_fj_q(n, j) for j in range(1, m_b + 1)]
+            r_rad_b: Dict[int, Fraction] = {}
+            rpp_idx_b: Dict[int, int] = {}
+            for jj in range(1, m_b + 1):
+                rr_b, ridx_b = get_ign_rpp(jj, s_max)
+                r_rad_b[jj] = rr_b
+                rpp_idx_b[jj] = ridx_b
+            fcap_b = [4 * r_rad_b[jj] * r_rad_b[jj] for jj in range(1, m_b + 1)]
+            fcap_b_f = [float(x) for x in fcap_b]
+            fs0_b_f = [float(x) for x in fs0_b]
+            w_lo_f = float(w_lo)
+            w_hi_f = float(w_hi)
+            log_nq_f = math.log(n_q)
+            log_d_base = math.log(ew.BASE_LCM_D)
+            log_scale_m = m_b * math.log(HKZ3_SCALE)
+            log_d_cell = math.log(d_cell)
+            log_h_b = e0.frac_log(h_val_b)
+            qpc_by_j = [ps.q_prod_cap_w_quartic_f(256, w_hi_f, jj) for jj in range(1, m_b + 1)]
+
+            def _screen_fj_boost_f(
+                jj: int, k_max_b: int, allow_ed_b: bool, eta_sq_f: float, qpc_j: float,
+                fv: float, b0_f: float, blow_f: float, ll_cur_f: float, gp_f_map: Dict[int, int],
+                mpad: float = 0.10,
+            ) -> bool:
+                th2_f = qpc_j * ((fv / jj) ** jj) / eta_sq_f
+                fv_pad = fv * 1.0005
+                for k_sz in range(2, k_max_b + 1):
+                    gap_k = 1.0 / (k_sz + 1) - 1.0 / (n + 1)
+                    if 0.5 * fv <= gap_k * gap_k + 1e-15:
+                        continue
+                    if ew._fast_s2_check_jk_float(
+                        n, jj, k_sz, w_lo_f, w_hi_f, fv, eta_sq_f, b0_f, blow_f,
+                        log_nq_f, pdd_losses, subset_dmax, r, ll_cur_f,
+                        margin_pad=mpad, allow_pdd_ladder=True,
+                    ):
+                        continue
+                    if _t3w_boost_f(n, k_sz, allow_ed_b, w_hi_f, w_hi_f, fv_pad):
+                        continue
+                    e_idx = n - k_sz
+                    d_eff = subset_dmax[e_idx] if e_idx < len(subset_dmax) else 0
+                    gp_k = gp_f_map.get(k_sz)
+                    if gp_k is None:
+                        log_neff_k = log_nq_f + log_d_base - pdd_losses[k_sz]
+                        lg = (b0_f + 0.03 - log_neff_k) / (k_sz - 1)
+                        gp_k = 2 if b0_f <= log_neff_k else ((int(math.exp(lg)) + 1) if lg < 40.0 else 0)
+                        gp_f_map[k_sz] = gp_k
+                    if gp_k >= 2 and (d_eff == 0 or gp_k - 1 < d_eff):
+                        d_eff = gp_k - 1
+                    if d_eff >= 1 and _t3w_boost_f(
+                        n, k_sz, allow_ed_b, w_hi_f, (d_eff * d_eff) * th2_f * w_hi_f * 1.001, fv_pad, cuts=(0.05, 0.2)
+                    ):
+                        continue
+                    return False
+                return True
+
+            for mode_b in ("vor2D", "hkz3"):
+                use_vor_b = mode_b == "vor2D"
+                eta_by_j_f = [float(ew.eta_for_mode(mode_b, jj)) for jj in range(1, m_b + 1)]
+                # 2ms pure-float feasibility gate before any exact rational synthesis!
+                lp0_f = ps.eval_pooling_log_plast(fs0_b_f, use_vor_b)
+                b0_init_f = 0.5 * n * (log_d_cell - log_h_b - lp0_f)
+                b_cur_sim = min(float(b_prior), b0_init_f) if b_prior is not None else b0_init_f
+                b_scen_f = float(b_scen)
+                b_round_f = float(b_round)
+                if b0_init_f > b_scen_f:
+                    lp_top_f = ps.eval_pooling_log_plast(fcap_b_f, use_vor_b)
+                    if 0.5 * n * (log_d_cell - log_h_b - lp_top_f) > b_scen_f + 0.15:
+                        continue
+                    def _sim_one_pass(b_cur_p: float, b_low_p: float) -> float:
+                        fs_sim = list(fs0_b_f)
+                        for _si in range(18):
+                            lp_s = ps.eval_pooling_log_plast(fs_sim, use_vor_b)
+                            b_st_s = 0.5 * n * (log_d_cell - log_h_b - lp_s)
+                            b0_s = min(b_cur_p, b_st_s)
+                            ll_s = log_d_cell - lp_s
+                            gp_map_s: Dict[int, int] = {}
+                            mv = False
+                            for ji in range(m_b):
+                                jj = ji + 1
+                                fp, ff = fs_sim[ji], fcap_b_f[ji]
+                                if ff <= fp + 1e-12:
+                                    continue
+                                km = (n - jj - 1) if s_max < jj else (n - jj)
+                                aed = s_max < jj
+                                if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], ff, b0_s, b_low_p, ll_s, gp_map_s, mpad=0.05):
+                                    fs_sim[ji] = ff
+                                    mv = True
+                                else:
+                                    lo_s, hi_s, bst = fp, ff, fp
+                                    for _ in range(7):
+                                        mid_s = math.sqrt(lo_s * hi_s) if lo_s > 0.0 else 0.5 * (lo_s + hi_s)
+                                        if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], mid_s, b0_s, b_low_p, ll_s, gp_map_s, mpad=0.05):
+                                            bst = mid_s
+                                            lo_s = mid_s
+                                        else:
+                                            hi_s = mid_s
+                                    if bst > fp * 1.0001:
+                                        fs_sim[ji] = bst
+                                        mv = True
+                            if not mv:
+                                break
+                        return 0.5 * n * (log_d_cell - log_h_b - ps.eval_pooling_log_plast(fs_sim, use_vor_b))
+
+                    sim_ok = False
+                    sim_mids: List[float] = []
+                    for _sr in range(max_rounds + 1):
+                        b_end_sim = _sim_one_pass(b_cur_sim, b_round_f)
+                        if b_end_sim <= b_scen_f + 0.15:
+                            sim_ok = True
+                            break
+                        if _sr >= max_rounds:
+                            break
+                        # If direct b_low=b_round_f stalled (PDD window too wide), step b_low down in ~10/6/3-nat chunks!
+                        advanced_sim = False
+                        cand_mids: List[float] = []
+                        if b_end_sim < b_cur_sim - 0.5 and b_end_sim + 0.25 > b_round_f:
+                            cand_mids.append(b_end_sim + 0.25)
+                        for stp in (10.0, 6.0, 3.0, 1.5, 0.8):
+                            bm_s = b_cur_sim - stp
+                            if bm_s > b_round_f + 0.25:
+                                cand_mids.append(bm_s)
+                        for bm_s in sorted(set(cand_mids)):
+                            if _sim_one_pass(b_cur_sim, bm_s) <= bm_s + 0.10:
+                                sim_mids.append(bm_s)
+                                b_cur_sim = bm_s
+                                advanced_sim = True
+                                break
+                        if not advanced_sim:
+                            break
+                    if not sim_ok:
+                        continue
+                else:
+                    sim_mids = []
+
+                st0_b = ew.build_stage_row(mode_b, n, r, d_cell, x_val_b, fs0_b)
+                if st0_b is None:
+                    continue
+                if st0_b["B_stage"] <= b_scen:
+                    return {
+                        "mode": mode_b, "r": r, "a": a, "dCell": d_cell, "sMax": s_max,
+                        "hwIdx": hw_idx_b, "initStage": st0_b, "rounds": [], "steps": [],
+                    }
+                top_b = ew.build_stage_row(mode_b, n, r, d_cell, x_val_b, fcap_b, b_cap=b_scen)
+                if top_b is None or top_b["B_stage"] > b_scen:
+                    continue
+
+                def run_one_boost_round(
+                    b_cur_in: Fraction, b_goal_in: Fraction, b_low_in: Fraction
+                ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], bool]:
+                    curr_b = st0_b
+                    steps_b: List[Dict[str, Any]] = []
+                    blow_f = float(b_low_in)
+                    stall_steps = 0
+                    cur_mpad = 0.04
+                    for _it in range(18):
+                        p_prev_b = curr_b["row"]["PsNat"][m_b - 1]
+                        b0_b = min(b_cur_in, curr_b["B_stage"])
+                        b0_f = float(b0_b)
+                        ll_cur_f = (log_d_cell - math.log(p_prev_b) + log_scale_m) if p_prev_b > 0 else 1e9
+                        gp_f_map: Dict[int, int] = {}
+                        next_fs_b = list(curr_b["row"]["Fs"])
+                        advs_b: List[Dict[str, Any]] = []
+                        prog_b = False
+                        for j_idx in range(m_b):
+                            jj = j_idx + 1
+                            f_prev_b = curr_b["row"]["Fs"][j_idx]
+                            f_full_b = Fraction(int(math.floor(fcap_b_f[j_idx] * 1_000_000)), 1_000_000)
+                            if f_full_b <= f_prev_b:
+                                continue
+                            k_max_b = (n - jj - 1) if s_max < jj else (n - jj)
+                            allow_ed_b = s_max < jj
+                            eta_sq_f = eta_by_j_f[j_idx]
+                            qpc_j = qpc_by_j[j_idx]
+
+                            def _try_fj_boost(f_cand: Fraction) -> Optional[List[Tuple[int, Dict[str, Any]]]]:
+                                s2_list: List[Tuple[int, Dict[str, Any]]] = []
+                                for k_sz in range(k_max_b, 1, -1):
+                                    if ew.check_t3w_fj_closed_q(n, k_sz, f_cand):
+                                        continue
+                                    w_b = synthesize_stage2_witness_boost(
+                                        mode_b, n, k_sz, r, m_b, jj, d_cell, s_max, p_prev_b,
+                                        w_lo, w_hi, f_cand, b0_b, b_low_in, n_q, facs, subset_dmax,
+                                        s2_cache=rpp_sub_cache,
+                                    )
+                                    if w_b is None:
+                                        return None
+                                    s2_list.append((k_sz, w_b))
+                                s2_list.sort(key=lambda x: x[0])
+                                return s2_list
+
+                            # Pure-float 8-step log-space binary search (zero Fraction calls!)
+                            best_q: Optional[Fraction] = None
+                            if _screen_fj_boost_f(jj, k_max_b, allow_ed_b, eta_sq_f, qpc_j, float(f_full_b), b0_f, blow_f, ll_cur_f, gp_f_map, mpad=cur_mpad):
+                                best_q = f_full_b
+                            else:
+                                lo_f = float(f_prev_b)
+                                hi_f = float(f_full_b)
+                                for _ in range(8):
+                                    mid_f = math.sqrt(lo_f * hi_f) if lo_f > 0.0 else 0.5 * (lo_f + hi_f)
+                                    mid_q = Fraction(int(math.floor(mid_f * 1_000_000)), 1_000_000)
+                                    if mid_q <= f_prev_b:
+                                        lo_f = mid_f
+                                        continue
+                                    if mid_q >= f_full_b:
+                                        hi_f = mid_f
+                                        continue
+                                    if _screen_fj_boost_f(jj, k_max_b, allow_ed_b, eta_sq_f, qpc_j, float(mid_q), b0_f, blow_f, ll_cur_f, gp_f_map, mpad=cur_mpad):
+                                        best_q = mid_q
+                                        lo_f = mid_f
+                                    else:
+                                        hi_f = mid_f
+
+                            chosen_f_b: Optional[Fraction] = None
+                            chosen_s2_b: Optional[List[Tuple[int, Dict[str, Any]]]] = None
+                            if best_q is not None:
+                                s2_try = _try_fj_boost(best_q)
+                                if s2_try is not None:
+                                    chosen_f_b, chosen_s2_b = best_q, s2_try
+                                else:
+                                    lo_f = float(f_prev_b)
+                                    hi_f = float(best_q)
+                                    for alpha in (0.95, 0.88, 0.75, 0.55):
+                                        cand_f = (lo_f ** (1.0 - alpha)) * (hi_f ** alpha) if lo_f > 0.0 else (lo_f + alpha * (hi_f - lo_f))
+                                        cand_q = Fraction(int(math.floor(cand_f * 1_000_000)), 1_000_000)
+                                        if cand_q <= f_prev_b or cand_q >= best_q:
+                                            continue
+                                        s2_mid = _try_fj_boost(cand_q)
+                                        if s2_mid is not None:
+                                            chosen_f_b, chosen_s2_b = cand_q, s2_mid
+                                            break
+                            if chosen_f_b is not None and chosen_s2_b is not None:
+                                next_fs_b[j_idx] = chosen_f_b
+                                advs_b.append({"jIdx": j_idx, "rppIdx": rpp_idx_b[jj], "s2Certs": chosen_s2_b})
+                                prog_b = True
+                        if not prog_b:
+                            if cur_mpad > 0.005:
+                                cur_mpad = 0.005
+                                continue
+                            break
+                        st_next_b = ew.build_stage_row(mode_b, n, r, d_cell, x_val_b, next_fs_b, b_cap=b_goal_in)
+                        if st_next_b is None:
+                            break
+                        steps_b.append({"next": st_next_b, "advances": advs_b})
+                        prev_bb = curr_b["B_stage"]
+                        curr_b = st_next_b
+                        if curr_b["B_stage"] <= b_goal_in:
+                            return steps_b, curr_b, True
+                        if float(prev_bb - curr_b["B_stage"]) < 0.005:
+                            stall_steps += 1
+                            if stall_steps >= 3:
+                                break
+                        else:
+                            stall_steps = 0
+                    return steps_b, curr_b, False
+
+                b_cur_b = min(b_prior, st0_b["B_stage"]) if b_prior is not None else st0_b["B_stage"]
+                rds_b: List[Dict[str, Any]] = []
+                # First replay any float-verified intermediate B_mid steps (avoids wasting exact runs on too-wide PDD windows!)
+                for bm_f in sim_mids:
+                    b_mid_b = Fraction(int(math.ceil(bm_f * 4)), 4)
+                    if b_mid_b >= b_cur_b or b_mid_b <= b_round:
+                        continue
+                    sts_mid, _, ok_mid = run_one_boost_round(b_cur_b, b_mid_b, b_mid_b)
+                    if not ok_mid and b_mid_b + Fraction(1, 1) < b_cur_b:
+                        b_mid_b = b_mid_b + Fraction(1, 1)
+                        sts_mid, _, ok_mid = run_one_boost_round(b_cur_b, b_mid_b, b_mid_b)
+                    if not ok_mid:
+                        break
+                    rds_b.append({"B_mid": b_mid_b, "steps": sts_mid})
+                    b_cur_b = min(b_cur_b, b_mid_b)
+                for _rd_it in range(max_rounds + 1 - len(rds_b)):
+                    sts_b, end_b, ok_b = run_one_boost_round(b_cur_b, b_scen, b_round)
+                    if ok_b:
+                        return {
+                            "mode": mode_b, "r": r, "a": a, "dCell": d_cell, "sMax": s_max,
+                            "hwIdx": hw_idx_b, "initStage": st0_b, "rounds": rds_b, "steps": sts_b,
+                        }
+                    if len(rds_b) >= max_rounds:
+                        break
+                    # Step down b_mid if direct b_low=b_round stalled
+                    advanced_b = False
+                    cand_q: List[Fraction] = []
+                    if end_b["B_stage"] < b_cur_b - Fraction(1, 2):
+                        bm0 = Fraction(int(math.ceil(float(end_b["B_stage"]) * 4 + 1)), 4)
+                        if b_round < bm0 < b_cur_b:
+                            cand_q.append(bm0)
+                    for stp_q in (Fraction(8, 1), Fraction(4, 1), Fraction(2, 1), Fraction(1, 1), Fraction(1, 2)):
+                        bm1 = b_cur_b - stp_q
+                        if b_round < bm1 < b_cur_b:
+                            cand_q.append(bm1)
+                    for b_mid_b in sorted(set(cand_q)):
+                        sts_mid, _, ok_mid = run_one_boost_round(b_cur_b, b_mid_b, b_mid_b)
+                        if ok_mid:
+                            rds_b.append({"B_mid": b_mid_b, "steps": sts_mid})
+                            b_cur_b = min(b_cur_b, b_mid_b)
+                            advanced_b = True
+                            break
+                    if not advanced_b:
+                        break
             return None
 
         # 2. Wave N2 `.anisoFull` HKZ-3 + `tailGe`/`tailLeLagrange` solver with inner-round stepping
@@ -2884,6 +3629,8 @@ def solve_interval_n2(
                                 use_rpp_idx = rpp_idx_ign[j]
                                 rt_sq_use = Fraction(0, 1)
                             else:
+                                if not _check_rpp_n2_entry_fj_bound_q(rpp_ent, f_val, prev_fs_t):
+                                    return None, None, rpp_idx
                                 use_rpp_idx = rpp_idx
                                 rt_sq_use = r_t3w_sq
                             eff_fj = max(f_val, 4 * rt_sq_use)
@@ -2933,6 +3680,17 @@ def solve_interval_n2(
                             if s2_mid is not None:
                                 chosen_f, chosen_s2, chosen_rpp_idx = cand_q, s2_mid, use_mid
                                 break
+                        if chosen_f is None and f_prev < f_ign_q:
+                            hi_ign_f = float(f_ign_q)
+                            for alpha in (0.75, 0.50, 0.25, 0.12, 0.05):
+                                cand_f = (lo_f ** (1.0 - alpha)) * (hi_ign_f ** alpha) if lo_f > 0.0 else (lo_f + alpha * (hi_ign_f - lo_f))
+                                cand_q = Fraction(int(math.floor(cand_f * 1_000_000)), 1_000_000)
+                                if cand_q <= f_prev or cand_q >= f_ign_q:
+                                    continue
+                                s2_mid, _, use_mid = _try_fj(cand_q)
+                                if s2_mid is not None:
+                                    chosen_f, chosen_s2, chosen_rpp_idx = cand_q, s2_mid, use_mid
+                                    break
                         break
 
                     if chosen_f is not None and chosen_s2 is not None:
@@ -3048,15 +3806,23 @@ def solve_interval_n2(
     for r in sorted(by_r.keys()):
         pts = sorted(by_r[r], key=lambda x: x[0])
         cur_sm, cur_dc = pts[0]
+        min_sm, min_dc = cur_sm, cur_dc
         cur_grp = [(cur_sm, cur_dc)]
         for sm, dc in pts[1:]:
             m_sm, m_dc = max(cur_sm, sm), max(cur_dc, dc)
-            if est_b_s1_ign(r, m_sm, m_dc) <= float(b_scen) - 0.35:
+            new_min_sm, new_min_dc = min(min_sm, sm), min(min_dc, dc)
+            if (
+                est_b_s1_ign(r, m_sm, m_dc) <= float(b_scen) - 0.35
+                and m_dc <= int(1.35 * new_min_dc)
+                and (m_sm - new_min_sm) <= 2
+            ):
                 cur_sm, cur_dc = m_sm, m_dc
+                min_sm, min_dc = new_min_sm, new_min_dc
                 cur_grp.append((sm, dc))
             else:
                 merged_groups.append((r, cur_sm, cur_dc, cur_grp))
                 cur_sm, cur_dc = sm, dc
+                min_sm, min_dc = sm, dc
                 cur_grp = [(sm, dc)]
         merged_groups.append((r, cur_sm, cur_dc, cur_grp))
 
@@ -3173,8 +3939,7 @@ def _solve_region_worker(args: Tuple[Any, ...]) -> Dict[str, Any]:
     #    Warm-up `.ign` rounds fail fast in ~1s so the outer bisector inserts a clean midpoint.
     if is_final:
         cuts_to_try: List[Tuple[int, Fraction]] = []
-        if reg_hi > Fraction(1, 1):
-            cuts_to_try.extend(STAGE1_TAIL_CUTS)
+        cuts_to_try.extend(STAGE1_TAIL_CUTS)
         if reg_lo <= Fraction(3, 2):
             cuts_to_try.extend(LOW_W_S2_CASCADE)
         layers: List[Dict[str, Any]] = []
@@ -3221,16 +3986,23 @@ def build_w_grid_for_round(n: int, is_coarse: bool) -> List[Tuple[Fraction, Frac
     hi_end = Fraction(n, 2)
     if is_coarse:
         cuts = [
-            half, Fraction(2, 3), Fraction(4, 5), Fraction(1, 1),
-            Fraction(5, 4), Fraction(8, 5), Fraction(21, 10),
-            Fraction(14, 5), Fraction(19, 5), Fraction(5, 1), hi_end,
+            half, Fraction(5, 8), Fraction(3, 4), Fraction(88, 100),
+            Fraction(1, 1), Fraction(112, 100), Fraction(126, 100), Fraction(145, 100),
+            Fraction(175, 100), Fraction(210, 100), Fraction(255, 100),
+            Fraction(310, 100), Fraction(380, 100), Fraction(465, 100),
+            Fraction(570, 100), Fraction(700, 100), Fraction(820, 100), hi_end,
         ]
     else:
         cuts = [
-            half, Fraction(65, 100), Fraction(80, 100), Fraction(88, 100),
-            Fraction(95, 100), Fraction(100, 100), Fraction(105, 100),
-            Fraction(115, 100), Fraction(145, 100), Fraction(220, 100),
-            Fraction(400, 100), hi_end,
+            half, Fraction(54, 100), Fraction(59, 100), Fraction(62, 100), Fraction(65, 100),
+            Fraction(725, 1000), Fraction(80, 100), Fraction(84, 100),
+            Fraction(88, 100), Fraction(915, 1000), Fraction(95, 100),
+            Fraction(975, 1000), Fraction(100, 100), Fraction(1025, 1000),
+            Fraction(105, 100), Fraction(110, 100), Fraction(115, 100),
+            Fraction(128, 100), Fraction(145, 100), Fraction(175, 100),
+            Fraction(210, 100), Fraction(255, 100), Fraction(310, 100),
+            Fraction(380, 100), Fraction(465, 100), Fraction(570, 100),
+            Fraction(700, 100), Fraction(820, 100), hi_end,
         ]
     cuts = [c for c in cuts if half <= c <= hi_end]
     if cuts[-1] != hi_end:
@@ -3393,6 +4165,45 @@ def fmt_stage2_witness_n2(
     raise ValueError(f"Unknown N2 witness kind {kind}")
 
 
+def fmt_stage2_witness_boost(
+    w: Dict[str, Any], lmin_name: Dict[Tuple[Any, ...], str], lmout_name: Dict[Tuple[Any, ...], str]
+) -> str:
+    kind = w["kind"]
+    if kind == "ign":
+        return f".ign ({ew.fmt_stage2_witness(w['inner'], lmin_name, lmout_name)})"
+    if kind == "t3wBoost":
+        cuts_s = "[" + ", ".join(ew.fmt_rat(c) for c in w["cuts"]) + "]"
+        return f".t3wBoost {cuts_s}"
+    if kind == "rhoT3wBoostDmax":
+        cuts_s = "[" + ", ".join(ew.fmt_rat(c) for c in w["cuts"]) + "]"
+        return f".rhoT3wBoostDmax {w['M']} {cuts_s}"
+    if kind == "rhoT3wBoostPdd":
+        cuts_s = "[" + ", ".join(ew.fmt_rat(c) for c in w["cuts"]) + "]"
+        mc, kc, cc, dc = w["pdd"]
+        return f".rhoT3wBoostPdd {w['M']} {cuts_s} ⟨{w['Gp']}, {mc}, {kc}, {cc}, {dc}⟩"
+    raise ValueError(f"Unknown Boost witness kind {kind}")
+
+
+def fmt_cell_chain_boost(
+    c: Dict[str, Any], lmin_name: Dict[Tuple[Any, ...], str], lmout_name: Dict[Tuple[Any, ...], str]
+) -> str:
+    mode_s = ".vor2D" if c["mode"] == "vor2D" else ".hkz3"
+
+    def fmt_st(st: Dict[str, Any]) -> str:
+        advs = []
+        for adv in st["advances"]:
+            s2s = ", ".join(f"({kk}, {fmt_stage2_witness_boost(w, lmin_name, lmout_name)})" for kk, w in adv["s2Certs"])
+            advs.append(f"⟨{adv['jIdx']}, {adv['rppIdx']}, [{s2s}]⟩")
+        return f"⟨{ew.fmt_stage_row(st['next'])}, [{', '.join(advs)}]⟩"
+
+    rds_s = ", ".join(f"⟨{ew.fmt_rat(rd['B_mid'])}, [{', '.join(fmt_st(st) for st in rd['steps'])}]⟩" for rd in c["rounds"])
+    sts_s = ", ".join(fmt_st(st) for st in c["steps"])
+    return (
+        f"⟨{mode_s}, {c['r']}, {c['a']}, {c['dCell']}, {c['sMax']}, {c['hwIdx']}, "
+        f"{ew.fmt_stage_row(c['initStage'])}, [{rds_s}], [{sts_s}]⟩"
+    )
+
+
 def _collect_pools_from_region(
     reg: Dict[str, Any],
     lmin_pool: Dict[Tuple[Any, ...], Dict[str, Any]],
@@ -3495,6 +4306,7 @@ def emit_k_n2_sharded(
     nq_cert: Tuple[int, int, Fraction],
     rounds_data: List[Dict[str, Any]],
     prime_certs: Dict[str, Dict[str, Any]],
+    decide_tactic: str = "native_decide",
 ) -> List[Path]:
     n = cfg["n"]
     r_hi = cfg["r_hi"]
@@ -3506,6 +4318,25 @@ def emit_k_n2_sharded(
     v5_sound = cfg["v5_sound"]
     facs_s = "[" + ", ".join(f"({p}, {e})" for p, e in facs) + "]"
     written: List[Path] = []
+    use_native = (decide_tactic == "native_decide")
+
+    def _write_lean(path: Path, lines: Sequence[str]) -> None:
+        if use_native:
+            out: List[str] = []
+            for ln in lines:
+                if ln.strip() in ("module", "@[expose] public section"):
+                    continue
+                if ln.startswith("public import "):
+                    ln = "import " + ln[len("public import "):]
+                ln = ln.replace("by decide +kernel", "by native_decide")
+                out.append(ln)
+            path.write_text("\n".join(out), encoding="utf-8")
+        else:
+            path.write_text("\n".join(lines), encoding="utf-8")
+
+    has_boost = any(rd.get("is_boost", False) for rd in rounds_data)
+    boost_imp = ["public import LonelyRunner.Sieve.QuarticStage0Boost"] if has_boost else []
+    boost_open = ["open LonelyRunner.QuarticStage0Boost"] if has_boost else []
 
     # 1. Shared base module `StagedCellsN2Delta{k}_Base.lean` (capN2_{n}, NQ_floor, facs, rounds metadata)
     base_mod = f"StagedCellsN2Delta{k}_Base"
@@ -3513,6 +4344,7 @@ def emit_k_n2_sharded(
         "module",
         "",
         "public import LonelyRunner.Sieve.QuarticN2Kernel",
+        *boost_imp,
         "public import LonelyRunner.Sieve.RelationCapsSpecConeV5",
         "public import LonelyRunner.Sieve.GenumCapsN2",
         "",
@@ -3527,6 +4359,7 @@ def emit_k_n2_sharded(
         "open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt",
         "open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge",
         "open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5",
+        *boost_open,
         "",
         f"def capN2_{n} (r a : ℕ) : ℕ :=",
         f"  min (RelationCapsSpecConeV5.{v5_def} r a)",
@@ -3575,7 +4408,7 @@ def emit_k_n2_sharded(
         "",
     ]
     p_base = SIEVE_DIR / f"{base_mod}.lean"
-    p_base.write_text("\n".join(base_lines), encoding="utf-8")
+    _write_lean(p_base, base_lines)
     written.append(p_base)
 
     # Remove stale shard files from any previous run
@@ -3586,20 +4419,16 @@ def emit_k_n2_sharded(
     #    - Coarse rounds: packed across 8 shared shards (Shard00..Shard07)
     #    - Non-final fine rounds: 2 contiguous regions per dedicated shard
     #    - Final `.anisoFull` round: 1 region per dedicated shard (keeps peak Lean RSS ~8-12 GB!)
-    n_coarse_shards = 8
-    shard_rounds: List[List[Tuple[int, List[Dict[str, Any]]]]] = [[] for _ in range(n_coarse_shards)]
+    shard_rounds: List[List[Tuple[int, List[Dict[str, Any]]]]] = []
     round_shard_names: List[List[str]] = [[] for _ in range(len(rounds_data))]
     for r_idx, rd in enumerate(rounds_data):
         regs = rd["regions"]
         m_regs = len(regs)
         if not rd.get("is_fine", False):
-            for s_idx in range(n_coarse_shards):
-                lo_i = (s_idx * m_regs) // n_coarse_shards
-                hi_i = ((s_idx + 1) * m_regs) // n_coarse_shards
-                sl = regs[lo_i:hi_i]
-                if sl:
-                    shard_rounds[s_idx].append((r_idx, sl))
-                    round_shard_names[r_idx].append(f"shard_r{r_idx}_s{s_idx:02d}")
+            for i in range(0, m_regs, 3):
+                s_idx = len(shard_rounds)
+                shard_rounds.append([(r_idx, regs[i : i + 3])])
+                round_shard_names[r_idx].append(f"shard_r{r_idx}_s{s_idx:02d}")
         elif not rd.get("is_final", False):
             for i in range(0, m_regs, 2):
                 s_idx = len(shard_rounds)
@@ -3616,9 +4445,9 @@ def emit_k_n2_sharded(
     # 3. Emit independent shard files `StagedCellsN2Delta{k}_Shard00..{n_total_shards-1:02d}.lean`
     #    For heavy shards (> 10 cells), sub-shard into `_Head` + `_C00.._C{m}` (<= 10 cells each) + thin `_Shard` wrapper
     #    so every Lean worker stays <= 3.5-4.5 GB RSS and compiles in ~2-5 min across 8 parallel cores!
-    MAX_CELLS_PER_CHUNK = 8
-    MAX_CHUNK_BYTES = 1_200_000
-    SOLO_ITEM_BYTES = 500_000
+    MAX_CELLS_PER_CHUNK = 64 if use_native else 8
+    MAX_CHUNK_BYTES = 2_400_000 if use_native else 1_200_000
+    SOLO_ITEM_BYTES = 1_200_000 if use_native else 500_000
 
     def _shard_header(imports: Sequence[str]) -> List[str]:
         return [
@@ -3636,11 +4465,13 @@ def emit_k_n2_sharded(
             "open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt",
             "open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge",
             "open LonelyRunner.QuarticN2Kernel",
+            *boost_open,
             "",
             "set_option exponentiation.threshold 8192",
             "set_option maxRecDepth 200000",
             "set_option maxHeartbeats 0",
             "set_option Elab.async false",
+            "set_option linter.all false",
             "",
         ]
 
@@ -3657,7 +4488,7 @@ def emit_k_n2_sharded(
                     for iv in layer["chains"]:
                         total_cells_s += len(iv["cells"])
 
-        split_sub = total_cells_s > MAX_CELLS_PER_CHUNK
+        split_sub = (total_cells_s > 24) if use_native else (total_cells_s > MAX_CELLS_PER_CHUNK)
 
         # Build pool lines & lookup maps
         pool_lines: List[str] = []
@@ -3691,6 +4522,7 @@ def emit_k_n2_sharded(
 
         for r_idx, regs in shard_rounds[s_idx]:
             rd = rounds_data[r_idx]
+            is_boost_rd = rd.get("is_boost", False)
             bp_s = "none" if rd["b_prior"] is None else f"(some {ew.fmt_rat(rd['b_prior'])})"
             bs_s = ew.fmt_rat(rd["b_scen"])
             br_s = ew.fmt_rat(rd["b_round"])
@@ -3701,6 +4533,101 @@ def emit_k_n2_sharded(
                 reg_names.append(rname)
                 reg_lo_s = ew.fmt_rat(reg["lo"])
                 reg_hi_s = ew.fmt_rat(reg["hi"])
+                if is_boost_rd:
+                    assert len(reg["layers"]) == 1, "Boosted rounds must have 1 uncut layer"
+                    layer = reg["layers"][0]
+                    lpfx = f"r{r_idx}_s{s_idx:02d}_{ri}_l0"
+                    iv_names_b: List[str] = []
+                    for ii, iv in enumerate(layer["chains"]):
+                        pfx = f"{lpfx}_i{ii}"
+                        lo_s = ew.fmt_rat(iv["lo"])
+                        hi_s = ew.fmt_rat(iv["hi"])
+                        hws_s = ", ".join(ew.fmt_hw_entry(h, calc_def_by_tag) for h in iv["hwTable"])
+                        hw_rpp_target.append(f"def hw_{pfx} : List QuarticHWEntryIgnition := [{hws_s}]")
+                        hw_rpp_target.append(
+                            f"{pub_pfx}theorem hw_{pfx}_ok : hw_{pfx}.all (QuarticHWEntryIgnition.check {n} {lo_s} {hi_s} none) = true := by decide +kernel"
+                        )
+                        rpp_enames_b: List[str] = []
+                        for ei, rpp_ent in enumerate(iv["rppTable"]):
+                            enm = f"rpp_{pfx}_e{ei}"
+                            rpp_enames_b.append(enm)
+                            hw_rpp_target.append(f"def {enm} : QuarticRppEntryIgnition := {ew.fmt_rpp_entry(rpp_ent)}")
+                            hw_rpp_target.append(
+                                f"private theorem {enm}_ok : QuarticRppEntryIgnition.check {n} {lo_s} {hi_s} none {enm} = true := by decide +kernel"
+                            )
+                        hw_rpp_target.append(f"def rpp_{pfx} : List QuarticRppEntryIgnition := [{', '.join(rpp_enames_b)}]")
+                        if not rpp_enames_b:
+                            hw_rpp_target.append(
+                                f"{pub_pfx}theorem rpp_{pfx}_ok : rpp_{pfx}.all (QuarticRppEntryIgnition.check {n} {lo_s} {hi_s} none) = true := rfl"
+                            )
+                        else:
+                            hw_rpp_target.append(
+                                f"{pub_pfx}theorem rpp_{pfx}_ok : rpp_{pfx}.all (QuarticRppEntryIgnition.check {n} {lo_s} {hi_s} none) = true := by"
+                            )
+                            hw_rpp_target.append(
+                                f"  simp only [rpp_{pfx}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{enm}_ok' for enm in rpp_enames_b)}]"
+                            )
+                        cell_names_b: List[str] = []
+                        for ci, cell in enumerate(iv["cells"]):
+                            cnm = f"cell_{pfx}_c{ci}"
+                            cell_names_b.append(cnm)
+                            c_def = f"def {cnm} : QuarticCellChainBoostCert := {fmt_cell_chain_boost(cell, lmin_name, lmout_name)}"
+                            c_thm = (
+                                f"{pub_pfx}theorem {cnm}_ok : checkQuarticCellChainBoost {n} {lo_s} {hi_s} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} hw_{pfx} rpp_{pfx} {cnm} = true := by decide +kernel"
+                            )
+                            if split_sub:
+                                chunk_items.append([c_def, c_thm])
+                            else:
+                                wrap_lines.append(c_def)
+                                wrap_lines.append(c_thm)
+                        wrap_lines.append(f"def cells_{pfx} : List QuarticCellChainBoostCert := [{', '.join(cell_names_b)}]")
+                        if not cell_names_b:
+                            wrap_lines.append(
+                                f"private theorem cells_{pfx}_ok : cells_{pfx}.all (checkQuarticCellChainBoost {n} {lo_s} {hi_s} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} hw_{pfx} rpp_{pfx}) = true := rfl"
+                            )
+                        else:
+                            wrap_lines.append(
+                                f"private theorem cells_{pfx}_ok : cells_{pfx}.all (checkQuarticCellChainBoost {n} {lo_s} {hi_s} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} hw_{pfx} rpp_{pfx}) = true := by"
+                            )
+                            wrap_lines.append(
+                                f"  simp only [cells_{pfx}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{cnm}_ok' for cnm in cell_names_b)}]"
+                            )
+                        ov_def = f"def ov_{pfx} : QuarticCellChainBoostCert := {fmt_cell_chain_boost(iv['overflowCell'], lmin_name, lmout_name)}"
+                        ov_thm = (
+                            f"{pub_pfx}theorem ov_{pfx}_ok : checkQuarticCellChainBoost {n} {lo_s} {hi_s} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} hw_{pfx} rpp_{pfx} ov_{pfx} = true := by decide +kernel"
+                        )
+                        if split_sub:
+                            chunk_items.append([ov_def, ov_thm])
+                        else:
+                            wrap_lines.append(ov_def)
+                            wrap_lines.append(ov_thm)
+                        iv_nm = f"iv_{pfx}"
+                        iv_names_b.append(iv_nm)
+                        wrap_lines.append(f"def {iv_nm} : WIntervalChainBoost := ⟨{lo_s}, {hi_s}, hw_{pfx}, rpp_{pfx}, cells_{pfx}, ov_{pfx}⟩")
+                        wrap_lines.append(
+                            f"private theorem cov_{pfx}_ok : checkCapCoverBoost {n} {r_hi} capN2_{n} {iv_nm} = true := by decide +kernel"
+                        )
+                        wrap_lines.append(
+                            f"private theorem {iv_nm}_ok : checkWIntervalChainBoost {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} none none pddCtx_n2_{n} {iv_nm} = true :="
+                        )
+                        wrap_lines.append(
+                            f"  checkWIntervalChainBoost_of_parts (by decide +kernel) hw_{pfx}_ok rpp_{pfx}_ok cov_{pfx}_ok cells_{pfx}_ok ov_{pfx}_ok"
+                        )
+                    wrap_lines.append(f"def {rname} : WRegionBoost := ⟨{reg_lo_s}, {reg_hi_s}, [{', '.join(iv_names_b)}]⟩")
+                    wrap_lines.append(
+                        f"private theorem sub_{rname}_ok : checkWSubCoverQ {reg_lo_s} {reg_hi_s} ({rname}.chains.map fun iv => (iv.lo, iv.hi)) = true := by decide +kernel"
+                    )
+                    wrap_lines.append(
+                        f"private theorem chs_{rname}_ok : {rname}.chains.all (checkWIntervalChainBoost {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} none none pddCtx_n2_{n}) = true := by"
+                    )
+                    wrap_lines.append(
+                        f"  simp only [{rname}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{inm}_ok' for inm in iv_names_b)}]"
+                    )
+                    wrap_lines.append(
+                        f"private theorem {rname}_ok : checkWRegionBoost {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} {rname} = true :="
+                    )
+                    wrap_lines.append(f"  checkWRegionBoost_of_parts sub_{rname}_ok chs_{rname}_ok")
+                    continue
                 ge_accum: List[Tuple[int, Fraction]] = []
                 lay_metas: List[Dict[str, Any]] = []
                 for li, layer in enumerate(reg["layers"]):
@@ -3835,28 +4762,42 @@ def emit_k_n2_sharded(
                 wrap_lines.append(
                     f"private theorem {rname}_ok : checkWRegionN2 {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} {rname} = true := tail_{rname}_0_ok"
                 )
-            wrap_lines.append(f"def {sh_name} : N2Shard := ⟨[{', '.join(reg_names)}]⟩")
-            if not reg_names:
-                wrap_lines.append(
-                    f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by decide +kernel"
-                )
+            if is_boost_rd:
+                wrap_lines.append(f"def {sh_name} : BoostedShard := ⟨[{', '.join(reg_names)}]⟩")
+                if not reg_names:
+                    wrap_lines.append(
+                        f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by decide +kernel"
+                    )
+                else:
+                    wrap_lines.append(
+                        f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by"
+                    )
+                    wrap_lines.append(
+                        f"  simp only [BoostedShard.check, {sh_name}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{rn}_ok' for rn in reg_names)}]"
+                    )
             else:
-                wrap_lines.append(
-                    f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by"
-                )
-                wrap_lines.append(f"  simp only [N2Shard.check, {sh_name}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{rn}_ok' for rn in reg_names)}]")
+                wrap_lines.append(f"def {sh_name} : N2Shard := ⟨[{', '.join(reg_names)}]⟩")
+                if not reg_names:
+                    wrap_lines.append(
+                        f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by decide +kernel"
+                    )
+                else:
+                    wrap_lines.append(
+                        f"theorem {sh_name}_ok : {sh_name}.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true := by"
+                    )
+                    wrap_lines.append(f"  simp only [N2Shard.check, {sh_name}, List.all_cons, List.all_nil, Bool.and_true, {', '.join(f'{rn}_ok' for rn in reg_names)}]")
             wrap_lines.append("")
 
         if not split_sub:
             full_lines = head_lines + wrap_lines + [f"end LonelyRunner.StagedCellsN2Delta{k}", ""]
             p_sh = SIEVE_DIR / f"{mod_s}.lean"
-            p_sh.write_text("\n".join(full_lines), encoding="utf-8")
+            _write_lean(p_sh, full_lines)
             written.append(p_sh)
         else:
             # 3a. Emit `_Head.lean`
             mod_head = f"{mod_s}_Head"
             p_head = SIEVE_DIR / f"{mod_head}.lean"
-            p_head.write_text("\n".join(head_lines + [f"end LonelyRunner.StagedCellsN2Delta{k}", ""]), encoding="utf-8")
+            _write_lean(p_head, head_lines + [f"end LonelyRunner.StagedCellsN2Delta{k}", ""])
             written.append(p_head)
             # 3b. Emit `_C00.._C{m}.lean` chunks (byte-aware: <= 8 cells, <= 1.2 MB; >500 KB items solo!)
             packed_chunks: List[List[List[str]]] = []
@@ -3888,12 +4829,12 @@ def emit_k_n2_sharded(
                     c_lines.extend(item)
                 c_lines += ["", f"end LonelyRunner.StagedCellsN2Delta{k}", ""]
                 p_c = SIEVE_DIR / f"{mod_c}.lean"
-                p_c.write_text("\n".join(c_lines), encoding="utf-8")
+                _write_lean(p_c, c_lines)
                 written.append(p_c)
             # 3c. Emit thin wrapper `Shard{s_idx:02d}.lean`
             w_lines = _shard_header([mod_head] + chunk_mods) + wrap_lines + [f"end LonelyRunner.StagedCellsN2Delta{k}", ""]
             p_sh = SIEVE_DIR / f"{mod_s}.lean"
-            p_sh.write_text("\n".join(w_lines), encoding="utf-8")
+            _write_lean(p_sh, w_lines)
             written.append(p_sh)
 
     # 4. Emit thin aggregator `StagedCellsN2Delta{k}.lean`
@@ -3916,23 +4857,31 @@ def emit_k_n2_sharded(
         "open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt",
         "open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge",
         "open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5",
+        *boost_open,
         "",
         "set_option maxRecDepth 200000",
         "set_option Elab.async false",
         "",
     ]
+    boost_indices = [i for i, rd in enumerate(rounds_data) if rd.get("is_boost", False)]
+    n2_indices = [i for i, rd in enumerate(rounds_data) if not rd.get("is_boost", False)]
+    if boost_indices:
+        assert boost_indices == list(range(len(boost_indices))), "Boosted rounds must be contiguous at the start"
     for r_idx, rd in enumerate(rounds_data):
+        is_b = rd.get("is_boost", False)
         bs_s = ew.fmt_rat(rd["b_scen"])
         br_s = ew.fmt_rat(rd["b_round"])
         bp_s = "none" if rd["b_prior"] is None else f"(some {ew.fmt_rat(rd['b_prior'])})"
         sh_names = round_shard_names[r_idx]
         sh_list = ", ".join(sh_names)
-        agg_lines.append(f"def round_n2_{n}_{r_idx} : N2ShardedRound := ⟨{r_hi}, {bs_s}, {br_s}, [{sh_list}]⟩")
+        rd_ty = "BoostedShardedRound" if is_b else "N2ShardedRound"
+        rd_val = "BoostedShardedRoundValid" if is_b else "N2ShardedRoundValid"
+        agg_lines.append(f"def round_n2_{n}_{r_idx} : {rd_ty} := ⟨{r_hi}, {bs_s}, {br_s}, [{sh_list}]⟩")
         agg_lines.append(
             f"theorem round_n2_{n}_{r_idx}_cover_ok : checkWCoverQuartic {n} (round_n2_{n}_{r_idx}.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by decide +kernel"
         )
         agg_lines.append(
-            f"theorem round_n2_{n}_{r_idx}_valid : N2ShardedRoundValid {n} capN2_{n} pddCtx_n2_{n} {bp_s} round_n2_{n}_{r_idx} := by"
+            f"theorem round_n2_{n}_{r_idx}_valid : {rd_val} {n} capN2_{n} pddCtx_n2_{n} {bp_s} round_n2_{n}_{r_idx} := by"
         )
         agg_lines.append(f"  refine ⟨by decide, by decide, by decide +kernel, round_n2_{n}_{r_idx}_cover_ok, fun sh hsh => ?_⟩")
         agg_lines.append(f"  simp only [round_n2_{n}_{r_idx}, List.mem_cons, List.not_mem_nil, or_false] at hsh")
@@ -3944,16 +4893,40 @@ def emit_k_n2_sharded(
                 agg_lines.append(f"  · exact {snm}_ok")
         agg_lines.append("")
 
-    rd_list = ", ".join(f"round_n2_{n}_{r_idx}" for r_idx in range(len(rounds_data)))
-    agg_lines.append(f"def rounds_n2_{n} : List N2ShardedRound := [{rd_list}]")
-    agg_lines.append(
-        f"theorem rounds_n2_{n}_valid : N2ShardedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_target_n2_{n} none rounds_n2_{n} :="
-    )
-    nest = "le_rfl"
-    for r_idx in reversed(range(len(rounds_data))):
-        nest = f"⟨round_n2_{n}_{r_idx}_valid, {nest}⟩"
-    agg_lines.append(f"  {nest}")
-    agg_lines.append("")
+    if boost_indices:
+        b_ign_val = rounds_data[boost_indices[-1]]["b_round"]
+        agg_lines.append(f"def B_ign_n2_{n} : ℚ := {ew.fmt_rat(b_ign_val)}")
+        brd_list = ", ".join(f"round_n2_{n}_{r_idx}" for r_idx in boost_indices)
+        agg_lines.append(f"def rounds_boost_{n} : List BoostedShardedRound := [{brd_list}]")
+        agg_lines.append(
+            f"theorem rounds_boost_{n}_valid : BoostedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_ign_n2_{n} none rounds_boost_{n} :="
+        )
+        bnest = "le_rfl"
+        for r_idx in reversed(boost_indices):
+            bnest = f"⟨round_n2_{n}_{r_idx}_valid, {bnest}⟩"
+        agg_lines.append(f"  {bnest}")
+        agg_lines.append("")
+        nrd_list = ", ".join(f"round_n2_{n}_{r_idx}" for r_idx in n2_indices)
+        agg_lines.append(f"def rounds_n2_{n} : List N2ShardedRound := [{nrd_list}]")
+        agg_lines.append(
+            f"theorem rounds_n2_{n}_valid : N2ShardedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_target_n2_{n} (some B_ign_n2_{n}) rounds_n2_{n} :="
+        )
+        nnest = "le_rfl"
+        for r_idx in reversed(n2_indices):
+            nnest = f"⟨round_n2_{n}_{r_idx}_valid, {nnest}⟩"
+        agg_lines.append(f"  {nnest}")
+        agg_lines.append("")
+    else:
+        rd_list = ", ".join(f"round_n2_{n}_{r_idx}" for r_idx in range(len(rounds_data)))
+        agg_lines.append(f"def rounds_n2_{n} : List N2ShardedRound := [{rd_list}]")
+        agg_lines.append(
+            f"theorem rounds_n2_{n}_valid : N2ShardedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_target_n2_{n} none rounds_n2_{n} :="
+        )
+        nest = "le_rfl"
+        for r_idx in reversed(range(len(rounds_data))):
+            nest = f"⟨round_n2_{n}_{r_idx}_valid, {nest}⟩"
+        agg_lines.append(f"  {nest}")
+        agg_lines.append("")
 
     # NQ floor lemma & generic of_primeCert endpoints
     agg_lines += [
@@ -3988,10 +4961,22 @@ def emit_k_n2_sharded(
         f"    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)",
         f"    (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :",
         f"    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) :=",
-        f"  lonelyRunnerPosInt_N2_of_primeCert (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
-        f"    rounds_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
-        f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
-        "    hD hq",
+        *(
+            [
+                f"  lonelyRunnerPosInt_of_boost_then_n2_primeCert (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
+                f"    rounds_boost_{n} rounds_n2_{n} B_ign_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
+                f"    (boostedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_boost_{n}_valid)",
+                f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
+                "    hD hq",
+            ]
+            if boost_indices
+            else [
+                f"  lonelyRunnerPosInt_N2_of_primeCert (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
+                f"    rounds_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
+                f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
+                "    hD hq",
+            ]
+        ),
         "",
         f"theorem lonelyRunnerPosInt_N2_{n}_of_primeCert_noImproper",
         f"    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))",
@@ -4003,10 +4988,22 @@ def emit_k_n2_sharded(
         f"    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)",
         f"    (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin {n} → ℕ, ¬ isImproper ({n} + 1) q w) :",
         f"    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) :=",
-        f"  lonelyRunnerPosInt_N2_of_primeCert_noImproper (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
-        f"    rounds_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
-        f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
-        "    hD hnoImp",
+        *(
+            [
+                f"  lonelyRunnerPosInt_of_boost_then_n2_primeCert_noImproper (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
+                f"    rounds_boost_{n} rounds_n2_{n} B_ign_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
+                f"    (boostedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_boost_{n}_valid)",
+                f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
+                "    hD hnoImp",
+            ]
+            if boost_indices
+            else [
+                f"  lonelyRunnerPosInt_N2_of_primeCert_noImproper (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)",
+                f"    rounds_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert",
+                f"    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) rounds_n2_{n}_valid)",
+                "    hD hnoImp",
+            ]
+        ),
         "",
     ]
 
@@ -4032,12 +5029,12 @@ def emit_k_n2_sharded(
 
     agg_lines += [f"end LonelyRunner.StagedCellsN2Delta{k}", ""]
     p_agg = SIEVE_DIR / f"StagedCellsN2Delta{k}.lean"
-    p_agg.write_text("\n".join(agg_lines), encoding="utf-8")
+    _write_lean(p_agg, agg_lines)
     written.append(p_agg)
     return written
 
 
-def emit_for_k(k: int, b_target_override: Optional[float], workers: int) -> None:
+def emit_for_k(k: int, b_target_override: Optional[float], workers: int, decide_tactic: str = "native_decide") -> None:
     t0 = time.time()
     cfg = K_CONFIGS[k]
     n = cfg["n"]
@@ -4073,25 +5070,44 @@ def emit_for_k(k: int, b_target_override: Optional[float], workers: int) -> None
         ]
         t_r = time.time()
         try:
-            with ProcessPoolExecutor(max_workers=w_cap) as ex:
-                regions = list(ex.map(_solve_region_worker, jobs))
+            ex = ProcessPoolExecutor(max_workers=w_cap)
+            fut_to_idx: Dict[Any, int] = {}
+            try:
+                fut_to_idx = {ex.submit(_solve_region_worker, job): idx for idx, job in enumerate(jobs)}
+                regions_opt: List[Optional[Dict[str, Any]]] = [None] * len(jobs)
+                for fut in as_completed(fut_to_idx):
+                    idx = fut_to_idx[fut]
+                    regions_opt[idx] = fut.result()
+                regions = [r for r in regions_opt if r is not None]
+            except BaseException:
+                for fut in fut_to_idx:
+                    fut.cancel()
+                ex.shutdown(wait=False, cancel_futures=True)
+                raise
+            else:
+                ex.shutdown(wait=True)
         except RuntimeError as exc:
-            if (not is_final) and (b_prior is not None) and (float(b_prior - b_rd) >= 2.0) and (len(rounds_data) < 20):
-                b_mid = Fraction(int(round(0.5 * (float(b_prior) + float(b_rd)))), 1)
+            if (b_prior is not None) and (float(b_prior - b_rd) >= 1.5) and (len(rounds_data) < 24):
+                b_mid = Fraction(int(round(float(b_prior) + float(b_rd))), 2)
                 if b_rd < b_mid < b_prior:
                     print(
-                        f"  [R{len(rounds_data)} bisect] {float(b_prior):.1f} -> {float(b_rd):.1f} failed ({exc}); "
+                        f"  [R{len(rounds_data)} bisect] {float(b_prior):.1f} -> {float(b_rd):.1f} (aniso={is_final}) failed ({exc}); "
                         f"inserting midpoint {float(b_mid):.1f}",
                         flush=True,
                     )
-                    pending_targets.insert(0, (b_mid, is_fine_grid, False))
+                    pending_targets.insert(0, (b_mid, is_fine_grid, is_final))
                     continue
             if (not is_final) and is_fine_grid:
+                aniso_tail = [(b_x, True, True) for (b_x, _, is_f) in pending_targets if is_f]
+                if b_prior is not None and aniso_tail and float(b_prior - aniso_tail[0][0]) > 5.0:
+                    b_br = Fraction(int(round(0.5 * (float(b_prior) + float(aniso_tail[0][0])))), 1)
+                    aniso_tail.insert(0, (b_br, True, True))
                 print(
-                    f"  [R{len(rounds_data)} promote] fine_ign {float(b_rd):.1f} hit pure-.ign floor ({exc}); promoting to aniso",
+                    f"  [R{len(rounds_data)} promote] fine_ign {float(b_rd):.1f} hit pure-.ign floor ({exc}); "
+                    f"jumping to aniso targets {[float(x[0]) for x in aniso_tail]}",
                     flush=True,
                 )
-                pending_targets[0] = (b_rd, True, True)
+                pending_targets = aniso_tail
                 continue
             raise
         pending_targets.pop(0)
@@ -4104,7 +5120,7 @@ def emit_for_k(k: int, b_target_override: Optional[float], workers: int) -> None
         )
         rounds_data.append({
             "b_prior": b_prior, "b_scen": b_scen, "b_round": b_rd, "regions": regions,
-            "is_fine": is_fine_grid, "is_final": is_final,
+            "is_fine": is_fine_grid, "is_final": is_final, "is_boost": (not is_final),
         })
         b_prior = b_rd
 
@@ -4114,7 +5130,7 @@ def emit_for_k(k: int, b_target_override: Optional[float], workers: int) -> None
         prime_certs[label] = pcd
         print(f"  [PrimeCert {label}] {len(pcd['primes'])}p [{pcd['primes'][0]}..{pcd['primes'][-1]}]", flush=True)
 
-    written = emit_k_n2_sharded(k, cfg, b_target, nq_floor, nq_cert, rounds_data, prime_certs)
+    written = emit_k_n2_sharded(k, cfg, b_target, nq_floor, nq_cert, rounds_data, prime_certs, decide_tactic=decide_tactic)
     print(f"[N2 k={k}] DONE: wrote {len(written)} files in {time.time() - t0:.1f}s", flush=True)
 
 
@@ -4122,10 +5138,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--k", type=int, nargs="+", default=[18], help="k values to emit (18, 19, 20, 21)")
     ap.add_argument("--b-target", type=float, default=None, help="optional override B_target (single k)")
-    ap.add_argument("--workers", type=int, default=4, help="parallel Python workers (capped at 4)")
+    ap.add_argument("--workers", type=int, default=4, help="parallel Python workers (capped at 8)")
+    ap.add_argument("--decide-tactic", type=str, default="native_decide", choices=["native_decide", "decide +kernel"], help="decision tactic for generated certs")
     args = ap.parse_args()
     for k in args.k:
-        emit_for_k(k, args.b_target if len(args.k) == 1 else None, args.workers)
+        emit_for_k(k, args.b_target if len(args.k) == 1 else None, args.workers, decide_tactic=args.decide_tactic)
     return 0
 
 

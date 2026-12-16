@@ -1,0 +1,31 @@
+
+import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard00_Head
+
+
+namespace LonelyRunner.StagedCellsN2Delta20
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel
+open LonelyRunner.QuarticStage0Boost
+
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+def cell_r0_s00_2_l0_i0_c42 : QuarticCellChainBoostCert := ⟨.vor2D, 14, 18, 374813367582081024, 1, 9, ⟨(111084 / 161), ⟨14, 4, 374813367582081024, (338269064242828124160 : ℚ) / 143, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (111084 : ℚ) / 161, ⟨1379, 18, (149 : ℚ) / 161⟩⟩⟩, [], []⟩
+theorem cell_r0_s00_2_l0_i0_c42_ok : checkQuarticCellChainBoost 19 (3 / 4) (22 / 25) none (8149 / 10) 815 pddCtx_n2_19 hw_r0_s00_2_l0_i0 rpp_r0_s00_2_l0_i0 cell_r0_s00_2_l0_i0_c42 = true := by native_decide
+def cell_r0_s00_2_l0_i0_c43 : QuarticCellChainBoostCert := ⟨.vor2D, 14, 17, 168377826559400929, 2, 9, ⟨(107813 / 158), ⟨14, 4, 168377826559400929, (303921976939718676845 : ℚ) / 286, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (107813 : ℚ) / 158, ⟨1364, 18, (57 : ℚ) / 79⟩⟩⟩, [], []⟩
+theorem cell_r0_s00_2_l0_i0_c43_ok : checkQuarticCellChainBoost 19 (3 / 4) (22 / 25) none (8149 / 10) 815 pddCtx_n2_19 hw_r0_s00_2_l0_i0 rpp_r0_s00_2_l0_i0 cell_r0_s00_2_l0_i0_c43 = true := by native_decide
+def cell_r0_s00_2_l0_i0_c44 : QuarticCellChainBoostCert := ⟨.vor2D, 14, 16, 72057594037927936, 3, 9, ⟨(56641 / 84), ⟨14, 4, 72057594037927936, (65031978619229962240 : ℚ) / 143, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (56641 : ℚ) / 84, ⟨1348, 18, (25 : ℚ) / 42⟩⟩⟩, [], []⟩
+theorem cell_r0_s00_2_l0_i0_c44_ok : checkQuarticCellChainBoost 19 (3 / 4) (22 / 25) none (8149 / 10) 815 pddCtx_n2_19 hw_r0_s00_2_l0_i0 rpp_r0_s00_2_l0_i0 cell_r0_s00_2_l0_i0_c44 = true := by native_decide
+def cell_r0_s00_2_l0_i0_c45 : QuarticCellChainBoostCert := ⟨.vor2D, 14, 15, 29192926025390625, 4, 9, ⟨(295577 / 444), ⟨14, 4, 29192926025390625, (52693231475830078125 : ℚ) / 286, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (295577 : ℚ) / 444, ⟨1331, 18, (95 : ℚ) / 222⟩⟩⟩, [], []⟩
+theorem cell_r0_s00_2_l0_i0_c45_ok : checkQuarticCellChainBoost 19 (3 / 4) (22 / 25) none (8149 / 10) 815 pddCtx_n2_19 hw_r0_s00_2_l0_i0 rpp_r0_s00_2_l0_i0 cell_r0_s00_2_l0_i0_c45 = true := by native_decide
+def ov_r0_s00_2_l0_i0 : QuarticCellChainBoostCert := ⟨.vor2D, 14, 15, 799006685782884121, 4, 9, ⟨(313022 / 449), ⟨14, 4, 799006685782884121, (1442207067838105838405 : ℚ) / 286, [(1 : ℚ) / 48735, (1 : ℚ) / 10935, (1 : ℚ) / 4335, (1 : ℚ) / 2160], [2051, 9144, 23068, 46296], [2051, 14547743, 202562773532, 4705128103601296], (313022 : ℚ) / 449, ⟨1394, 18, (138 : ℚ) / 449⟩⟩⟩, [], []⟩
+theorem ov_r0_s00_2_l0_i0_ok : checkQuarticCellChainBoost 19 (3 / 4) (22 / 25) none (8149 / 10) 815 pddCtx_n2_19 hw_r0_s00_2_l0_i0 rpp_r0_s00_2_l0_i0 ov_r0_s00_2_l0_i0 = true := by native_decide
+
+end LonelyRunner.StagedCellsN2Delta20
