@@ -1122,6 +1122,413 @@ where
     }
 }
 
+/// Fast in-process CDCL + CEGAR SAT lifter for a prime step `c | q_old` (`c ∈ {3, 5, 7}`),
+/// such as the `×5` step on `M = 625` (`q_old = 18*625 = 11250`) or repeated-prime steps
+/// (`3 | 6*p`, `3 | 729`, `7 | 343`).
+///
+/// Uses:
+/// 1. Exact Hensel stabilizer symmetry breaking (`s_m = 1 + m * q_old ∈ (ℤ/(c*q_old)ℤ)^×`,
+///    `s_m ≡ 1 mod q_old`), fixing `a[i0] = 0` at the first coordinate `i0` with `c ∤ vp[i0]`
+///    (or `a[0] = 0` when `fix0` is active).
+/// 2. Zero-division additive-stepping sweep over `t ∈ 1..=q_new/2` (`c ∤ t`), bucketing clauses
+///    by literal width in O(q_new).
+/// 3. Lazy CEGAR loop seeding all unit/binary clauses plus the tightest `512` clauses and adding
+///    up to `64` narrowest violated clauses per model, with a full completeness fallback after
+///    `16` CEGAR rounds so UNSAT and surviving-model enumeration are 100% exact.
+#[allow(clippy::too_many_arguments)]
+pub fn sat_prime_lift_divisible<F>(
+    n: usize,
+    lvl: &LevelTables,
+    c: u32,
+    q_old: u32,
+    v_parent: &[u32],
+    fix0: bool,
+    use_ext: bool,
+    use_wshift: bool,
+    conflict_budget: u64,
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+    mut on_candidate: F,
+) -> (SatLiftOutcome, u64, u64)
+where
+    F: FnMut(&[u32; MAX_N], &mut u64) -> Result<bool, ()>,
+{
+    debug_assert_eq!(v_parent.len(), n);
+    debug_assert!((3..=7).contains(&c) && crate::math::is_prime(c) && q_old.is_multiple_of(c));
+
+    let q_new = q_old * c;
+    debug_assert_eq!(lvl.q, q_new);
+    let cu = c as usize;
+    let k = (n + 1) as u32;
+
+    let mut vp = [0u32; MAX_N];
+    let mut non_div = 0usize;
+    let mut first_non_div: Option<usize> = None;
+    for i in 0..n {
+        let v = v_parent[i] % q_old;
+        vp[i] = v;
+        if v % c != 0 {
+            non_div += 1;
+            if first_non_div.is_none() {
+                first_non_div = Some(i);
+            }
+        }
+    }
+
+    // Since c | q_old, u_i % c == vp[i] % c is invariant across all lifts.
+    let eff_max_e: usize = if use_ext {
+        few_except_max_e(n as u32, c).max(1) as usize
+    } else {
+        1
+    };
+    if non_div <= eff_max_e {
+        return (SatLiftOutcome::Continue, 0, 0);
+    }
+
+    // Exact anchor coordinate with a[fixed_coord] = 0:
+    // - If `fix0`: coordinate 0 is fixed (`u[0] = vp[0]`).
+    // - Else: Hensel unit `s_m = 1 + m*q_old` fixes `a[i0] = 0` at `i0 = first_non_div`.
+    let fixed_coord: usize = if fix0 { 0 } else { first_non_div.unwrap() };
+
+    let mut s_inv = [0u32; 8];
+    for s in 1..c {
+        s_inv[s as usize] = mod_inv_small(s, c);
+    }
+
+    let half_q_new = q_new / 2;
+    let thresh = (q_new - 1) / k;
+    let fast_thresh = thresh < q_old;
+    let hi_thresh = if fast_thresh { q_old - thresh } else { 0 };
+
+    let x_var = |i: usize, a: usize| -> usize { i * cu + a };
+    let nvars = n * cu;
+
+    // Flat clause pool + counting-sort width buckets (width <= 2*n <= 64)
+    const MAX_W_BUCKET: usize = 64;
+    let mut lit_pool: Vec<Lit> = Vec::with_capacity((half_q_new as usize).min(32_768) * 4);
+    let mut cl_off: Vec<u32> = Vec::with_capacity((half_q_new as usize).min(32_768));
+    let mut cl_len: Vec<u16> = Vec::with_capacity((half_q_new as usize).min(32_768));
+    let mut buckets: Vec<Vec<u32>> = (0..=MAX_W_BUCKET).map(|_| Vec::new()).collect();
+
+    let mut rem = [0u32; MAX_N];
+    let mut b0 = [0u32; MAX_N];
+    let mut t_mod_c = 0u32;
+    let mut lits_buf: Vec<Lit> = Vec::with_capacity(n * 2);
+
+    for t in 1..=half_q_new {
+        if (t & 0x7FF) == 0 {
+            if stop.load(Ordering::Relaxed) {
+                return (SatLiftOutcome::Stopped, 0, 0);
+            }
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    stop.store(true, Ordering::Relaxed);
+                    return (SatLiftOutcome::Stopped, 0, 0);
+                }
+            }
+        }
+        for i in 0..n {
+            let mut r = rem[i] + vp[i];
+            if r >= q_old {
+                r -= q_old;
+                let mut b = b0[i] + 1;
+                if b == c {
+                    b = 0;
+                }
+                b0[i] = b;
+            }
+            rem[i] = r;
+        }
+        t_mod_c += 1;
+        if t_mod_c == c {
+            t_mod_c = 0;
+            continue;
+        }
+
+        if fast_thresh {
+            // Check fixed_coord first (a = 0 => b = b0[fixed_coord]): if it covers t, skip t!
+            let rf = rem[fixed_coord];
+            let bf = b0[fixed_coord];
+            if (bf == 0 && rf <= thresh) || (bf == c - 1 && rf >= hi_thresh) {
+                continue;
+            }
+            let t_inv = s_inv[t_mod_c as usize];
+            lits_buf.clear();
+            for i in 0..n {
+                if i == fixed_coord {
+                    continue;
+                }
+                let ri = rem[i];
+                if ri > thresh && ri < hi_thresh {
+                    continue;
+                }
+                let bi = b0[i];
+                if ri <= thresh {
+                    let a = ((c - bi) * t_inv) % c;
+                    lits_buf.push(mk_lit(x_var(i, a as usize), false));
+                }
+                if ri >= hi_thresh {
+                    let a = ((2 * c - 1 - bi) * t_inv) % c;
+                    lits_buf.push(mk_lit(x_var(i, a as usize), false));
+                }
+            }
+        } else {
+            // General exact fallback when thresh >= q_old (tiny k < c)
+            let rf = b0[fixed_coord] * q_old + rem[fixed_coord];
+            let df = rf.min(q_new - rf);
+            if df <= thresh {
+                continue;
+            }
+            let mut taut = false;
+            lits_buf.clear();
+            for i in 0..n {
+                if i == fixed_coord {
+                    continue;
+                }
+                let bi = b0[i];
+                let ri = rem[i];
+                let mut hit_cnt = 0u32;
+                let before = lits_buf.len();
+                for a in 0..c {
+                    let b = (bi + t_mod_c * a) % c;
+                    let r = b * q_old + ri;
+                    if r.min(q_new - r) <= thresh {
+                        lits_buf.push(mk_lit(x_var(i, a as usize), false));
+                        hit_cnt += 1;
+                    }
+                }
+                if hit_cnt == c {
+                    taut = true;
+                    break;
+                }
+                let _ = before;
+            }
+            if taut {
+                continue;
+            }
+        }
+
+        if lits_buf.is_empty() {
+            // Unconditional witness at time t for all lifts!
+            return (SatLiftOutcome::Continue, 0, 0);
+        }
+        let cl_id = cl_off.len() as u32;
+        let off = lit_pool.len() as u32;
+        let len = lits_buf.len() as u16;
+        lit_pool.extend_from_slice(&lits_buf);
+        cl_off.push(off);
+        cl_len.push(len);
+        buckets[(len as usize).min(MAX_W_BUCKET)].push(cl_id);
+    }
+
+    let n_clauses = cl_off.len();
+    let mut solver = CdclSolver::new(nvars);
+
+    // 1. Exactly-one x[i][a] for each runner i (and fix x[fixed_coord][0] = true)
+    for i in 0..n {
+        if i == fixed_coord {
+            solver.add_clause(vec![mk_lit(x_var(i, 0), false)]);
+            for a in 1..cu {
+                solver.add_clause(vec![mk_lit(x_var(i, a), true)]);
+            }
+        } else {
+            let mut alo = Vec::with_capacity(cu);
+            for a in 0..cu {
+                alo.push(mk_lit(x_var(i, a), false));
+            }
+            solver.add_clause(alo);
+            for a in 0..cu {
+                for b in (a + 1)..cu {
+                    solver.add_clause(vec![mk_lit(x_var(i, a), true), mk_lit(x_var(i, b), true)]);
+                }
+            }
+        }
+    }
+
+    let mut added = vec![false; n_clauses];
+    let mut seen_clauses: HashSet<Vec<Lit>> = HashSet::with_capacity(1024);
+
+    #[inline]
+    fn add_cl(
+        cid: u32,
+        added: &mut [bool],
+        cl_off: &[u32],
+        cl_len: &[u16],
+        lit_pool: &[Lit],
+        seen_clauses: &mut HashSet<Vec<Lit>>,
+        solver: &mut CdclSolver,
+    ) -> bool {
+        let idx = cid as usize;
+        if added[idx] {
+            return !solver.unsat;
+        }
+        added[idx] = true;
+        let off = cl_off[idx] as usize;
+        let len = cl_len[idx] as usize;
+        let cl_vec = lit_pool[off..off + len].to_vec();
+        if seen_clauses.insert(cl_vec.clone()) {
+            solver.add_clause(cl_vec);
+        }
+        !solver.unsat
+    }
+
+    // 2. Seed all unit/binary clauses plus up to 512 narrowest clauses
+    let mut seeded = 0usize;
+    for w in 1..=MAX_W_BUCKET {
+        for &cid in &buckets[w] {
+            if w > 2 && seeded >= 512 {
+                break;
+            }
+            if !add_cl(cid, &mut added, &cl_off, &cl_len, &lit_pool, &mut seen_clauses, &mut solver) {
+                return (SatLiftOutcome::Continue, 0, solver.conflicts);
+            }
+            if w > 2 {
+                seeded += 1;
+            }
+        }
+        if w > 2 && seeded >= 512 {
+            break;
+        }
+    }
+
+    // Flat ordered list of clause IDs by width (for fast narrowest-first CEGAR violation scan)
+    let mut width_order: Vec<u32> = Vec::with_capacity(n_clauses);
+    for w in 1..=MAX_W_BUCKET {
+        width_order.extend_from_slice(&buckets[w]);
+    }
+
+    let mut all_added = seeded + buckets[1].len() + buckets[2].len() >= n_clauses;
+    let mut cegar_rounds = 0usize;
+    const MAX_CEGAR_ROUNDS: usize = 16;
+    const CEGAR_BATCH: usize = 64;
+
+    let mut models_checked = 0u64;
+    let mut remaining_budget = conflict_budget;
+    let mut u = [0u32; MAX_N];
+    let mut sat_var = [false; MAX_N * 8];
+    let mut block_buf: Vec<Lit> = Vec::with_capacity(n);
+
+    loop {
+        if solver.unsat {
+            return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+        }
+        if stop.load(Ordering::Relaxed) {
+            return (SatLiftOutcome::Stopped, models_checked, solver.conflicts);
+        }
+        if (models_checked & 0xF) == 0 {
+            if let Some(dl) = deadline {
+                if Instant::now() >= dl {
+                    stop.store(true, Ordering::Relaxed);
+                    return (SatLiftOutcome::Stopped, models_checked, solver.conflicts);
+                }
+            }
+        }
+        if remaining_budget == 0 {
+            return (SatLiftOutcome::BudgetExceeded, models_checked, solver.conflicts);
+        }
+        let before = solver.conflicts;
+        let res = solver.solve(remaining_budget, stop, deadline);
+        let used = solver.conflicts - before;
+
+        match res {
+            CdclResult::Unsat => return (SatLiftOutcome::Continue, models_checked, solver.conflicts),
+            CdclResult::Budget => return (SatLiftOutcome::BudgetExceeded, models_checked, solver.conflicts),
+            CdclResult::Stopped => return (SatLiftOutcome::Stopped, models_checked, solver.conflicts),
+            CdclResult::Sat => {
+                remaining_budget = remaining_budget.saturating_sub(used.max(1));
+                for v in &mut sat_var[..nvars] {
+                    *v = false;
+                }
+                block_buf.clear();
+                for i in 0..n {
+                    let mut ai = 0usize;
+                    for a in 0..cu {
+                        let vid = x_var(i, a);
+                        if solver.model_val(vid) {
+                            ai = a;
+                            sat_var[vid] = true;
+                            if i != fixed_coord {
+                                block_buf.push(mk_lit(vid, true));
+                            }
+                            break;
+                        }
+                    }
+                    u[i] = vp[i] + (ai as u32) * q_old;
+                }
+
+                if !all_added {
+                    // Scan unadded clauses in narrowest-first order and collect up to CEGAR_BATCH violations
+                    let mut violated: Vec<u32> = Vec::with_capacity(CEGAR_BATCH);
+                    for &cid in &width_order {
+                        let idx = cid as usize;
+                        if added[idx] {
+                            continue;
+                        }
+                        let off = cl_off[idx] as usize;
+                        let len = cl_len[idx] as usize;
+                        let mut covered = false;
+                        for &lit in &lit_pool[off..off + len] {
+                            if sat_var[lit_var(lit)] {
+                                covered = true;
+                                break;
+                            }
+                        }
+                        if !covered {
+                            violated.push(cid);
+                            if violated.len() >= CEGAR_BATCH {
+                                break;
+                            }
+                        }
+                    }
+                    if !violated.is_empty() {
+                        for cid in violated {
+                            if !add_cl(cid, &mut added, &cl_off, &cl_len, &lit_pool, &mut seen_clauses, &mut solver) {
+                                return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+                            }
+                        }
+                        cegar_rounds += 1;
+                        if cegar_rounds >= MAX_CEGAR_ROUNDS {
+                            // Completeness fallback: add every remaining clause
+                            for &cid in &width_order {
+                                if !add_cl(cid, &mut added, &cl_off, &cl_len, &lit_pool, &mut seen_clauses, &mut solver) {
+                                    return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+                                }
+                            }
+                            all_added = true;
+                        }
+                        continue;
+                    }
+                }
+
+                // Every time in 1..=q_new/2 is covered! Verify against exact level tables.
+                models_checked += 1;
+                let mut g4 = [u64::MAX; 4];
+                for i in 0..n {
+                    let g = unsafe { *lvl.good4.get_unchecked(u[i] as usize) };
+                    g4[0] &= g[0];
+                    g4[1] &= g[1];
+                    g4[2] &= g[2];
+                    g4[3] &= g[3];
+                }
+                let killed = (g4[0] | g4[1] | g4[2] | g4[3]) != 0
+                    || lvl.check_div_obstruction(&u[..n], use_ext, use_wshift).is_some()
+                    || (lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u[..n], 4).is_some());
+                if !killed {
+                    match on_candidate(&u, &mut models_checked) {
+                        Ok(true) => {}
+                        Ok(false) => return (SatLiftOutcome::FoundStop, models_checked, solver.conflicts),
+                        Err(()) => return (SatLiftOutcome::Stopped, models_checked, solver.conflicts),
+                    }
+                }
+                if block_buf.is_empty() {
+                    return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+                }
+                solver.add_clause(block_buf.clone());
+            }
+        }
+    }
+}
+
 fn mod_inv_u32(a: u32, m: u32) -> u32 {
     let (mut t, mut new_t) = (0i64, 1i64);
     let (mut r, mut new_r) = (m as i64, (a % m) as i64);

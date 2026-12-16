@@ -1955,6 +1955,7 @@ fn lift_step_search_inner(
         stop: &AtomicBool,
         max_surv: usize,
         deadline: Option<Instant>,
+        local_budget: Option<(u64, u64)>,
         joint_budget: Option<(u64, u64)>,
     ) -> LiftStepOutcome {
         let n = ctx.ct.n;
@@ -1976,7 +1977,7 @@ fn lift_step_search_inner(
             let sf = &suf[coord];
             if ((m0 & sf[0]) | (m1 & sf[1]) | (m2 & sf[2]) | (m3 & sf[3])) != 0 {
                 stats.lift_prunes += 1;
-                if let Some((_, pr_lim)) = joint_budget {
+                if let Some((_, pr_lim)) = local_budget {
                     if stats.lift_prunes >= pr_lim {
                         return LiftStepOutcome::BudgetExceeded;
                     }
@@ -1997,7 +1998,7 @@ fn lift_step_search_inner(
             }
         }
         if coord + 1 == n {
-            if let Some((chk_lim, _)) = joint_budget {
+            if let Some((chk_lim, _)) = local_budget {
                 if stats.lift_checks >= chk_lim {
                     return LiftStepOutcome::BudgetExceeded;
                 }
@@ -2134,6 +2135,7 @@ fn lift_step_search_inner(
                 stop,
                 max_surv,
                 deadline,
+                local_budget,
                 joint_budget,
             );
             if sub != LiftStepOutcome::Continue {
@@ -2158,69 +2160,151 @@ fn lift_step_search_inner(
         0
     };
     let suf = lift_suffix_masks(n, c, q_old, v_parent, lvl);
-    if fix0 {
-        let ui = v_parent[0];
-        u_buf[0] = ui;
-        let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
-        if n == 1 {
-            // Degenerate n=1 (not used in practice, n >= 2)
-            return LiftStepOutcome::Continue;
-        }
-        let init_nd = if c_div_check != 0 {
-            usize::from(ui % c_div_check != 0)
+
+    let run_coord = |stats: &mut LocalStats,
+                     u_buf: &mut [u32; MAX_N],
+                     loc_b: Option<(u64, u64)>|
+     -> LiftStepOutcome {
+        if fix0 {
+            let ui = v_parent[0];
+            u_buf[0] = ui;
+            let g = unsafe { *lvl.good4.get_unchecked(ui as usize) };
+            if n == 1 {
+                return LiftStepOutcome::Continue;
+            }
+            let init_nd = if c_div_check != 0 {
+                usize::from(ui % c_div_check != 0)
+            } else {
+                0
+            };
+            coord_rec(
+                ctx,
+                step_idx,
+                lvl,
+                c,
+                q_old,
+                is_last_step,
+                1,
+                init_nd,
+                c_div_check,
+                eff_max_e,
+                v_parent,
+                u_buf,
+                g[0],
+                g[1],
+                g[2],
+                g[3],
+                &suf,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+                loc_b,
+                joint_budget,
+            )
         } else {
-            0
-        };
-        coord_rec(
-            ctx,
-            step_idx,
-            lvl,
-            c,
-            q_old,
-            is_last_step,
-            1,
-            init_nd,
-            c_div_check,
-            eff_max_e,
-            v_parent,
-            u_buf,
-            g[0],
-            g[1],
-            g[2],
-            g[3],
-            &suf,
-            stats,
-            stop,
-            max_surv,
-            deadline,
-            joint_budget,
-        )
-    } else {
-        coord_rec(
-            ctx,
-            step_idx,
-            lvl,
-            c,
-            q_old,
-            is_last_step,
-            0,
-            0,
-            c_div_check,
-            eff_max_e,
-            v_parent,
-            u_buf,
-            u64::MAX,
-            u64::MAX,
-            u64::MAX,
-            u64::MAX,
-            &suf,
-            stats,
-            stop,
-            max_surv,
-            deadline,
-            joint_budget,
-        )
+            coord_rec(
+                ctx,
+                step_idx,
+                lvl,
+                c,
+                q_old,
+                is_last_step,
+                0,
+                0,
+                c_div_check,
+                eff_max_e,
+                v_parent,
+                u_buf,
+                u64::MAX,
+                u64::MAX,
+                u64::MAX,
+                u64::MAX,
+                &suf,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+                loc_b,
+                joint_budget,
+            )
+        }
+    };
+
+    // Divisible prime-step CEGAR SAT escalation (`c | q_old`, `c ∈ {3, 5, 7}`):
+    // handles prime-power lifts like `×5` on `M = 625` (`5 | 11250`), `×3` on `729`/`243`,
+    // `×7` on `343`, and repeated-prime chain steps (`3 | 6*p`).
+    if ctx.sat_lift > 0
+        && (3..=7).contains(&c)
+        && crate::math::is_prime(c)
+        && q_old.is_multiple_of(c)
+        && joint_budget.is_none()
+    {
+        use crate::sat_lift::SatLiftOutcome;
+        let saved_surv = stats.survivors.len();
+        if ctx.sat_lift >= 2 {
+            match run_sat_divisible_lift(
+                ctx,
+                step_idx,
+                is_last_step,
+                lvl,
+                c,
+                q_old,
+                &v_parent[..n],
+                fix0,
+                stats,
+                stop,
+                max_surv,
+                deadline,
+                1_000_000,
+            )
+            .0
+            {
+                SatLiftOutcome::Continue => return LiftStepOutcome::Continue,
+                SatLiftOutcome::FoundStop | SatLiftOutcome::Stopped => return LiftStepOutcome::Stop,
+                SatLiftOutcome::BudgetExceeded => {
+                    stats.survivors.truncate(saved_surv);
+                }
+            }
+        } else {
+            let probe_b = Some((
+                stats.lift_checks.saturating_add(4_096),
+                stats.lift_prunes.saturating_add(16_384),
+            ));
+            match run_coord(stats, u_buf, probe_b) {
+                LiftStepOutcome::Continue => return LiftStepOutcome::Continue,
+                LiftStepOutcome::Stop => return LiftStepOutcome::Stop,
+                LiftStepOutcome::BudgetExceeded => {
+                    stats.survivors.truncate(saved_surv);
+                    match run_sat_divisible_lift(
+                        ctx,
+                        step_idx,
+                        is_last_step,
+                        lvl,
+                        c,
+                        q_old,
+                        &v_parent[..n],
+                        fix0,
+                        stats,
+                        stop,
+                        max_surv,
+                        deadline,
+                        1_000_000,
+                    )
+                    .0
+                    {
+                        SatLiftOutcome::Continue => return LiftStepOutcome::Continue,
+                        SatLiftOutcome::FoundStop | SatLiftOutcome::Stopped => return LiftStepOutcome::Stop,
+                        SatLiftOutcome::BudgetExceeded => {
+                            stats.survivors.truncate(saved_surv);
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    run_coord(stats, u_buf, joint_budget)
 }
 
 /// Check a completed level-1 cover tuple `acc[..n]` through the entire lift chain.
@@ -12959,6 +13043,77 @@ fn run_sat_final_lift(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn run_sat_divisible_lift(
+    ctx: &ChainContext,
+    step_idx: usize,
+    is_last_step: bool,
+    lvl: &LevelTables,
+    c: u32,
+    q_old: u32,
+    v_parent: &[u32],
+    fix0: bool,
+    stats: &mut LocalStats,
+    stop: &AtomicBool,
+    max_surv: usize,
+    deadline: Option<Instant>,
+    conflict_budget: u64,
+) -> (crate::sat_lift::SatLiftOutcome, u64) {
+    let n = ctx.ct.n;
+    let (outcome, checked, conflicts) = crate::sat_lift::sat_prime_lift_divisible(
+        n,
+        lvl,
+        c,
+        q_old,
+        v_parent,
+        fix0,
+        ctx.use_ext,
+        ctx.use_wshift,
+        conflict_budget,
+        stop,
+        deadline,
+        |u, _models| {
+            if tight_orbit_closed_at_q(ctx, &u[..n], lvl.q) {
+                return Ok(true);
+            }
+            if is_last_step {
+                if ctx.u19_lift5
+                    && n == 19
+                    && is_tight_variant_u19_mod_q(&u[..19], lvl.q as u64)
+                    && check_u19_lift5_closes(ctx, &u[..19], stats, stop, deadline)
+                {
+                    return Ok(true);
+                }
+                stats.survivors.push(u[..n].to_vec());
+                if max_surv == 1 || stats.survivors.len() >= max_surv {
+                    stop.store(true, Ordering::Relaxed);
+                    return Ok(false);
+                }
+                Ok(true)
+            } else {
+                let mut child_buf = [0u32; MAX_N];
+                match lift_step_search_inner(
+                    ctx,
+                    step_idx + 1,
+                    u,
+                    &mut child_buf,
+                    stats,
+                    stop,
+                    max_surv,
+                    deadline,
+                    None,
+                ) {
+                    LiftStepOutcome::Continue => Ok(true),
+                    LiftStepOutcome::Stop => Ok(false),
+                    LiftStepOutcome::BudgetExceeded => Err(()),
+                }
+            }
+        },
+    );
+    stats.lift_checks += checked;
+    (outcome, conflicts)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_sat_joint_lift(
     ctx: &ChainContext,
     q_start: u32,
@@ -16213,5 +16368,119 @@ mod tests {
                 assert!(g5.gpu_items > 0, "expected GPU dispatch on k=12 p={p}");
             }
         }
+    }
+
+    #[test]
+    fn test_sat_prime_lift_divisible_parity() {
+        // 1. Direct parity between sat_prime_lift_divisible (sat_lift=2) and pure coord_rec (sat_lift=0)
+        //    on divisible prime-power steps (including c|q_old for c=3,5,7 and tiny k where thresh >= q_old).
+        for &(n, p, ref steps, max_s, ord_lvl) in &[
+            (5usize, 27u32, vec![3u32], 50_000usize, 0u32),     // 3 | 27 (surv orbit parity)
+            (5, 25, vec![5], 50_000, 0),                        // 5 | 25 (surv orbit parity)
+            (5, 49, vec![7], 50_000, 0),                        // 7 | 49 (k=6 < c=7 => thresh >= q_old fallback!)
+            (6, 25, vec![2, 5], 50_000, 0),                     // 5 | 50 (surv orbit parity)
+            (7, 27, vec![2, 3], 50_000, 0),                     // 3 | 54 (surv orbit parity)
+            (11, 125, vec![2, 2, 3, 5], 1, 4),                  // k=12, 5^3=125, 5 | 1500 (EMPTY)
+            (11, 243, vec![2, 2, 3], 1, 4),                     // k=12, 3^5=243, 3 | 972 (EMPTY)
+        ] {
+            let cfg = SolveConfig {
+                n,
+                p,
+                steps: steps.clone(),
+                use_ext: true,
+                threads: 4,
+                max_survivors: max_s,
+                timeout: None,
+                split_depth: 2,
+            };
+            let q_fin: u32 = p * steps.iter().copied().product::<u32>();
+            let mut opts0 = SolverOpts::default();
+            opts0.gpu_mode = Some(0);
+            opts0.orderly_lvl = Some(ord_lvl);
+            opts0.orderly_leaf = Some(ord_lvl > 0);
+            opts0.inb_prod = Some(ord_lvl > 0);
+            opts0.wgain_mode = Some(if ord_lvl > 0 { 4 } else { 0 });
+            opts0.sat_lift = Some(0);
+            opts0.sat_joint = Some(0);
+            opts0.wshift = Some(true);
+
+            let mut opts2 = opts0.clone();
+            opts2.sat_lift = Some(2);
+
+            let r0 = solve_prime_with_full_opts(&cfg, opts0);
+            let r2 = solve_prime_with_full_opts(&cfg, opts2);
+            eprintln!(
+                "div-sat parity n={n} p={p} steps={steps:?}: empty={} l1={} r0_ms={:.1} r2_ms={:.1} surv0={} surv2={}",
+                r2.empty,
+                r2.level1_covers,
+                r0.elapsed.as_secs_f64() * 1e3,
+                r2.elapsed.as_secs_f64() * 1e3,
+                r0.survivors.len(),
+                r2.survivors.len()
+            );
+            assert_eq!(r0.empty, r2.empty, "EMPTY mismatch for n={n} p={p} steps={steps:?}");
+            assert_eq!(r0.level1_covers, r2.level1_covers, "l1_covers mismatch n={n} p={p}");
+            assert_eq!(r0.l1_hash, r2.l1_hash, "l1_hash mismatch n={n} p={p}");
+            if r0.survivors.len() < cfg.max_survivors && r2.survivors.len() < cfg.max_survivors {
+                let exact_orbit_key = |v: &[u32], q: u32| -> Vec<u32> {
+                    let q64 = q as u64;
+                    let mut best: Option<Vec<u32>> = None;
+                    for s in 1..q {
+                        if crate::math::gcd(s, q) != 1 {
+                            continue;
+                        }
+                        let s64 = s as u64;
+                        let mut cand: Vec<u32> = v
+                            .iter()
+                            .map(|&x| {
+                                let y = ((x as u64) * s64 % q64) as u32;
+                                y.min(q - y)
+                            })
+                            .collect();
+                        cand.sort_unstable();
+                        if best.as_ref().is_none_or(|b| cand < *b) {
+                            best = Some(cand);
+                        }
+                    }
+                    best.unwrap()
+                };
+                let orbs0: std::collections::BTreeSet<Vec<u32>> = r0.survivors.iter().map(|s| exact_orbit_key(s, q_fin)).collect();
+                let orbs2: std::collections::BTreeSet<Vec<u32>> = r2.survivors.iter().map(|s| exact_orbit_key(s, q_fin)).collect();
+                assert_eq!(orbs0, orbs2, "survivor orbit mismatch for n={n} p={p} steps={steps:?}");
+            }
+        }
+
+        // 2. Direct test on the actual k=18, p=625 shard-93 factor-18 survivor (mod 11250 -> 56250):
+        //    must close UNSAT (Continue) in milliseconds via sat_prime_lift_divisible!
+        let v_parent: [u32; 17] = [
+            5626, 4500, 10126, 2587, 10913, 5287, 3376, 6413, 1913, 7537, 7087, 8213, 787, 3374,
+            1463, 10124, 6251,
+        ];
+        let lvl = LevelTables::new(17, 90, 625);
+        let stop = AtomicBool::new(false);
+        let t0 = Instant::now();
+        let (outcome, checked, conflicts) = crate::sat_lift::sat_prime_lift_divisible(
+            17,
+            &lvl,
+            5,
+            11250,
+            &v_parent,
+            false,
+            true,
+            true,
+            1_000_000,
+            &stop,
+            None,
+            |_u, _| Ok(false),
+        );
+        eprintln!(
+            "k18 p=625 shard-93 single f18 survivor: outcome={outcome:?} checked={checked} conflicts={conflicts} wall={:.2}ms",
+            t0.elapsed().as_secs_f64() * 1e3
+        );
+        assert_eq!(
+            outcome,
+            crate::sat_lift::SatLiftOutcome::Continue,
+            "k=18 p=625 shard-93 factor-18 survivor must close UNSAT at Q=56250"
+        );
     }
 }
