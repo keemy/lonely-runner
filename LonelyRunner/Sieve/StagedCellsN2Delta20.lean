@@ -1,420 +1,144 @@
-
 import LonelyRunner.Sieve.StagedCellsN2Delta20_Base
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard00
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard01
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard02
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard03
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard04
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard05
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard06
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard07
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard08
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard09
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard10
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard11
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard12
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard13
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard14
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard15
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard16
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard17
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard18
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard19
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard20
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard21
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard22
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard23
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard24
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard25
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard26
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard27
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard28
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard29
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard30
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard31
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard32
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard33
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard34
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard35
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard36
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard37
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard38
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard39
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard40
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard41
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard42
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard43
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard44
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard45
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard46
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard47
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard48
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard49
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard50
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard51
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard52
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard53
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard54
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard55
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard56
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard57
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard58
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard59
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard60
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard61
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard62
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard63
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard64
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard65
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard66
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard67
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard68
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard69
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard70
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard71
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard72
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard73
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard74
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard75
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard76
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard77
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard78
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard79
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard80
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard81
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard82
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard83
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard84
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard85
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard86
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard87
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard88
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard89
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard90
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard91
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard92
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard93
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard94
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard95
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard96
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard97
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard98
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard99
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard100
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard101
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard102
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard103
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard104
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard105
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard106
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard107
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard108
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard109
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard110
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard111
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard112
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard113
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard114
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard115
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard116
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard117
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard118
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard119
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard120
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard121
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard122
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard123
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard124
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard125
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard126
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard127
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard128
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard129
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard130
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard131
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard132
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard133
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard134
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard135
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard136
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard137
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard138
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard139
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard140
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard141
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard142
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard143
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard144
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard145
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard146
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard147
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard148
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard149
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard150
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard151
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard152
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard153
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard154
-import LonelyRunner.Sieve.StagedCellsN2Delta20_Shard155
-
-
-/-! # 100%-Sound Pure-Kernel Wave N2 Certificate (`k = 20`, `n = 19`, `B_target = 628.00`) -/
+import LonelyRunner.Sieve.QuarticCertCodec
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B00
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B01
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B02
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B03
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B04a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B04b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B05a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B05b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B06a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B06b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B07a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_B07b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08c
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08d
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08e
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08f
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08g
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N08h
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09c
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09d
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09e
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09f
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09g
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N09h
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10a
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10b
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10c
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10d
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10e
+import LonelyRunner.Sieve.StagedCellsN2Delta20_N10f
 
 namespace LonelyRunner.StagedCellsN2Delta20
 
 open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
 open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
-open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2
 open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
 open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
 open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
-open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5
-open LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticCertCodec
 
+set_option linter.all false
+set_option exponentiation.threshold 8192
 set_option maxRecDepth 200000
+set_option maxHeartbeats 0
 set_option Elab.async false
 
-def round_n2_19_0 : BoostedShardedRound := ⟨14, (8149 / 10), 815, [shard_r0_s00, shard_r0_s01, shard_r0_s02, shard_r0_s03, shard_r0_s04, shard_r0_s05]⟩
-theorem round_n2_19_0_cover_ok : checkWCoverQuartic 19 (round_n2_19_0.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_0_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 none round_n2_19_0 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_0_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_0, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r0_s00_ok
-  · exact shard_r0_s01_ok
-  · exact shard_r0_s02_ok
-  · exact shard_r0_s03_ok
-  · exact shard_r0_s04_ok
-  · exact shard_r0_s05_ok
+def bounds_r0 : List (ℚ × ℚ) := bounds_B00
+theorem cover_r0_ok : checkWCoverQuartic 19 bounds_r0 = true := by native_decide
+theorem round_r0_exists : ∃ rd : BoostedShardedRound, rd.B_round = 815 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 none rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r0_ok (chunk_B00_valid)
 
-def round_n2_19_1 : BoostedShardedRound := ⟨14, (7749 / 10), 775, [shard_r1_s06, shard_r1_s07, shard_r1_s08, shard_r1_s09, shard_r1_s10, shard_r1_s11]⟩
-theorem round_n2_19_1_cover_ok : checkWCoverQuartic 19 (round_n2_19_1.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_1_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 815) round_n2_19_1 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_1_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_1, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r1_s06_ok
-  · exact shard_r1_s07_ok
-  · exact shard_r1_s08_ok
-  · exact shard_r1_s09_ok
-  · exact shard_r1_s10_ok
-  · exact shard_r1_s11_ok
+def bounds_r1 : List (ℚ × ℚ) := bounds_B01
+theorem cover_r1_ok : checkWCoverQuartic 19 bounds_r1 = true := by native_decide
+theorem round_r1_exists : ∃ rd : BoostedShardedRound, rd.B_round = 775 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 815) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r1_ok (chunk_B01_valid)
 
-def round_n2_19_2 : BoostedShardedRound := ⟨14, (7449 / 10), 745, [shard_r2_s12, shard_r2_s13, shard_r2_s14, shard_r2_s15, shard_r2_s16, shard_r2_s17]⟩
-theorem round_n2_19_2_cover_ok : checkWCoverQuartic 19 (round_n2_19_2.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_2_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 775) round_n2_19_2 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_2_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_2, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r2_s12_ok
-  · exact shard_r2_s13_ok
-  · exact shard_r2_s14_ok
-  · exact shard_r2_s15_ok
-  · exact shard_r2_s16_ok
-  · exact shard_r2_s17_ok
+def bounds_r2 : List (ℚ × ℚ) := bounds_B02
+theorem cover_r2_ok : checkWCoverQuartic 19 bounds_r2 = true := by native_decide
+theorem round_r2_exists : ∃ rd : BoostedShardedRound, rd.B_round = 745 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 775) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r2_ok (chunk_B02_valid)
 
-def round_n2_19_3 : BoostedShardedRound := ⟨14, (7099 / 10), 710, [shard_r3_s18, shard_r3_s19, shard_r3_s20, shard_r3_s21, shard_r3_s22, shard_r3_s23]⟩
-theorem round_n2_19_3_cover_ok : checkWCoverQuartic 19 (round_n2_19_3.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_3_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 745) round_n2_19_3 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_3_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_3, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r3_s18_ok
-  · exact shard_r3_s19_ok
-  · exact shard_r3_s20_ok
-  · exact shard_r3_s21_ok
-  · exact shard_r3_s22_ok
-  · exact shard_r3_s23_ok
+def bounds_r3 : List (ℚ × ℚ) := bounds_B03
+theorem cover_r3_ok : checkWCoverQuartic 19 bounds_r3 = true := by native_decide
+theorem round_r3_exists : ∃ rd : BoostedShardedRound, rd.B_round = 710 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 745) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r3_ok (chunk_B03_valid)
 
-def round_n2_19_4 : BoostedShardedRound := ⟨14, (6799 / 10), 680, [shard_r4_s24, shard_r4_s25, shard_r4_s26, shard_r4_s27, shard_r4_s28, shard_r4_s29]⟩
-theorem round_n2_19_4_cover_ok : checkWCoverQuartic 19 (round_n2_19_4.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_4_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 710) round_n2_19_4 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_4_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_4, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r4_s24_ok
-  · exact shard_r4_s25_ok
-  · exact shard_r4_s26_ok
-  · exact shard_r4_s27_ok
-  · exact shard_r4_s28_ok
-  · exact shard_r4_s29_ok
+def bounds_r4 : List (ℚ × ℚ) := bounds_B04a ++ bounds_B04b
+theorem cover_r4_ok : checkWCoverQuartic 19 bounds_r4 = true := by native_decide
+theorem round_r4_exists : ∃ rd : BoostedShardedRound, rd.B_round = 680 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 710) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r4_ok (exists_boostedShards_append (chunk_B04a_valid) chunk_B04b_valid)
 
-def round_n2_19_5 : BoostedShardedRound := ⟨14, (6709 / 10), 671, [shard_r5_s30, shard_r5_s31, shard_r5_s32, shard_r5_s33, shard_r5_s34, shard_r5_s35, shard_r5_s36, shard_r5_s37, shard_r5_s38, shard_r5_s39, shard_r5_s40, shard_r5_s41, shard_r5_s42, shard_r5_s43]⟩
-theorem round_n2_19_5_cover_ok : checkWCoverQuartic 19 (round_n2_19_5.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_5_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 680) round_n2_19_5 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_5_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_5, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r5_s30_ok
-  · exact shard_r5_s31_ok
-  · exact shard_r5_s32_ok
-  · exact shard_r5_s33_ok
-  · exact shard_r5_s34_ok
-  · exact shard_r5_s35_ok
-  · exact shard_r5_s36_ok
-  · exact shard_r5_s37_ok
-  · exact shard_r5_s38_ok
-  · exact shard_r5_s39_ok
-  · exact shard_r5_s40_ok
-  · exact shard_r5_s41_ok
-  · exact shard_r5_s42_ok
-  · exact shard_r5_s43_ok
+def bounds_r5 : List (ℚ × ℚ) := bounds_B05a ++ bounds_B05b
+theorem cover_r5_ok : checkWCoverQuartic 19 bounds_r5 = true := by native_decide
+theorem round_r5_exists : ∃ rd : BoostedShardedRound, rd.B_round = 671 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 680) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r5_ok (exists_boostedShards_append (chunk_B05a_valid) chunk_B05b_valid)
 
-def round_n2_19_6 : BoostedShardedRound := ⟨14, (6679 / 10), 668, [shard_r6_s44, shard_r6_s45, shard_r6_s46, shard_r6_s47, shard_r6_s48, shard_r6_s49, shard_r6_s50, shard_r6_s51, shard_r6_s52, shard_r6_s53, shard_r6_s54, shard_r6_s55, shard_r6_s56, shard_r6_s57]⟩
-theorem round_n2_19_6_cover_ok : checkWCoverQuartic 19 (round_n2_19_6.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_6_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 671) round_n2_19_6 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_6_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_6, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r6_s44_ok
-  · exact shard_r6_s45_ok
-  · exact shard_r6_s46_ok
-  · exact shard_r6_s47_ok
-  · exact shard_r6_s48_ok
-  · exact shard_r6_s49_ok
-  · exact shard_r6_s50_ok
-  · exact shard_r6_s51_ok
-  · exact shard_r6_s52_ok
-  · exact shard_r6_s53_ok
-  · exact shard_r6_s54_ok
-  · exact shard_r6_s55_ok
-  · exact shard_r6_s56_ok
-  · exact shard_r6_s57_ok
+def bounds_r6 : List (ℚ × ℚ) := bounds_B06a ++ bounds_B06b
+theorem cover_r6_ok : checkWCoverQuartic 19 bounds_r6 = true := by native_decide
+theorem round_r6_exists : ∃ rd : BoostedShardedRound, rd.B_round = 668 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 671) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r6_ok (exists_boostedShards_append (chunk_B06a_valid) chunk_B06b_valid)
 
-def round_n2_19_7 : BoostedShardedRound := ⟨14, (6669 / 10), 667, [shard_r7_s58, shard_r7_s59, shard_r7_s60, shard_r7_s61, shard_r7_s62, shard_r7_s63, shard_r7_s64, shard_r7_s65, shard_r7_s66, shard_r7_s67, shard_r7_s68, shard_r7_s69, shard_r7_s70, shard_r7_s71]⟩
-theorem round_n2_19_7_cover_ok : checkWCoverQuartic 19 (round_n2_19_7.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_7_valid : BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 668) round_n2_19_7 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_7_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_7, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r7_s58_ok
-  · exact shard_r7_s59_ok
-  · exact shard_r7_s60_ok
-  · exact shard_r7_s61_ok
-  · exact shard_r7_s62_ok
-  · exact shard_r7_s63_ok
-  · exact shard_r7_s64_ok
-  · exact shard_r7_s65_ok
-  · exact shard_r7_s66_ok
-  · exact shard_r7_s67_ok
-  · exact shard_r7_s68_ok
-  · exact shard_r7_s69_ok
-  · exact shard_r7_s70_ok
-  · exact shard_r7_s71_ok
+def bounds_r7 : List (ℚ × ℚ) := bounds_B07a ++ bounds_B07b
+theorem cover_r7_ok : checkWCoverQuartic 19 bounds_r7 = true := by native_decide
+theorem round_r7_exists : ∃ rd : BoostedShardedRound, rd.B_round = 667 ∧ BoostedShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 668) rd :=
+  exists_boostedShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r7_ok (exists_boostedShards_append (chunk_B07a_valid) chunk_B07b_valid)
 
-def round_n2_19_8 : N2ShardedRound := ⟨14, (65099 / 100), 651, [shard_r8_s72, shard_r8_s73, shard_r8_s74, shard_r8_s75, shard_r8_s76, shard_r8_s77, shard_r8_s78, shard_r8_s79, shard_r8_s80, shard_r8_s81, shard_r8_s82, shard_r8_s83, shard_r8_s84, shard_r8_s85, shard_r8_s86, shard_r8_s87, shard_r8_s88, shard_r8_s89, shard_r8_s90, shard_r8_s91, shard_r8_s92, shard_r8_s93, shard_r8_s94, shard_r8_s95, shard_r8_s96, shard_r8_s97, shard_r8_s98, shard_r8_s99]⟩
-theorem round_n2_19_8_cover_ok : checkWCoverQuartic 19 (round_n2_19_8.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_8_valid : N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 667) round_n2_19_8 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_8_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_8, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r8_s72_ok
-  · exact shard_r8_s73_ok
-  · exact shard_r8_s74_ok
-  · exact shard_r8_s75_ok
-  · exact shard_r8_s76_ok
-  · exact shard_r8_s77_ok
-  · exact shard_r8_s78_ok
-  · exact shard_r8_s79_ok
-  · exact shard_r8_s80_ok
-  · exact shard_r8_s81_ok
-  · exact shard_r8_s82_ok
-  · exact shard_r8_s83_ok
-  · exact shard_r8_s84_ok
-  · exact shard_r8_s85_ok
-  · exact shard_r8_s86_ok
-  · exact shard_r8_s87_ok
-  · exact shard_r8_s88_ok
-  · exact shard_r8_s89_ok
-  · exact shard_r8_s90_ok
-  · exact shard_r8_s91_ok
-  · exact shard_r8_s92_ok
-  · exact shard_r8_s93_ok
-  · exact shard_r8_s94_ok
-  · exact shard_r8_s95_ok
-  · exact shard_r8_s96_ok
-  · exact shard_r8_s97_ok
-  · exact shard_r8_s98_ok
-  · exact shard_r8_s99_ok
+def bounds_r8 : List (ℚ × ℚ) := bounds_N08a ++ bounds_N08b ++ bounds_N08c ++ bounds_N08d ++ bounds_N08e ++ bounds_N08f ++ bounds_N08g ++ bounds_N08h
+theorem cover_r8_ok : checkWCoverQuartic 19 bounds_r8 = true := by native_decide
+theorem round_r8_exists : ∃ rd : N2ShardedRound, rd.B_round = 651 ∧ N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 667) rd :=
+  exists_n2ShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r8_ok (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (chunk_N08a_valid) chunk_N08b_valid) chunk_N08c_valid) chunk_N08d_valid) chunk_N08e_valid) chunk_N08f_valid) chunk_N08g_valid) chunk_N08h_valid)
 
-def round_n2_19_9 : N2ShardedRound := ⟨14, (63499 / 100), 635, [shard_r9_s100, shard_r9_s101, shard_r9_s102, shard_r9_s103, shard_r9_s104, shard_r9_s105, shard_r9_s106, shard_r9_s107, shard_r9_s108, shard_r9_s109, shard_r9_s110, shard_r9_s111, shard_r9_s112, shard_r9_s113, shard_r9_s114, shard_r9_s115, shard_r9_s116, shard_r9_s117, shard_r9_s118, shard_r9_s119, shard_r9_s120, shard_r9_s121, shard_r9_s122, shard_r9_s123, shard_r9_s124, shard_r9_s125, shard_r9_s126, shard_r9_s127]⟩
-theorem round_n2_19_9_cover_ok : checkWCoverQuartic 19 (round_n2_19_9.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_9_valid : N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 651) round_n2_19_9 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_9_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_9, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r9_s100_ok
-  · exact shard_r9_s101_ok
-  · exact shard_r9_s102_ok
-  · exact shard_r9_s103_ok
-  · exact shard_r9_s104_ok
-  · exact shard_r9_s105_ok
-  · exact shard_r9_s106_ok
-  · exact shard_r9_s107_ok
-  · exact shard_r9_s108_ok
-  · exact shard_r9_s109_ok
-  · exact shard_r9_s110_ok
-  · exact shard_r9_s111_ok
-  · exact shard_r9_s112_ok
-  · exact shard_r9_s113_ok
-  · exact shard_r9_s114_ok
-  · exact shard_r9_s115_ok
-  · exact shard_r9_s116_ok
-  · exact shard_r9_s117_ok
-  · exact shard_r9_s118_ok
-  · exact shard_r9_s119_ok
-  · exact shard_r9_s120_ok
-  · exact shard_r9_s121_ok
-  · exact shard_r9_s122_ok
-  · exact shard_r9_s123_ok
-  · exact shard_r9_s124_ok
-  · exact shard_r9_s125_ok
-  · exact shard_r9_s126_ok
-  · exact shard_r9_s127_ok
+def bounds_r9 : List (ℚ × ℚ) := bounds_N09a ++ bounds_N09b ++ bounds_N09c ++ bounds_N09d ++ bounds_N09e ++ bounds_N09f ++ bounds_N09g ++ bounds_N09h
+theorem cover_r9_ok : checkWCoverQuartic 19 bounds_r9 = true := by native_decide
+theorem round_r9_exists : ∃ rd : N2ShardedRound, rd.B_round = 635 ∧ N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 651) rd :=
+  exists_n2ShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r9_ok (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (chunk_N09a_valid) chunk_N09b_valid) chunk_N09c_valid) chunk_N09d_valid) chunk_N09e_valid) chunk_N09f_valid) chunk_N09g_valid) chunk_N09h_valid)
 
-def round_n2_19_10 : N2ShardedRound := ⟨14, (62799 / 100), 628, [shard_r10_s128, shard_r10_s129, shard_r10_s130, shard_r10_s131, shard_r10_s132, shard_r10_s133, shard_r10_s134, shard_r10_s135, shard_r10_s136, shard_r10_s137, shard_r10_s138, shard_r10_s139, shard_r10_s140, shard_r10_s141, shard_r10_s142, shard_r10_s143, shard_r10_s144, shard_r10_s145, shard_r10_s146, shard_r10_s147, shard_r10_s148, shard_r10_s149, shard_r10_s150, shard_r10_s151, shard_r10_s152, shard_r10_s153, shard_r10_s154, shard_r10_s155]⟩
-theorem round_n2_19_10_cover_ok : checkWCoverQuartic 19 (round_n2_19_10.allRegions.map fun reg => (reg.lo, reg.hi)) = true := by native_decide
-theorem round_n2_19_10_valid : N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 635) round_n2_19_10 := by
-  refine ⟨by decide, by decide, by native_decide, round_n2_19_10_cover_ok, fun sh hsh => ?_⟩
-  simp only [round_n2_19_10, List.mem_cons, List.not_mem_nil, or_false] at hsh
-  rcases hsh with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact shard_r10_s128_ok
-  · exact shard_r10_s129_ok
-  · exact shard_r10_s130_ok
-  · exact shard_r10_s131_ok
-  · exact shard_r10_s132_ok
-  · exact shard_r10_s133_ok
-  · exact shard_r10_s134_ok
-  · exact shard_r10_s135_ok
-  · exact shard_r10_s136_ok
-  · exact shard_r10_s137_ok
-  · exact shard_r10_s138_ok
-  · exact shard_r10_s139_ok
-  · exact shard_r10_s140_ok
-  · exact shard_r10_s141_ok
-  · exact shard_r10_s142_ok
-  · exact shard_r10_s143_ok
-  · exact shard_r10_s144_ok
-  · exact shard_r10_s145_ok
-  · exact shard_r10_s146_ok
-  · exact shard_r10_s147_ok
-  · exact shard_r10_s148_ok
-  · exact shard_r10_s149_ok
-  · exact shard_r10_s150_ok
-  · exact shard_r10_s151_ok
-  · exact shard_r10_s152_ok
-  · exact shard_r10_s153_ok
-  · exact shard_r10_s154_ok
-  · exact shard_r10_s155_ok
+def bounds_r10 : List (ℚ × ℚ) := bounds_N10a ++ bounds_N10b ++ bounds_N10c ++ bounds_N10d ++ bounds_N10e ++ bounds_N10f
+theorem cover_r10_ok : checkWCoverQuartic 19 bounds_r10 = true := by native_decide
+theorem round_r10_exists : ∃ rd : N2ShardedRound, rd.B_round = 628 ∧ N2ShardedRoundValid 19 capN2_19 pddCtx_n2_19 (some 635) rd :=
+  exists_n2ShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r10_ok (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (exists_n2Shards_append (chunk_N10a_valid) chunk_N10b_valid) chunk_N10c_valid) chunk_N10d_valid) chunk_N10e_valid) chunk_N10f_valid)
 
 def B_ign_n2_19 : ℚ := 667
-def rounds_boost_19 : List BoostedShardedRound := [round_n2_19_0, round_n2_19_1, round_n2_19_2, round_n2_19_3, round_n2_19_4, round_n2_19_5, round_n2_19_6, round_n2_19_7]
-theorem rounds_boost_19_valid : BoostedLadderValid 19 capN2_19 pddCtx_n2_19 B_ign_n2_19 none rounds_boost_19 :=
-  ⟨round_n2_19_0_valid, ⟨round_n2_19_1_valid, ⟨round_n2_19_2_valid, ⟨round_n2_19_3_valid, ⟨round_n2_19_4_valid, ⟨round_n2_19_5_valid, ⟨round_n2_19_6_valid, ⟨round_n2_19_7_valid, le_rfl⟩⟩⟩⟩⟩⟩⟩⟩
 
-def rounds_n2_19 : List N2ShardedRound := [round_n2_19_8, round_n2_19_9, round_n2_19_10]
-theorem rounds_n2_19_valid : N2ShardedLadderValid 19 capN2_19 pddCtx_n2_19 B_target_n2_19 (some B_ign_n2_19) rounds_n2_19 :=
-  ⟨round_n2_19_8_valid, ⟨round_n2_19_9_valid, ⟨round_n2_19_10_valid, le_rfl⟩⟩⟩
+theorem rounds_boost_19_exists :
+    ∃ rds : List BoostedShardedRound,
+      BoostedLadderValid 19 capN2_19 pddCtx_n2_19 B_ign_n2_19 none rds := by
+  rcases round_r0_exists with ⟨r0, hr0, hv0⟩
+  rcases round_r1_exists with ⟨r1, hr1, hv1⟩
+  rcases round_r2_exists with ⟨r2, hr2, hv2⟩
+  rcases round_r3_exists with ⟨r3, hr3, hv3⟩
+  rcases round_r4_exists with ⟨r4, hr4, hv4⟩
+  rcases round_r5_exists with ⟨r5, hr5, hv5⟩
+  rcases round_r6_exists with ⟨r6, hr6, hv6⟩
+  rcases round_r7_exists with ⟨r7, hr7, hv7⟩
+  refine ⟨[r0, r1, r2, r3, r4, r5, r6, r7], hv0, ?_⟩
+  rw [hr0]; refine ⟨hv1, ?_⟩
+  rw [hr1]; refine ⟨hv2, ?_⟩
+  rw [hr2]; refine ⟨hv3, ?_⟩
+  rw [hr3]; refine ⟨hv4, ?_⟩
+  rw [hr4]; refine ⟨hv5, ?_⟩
+  rw [hr5]; refine ⟨hv6, ?_⟩
+  rw [hr6]; refine ⟨hv7, ?_⟩
+  rw [hr7]; first | exact le_rfl | decide
+
+theorem rounds_n2_19_exists :
+    ∃ rds : List N2ShardedRound,
+      N2ShardedLadderValid 19 capN2_19 pddCtx_n2_19 B_target_n2_19 (some B_ign_n2_19) rds := by
+  rcases round_r8_exists with ⟨r8, hr8, hv8⟩
+  rcases round_r9_exists with ⟨r9, hr9, hv9⟩
+  rcases round_r10_exists with ⟨r10, hr10, hv10⟩
+  refine ⟨[r8, r9, r10], hv8, ?_⟩
+  rw [hr8]; refine ⟨hv9, ?_⟩
+  rw [hr9]; refine ⟨hv10, ?_⟩
+  rw [hr10]; first | exact le_rfl | decide
 
 private theorem nqFloor_n2_19_le_prod (pc : W17QuarticPrimeCert)
     (hpcD : pc.D = 232792560) (hB : B_target_n2_19 ≤ pc.B_cert) (hchk : pc.check = true) :
@@ -447,10 +171,13 @@ theorem lonelyRunnerPosInt_N2_19_of_primeCert
     (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
     (hq : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
-  lonelyRunnerPosInt_of_boost_then_n2_primeCert (by omega) hprev capN2_19 (hasCapSound_capN2_19 hgen)
-    rounds_boost_19 rounds_n2_19 B_ign_n2_19 B_target_n2_19 pc facs_n2_19 hprime (hpcD ▸ facs_n2_19_ok) hB_cert
-    (boostedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) rounds_boost_19_valid)
-    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) rounds_n2_19_valid)
+  by
+  rcases rounds_boost_19_exists with ⟨rb, hrb⟩
+  rcases rounds_n2_19_exists with ⟨rn, hrn⟩
+  exact lonelyRunnerPosInt_of_boost_then_n2_primeCert (by omega) hprev capN2_19 (hasCapSound_capN2_19 hgen)
+    rb rn B_ign_n2_19 B_target_n2_19 pc facs_n2_19 hprime (hpcD ▸ facs_n2_19_ok) hB_cert
+    (boostedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) hrb)
+    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) hrn)
     hD hq
 
 theorem lonelyRunnerPosInt_N2_19_of_primeCert_noImproper
@@ -463,10 +190,13 @@ theorem lonelyRunnerPosInt_N2_19_of_primeCert_noImproper
     (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
     (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin 19 → ℕ, ¬ isImproper (19 + 1) q w) :
     LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
-  lonelyRunnerPosInt_of_boost_then_n2_primeCert_noImproper (by omega) hprev capN2_19 (hasCapSound_capN2_19 hgen)
-    rounds_boost_19 rounds_n2_19 B_ign_n2_19 B_target_n2_19 pc facs_n2_19 hprime (hpcD ▸ facs_n2_19_ok) hB_cert
-    (boostedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) rounds_boost_19_valid)
-    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) rounds_n2_19_valid)
+  by
+  rcases rounds_boost_19_exists with ⟨rb, hrb⟩
+  rcases rounds_n2_19_exists with ⟨rn, hrn⟩
+  exact lonelyRunnerPosInt_of_boost_then_n2_primeCert_noImproper (by omega) hprev capN2_19 (hasCapSound_capN2_19 hgen)
+    rb rn B_ign_n2_19 B_target_n2_19 pc facs_n2_19 hprime (hpcD ▸ facs_n2_19_ok) hB_cert
+    (boostedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) hrb)
+    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_19_le_prod pc hpcD hB_cert hprime) hrn)
     hD hnoImp
 
 def primes_n2_19_p_gt_20 : List ℕ := [23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653]

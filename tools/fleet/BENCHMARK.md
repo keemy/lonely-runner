@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-12 *(100%-Sound `StagedCellsW17Sound{12..21}` `dd473c8` + Campaign E Wave E2 Deployed `7f7e327` `+39%`–`+48%` + Expanded 5-PC GPU Fleet + Sailbox CPU-Only Burst)*
+**Updated:** 2026-12-16 *(Wave N2 `StagedCellsN2Delta{18..21}` `466.50 / 542.00 / 628.00 / 725.00` + Campaign F Wave F2 `41e198c` `+19%` + `b038fb1` Divisible-Prime CEGAR SAT Lift + Full-Stack `k ≤ 17` + Expanded 5-PC GPU Fleet + Sailbox Cherry Closures)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
@@ -8,29 +8,32 @@
 - **Sailbox CPU-Only Burst Fleet** ([`tools/fleet/sail_runner.py`](sail_runner.py), [`SAILBOX_FLEET.md`](SAILBOX_FLEET.md)): Ephemeral `--no-network` `N × 8`-vCPU Linux `x86_64` (`x86-64-v3`) Sailboxes for `lr_tree_pure` cherries (`14 × 8v ≈ 1.0×` 3-PC `57T` CPU, `~$0.017/used vCPU-hr`, zero persistent volumes).
 - **Coordinator / Auditor:** Apple M5 Max (18 cores, 40-core Metal GPU), running [`tools/fleet/server.py`](server.py) ([`fleet.db`](fleet.db)).
 
-**Deployed Production Binaries (`HEAD = 7f7e327` / `a8093aa`, zero `-D` flags, untouched `build.rs`):**
-- **`lr-solver-fast.exe` (`7f7e327`, Campaign E Wave E2, `x86-64-v3`):**
-  - `cafe-1..4` (`sm_120`): isolated 8-prime **`11.087s` med / `11.142s` live** (**`1.476×` wall_sum / `1.485×` wall_gm** vs `ded5d4b` med `16.366s`; `1.470×` vs `16.292s` iso; **`~2.91×` cumulative** vs `c8cc88d`).
-  - `office-1` (`sm_86`): isolated 8-prime **`15.408s` med / `15.699s` live** (**`1.390×`–`1.425×` wall_sum / `1.463×`–`1.512×` wall_gm** vs `ded5d4b` `21.410s` rec / `21.951s` live; **`~2.61×–2.89×` cumulative** vs `c8cc88d`).
-  - Local Metal (`Apple M5 Max`, `6T`): **`28.637s`** (**`1.105×` wall / `1.254×` GPU** vs `ded5d4b` `31.642s`; **`~1.84×` wall / `~2.71×` GPU cumulative** vs `c8cc88d`).
-  - Verified: `99/99` local + `93/93` CUDA unit tests (`72` `lr-solver` + `10` `lr_hybrid` + `11` `lr_tree_pure`) PASS, `0` warnings; **`32/32 PASS`** bit-exact 128-bit `l1_hash` `--parity` (`8/8` `cafe-1`, `8/8` `office-1`, `8/8` Metal default, `8/8` Metal `LR_FAST_REM2=1`).
-- **`lr_tree_pure.exe` (`fb3e42c` coupled-`WShift` + `a8093aa` `--e1-shard` level-2 sub-sharding with 128-bit `e1_hash` parity):** deployed across fleet PCs + Sailbox `x86-64-v3` cache (`0` bad survivors across all closed Band-2 cherries; `11/11` unit tests PASS).
-- **`lr_hybrid.exe --gpu` (`sm_120` / `sm_86`):** Two-kernel GPU `cov2` + streaming census-lift (`9/9` live `k = 18` parity PASS, `100.000%` GPU Kernel-2 closure).
+**Deployed Production Binaries (`HEAD = 41e198c` / `b038fb1` / `a8093aa`, zero `-D` flags, untouched `build.rs`):**
+- **`lr-solver-fast.exe` (`41e198c` Campaign F Wave F2 + `b038fb1` divisible-prime CEGAR SAT lifter, `x86-64-v3`):**
+  - `cafe-1..4` (`sm_120`): isolated 8-prime **`9.556s` wall_sum** (**`1.190×` wall_sum / `1.191×` wall_gm** vs `7f7e327` `11.374s`; **`3.37×` cumulative** vs `c8cc88d`; `0 B` spills, `32w/SM` `nw14`, `30w/SM` `nw16`).
+  - `office-1` (`sm_86`): isolated 8-prime **`13.246s` wall_sum** (**`1.177×` wall_sum / `1.158×` wall_gm** vs `7f7e327` `15.591s`; **`3.07×` cumulative** vs `c8cc88d`; `0 B` spills all `nw12`–`16`).
+  - `b038fb1` divisible-prime CEGAR SAT lifter (`c ∣ q_old`, `c ∈ {3, 5, 7}`, exact Hensel stabilizer): `>30×` compute cut closing `k = 18 p = 625` (`512/512` `EMPTY`, `8.22h` 1-GPU sum).
+  - Local Metal (`Apple M5 Max`, `6T`): **`28.637s`** (`7f7e327`, `1.105×` wall / `1.254×` GPU vs `ded5d4b`; `~1.84×` wall / `~2.71×` GPU cumulative vs `c8cc88d`).
+  - Verified: `100/100` local + `94/94` CUDA unit tests PASS, `0` warnings; bit-exact 128-bit `l1_hash` `--parity` across `sm_120`, `sm_86`, and Metal.
+- **`lr_tree_pure.exe` (`fb3e42c` coupled-`WShift` + `a8093aa` `--e1-shard` level-2 sub-sharding with 128-bit `e1_hash` parity):** deployed across fleet PCs + Sailbox `x86-64-v3` cache (`0` bad survivors across all closed Band-1/2 cherries).
+- **`lr_hybrid.exe --gpu` (`41e198c` F2 microarch pass, `sm_120` / `sm_86`):** Two-kernel GPU `cov2` + streaming census-lift with `REDUX` warp ops (`20.55 M/s` `sm_120` [`1.163×`] / `19.27 M/s` `sm_86` [`1.460×`] on `k=18 p=257 nw8`, `100.000%` GPU Kernel-2 closure).
 
 ---
 
-## 1. Deployed `7f7e327` (Campaign E Wave E2) Steady-State GPU Benchmarks (`k = 18..21`, `nw12`–`nw16`)
+## 1. Deployed `41e198c` (Campaign F Wave F2) & `7f7e327` Steady-State GPU Benchmarks (`k = 18..21`, `nw12`–`nw16`)
 
-Full Campaign E closeout: [`ideas/RESULTS_e2_solver_20pct.md`](../../ideas/RESULTS_e2_solver_20pct.md) · Campaign B/C history: [`ideas/RESULTS_solver_speedup_1_5x.md`](../../ideas/RESULTS_solver_speedup_1_5x.md).  
-**Primary Metric (Honest):** TRUE pure steady-state wall-clock speedup vs `ded5d4b` (exact `PROD_SOLVER_ENV`, zero `--env` overrides, zero `-D` compile flags, `--threads 19 --gpu-pct 95` CUDA / `--threads 6` Metal), **`0` regressions on `8/8` CUDA primes**, stacking `e1_champ` CUDA/WDDM zero-copy (`SM86_28W` `28w/SM`, `WREG_BALLOT`, `SPARSE_V4/T4`, `ZC_OUT`, `FAST_INIT`) + `FAST_REM2` + incremental-`cvu` `P18+P19+CAND8` + lock-free `CPU_WARM_W` (`-10.2%` to `-12.4%` nodes; `RPROP1` dropped).
+Full closeouts: [`ideas/RESULTS_f2_solver_20pct.md`](../../ideas/RESULTS_f2_solver_20pct.md) · [`ideas/RESULTS_e2_solver_20pct.md`](../../ideas/RESULTS_e2_solver_20pct.md) · [`ideas/RESULTS_solver_speedup_1_5x.md`](../../ideas/RESULTS_solver_speedup_1_5x.md).  
+**Primary Metric (Honest):** TRUE pure steady-state wall-clock speedup (exact `PROD_SOLVER_ENV`, zero `--env` overrides, zero `-D` compile flags, `--threads 19 --gpu-pct 95` CUDA / `--threads 6` Metal), **`0` regressions on `8/8` CUDA primes**, stacking Campaign E (`7f7e327`) + Campaign F2 (`41e198c`: zero-spill `FastLogSgScratch`, `SP0_SIB32`, `32w/SM nw14` & `30w/SM nw16`, WDDM flush & pinned pool reuse, `PRMT` SASS trim).
 
 | Kernel Width (`p` band) / Metric | **`cafe-1..4` (`sm_120`, RTX 5060 Ti)** | **`office-1` (`sm_86`, RTX 3070 Ti)** | **Apple M5 Max (Metal, `6T`)** | **`sm_86 / sm_120`** | **3-PC / 5-PC Mult (`sm_120`-eq)** |
 |---|---:|---:|---:|---:|---:|
 | **`nw12`** (`p ∈ [601..768]`) | **`30.8–38.4 M/s`** *(`32w/SM`, `64r`)* | **`23.5–24.6 M/s`** *(`28w/SM`, `72r`, `+16.7%` occ)* | **`1.14×–1.50×` `gpu_s`** | `0.62×–0.80×` (`0.73×` gm) | **`~2.73×` / `~4.73×`** |
-| **`nw14`** (`p ∈ [769..896]`) | **`23.0–25.5 M/s`** *(`28w/SM`, `72r`, `0 B` spills)* | **`18.8–20.9 M/s`** *(`28w/SM`, `72r`)* | **`1.10×–1.16×` `gpu_s`** | `0.81×–0.82×` (`0.82×` gm) | **`~2.82×` / `~4.82×`** |
-| **`nw16`** (`p ∈ [897..1024]`) | **`29.3 M/s`** *(`28w/SM`, `72r`)* | **`23.1 M/s`** *(`28w/SM`, `72r`)* | **`1.11×` `gpu_s`** | `0.79×` | **`~2.79×` / `~4.79×`** |
-| **Campaign E vs `ded5d4b` (C3)** | **`1.476×` sum / `1.485×` gm** *(`11.087s` med / `11.142s` live vs `16.366s`)* | **`1.390×`–`1.425×` sum / `1.463×`–`1.512×` gm** *(`15.408s` med / `15.699s` live vs `21.41–21.95s`)* | **`1.105×` wall / `1.254×` GPU** *(`28.637s` vs `31.642s`)* | — | **`32/32` parity PASS** |
-| **Cumulative Steady-State vs `c8cc88d` (`B × C × E`)** | **`~2.91×`** *(`11.087s` vs `32.22s`)* | **`~2.61×` ad / `~2.89×` r9** *(`15.408s` vs `40.14s`/`44.48s`)* | **`~1.84×` wall / `~2.71×` GPU** | — | **`0` CUDA regressions** |
+| **`nw14`** (`p ∈ [769..896]`) | **`32w/SM`, `64r`, `0 B` spills** *(F2 unlock)* | **`28w/SM`, `72r`, `0 B` spills** | **`1.10×–1.16×` `gpu_s`** | `0.81×–0.82×` (`0.82×` gm) | **`~2.82×` / `~4.82×`** |
+| **`nw16`** (`p ∈ [897..1024]`) | **`30w/SM`, `64r`, `0 B` spills** *(F2 unlock)* | **`28w/SM`, `72r`, `0 B` spills** | **`1.11×` `gpu_s`** | `0.79×` | **`~2.79×` / `~4.79×`** |
+| **Campaign E (`7f7e327`) vs `ded5d4b`** | **`1.476×` sum / `1.485×` gm** *(`11.087s` med)* | **`1.390×`–`1.425×` sum** *(`15.408s` med)* | **`1.105×` wall / `1.254×` GPU** *(`28.637s`)* | — | **`32/32` parity PASS** |
+| **Campaign F2 (`41e198c`) vs `7f7e327`** | **`1.190×` sum / `1.191×` gm** *(`9.556s` vs `11.374s`)* | **`1.177×` sum / `1.158×` gm** *(`13.246s` vs `15.591s`)* | `L1-staged WC pack` | **`1.188×` 5-PC / `1.186×` 3-PC** | **`8/8` primes won** |
+| **`lr_hybrid --gpu` F2 (`nw8` `p=257`)** | **`20.55 M/s`** *(`1.163×` vs `7f7e327`)* | **`19.27 M/s`** *(`1.460×` vs `7f7e327`)* | — | `0.94×` | **`REDUX` warp ops** |
+| **Cumulative Steady-State vs `c8cc88d`** | **`3.37×`** *(`9.556s` vs `32.22s`)* | **`3.07×`** *(`13.246s` vs `40.14s`)* | **`~1.84×` wall / `~2.71×` GPU** | — | **`0` CUDA regressions** |
 
 ---
 
@@ -52,36 +55,41 @@ All v2 proof bundles (`k = 12..17`) are audited with scalar `--ref-cpu` bit-exac
 | **18** (`17`) | `k18_cherry_71` | `p = 71` (`+4.263` nats) | `64/64` (`0 + 64`) | `77.7s` | **`1.8m`** | `12,801` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **18** (`17`) | `k18_cherry_53_v2` | `p = 53` (`+3.970` nats) | `128/128` (`72 + 56`) | `8.2m` (`491.6s`) | **`1.2m`** | `1,034,818` | **CLOSED `TIGHT`** (`0` bad surv, Sail + PC) |
 | **18** (`17`) | `k18_cherry_67` | `p = 67` (`+4.205` nats) | `256/256` (`144 + 112`) | `4.17h` (`15,006s`) | — *(shared)* | `7,979` | **CLOSED `TIGHT`** (`0` bad surv, Sail + PC) |
+| **18** (`17`) | `k18_fs_hyb` | `6p [179..251]` | `272/272` | `8.17h` | — *(5-PC)* | `12.27B` | **CLOSED `TIGHT`** (`0` bad surv, `lr_hybrid --gpu`) |
+| **18** (`17`) | `k18_fs_main` | `49p [257..563]` | `584/584` | `40.49h` | — *(5-PC)* | `40.74B` | **CLOSED `EMPTY`** (`0` bad surv, `lr-solver`) |
+| **18** (`17`) | `k18_fs_pp` | `{289, 512, 529, 625}` (`+17.40` nats) | `1,216/1,216` | `16.29h` | — *(5-PC)* | `12.96B` | **CLOSED `EMPTY`** (`0` bad surv; `625` via `b038fb1` in `8.22h`) |
+| **18** (`17`) | `k18_fs_finish` | `14p [569..683]` knapsack | `~408/704` | — *(active)* | — *(5-PC)* | — | **ACTIVE `~58%`** (`0` bad surv; targets `467.79 > 466.50`) |
 | **19** (`18`) | `k19_cherry_73` | `p = 73` (`+4.290` nats) | `128/128` (`0 + 128`) | `8.36h` (`30,092s`) | **`3.23h`** | `20,755` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **19** (`18`) | `k19_cherry_71_v3` | `p = 71` (`+4.263` nats) | `512/512` (`0 + 512`) | `4.23h` (`15,243s`) | **`1.43h`** | `15,839` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **19** (`18`) | `k19_cherry_53_v3` | `p = 53` (`+3.970` nats) | `512/512` (`0 + 512`) | `12.06h` (`43,425s`) | **`5.16h`** | `15,975,314` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **20** (`19`) | `k20_cherry_p59` | `p = 59` (`+4.078` nats) | `120/120` (`29 + 91`) | `2.62h` (`9,424s`) | **`25.2m`** | `120` | **CLOSED `TIGHT`** (`0` bad surv, Sail + PC) |
-| **20** (`19`) | `k20_cherry_p73` | `p = 73` (`+4.290` nats) | **`511/512`** (`338 + 174`) | `216.8h` (`780,529s`) | **`16.5h`** | `20,964` | **ACTIVE `99.8%`** (`1` final shard leased, `0` bad surv) |
+| **20** (`19`) | `k20_cherry_p73` | `p = 73` (`+4.290` nats) | **`512/512`** | `217.63h` | **`~16.6h`** | `21,005` | **CLOSED `TIGHT`** (`0` bad surv, Sail + PC) |
+| **20** (`19`) | `k20_cherry_p79` | `p = 79` (`+4.369` nats) | **`512/512`** | `2.56h` | — *(shared)* | `57,149` | **CLOSED `TIGHT`** (`0` bad surv, `tight=3`) |
+| **21** (`20`) | `k21_cherry_p31` | `p = 31` (`+3.434` nats) | **`256/256`** | `73.74h` | — *(shared)* | `886,780` | **CLOSED `TIGHT`** (`0` bad surv, `tight=1`) |
 | **21** (`20`) | `k21_cherry_p37` | `p = 37` (`+3.611` nats) | `256/256` (`0 + 256`) | `2.18h` (`7,858s`) | **`1.10h`** | `493,456` | **CLOSED `TIGHT`** (`0` bad surv) |
 
-*Active/queued CPU cherries in `fleet.db`: `k19_cherry_67` (`0/512`, `17` leased), `k19_cherry_89` (`0/1024`), `k20_cherry_p71` (`0/512`), `k20_cherry_p79` (`0/512`), `k21_cherry_p31` (`28/256` done, `0` bad surv), `k21_cherry_p79` (`0/1024`).*
+*Eliminated CPU cherry candidates (auto-paused on single-item `wi = 1` >60m Sailbox timeouts): `k19_cherry_67`, `k19_cherry_89`, `k20_cherry_p71`, `k21_cherry_p79`.*
 
 ---
 
-## 3. High-`k` Track `G` ETAs (`k = 17..21`, 100%-Sound `W17Sound` + Campaign E `7f7e327` + Live Closed Cherries)
+## 3. High-`k` Track `G` ETAs (`k = 17..21`, Wave N2 `StagedCellsN2Delta` + Campaign F2 `41e198c` + Live Closed Cherries)
 
-Strictly **Track `G` ONLY (`k ≥ 13`)**, combining 100%-sound pure-kernel `StagedCellsW17Sound{17..21}`, Wave 11 unobstructed high-`PP` gates + live closed cherries, and deployed Campaign E Wave E2 (`7f7e327`, measured per-`k` 3-PC speedup `1.42× / 1.46× / 1.44× / 1.47× / 1.51×` over `ded5d4b`; **5-PC expanded fleet `2.43×–2.54×` faster than 3-PC `ded5d4b`**). Every prime set is verified by `lr-wbounds pick-primes` (`verify_log_bound_cert_sub: PASS`). Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
+Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (`466.50 / 542.00 / 628.00 / 725.00`), updated high-`PP` gates (`b038fb1` CEGAR SAT lift + `k = 19` `hasLR_tightLift18_ge325`) + live closed cherries, and deployed **Campaign F Wave F2** (`41e198c`, `1.188×` 5-PC / `1.186×` 3-PC speedup over `7f7e327`). Every prime set is verified by `lr-wbounds pick-primes` (`verify_log_bound_cert_sub: PASS`). Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
 
-| `k` (`n`) | `W17Sound` `log B` (`Δ` vs W15) | `+PP` / `+Cherry` (Closed) | Dominant `nw` (Safe / Hyb) | Prior `W15+4095d41` 3-PC (Safe / Hyb) | **Safe `p ≥ 211` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **Hybrid `p ≥ 127/131` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **5-PC Boost vs `W15+4095`** (Safe / Hyb) |
+| `k` (`n`) | Active `log B` (`Δ` vs W15 / W17) | `+PP` / `+Cherry` (Closed) | Dominant `nw` (Safe / Hyb) | Prior `W15+4095d41` 3-PC (Safe / Hyb) | **Safe `p ≥ 211` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **Hybrid `p ≥ 127/131` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **5-PC Boost vs `W15+4095`** (Safe / Hyb) |
 |---:|---:|---|---|---:|---|---|---:|
-| **17** (`16`) | **`421.02`** (`-12.23`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.7h`** / `~4.5h` (`64p+5c, 607`) | **`~48m`** / `~1.4h` (`67p+5c, 523`, `p ≥ 131`) | **`4.13×`** / **`4.28×`** |
-| **18** (`17`) | **`483.30`** (`-13.46`) | `+24.59` / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~25.1h`** / `~42.8h` (`71p+5c, 661`) | **`~8.5h`** / `~14.5h` (`74p+5c, 593`, `p ≥ 131`) | **`4.50×`** / **`5.38×`** |
-| **19** (`18`) | **`560.78`** (`-11.73`) | `+12.92` / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~10.4d`** / `~18.4d` (`84p+5c, 739`) | **`~3.9d`** / `~6.8d` (`87p+5c, 661`, `p ≥ 127`) | **`4.79×`** / **`4.77×`** |
-| **20** (`19`) | **`644.60`** (`-13.83`) | `+24.70` / `+7.69` (`37,59`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~7.2 mo`** / `~1.02y` (`97p+2c, 859`) | **`~2.5 mo`** (`76.9d`) / `~4.3 mo` (`100p+2c, 757`, `p ≥ 127`) | **`3.98×`** / **`4.15×`** |
-| **21** (`20`) | **`738.10`** (`-13.53`) | `+29.59` / `+7.32` (`37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~5.01y`** / `~8.43y` (`110p+2c, 941`) | **`~1.84y`** / `~3.10y` (`114p+2c, 859`, `p ≥ 127`) | **`3.81×`** / **`3.80×`** |
+| **17** (`16`) | **`421.02`** (`-12.23` / `W17`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.3h`** / `~3.8h` (`64p+5c, 607`) | **`~40m`** / `~1.2h` (`67p+5c, 523`, `p ≥ 131`) | **`4.84×`** / **`5.05×`** |
+| **18** (`17`) | **`466.50`** (`-30.26` / `-16.80`) | `+17.40` (`289,512,529,625`) / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~19.4h`** / `~33.1h` (`69p+5c, 647`) | **`~6.3h`** / `~10.8h` (`72p+5c, 593`, `p ≥ 131`) | **`5.83×`** / **`7.20×`** |
+| **19** (`18`) | **`542.00`** (`-30.51` / `-18.78`) | `+20.81` (`243,361,512,529,625`) / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** / `~10.8d` (`80p+5c, 719`) | **`~2.3d`** / `~4.0d` (`83p+5c, 643`, `p ≥ 127`) | **`8.21×`** / **`8.05×`** |
+| **20** (`19`) | **`628.00`** (`-30.43` / `-16.60`) | `+24.70` (`243,343,361,512,529,625`) / `+16.35` (`37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (`131.2d`) / `~7.3 mo` (`93p+4c, 839`) | **`~1.5 mo`** (`45.0d`) / `~2.5 mo` (`76.7d`) (`96p+4c, 739`, `p ≥ 127`) | **`6.68×`** / **`7.11×`** |
+| **21** (`20`) | **`725.00`** (`-26.63` / `-13.10`) | `+29.59` (`343,512,529,625,729,841`) / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** / `~5.92y` (`107p+3c, 941`) | **`~1.19y`** / `~2.01y` (`111p+3c, 839`, `p ≥ 127`) | **`5.44×`** / **`5.87×`** |
 
 *Notes:*
-- *Both ETA columns are 100% **Track `G`** (`StagedCellsW17Sound{17..21}`) floor-prime compute ETAs; **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference, while **`Hybrid p ≥ 127/131`** is the production target.*
-- ***Zero-cherry pure `W17Sound + PP` reference (5-PC / 3-PC, `7f7e327`):** `k=17` `~3.6h / ~6.2h` (Safe) & `~1.1h / ~1.8h` (Hyb); `k=18` `~31.8h / ~2.3d` (Safe) & `~11.6h / ~19.7h` (Hyb); `k=19` `~13.7d / ~24.2d` (Safe) & `~5.0d / ~8.9d` (Hyb); `k=20` `~7.9 mo / ~1.11y` (Safe) & `~84.3d / ~4.7 mo` (Hyb); `k=21` `~5.47y / ~9.18y` (Safe) & `~2.01y / ~3.37y` (Hyb).*
-- ***With currently active/queued CPU cherries (5-PC / 3-PC):**
-  - `k = 19` + running `p = 67`: **`~3.5d` / `~6.3d`** Hyb (`87p+6c, 661`); + queued `p = 89`: **`~3.2d` / `~5.7d`** Hyb (`86p+7c, 643`) & **`~9.5d` / `~16.8d`** Safe. Excluding `k = 19` floor exceptions `[139, 229, 233]` gives `87p+5c` (`p_max = 683`, **`~4.6d`** 5-PC / `~8.1d` 3-PC closed).
-  - `k = 20` + `p = 73` (`511/512` done!): **`~2.3 mo` (`69.9d`) / `~3.9 mo`** Hyb (`100p+3c, 757`) & **`~6.7 mo` / `~11.3 mo`** Safe (`96p+3c, 839`); + queued `{71, 79}`: **`~2.1 mo` (`64.0d`) / `~3.6 mo`** Hyb (`98p+5c, 739`) & **`~6.1 mo` / `~10.4 mo`** Safe.
-  - `k = 21` + partial `p = 31` (`28/256`): **`~1.69y` / `~2.83y`** Hyb (`113p+3c, 859`) & **`~4.58y` / `~7.69y`** Safe (`109p+3c, 941`).*
+- *Both ETA columns are 100% **Track `G`** (`StagedCellsW17Sound17` + `StagedCellsN2Delta{18..21}`) floor-prime compute ETAs; **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference, while **`Hybrid p ≥ 127/131`** is the production target.*
+- ***Zero-cherry pure `Wave N2 + PP` reference (5-PC / 3-PC, `41e198c` F2):** `k=18` `~24.8h / ~42.3h` (Safe `72p, 701`) & `~8.8h / ~15.1h` (Hyb `75p, 593`); `k=19` `~8.0d / ~14.2d` (Safe `83p, 739`) & `~3.0d / ~5.2d` (Hyb `86p, 661`); `k=20` `~5.2 mo / ~8.9 mo` (Safe `95p, 859`) & `~1.8 mo (53.9d) / ~3.0 mo` (Hyb `99p, 739`); `k=21` `~3.85y / ~6.49y` (Safe `109p, 941`) & `~1.42y / ~2.39y` (Hyb `113p, 859`).*
+- ***Hybrid floor-exception adjustments (5-PC / 3-PC, `41e198c` F2):**
+  - `k = 18` excluding hybrid `max_e = 6` exceptions `{139, 193}`: **`~7.2h` / `~12.2h`** (`72p+5c, p_max = 593`, `~34` 1-GPU-h).
+  - `k = 19` excluding hybrid floor exceptions `{139, 229, 233}`: **`~2.7d` / `~4.8d`** (`83p+5c, p_max = 643`, `~315` 1-GPU-h).*
 
 ---
 
