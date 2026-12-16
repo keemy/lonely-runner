@@ -276,6 +276,7 @@ def build_engine_cmd(
     task_env: Optional[Dict[str, str]] = None,
     ref_cpu: bool = False,
     use_gpu: Optional[bool] = None,
+    modulus_kind: str = "prime",
 ) -> list[str]:
     """Build the CLI argv for `lr-solver`, `lr_hybrid`, or `lr_tree_pure`."""
     tenv = task_env or {}
@@ -289,6 +290,8 @@ def build_engine_cmd(
             "--shard",
             f"{shard_idx}/{shard_total}",
         ]
+        if modulus_kind == "semiprime_units":
+            cmd.append("--units-only")
         if tenv.get("LR_HYBRID_S0"):
             cmd += ["--s0", str(tenv["LR_HYBRID_S0"])]
         if tenv.get("LR_MAX_E"):
@@ -323,7 +326,7 @@ def build_engine_cmd(
         if ref_cpu:
             cmd.append("--no-wgain")
         return cmd
-    return [
+    cmd = [
         bin_path,
         "solve",
         str(n),
@@ -334,6 +337,9 @@ def build_engine_cmd(
         "--max-survivors",
         str(max_surv),
     ]
+    if modulus_kind == "semiprime_units":
+        cmd.append("--units-only")
+    return cmd
 
 
 def parse_solver_output(stdout: str, stderr: str) -> Dict[str, Any]:
@@ -472,6 +478,8 @@ def run_task(
         env.update(resource_env)
     elif resource_env and engine == "hybrid" and resource_env.get("LR_GPU") == "0":
         env["LR_GPU"] = "0"
+    if task.get("modulus_kind") == "semiprime_units":
+        env["LR_UNITS_ONLY"] = "1"
     # Default prime-power moduli q^e to LR_ORDERLY=0 only if not explicitly configured in task env
     if engine == "lr-solver" and task.get("modulus_kind") == "prime_power":
         if "LR_ORDERLY" not in task_env:
@@ -523,6 +531,7 @@ def run_task(
         task_env=task_env,
         ref_cpu=False,
         use_gpu=hybrid_use_gpu if engine == "hybrid" else None,
+        modulus_kind=str(task.get("modulus_kind") or "prime"),
     )
 
     hb_stop = threading.Event()
@@ -746,6 +755,12 @@ def main() -> None:
     ap.add_argument("--heartbeat-s", type=float, default=30.0)
     ap.add_argument("--poll-s", type=float, default=5.0)
     ap.add_argument("--hard-timeout-s", type=float, default=None)
+    ap.add_argument(
+        "--supports-semiprime",
+        action="store_true",
+        default=False,
+        help="Advertise support for modulus_kind='semiprime_units' (--units-only binaries required)",
+    )
     ap.add_argument("--exit-when-empty", action="store_true")
     ap.add_argument("--max-tasks", type=int, default=0, help="Stop after N tasks (0 = unlimited)")
     ap.add_argument("--env", action="append", default=[], help="Local worker env override KEY=VAL")
@@ -812,6 +827,7 @@ def main() -> None:
                     "threads": eff_threads,
                     "os_name": os_name,
                     "run_id": args.run_id,
+                    "supports_semiprime": bool(args.supports_semiprime),
                 },
                 token=args.token,
             )
@@ -836,7 +852,11 @@ def main() -> None:
             time.sleep(args.poll_s)
             continue
 
-        mod_tag = "pp" if task.get("modulus_kind") == "prime_power" else "p"
+        mod_tag = (
+            "sp"
+            if task.get("modulus_kind") == "semiprime_units"
+            else ("pp" if task.get("modulus_kind") == "prime_power" else "p")
+        )
         tag = f"task={task['task_id']} run={task['run_id']} n={task['n']} {mod_tag}={task['p']} [{task['chain']}] shard={task['shard_idx']}/{task['shard_total']} (d={task['split_depth']})"
         print(f"[worker:{args.worker_id}] CLAIM {tag}", flush=True)
 

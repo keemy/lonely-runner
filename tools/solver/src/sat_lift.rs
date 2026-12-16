@@ -866,6 +866,60 @@ pub enum SatLiftOutcome {
     Stopped,
 }
 
+/// Per-coordinate weighted-shift cost `cost(k, d, v)`:
+/// `0` if `d | v`, else `g * ceil(2 * (d / g) / k)` where `g = gcd(v, d)`.
+#[inline(always)]
+fn wshift_coord_cost(k: u32, d: u32, v: u32) -> u32 {
+    let g = crate::math::gcd(v, d);
+    if g == d { 0 } else { g * (2 * (d / g)).div_ceil(k) }
+}
+
+/// Build the sound weighted-shift cost-box blocking clause
+/// `OR { x[i, a] : cost(i, a) > b_i }` for a `check_div_obstruction` rejection at divisor `d_obs`.
+///
+/// Returns:
+/// - `Some(cl)` when `k >= 4 && d_obs >= 2 && total_cost < d_obs` (`cl.is_empty()` means the
+///   entire domain is ruled out and the caller should return `SatLiftOutcome::Continue`).
+/// - `None` when the guard fails (caller should fall back to exact model blocking).
+#[inline]
+fn build_cost_box_clause<Fu, Fx>(
+    n: usize,
+    dom_len: usize,
+    d_obs: u32,
+    u: &[u32],
+    mut ui_at: Fu,
+    mut x_var_at: Fx,
+) -> Option<Vec<Lit>>
+where
+    Fu: FnMut(usize, usize) -> u32,
+    Fx: FnMut(usize, usize) -> usize,
+{
+    let k = (n + 1) as u32;
+    if k < 4 || d_obs < 2 {
+        return None;
+    }
+    let mut b_cost = [0u32; MAX_N];
+    let mut total_cost = 0u32;
+    for i in 0..n {
+        let ci = wshift_coord_cost(k, d_obs, u[i]);
+        b_cost[i] = ci;
+        total_cost = total_cost.saturating_add(ci);
+    }
+    if total_cost >= d_obs {
+        return None;
+    }
+    let mut cl = Vec::with_capacity(n * dom_len);
+    for i in 0..n {
+        let bi = b_cost[i];
+        for a in 0..dom_len {
+            if wshift_coord_cost(k, d_obs, ui_at(i, a)) > bi {
+                cl.push(mk_lit(x_var_at(i, a), false));
+            }
+        }
+    }
+    Some(cl)
+}
+
 /// Build the exact SAT model for a final prime lift `×c` (`c` prime, `c ∤ q_old`, `!fix0`)
 /// and solve/enumerate canonical survivors, verifying every candidate against `good4`,
 /// `check_div_obstruction` (gcd / few_except / W), `find_witness_from_chunk`, and optional `u19_lift5`.
@@ -1105,14 +1159,39 @@ where
                     g4[2] &= g[2];
                     g4[3] &= g[3];
                 }
-                let killed = (g4[0] | g4[1] | g4[2] | g4[3]) != 0
-                    || lvl.check_div_obstruction(&u[..n], use_ext, use_wshift).is_some()
+                let has_g4 = (g4[0] | g4[1] | g4[2] | g4[3]) != 0;
+                let div_obs = if !has_g4 {
+                    lvl.check_div_obstruction(&u[..n], use_ext, use_wshift)
+                } else {
+                    None
+                };
+                let killed = has_g4
+                    || div_obs.is_some()
                     || (lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u[..n], 4).is_some());
                 if !killed {
                     match on_candidate(&u, &mut models_checked) {
                         Ok(true) => {} // killed by extra check (e.g. u19_lift5) or max_surv > 1 keep going
                         Ok(false) => return (SatLiftOutcome::FoundStop, models_checked, solver.conflicts),
                         Err(()) => return (SatLiftOutcome::Stopped, models_checked, solver.conflicts),
+                    }
+                }
+                if let Some((_, _, d_obs)) = div_obs {
+                    if let Some(cl) = build_cost_box_clause(
+                        n,
+                        cu,
+                        d_obs,
+                        &u,
+                        |i, a| {
+                            let b = (((a as u32 + c - (vp[i] % c)) % c) * q_inv_c) % c;
+                            vp[i] + b * q_old
+                        },
+                        |i, a| x_var(i, a),
+                    ) {
+                        if cl.is_empty() {
+                            return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+                        }
+                        solver.add_clause(cl);
+                        continue;
                     }
                 }
                 // Block this exact assignment `a` and search for another canonical lift
@@ -1510,14 +1589,36 @@ where
                     g4[2] &= g[2];
                     g4[3] &= g[3];
                 }
-                let killed = (g4[0] | g4[1] | g4[2] | g4[3]) != 0
-                    || lvl.check_div_obstruction(&u[..n], use_ext, use_wshift).is_some()
+                let has_g4 = (g4[0] | g4[1] | g4[2] | g4[3]) != 0;
+                let div_obs = if !has_g4 {
+                    lvl.check_div_obstruction(&u[..n], use_ext, use_wshift)
+                } else {
+                    None
+                };
+                let killed = has_g4
+                    || div_obs.is_some()
                     || (lvl.n_chunks > 4 && lvl.find_witness_from_chunk(&u[..n], 4).is_some());
                 if !killed {
                     match on_candidate(&u, &mut models_checked) {
                         Ok(true) => {}
                         Ok(false) => return (SatLiftOutcome::FoundStop, models_checked, solver.conflicts),
                         Err(()) => return (SatLiftOutcome::Stopped, models_checked, solver.conflicts),
+                    }
+                }
+                if let Some((_, _, d_obs)) = div_obs {
+                    if let Some(cl) = build_cost_box_clause(
+                        n,
+                        cu,
+                        d_obs,
+                        &u,
+                        |i, a| vp[i] + (a as u32) * q_old,
+                        |i, a| x_var(i, a),
+                    ) {
+                        if cl.is_empty() {
+                            return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
+                        }
+                        solver.add_clause(cl);
+                        continue;
                     }
                 }
                 if block_buf.is_empty() {
@@ -2015,30 +2116,23 @@ where
                         return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
                     }
                     solver.add_clause(lits_buf.clone());
-                } else if div_obs.is_some() {
-                    // Only coordinates divisible by `c` can change their `m_target`-divisibility
-                    let mut cl = Vec::with_capacity(n);
-                    for i in 0..n {
-                        if u_base[i] % c == 0 {
-                            if u[i] % m_target == 0 {
-                                cl.push(mk_lit(xv(i, b_val[i]), true));
-                            } else {
-                                // Find the unique b making (u_base[i] + b * q_base) % m_target == 0
-                                for b in 0..cu {
-                                    if (u_base[i] + (b as u32) * q_base) % m_target == 0 {
-                                        cl.push(mk_lit(xv(i, b), false));
-                                        break;
-                                    }
-                                }
-                            }
+                } else if let Some((_, _, d_obs)) = div_obs {
+                    if let Some(cl) = build_cost_box_clause(
+                        n,
+                        cu,
+                        d_obs,
+                        &u,
+                        |i, b| u_base[i] + (b as u32) * q_base,
+                        |i, b| xv(i, b),
+                    ) {
+                        if cl.is_empty() {
+                            return (SatLiftOutcome::Continue, models_checked, solver.conflicts);
                         }
+                        solver.add_clause(cl);
+                    } else {
+                        let block: Vec<Lit> = (0..n).map(|i| mk_lit(xv(i, b_val[i]), true)).collect();
+                        solver.add_clause(block);
                     }
-                    if cl.is_empty() {
-                        for i in 0..n {
-                            cl.push(mk_lit(xv(i, b_val[i]), true));
-                        }
-                    }
-                    solver.add_clause(cl);
                 } else {
                     match on_candidate(&u, &mut models_checked) {
                         Ok(true) => {}
@@ -2601,12 +2695,48 @@ where
                             None
                         };
                         if let Some(d_obs) = div_obs {
+                            let d_r1 = crate::math::gcd(d1, d_obs);
+                            let d_r2 = crate::math::gcd(d2, d_obs);
+                            if d_r1 == 1 && d_r2 == 1 {
+                                pair_done = true;
+                                break;
+                            }
+                            if (d_r1 > 1) ^ (d_r2 > 1) {
+                                let cost_cl = if d_r1 > 1 {
+                                    build_cost_box_clause(
+                                        n,
+                                        d1u,
+                                        d_obs,
+                                        &u_pair,
+                                        |i, a| (((vp[i] as u64) * crt_ps + (a as u64) * crt_p1) % q_pair64) as u32,
+                                        |i, a| x1v(i, a),
+                                    )
+                                } else {
+                                    build_cost_box_clause(
+                                        n,
+                                        d2u,
+                                        d_obs,
+                                        &u_pair,
+                                        |i, a| (((vp[i] as u64) * crt_ps + (a as u64) * crt_p2) % q_pair64) as u32,
+                                        |i, a| x2v(i, a),
+                                    )
+                                };
+                                if let Some(cl) = cost_cl {
+                                    if cl.is_empty() {
+                                        pair_done = true;
+                                        break;
+                                    }
+                                    ps_solver.add_clause(cl);
+                                    continue;
+                                }
+                            }
                             let mut cl = Vec::with_capacity(n * 4);
                             for &(is_first, d_f, p_f, e_f) in &[(true, d1, p1, e1_eff), (false, d2, p2, e2_eff)] {
                                 let d_r = crate::math::gcd(d_f, d_obs);
                                 if d_r <= 1 {
                                     continue;
                                 }
+                                let du = d_f as usize;
                                 for i in 0..n {
                                     let ai = if is_first { a1_val[i] as u32 } else { a2_val[i] as u32 };
                                     let xv_fn = |a: usize| if is_first { x1v(i, a) } else { x2v(i, a) };
@@ -2620,13 +2750,21 @@ where
                                         } else if d_r == p_f {
                                             cl.push(mk_lit(yv_fn(0), true));
                                         } else {
-                                            cl.push(mk_lit(xv_fn(ai as usize), true));
+                                            for a in 0..du {
+                                                if crate::math::gcd(a as u32, d_r) != g_ir {
+                                                    cl.push(mk_lit(xv_fn(a), false));
+                                                }
+                                            }
                                         }
                                     } else if e_f == 2 && d_r == d_f {
                                         cl.push(mk_lit(yv_fn(0), true));
                                         cl.push(mk_lit(xv_fn(0), false));
                                     } else {
-                                        cl.push(mk_lit(xv_fn(ai as usize), true));
+                                        for a in 0..du {
+                                            if crate::math::gcd(a as u32, d_r) != g_ir {
+                                                cl.push(mk_lit(xv_fn(a), false));
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -3187,12 +3325,43 @@ where
                     }
                     solver.add_clause(cl);
                 } else if let Some((_, _, d_obs)) = div_obs {
+                    let mut single_r: Option<usize> = None;
+                    let mut active_cnt = 0usize;
+                    for (r, &(_, _, m_r)) in factors.iter().enumerate() {
+                        if crate::math::gcd(m_r, d_obs) > 1 {
+                            single_r = Some(r);
+                            active_cnt += 1;
+                        }
+                    }
+                    if active_cnt == 0 {
+                        return (SatLiftOutcome::Continue, total_checked, total_conflicts);
+                    }
+                    if active_cnt == 1 {
+                        let r_one = single_r.unwrap();
+                        let m_r = factors[r_one].2 as usize;
+                        let w_r = crt_w[r_one];
+                        if let Some(cl) = build_cost_box_clause(
+                            n,
+                            m_r,
+                            d_obs,
+                            &u,
+                            |i, a| (((vp[i] as u64) * crt_w_start + (a as u64) * w_r) % q_fin64) as u32,
+                            |i, a| x_var(r_one, i, a),
+                        ) {
+                            if cl.is_empty() {
+                                return (SatLiftOutcome::Continue, total_checked, total_conflicts);
+                            }
+                            solver.add_clause(cl);
+                            continue;
+                        }
+                    }
                     let mut cl = Vec::with_capacity(n * n_fac * 2);
                     for (r, &(p_r, e_r, m_r)) in factors.iter().enumerate() {
                         let d_r = crate::math::gcd(m_r, d_obs);
                         if d_r <= 1 {
                             continue;
                         }
+                        let mu = m_r as usize;
                         for i in 0..n {
                             let ai = a_val[i][r];
                             let g_ir = crate::math::gcd(ai, d_r);
@@ -3204,13 +3373,21 @@ where
                                 } else if d_r == p_r {
                                     cl.push(mk_lit(y_var(r, i, 0), true));
                                 } else {
-                                    cl.push(mk_lit(x_var(r, i, ai as usize), true));
+                                    for a in 0..mu {
+                                        if crate::math::gcd(a as u32, d_r) != g_ir {
+                                            cl.push(mk_lit(x_var(r, i, a), false));
+                                        }
+                                    }
                                 }
                             } else if e_r == 2 && d_r == m_r {
                                 cl.push(mk_lit(y_var(r, i, 0), true));
                                 cl.push(mk_lit(x_var(r, i, 0), false));
                             } else {
-                                cl.push(mk_lit(x_var(r, i, ai as usize), true));
+                                for a in 0..mu {
+                                    if crate::math::gcd(a as u32, d_r) != g_ir {
+                                        cl.push(mk_lit(x_var(r, i, a), false));
+                                    }
+                                }
                             }
                         }
                     }
@@ -3237,6 +3414,297 @@ where
                     solver.add_clause(block);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn test_wshift_cost_box_p37_p41_collapse() {
+        let stop = AtomicBool::new(false);
+
+        // Fixture 1: k=18 (n=17), p=37, e=5 (M=37*32=1184), x3 -> q_new=3552 (ell=96)
+        let v37_raw: [u32; 17] = [
+            1, 3, 4, 13, 25, 28, 45, 59, 128, 320, 384, 512, 832, 896, 960, 1088, 1152,
+        ];
+        let q37_old = 37u32 << 5;
+        let v37: Vec<u32> = v37_raw.iter().map(|&x| x % q37_old).collect();
+        let lvl37 = LevelTables::new(17, 96, 37);
+        let mut surv37 = 0u64;
+        let t37 = Instant::now();
+        let (out37, checked37, confl37) = sat_prime_lift(
+            17,
+            &lvl37,
+            3,
+            q37_old,
+            &v37,
+            true,
+            true,
+            1_000_000,
+            &stop,
+            None,
+            |_, _| {
+                surv37 += 1;
+                Ok(true)
+            },
+        );
+        eprintln!(
+            "cost-box p=37 e=5 x3: out={out37:?} checked={checked37} conflicts={confl37} wall={:.2}ms",
+            t37.elapsed().as_secs_f64() * 1e3
+        );
+        assert_eq!(out37, SatLiftOutcome::Continue);
+        assert_eq!(surv37, 0);
+        assert!(
+            checked37 <= 60,
+            "p=37 x3 cost-box should collapse models (got {checked37}, expected <= 60 vs 6561)"
+        );
+
+        // Fixture 2: k=18 (n=17), p=41, e=6 (M=41*64=2624), x3 -> q_new=7872 (ell=192)
+        let v41_raw: [u32; 17] = [
+            1, 28, 128, 211, 269, 298, 312, 320, 384, 496, 512, 576, 896, 960, 1088, 1216, 1280,
+        ];
+        let q41_old = 41u32 << 6;
+        let v41: Vec<u32> = v41_raw.iter().map(|&x| x % q41_old).collect();
+        let lvl41 = LevelTables::new(17, 192, 41);
+        let mut surv41 = 0u64;
+        let t41 = Instant::now();
+        let (out41, checked41, confl41) = sat_prime_lift(
+            17,
+            &lvl41,
+            3,
+            q41_old,
+            &v41,
+            true,
+            true,
+            1_000_000,
+            &stop,
+            None,
+            |_, _| {
+                surv41 += 1;
+                Ok(true)
+            },
+        );
+        eprintln!(
+            "cost-box p=41 e=6 x3: out={out41:?} checked={checked41} conflicts={confl41} wall={:.2}ms",
+            t41.elapsed().as_secs_f64() * 1e3
+        );
+        assert_eq!(out41, SatLiftOutcome::Continue);
+        assert_eq!(surv41, 0);
+        assert!(
+            checked41 <= 60,
+            "p=41 x3 cost-box should collapse models (got {checked41}, expected <= 60 vs 2187)"
+        );
+    }
+
+    #[test]
+    fn test_cost_box_edge_cases_and_guards() {
+        // 1. k < 4 guard: n=2 (k=3) must return None (fallback to exact block)
+        let u_small = [0u32, 0u32];
+        assert!(
+            build_cost_box_clause(2, 3, 6, &u_small, |_, a| a as u32, |i, a| i * 3 + a).is_none()
+        );
+
+        // 2. d_obs < 2 guard
+        let u4 = [0u32, 0, 0, 1];
+        assert!(
+            build_cost_box_clause(4, 3, 1, &u4, |_, a| a as u32, |i, a| i * 3 + a).is_none()
+        );
+
+        // 3. total_cost >= d_obs guard (k=4, d=3, all 3 coords non-divisible => cost 2+2+2=6 >= 3)
+        let u_high = [1u32, 2, 1];
+        assert!(
+            build_cost_box_clause(3, 3, 3, &u_high, |_, a| a as u32, |i, a| i * 3 + a).is_none()
+        );
+
+        // 4. gcdFail (not_dvd == 1, prime d = 5, k = 6 -> n = 5):
+        //    cost(0) = 0, cost(non-0) = ceil(10/6) = 2. total_cost = 2 < 5.
+        let u_gcd1 = [0u32, 0, 0, 0, 1];
+        let cl = build_cost_box_clause(5, 5, 5, &u_gcd1, |_, a| a as u32, |i, a| i * 5 + a)
+            .expect("gcdFail should emit cost-box");
+        // For i in 0..4 (b_i = 0): a in 1..5 have cost 2 > 0 (4 lits each = 16 lits).
+        // For i == 4 (b_4 = 2): no a has cost > 2 (0 lits).
+        assert_eq!(cl.len(), 16);
+        for &lit in &cl {
+            let v = lit_var(lit);
+            assert!(!lit_sign(lit));
+            assert!(v / 5 < 4 && v % 5 != 0);
+        }
+
+        // 5. fewExcept (prime d = 5, k = 18 -> n = 17, cost(non-0) = ceil(10/18) = 1):
+        //    4 non-divisible coords => total_cost = 4 < 5.
+        let mut u_few = [0u32; 17];
+        u_few[0] = 1;
+        u_few[1] = 2;
+        u_few[2] = 3;
+        u_few[3] = 4;
+        let cl_few = build_cost_box_clause(17, 5, 5, &u_few, |_, a| a as u32, |i, a| i * 5 + a)
+            .expect("fewExcept should emit cost-box");
+        // 13 zero-coords x 4 non-zero values = 52 literals
+        assert_eq!(cl_few.len(), 13 * 4);
+
+        // 6. Composite weightedShift (d = 12, k = 6 -> n = 5):
+        //    Verify every excluded point in the cost-box genuinely has has_weighted_shift == true!
+        //    Domain per coord: {0, 2, 3, 4, 6} (size 5).
+        let dom = [0u32, 2, 3, 4, 6];
+        // For k=6, d=12: [0, 0, 0, 6, 4] has costs 0 + 0 + 0 + 6 + 4 = 10 < 12.
+        let u_ws = [0u32, 0, 0, 6, 4];
+        assert!(crate::math::has_weighted_shift(5, 12, &u_ws));
+        let cl_ws = build_cost_box_clause(5, dom.len(), 12, &u_ws, |_, a| dom[a], |i, a| i * 5 + a)
+            .expect("weightedShift should emit cost-box");
+        // Exhaustively check all 5^5 = 3125 assignments: any assignment falsifying cl_ws MUST have has_weighted_shift!
+        let mut excluded_count = 0usize;
+        for a0 in 0..5 {
+            for a1 in 0..5 {
+                for a2 in 0..5 {
+                    for a3 in 0..5 {
+                        for a4 in 0..5 {
+                            let choice = [a0, a1, a2, a3, a4];
+                            let sat = cl_ws.iter().any(|&lit| {
+                                let v = lit_var(lit);
+                                choice[v / 5] == v % 5
+                            });
+                            if !sat {
+                                excluded_count += 1;
+                                let vec_u = [
+                                    dom[a0], dom[a1], dom[a2], dom[a3], dom[a4],
+                                ];
+                                assert!(
+                                    crate::math::has_weighted_shift(5, 12, &vec_u),
+                                    "Cost-box unsoundly excluded {vec_u:?}!"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(excluded_count > 1, "Cost-box should exclude multiple points, got {excluded_count}");
+
+        // 7. Empty clause when entire domain has cost <= b_i
+        let u_all_zero = [0u32, 0, 0, 0];
+        let cl_empty = build_cost_box_clause(4, 3, 6, &u_all_zero, |_, _| 0u32, |i, a| i * 3 + a)
+            .expect("empty cost-box should return Some(vec![])");
+        assert!(cl_empty.is_empty());
+    }
+
+    #[test]
+    fn test_sat_prime_lift_and_divisible_exact_parity() {
+        let stop = AtomicBool::new(false);
+
+        // 1. sat_prime_lift parity vs exhaustive brute force (n=5, p=7, ell_old=4, c=3 -> ell_new=12)
+        //    Tests both use_ext/use_wshift = true and false.
+        let n = 5usize;
+        let p = 7u32;
+        let ell_old = 4u32;
+        let c = 3u32;
+        let q_old = p * ell_old; // 28
+        let lvl = LevelTables::new(n, ell_old * c, p); // q = 84, wshift_d includes 4, 6, 12
+        let vp = [1u32, 3, 5, 9, 13];
+        let q_inv_c = mod_inv_small(q_old % c, c);
+
+        for &(use_ext, use_wshift) in &[(false, false), (true, true)] {
+            // Exhaustive canonical enumeration (first nonzero a_i == 1)
+            let mut expected: BTreeSet<[u32; 5]> = BTreeSet::new();
+            let total = (c as usize).pow(n as u32);
+            for mut code in 0..total {
+                let mut a = [0u32; 5];
+                for i in 0..n {
+                    a[i] = (code % (c as usize)) as u32;
+                    code /= c as usize;
+                }
+                // Canonical first_nz == 1
+                if let Some(&first_nz) = a.iter().find(|&&x| x != 0) {
+                    if first_nz != 1 {
+                        continue;
+                    }
+                }
+                let mut u = [0u32; 5];
+                for i in 0..n {
+                    let b = (((a[i] + c - (vp[i] % c)) % c) * q_inv_c) % c;
+                    u[i] = vp[i] + b * q_old;
+                }
+                if lvl.find_witness(&u).is_none()
+                    && lvl.check_div_obstruction(&u, use_ext, use_wshift).is_none()
+                {
+                    expected.insert(u);
+                }
+            }
+
+            let mut got: BTreeSet<[u32; 5]> = BTreeSet::new();
+            let (out, _chk, _confl) = sat_prime_lift(
+                n,
+                &lvl,
+                c,
+                q_old,
+                &vp,
+                use_ext,
+                use_wshift,
+                100_000,
+                &stop,
+                None,
+                |u, _| {
+                    got.insert([u[0], u[1], u[2], u[3], u[4]]);
+                    Ok(true)
+                },
+            );
+            assert_eq!(out, SatLiftOutcome::Continue);
+            assert_eq!(
+                got, expected,
+                "sat_prime_lift parity mismatch for use_ext={use_ext}, use_wshift={use_wshift}"
+            );
+        }
+
+        // 2. sat_prime_lift_divisible parity vs exhaustive brute force (n=5, p=7, ell_old=6, c=3 -> ell_new=18)
+        let ell_old_d = 6u32;
+        let q_old_d = p * ell_old_d; // 42
+        let lvl_d = LevelTables::new(n, ell_old_d * c, p); // q = 126, wshift_d includes 6, 9, 18
+        let vp_d = [1u32, 3, 6, 9, 11]; // fixed_coord = 0 (first_non_div = 0)
+
+        for &(use_ext, use_wshift) in &[(false, false), (true, true)] {
+            let mut expected: BTreeSet<[u32; 5]> = BTreeSet::new();
+            let total = (c as usize).pow((n - 1) as u32);
+            for mut code in 0..total {
+                let mut u = [0u32; 5];
+                u[0] = vp_d[0]; // a[0] = 0
+                for i in 1..n {
+                    let ai = (code % (c as usize)) as u32;
+                    code /= c as usize;
+                    u[i] = vp_d[i] + ai * q_old_d;
+                }
+                if lvl_d.find_witness(&u).is_none()
+                    && lvl_d.check_div_obstruction(&u, use_ext, use_wshift).is_none()
+                {
+                    expected.insert(u);
+                }
+            }
+
+            let mut got: BTreeSet<[u32; 5]> = BTreeSet::new();
+            let (out, _chk, _confl) = sat_prime_lift_divisible(
+                n,
+                &lvl_d,
+                c,
+                q_old_d,
+                &vp_d,
+                false,
+                use_ext,
+                use_wshift,
+                100_000,
+                &stop,
+                None,
+                |u, _| {
+                    got.insert([u[0], u[1], u[2], u[3], u[4]]);
+                    Ok(true)
+                },
+            );
+            assert_eq!(out, SatLiftOutcome::Continue);
+            assert_eq!(
+                got, expected,
+                "sat_prime_lift_divisible parity mismatch for use_ext={use_ext}, use_wshift={use_wshift}"
+            );
         }
     }
 }

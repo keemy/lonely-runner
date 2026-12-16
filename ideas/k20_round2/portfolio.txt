@@ -1,0 +1,55 @@
+through 719 alone, +31, +23, both 618.074252 621.508239 621.209746 624.643733
+through 727 alone, +31, +23, both 624.663178 628.097165 627.798672 631.23266
+through 733 alone, +31, +23, both 631.260324 634.694311 634.395818 637.829805
+floor 127 extra [] omit () B 626.20 prefix 733 log 631.26032
+73 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+72 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+77 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+floor 127 extra [31] omit () B 626.20 prefix 727 log 628.09717
+73 drop [701, 727] add [739, 757] log 628.19039 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+72 drop [701, 727] add [739, 757] log 628.19039 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+77 drop [701, 727] add [739, 757] log 628.19039 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+floor 127 extra [23] omit () B 626.20 prefix 727 log 627.79867
+73 drop [701, 727] add [739, 757] log 627.8919 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+72 drop [701, 727] add [739, 757] log 627.8919 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+77 drop [701, 727] add [739, 757] log 627.8919 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+floor 127 extra [23, 31] omit () B 626.20 prefix 727 log 631.23266
+73 drop [701, 727] add [739, 757] log 631.32589 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+72 drop [701, 727] add [739, 757] log 631.32589 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+77 drop [701, 727] add [739, 757] log 631.32589 % saved [8.58, 8.91, 8.27] seed-optima agree [True, True] adjusted nodes 122.104 e15
+floor 127 extra [] omit () B 625.60 prefix 733 log 631.26032
+73 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+72 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+77 drop [701, 727] add [739, 757] log 631.35355 % saved [7.74, 8.0, 7.49] seed-optima agree [True, True] adjusted nodes 136.629 e15
+floor 127 extra [] omit (173, 197) B 626.20 prefix 739 log 627.42913
+73 drop [727] add [757] log 627.46956 % saved [4.44, 4.48, 4.4] seed-optima agree [True, True] adjusted nodes 152.514 e15
+72 drop [727] add [757] log 627.46956 % saved [4.44, 4.48, 4.4] seed-optima agree [True, True] adjusted nodes 152.514 e15
+77 drop [727] add [757] log 627.46956 % saved [4.44, 4.48, 4.4] seed-optima agree [True, True] adjusted nodes 152.514 e15
+floor 179 extra [] omit () B 626.20 prefix 773 log 627.64074
+73 drop [761] add [797] log 627.68696 % saved [2.63, 3.06, 2.2] seed-optima agree [True, True] adjusted nodes 289.582 e15
+72 drop [761] add [797] log 627.68696 % saved [2.52, 2.95, 2.09] seed-optima agree [True, True] adjusted nodes 290.635 e15
+77 drop [761] add [797] log 627.68696 % saved [3.04, 3.48, 2.61] seed-optima agree [True, True] adjusted nodes 285.64 e15
+floor 179 extra [31] omit () B 626.20 prefix 773 log 631.07473
+73 drop [761] add [797] log 631.12095 % saved [2.63, 3.06, 2.2] seed-optima agree [True, True] adjusted nodes 289.582 e15
+72 drop [761] add [797] log 631.12095 % saved [2.52, 2.95, 2.09] seed-optima agree [True, True] adjusted nodes 290.635 e15
+77 drop [761] add [797] log 631.12095 % saved [3.04, 3.48, 2.61] seed-optima agree [True, True] adjusted nodes 285.64 e15
+floor 211 extra [] omit () B 626.20 prefix 821 log 629.61706
+73 drop [809, 821] add [839, 859] log 629.69872 % saved [7.59, 7.77, 7.4] seed-optima agree [False, True] adjusted nodes 474.543 e15
+72 drop [809, 821] add [839, 859] log 629.69872 % saved [7.64, 7.82, 7.45] seed-optima agree [False, True] adjusted nodes 477.748 e15
+77 drop [809, 821] add [839, 859] log 629.69872 % saved [7.39, 7.57, 7.21] seed-optima agree [False, True] adjusted nodes 462.557 e15
+floor 211 extra [31] omit () B 626.20 prefix 811 log 626.34053
+73 drop [809] add [839] log 626.37694 % saved [2.62, 2.42, 2.81] seed-optima agree [False, True] adjusted nodes 430.874 e15
+72 drop [809] add [839] log 626.37694 % saved [2.64, 2.44, 2.83] seed-optima agree [False, True] adjusted nodes 433.472 e15
+77 drop [809] add [839] log 626.37694 % saved [2.54, 2.35, 2.73] seed-optima agree [False, True] adjusted nodes 421.156 e15
+k18 base/first 23/all powers 450.392779 453.528274 467.791031
+k18 281801520 product needed 430188
+lowest endpoint (653, 659) 466.500574 passing 33
+smallest products [(653, 659), (617, 701), (619, 701), (613, 709), (631, 691)]
+k18 440737577280000 product needed 27146
+lowest endpoint (613, 617) 480.634265 passing 55
+smallest products [(613, 617), (613, 619), (617, 619), (613, 631), (617, 631)]
+k18 12252240 product needed 9894310
+lowest endpoint (613, 617, 619) 469.664119 passing 165
+smallest products [(613, 617, 619), (613, 617, 631), (613, 619, 631), (617, 619, 631), (613, 617, 653)]
+Metal GPU cost reduction on changed pair, % 33.66
+Metal wall cost reduction on changed pair, % 22.57

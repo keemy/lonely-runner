@@ -1,0 +1,3 @@
+'LonelyRunner.RoundTwo.pp19' depends on axioms: [propext, Classical.choice, Quot.sound]
+'LonelyRunner.RoundTwo.gate19' depends on axioms: [propext, Classical.choice, Quot.sound]
+'LonelyRunner.RoundTwo.gate20' depends on axioms: [propext, Classical.choice, Quot.sound]

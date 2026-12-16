@@ -1,0 +1,2 @@
+lower floor strong (628, 0, 0, 1) weak cached (628, 0, 0, 1) fails exact check True weak cold None strong after weak None
+512 at same target strong (628, 0, 0, 1) weak cached (628, 0, 0, 1) fails exact check True weak cold None strong after weak None

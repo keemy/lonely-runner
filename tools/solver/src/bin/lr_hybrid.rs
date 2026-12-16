@@ -82,7 +82,6 @@ fn covers_time(n: u32, t: u32, q: u32, v: u32) -> bool {
     ((n as u64) + 1) * dist_mod(tv, q64) < q64
 }
 
-#[cfg(test)]
 fn gcd(mut a: u32, mut b: u32) -> u32 {
     while b != 0 {
         let t = b;
@@ -90,6 +89,23 @@ fn gcd(mut a: u32, mut b: u32) -> u32 {
         a = t;
     }
     a
+}
+
+fn is_squarefree(mut d: u32) -> bool {
+    if d < 2 {
+        return false;
+    }
+    let mut k = 2u32;
+    while (k as u64) * (k as u64) <= d as u64 {
+        if d % k == 0 {
+            d /= k;
+            if d % k == 0 {
+                return false;
+            }
+        }
+        k += if k == 2 { 1 } else { 2 };
+    }
+    true
 }
 
 fn mod_inv(a: u32, m: u32) -> Option<u32> {
@@ -951,6 +967,226 @@ impl BitMask for Mask256 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Mask512([u64; 8]);
+
+impl BitMask for Mask512 {
+    const CAP: usize = 512;
+    #[inline(always)]
+    fn zero() -> Self {
+        Mask512([0; 8])
+    }
+    #[inline(always)]
+    fn all_bits(len: usize) -> Self {
+        let mut w = [0u64; 8];
+        for i in 0..8 {
+            let lo = i * 64;
+            if len > lo {
+                let rem = len - lo;
+                w[i] = if rem >= 64 { u64::MAX } else { (1u64 << rem) - 1 };
+            }
+        }
+        Mask512(w)
+    }
+    #[inline(always)]
+    fn is_zero(self) -> bool {
+        (self.0[0] | self.0[1] | self.0[2] | self.0[3]
+            | self.0[4] | self.0[5] | self.0[6] | self.0[7])
+            == 0
+    }
+    #[inline(always)]
+    fn or(self, o: Self) -> Self {
+        Mask512([
+            self.0[0] | o.0[0], self.0[1] | o.0[1], self.0[2] | o.0[2], self.0[3] | o.0[3],
+            self.0[4] | o.0[4], self.0[5] | o.0[5], self.0[6] | o.0[6], self.0[7] | o.0[7],
+        ])
+    }
+    #[inline(always)]
+    fn and(self, o: Self) -> Self {
+        Mask512([
+            self.0[0] & o.0[0], self.0[1] & o.0[1], self.0[2] & o.0[2], self.0[3] & o.0[3],
+            self.0[4] & o.0[4], self.0[5] & o.0[5], self.0[6] & o.0[6], self.0[7] & o.0[7],
+        ])
+    }
+    #[inline(always)]
+    fn and_not(self, o: Self) -> Self {
+        Mask512([
+            self.0[0] & !o.0[0], self.0[1] & !o.0[1], self.0[2] & !o.0[2], self.0[3] & !o.0[3],
+            self.0[4] & !o.0[4], self.0[5] & !o.0[5], self.0[6] & !o.0[6], self.0[7] & !o.0[7],
+        ])
+    }
+    #[inline(always)]
+    fn count_ones(self) -> u32 {
+        self.0[0].count_ones() + self.0[1].count_ones() + self.0[2].count_ones() + self.0[3].count_ones()
+            + self.0[4].count_ones() + self.0[5].count_ones() + self.0[6].count_ones() + self.0[7].count_ones()
+    }
+    #[inline(always)]
+    fn trailing_zeros(self) -> usize {
+        for i in 0..8 {
+            if self.0[i] != 0 {
+                return i * 64 + self.0[i].trailing_zeros() as usize;
+            }
+        }
+        512
+    }
+    #[inline(always)]
+    fn is_single_bit(self) -> bool {
+        self.count_ones() == 1
+    }
+    #[inline(always)]
+    fn clear_bit(&mut self, idx: usize) {
+        self.0[idx >> 6] &= !(1u64 << (idx & 63));
+    }
+    #[inline(always)]
+    fn set_bit(&mut self, idx: usize) {
+        self.0[idx >> 6] |= 1u64 << (idx & 63);
+    }
+    #[inline(always)]
+    fn get_bit(self, idx: usize) -> bool {
+        ((self.0[idx >> 6] >> (idx & 63)) & 1) != 0
+    }
+    #[inline(always)]
+    fn get_u16_chunk(self, blk: usize) -> u16 {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        (self.0[w] >> sh) as u16
+    }
+    #[inline(always)]
+    fn get_nib(self, nib: usize) -> u8 {
+        let w = nib >> 4;
+        let sh = (nib & 15) << 2;
+        ((self.0[w] >> sh) & 0xF) as u8
+    }
+    #[inline(always)]
+    fn clear_u16_chunk(&mut self, blk: usize, mask: u16) {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        self.0[w] &= !((mask as u64) << sh);
+    }
+    #[inline(always)]
+    fn for_each_bit(self, mut f: impl FnMut(usize)) {
+        for i in 0..8 {
+            let mut w = self.0[i];
+            let base = i * 64;
+            while w != 0 {
+                let b = w.trailing_zeros() as usize;
+                f(base + b);
+                w &= w - 1;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Mask640([u64; 10]);
+
+impl BitMask for Mask640 {
+    const CAP: usize = 640;
+    #[inline(always)]
+    fn zero() -> Self {
+        Mask640([0; 10])
+    }
+    #[inline(always)]
+    fn all_bits(len: usize) -> Self {
+        let mut w = [0u64; 10];
+        for i in 0..10 {
+            let lo = i * 64;
+            if len > lo {
+                let rem = len - lo;
+                w[i] = if rem >= 64 { u64::MAX } else { (1u64 << rem) - 1 };
+            }
+        }
+        Mask640(w)
+    }
+    #[inline(always)]
+    fn is_zero(self) -> bool {
+        (self.0[0] | self.0[1] | self.0[2] | self.0[3] | self.0[4]
+            | self.0[5] | self.0[6] | self.0[7] | self.0[8] | self.0[9])
+            == 0
+    }
+    #[inline(always)]
+    fn or(self, o: Self) -> Self {
+        Mask640([
+            self.0[0] | o.0[0], self.0[1] | o.0[1], self.0[2] | o.0[2], self.0[3] | o.0[3], self.0[4] | o.0[4],
+            self.0[5] | o.0[5], self.0[6] | o.0[6], self.0[7] | o.0[7], self.0[8] | o.0[8], self.0[9] | o.0[9],
+        ])
+    }
+    #[inline(always)]
+    fn and(self, o: Self) -> Self {
+        Mask640([
+            self.0[0] & o.0[0], self.0[1] & o.0[1], self.0[2] & o.0[2], self.0[3] & o.0[3], self.0[4] & o.0[4],
+            self.0[5] & o.0[5], self.0[6] & o.0[6], self.0[7] & o.0[7], self.0[8] & o.0[8], self.0[9] & o.0[9],
+        ])
+    }
+    #[inline(always)]
+    fn and_not(self, o: Self) -> Self {
+        Mask640([
+            self.0[0] & !o.0[0], self.0[1] & !o.0[1], self.0[2] & !o.0[2], self.0[3] & !o.0[3], self.0[4] & !o.0[4],
+            self.0[5] & !o.0[5], self.0[6] & !o.0[6], self.0[7] & !o.0[7], self.0[8] & !o.0[8], self.0[9] & !o.0[9],
+        ])
+    }
+    #[inline(always)]
+    fn count_ones(self) -> u32 {
+        self.0[0].count_ones() + self.0[1].count_ones() + self.0[2].count_ones() + self.0[3].count_ones() + self.0[4].count_ones()
+            + self.0[5].count_ones() + self.0[6].count_ones() + self.0[7].count_ones() + self.0[8].count_ones() + self.0[9].count_ones()
+    }
+    #[inline(always)]
+    fn trailing_zeros(self) -> usize {
+        for i in 0..10 {
+            if self.0[i] != 0 {
+                return i * 64 + self.0[i].trailing_zeros() as usize;
+            }
+        }
+        640
+    }
+    #[inline(always)]
+    fn is_single_bit(self) -> bool {
+        self.count_ones() == 1
+    }
+    #[inline(always)]
+    fn clear_bit(&mut self, idx: usize) {
+        self.0[idx >> 6] &= !(1u64 << (idx & 63));
+    }
+    #[inline(always)]
+    fn set_bit(&mut self, idx: usize) {
+        self.0[idx >> 6] |= 1u64 << (idx & 63);
+    }
+    #[inline(always)]
+    fn get_bit(self, idx: usize) -> bool {
+        ((self.0[idx >> 6] >> (idx & 63)) & 1) != 0
+    }
+    #[inline(always)]
+    fn get_u16_chunk(self, blk: usize) -> u16 {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        (self.0[w] >> sh) as u16
+    }
+    #[inline(always)]
+    fn get_nib(self, nib: usize) -> u8 {
+        let w = nib >> 4;
+        let sh = (nib & 15) << 2;
+        ((self.0[w] >> sh) & 0xF) as u8
+    }
+    #[inline(always)]
+    fn clear_u16_chunk(&mut self, blk: usize, mask: u16) {
+        let w = blk >> 2;
+        let sh = (blk & 3) << 4;
+        self.0[w] &= !((mask as u64) << sh);
+    }
+    #[inline(always)]
+    fn for_each_bit(self, mut f: impl FnMut(usize)) {
+        for i in 0..10 {
+            let mut w = self.0[i];
+            let base = i * 64;
+            while w != 0 {
+                let b = w.trailing_zeros() as usize;
+                f(base + b);
+                w &= w - 1;
+            }
+        }
+    }
+}
+
 // ============================================================================
 // Closing criteria: all-even, weighted shift (W), tight orbit mod 2^{e'} p
 // ============================================================================
@@ -1390,6 +1626,8 @@ struct PrimeTables<M: BitMask> {
     p: u32,
     h: usize,
     all_times: M,
+    /// Bitmask of valid folded speeds `x in 1..=h` (`gcd(x, p) == 1` when `units_only`, else `all_times`).
+    unit_mask: M,
     /// `cov[x]` = bitmask of folded times `t in 1..=h` covered by `x in 1..=h` (0-indexed: `x-1`, `t-1`).
     cov: Vec<M>,
     /// `time_cands[t]` = bitmask of classes `x in 1..=h` covering time `t`.
@@ -1423,8 +1661,8 @@ struct PrimeTables<M: BitMask> {
     max_cov_deg: usize,
     /// `mask_nibs[nib * n_v_pad + xi]` = 4-bit nibble `(cov[xi] >> (4 * nib)) & 0xF`.
     mask_nibs: Vec<u8>,
-    /// Precomputed inverse-degree weights `(512 / d).max(1)` for `d in 1..=256`.
-    inv_deg_u16: [u16; 257],
+    /// Precomputed inverse-degree weights `(4096 / d).clamp(1, w_cap)` for `d in 1..=640`.
+    inv_deg_u16: [u16; 641],
     /// `wshift` table for dyadic divisors.
     wshift: WShiftTable,
 }
@@ -1452,14 +1690,33 @@ impl<M: BitMask> PrimeTables<M> {
         Some((best_t, best_deg))
     }
 
+    #[cfg(test)]
     fn new(n: usize, p: u32) -> Self {
+        Self::new_with_mode(n, p, false)
+    }
+
+    fn new_with_mode(n: usize, p: u32, units_only: bool) -> Self {
         let h = ((p - 1) / 2) as usize;
         assert!(h <= M::CAP, "h={h} exceeds mask capacity {}", M::CAP);
         let all_times = M::all_bits(h);
+        let unit_mask = if units_only {
+            let mut um = M::zero();
+            for xi in 0..h {
+                if gcd((xi + 1) as u32, p) == 1 {
+                    um.set_bit(xi);
+                }
+            }
+            um
+        } else {
+            all_times
+        };
         let mut cov = vec![M::zero(); h];
         let mut time_cands = vec![M::zero(); h];
         let mut coverers = vec![Vec::new(); h];
         for xi in 0..h {
+            if units_only && !unit_mask.get_bit(xi) {
+                continue;
+            }
             let x = (xi + 1) as u32;
             let mut m = M::zero();
             for ti in 0..h {
@@ -1477,15 +1734,24 @@ impl<M: BitMask> PrimeTables<M> {
         // prod[xi * h + yi]  = fold_p((xi+1) * (yi+1))
         let mut invs = vec![0u32; h];
         for xi in 0..h {
+            if units_only && !unit_mask.get_bit(xi) {
+                continue;
+            }
             invs[xi] = mod_inv((xi + 1) as u32, p).unwrap();
         }
         let mut ratio = vec![0u16; h * h];
         let mut prod = vec![0u16; h * h];
         for xi in 0..h {
+            if units_only && !unit_mask.get_bit(xi) {
+                continue;
+            }
             let inv = invs[xi] as u64;
             let x_val = (xi + 1) as u64;
             let row = xi * h;
             for yi in 0..h {
+                if units_only && !unit_mask.get_bit(yi) {
+                    continue;
+                }
                 let y_val = (yi + 1) as u64;
                 ratio[row + yi] = fold_mod(inv * y_val, p as u64) as u16;
                 prod[row + yi] = fold_mod(x_val * y_val, p as u64) as u16;
@@ -1526,6 +1792,9 @@ impl<M: BitMask> PrimeTables<M> {
         let mut e1_cov1 = vec![M::zero(); h];
         let mut e1_any = vec![M::zero(); h];
         for xi in 0..h {
+            if units_only && !unit_mask.get_bit(xi) {
+                continue;
+            }
             let x0 = (xi + 1) as u32;
             let x1 = p - x0;
             let mut m0 = M::zero();
@@ -1559,11 +1828,11 @@ impl<M: BitMask> PrimeTables<M> {
                 mask_nibs[nib * n_v_pad + xi] = cov[xi].get_nib(nib);
             }
         }
-        let mut inv_deg_u16 = [0u16; 257];
+        let mut inv_deg_u16 = [0u16; 641];
         // Scale 4096 gives 8x finer precision than 512 while keeping max_cov_deg * (4096/2) safely < 65535
         // (clamp to 2048 max per time so even large max_cov_deg never overflows u16).
         let w_cap = (30000 / max_cov_deg.max(1)).clamp(256, 2048);
-        for d in 1..=256 {
+        for d in 1..=640 {
             inv_deg_u16[d] = (4096 / d).clamp(1, w_cap) as u16;
         }
 
@@ -1571,6 +1840,7 @@ impl<M: BitMask> PrimeTables<M> {
             p,
             h,
             all_times,
+            unit_mask,
             cov,
             time_cands,
             coverers,
@@ -1755,6 +2025,10 @@ impl<M: BitMask> O5Cache<M> {
         let r_less = &tbl.coverers[tbl.root_t0][..rho as usize];
         let h = tbl.h;
         for xi in 0..h {
+            if !tbl.unit_mask.get_bit(xi) {
+                self.o3_forb[xi] = M::zero();
+                continue;
+            }
             let mut f = M::zero();
             let row_x = xi * h;
             for &r16 in r_less {
@@ -2185,29 +2459,29 @@ enum WGainOutcome {
 
 /// Zero-allocation per-worker scratch buffers for nibble-LUT SIMD weighted-gain `(B)/(E)` pruning.
 struct WGainSimdScratch {
-    w_u16: [u16; 256],
-    gains_u16: [u16; 256],
-    active_blks: [u8; 16],
-    active_blk_masks: [u16; 16],
-    u8_row_offs: [usize; 64],
-    lut_u8: [[u8; 16]; 64],
-    u16_row_offs: [usize; 64],
-    lut_lo: [[u8; 16]; 64],
-    lut_hi: [[u8; 16]; 64],
+    w_u16: [u16; 640],
+    gains_u16: [u16; 640],
+    active_blks: [u8; 40],
+    active_blk_masks: [u16; 40],
+    u8_row_offs: [usize; 160],
+    lut_u8: [[u8; 16]; 160],
+    u16_row_offs: [usize; 160],
+    lut_lo: [[u8; 16]; 160],
+    lut_hi: [[u8; 16]; 160],
 }
 
 impl WGainSimdScratch {
     fn new() -> Self {
         Self {
-            w_u16: [0; 256],
-            gains_u16: [0; 256],
-            active_blks: [0; 16],
-            active_blk_masks: [0; 16],
-            u8_row_offs: [0; 64],
-            lut_u8: [[0; 16]; 64],
-            u16_row_offs: [0; 64],
-            lut_lo: [[0; 16]; 64],
-            lut_hi: [[0; 16]; 64],
+            w_u16: [0; 640],
+            gains_u16: [0; 640],
+            active_blks: [0; 40],
+            active_blk_masks: [0; 40],
+            u8_row_offs: [0; 160],
+            lut_u8: [[0; 16]; 160],
+            u16_row_offs: [0; 160],
+            lut_lo: [[0; 16]; 160],
+            lut_hi: [[0; 16]; 160],
         }
     }
 
@@ -2948,8 +3222,8 @@ fn close_census_cover<M: BitMask>(
     c: &[u32],
     clauses_e1: &mut Vec<Clause>,
     clauses_stack: &mut [Vec<Clause>],
-    pos_arr: &mut [u32; 256],
-    neg_arr: &mut [u32; 256],
+    pos_arr: &mut [u32; 640],
+    neg_arr: &mut [u32; 640],
     saw_tight: &mut bool,
     example_survivor: &mut Option<Vec<u32>>,
     deadline: Option<Instant>,
@@ -3307,8 +3581,8 @@ struct DfsCtx<'a, M: BitMask> {
     stats: &'a mut WorkerStats,
     clauses_e1: Vec<Clause>,
     clauses_stack: Vec<Vec<Clause>>,
-    pos_arr: [u32; 256],
-    neg_arr: [u32; 256],
+    pos_arr: [u32; 640],
+    neg_arr: [u32; 640],
     deadline: Option<Instant>,
     timed_out: &'a AtomicBool,
     found_survivor: &'a AtomicBool,
@@ -3875,7 +4149,7 @@ fn build_cover_tasks<M: BitMask>(tbl: &PrimeTables<M>, n: usize) -> Vec<CoverTas
 
         o5.ensure_o3(tbl, rho_u16);
         let cand1 = tbl
-            .all_times
+            .unit_mask
             .and_not(r_forb)
             .and_not(o5.o3_forb[0])
             .and_not(o5.o3_forb[ri]);
@@ -4970,6 +5244,9 @@ mod gpu_b5 {
     ) -> Result<HybridLogcTables, String> {
         let p = tbl.p;
         let m = tbl.h;
+        if !is_prime(p) {
+            return Err(format!("GPU LogCDFS requires prime modulus (got M={p})"));
+        }
         if m == 0 || m > 256 {
             return Err(format!("m={m} out of GPU range 1..=256"));
         }
@@ -5209,7 +5486,7 @@ mod gpu_b5 {
                     lt.e1_cov1_log.as_ptr(),
                     lt.e1_cov1_log.len(),
                     tbl.inv_deg_u16.as_ptr(),
-                    tbl.inv_deg_u16.len(),
+                    257.min(tbl.inv_deg_u16.len()),
                     lt.wshift_cost.as_ptr(),
                     lt.wshift_cost.len(),
                     err_buf.as_mut_ptr() as *mut c_char,
@@ -5448,8 +5725,8 @@ mod gpu_b5 {
                 if fb_cnt <= 32 || threads <= 1 {
                     let mut clauses_e1 = Vec::with_capacity(tbl.h);
                     let mut clauses_stack = vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1];
-                    let mut pos_arr = [0u32; 256];
-                    let mut neg_arr = [0u32; 256];
+                    let mut pos_arr = [0u32; 640];
+                    let mut neg_arr = [0u32; 640];
                     let mut c_buf = [0u32; MAX_N];
                     for lf in fb_slice {
                         if found_survivor.load(Ordering::Relaxed)
@@ -5493,8 +5770,8 @@ mod gpu_b5 {
                                 let mut clauses_e1 = Vec::with_capacity(tbl.h);
                                 let mut clauses_stack =
                                     vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1];
-                                let mut pos_arr = [0u32; 256];
-                                let mut neg_arr = [0u32; 256];
+                                let mut pos_arr = [0u32; 640];
+                                let mut neg_arr = [0u32; 640];
                                 let mut c_buf = [0u32; MAX_N];
                                 let mut local_tight = false;
                                 let mut local_surv: Option<Vec<u32>> = None;
@@ -5788,13 +6065,14 @@ fn solve_hybrid_with_mask<M: BitMask>(
     shard: (usize, usize),
     use_wgain: bool,
     use_gpu: bool,
+    units_only: bool,
 ) -> HybridResult {
     let t0 = Instant::now();
     let deadline = timeout_ms.map(|ms| t0 + Duration::from_millis(ms));
     let timed_out = AtomicBool::new(false);
     let found_survivor = AtomicBool::new(false);
 
-    let tbl = PrimeTables::<M>::new(cfg.n, cfg.p);
+    let tbl = PrimeTables::<M>::new_with_mode(cfg.n, cfg.p, units_only);
     let all_tasks = build_cover_tasks(&tbl, cfg.n);
     let total_work_items = all_tasks.len();
     let (shard_idx, shard_total) = shard;
@@ -5889,8 +6167,8 @@ fn solve_hybrid_with_mask<M: BitMask>(
                         stats: &mut stats,
                         clauses_e1: Vec::with_capacity(tbl_ref.h),
                         clauses_stack: vec![Vec::with_capacity(512); (cfg.max_e as usize) + 1],
-                        pos_arr: [0u32; 256],
-                        neg_arr: [0u32; 256],
+                        pos_arr: [0u32; 640],
+                        neg_arr: [0u32; 640],
                         deadline,
                         timed_out: to_ref,
                         found_survivor: fs_ref,
@@ -6008,9 +6286,17 @@ fn solve_hybrid_full_opts(
     shard: (usize, usize),
     use_wgain: bool,
     use_gpu: bool,
+    units_only: bool,
 ) -> HybridResult {
     assert!(n >= 2 && n <= MAX_N, "n={n} out of range 2..={MAX_N}");
-    assert!(p >= 3 && (p & 1) == 1 && is_prime(p), "p={p} must be an odd prime");
+    if units_only {
+        assert!(
+            p >= 3 && (p & 1) == 1 && is_squarefree(p),
+            "p={p} must be an odd squarefree integer in --units-only mode"
+        );
+    } else {
+        assert!(p >= 3 && (p & 1) == 1 && is_prime(p), "p={p} must be an odd prime");
+    }
     let cfg = LiftCfg {
         n,
         p,
@@ -6020,11 +6306,15 @@ fn solve_hybrid_full_opts(
     };
     let h = ((p - 1) / 2) as usize;
     if h <= 128 {
-        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu)
+        solve_hybrid_with_mask::<u128>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu, units_only)
     } else if h <= 256 {
-        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu)
+        solve_hybrid_with_mask::<Mask256>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu, units_only)
+    } else if h <= 512 {
+        solve_hybrid_with_mask::<Mask512>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu, units_only)
+    } else if h <= 640 {
+        solve_hybrid_with_mask::<Mask640>(cfg, s0, threads, timeout_ms, shard, use_wgain, use_gpu, units_only)
     } else {
-        panic!("p={p} exceeds supported max prime 513 (h={h} > 256)");
+        panic!("p={p} exceeds supported max modulus 1281 (h={h} > 640)");
     }
 }
 
@@ -6054,6 +6344,7 @@ fn solve_hybrid_full(
         shard,
         use_wgain,
         false,
+        false,
     )
 }
 
@@ -6076,7 +6367,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--shard i/N] [--gpu | --no-gpu] [--no-wgain] [--strict-parity] [--verbose]"
+            "Usage: lr_hybrid <n> <p> [--threads T] [--timeout-ms MS] [--max-e E] [--s0 S0] [--q0 Q0] [--shard i/N] [--units-only] [--gpu | --no-gpu] [--no-wgain] [--strict-parity] [--verbose]"
         );
         std::process::exit(2);
     }
@@ -6094,6 +6385,9 @@ fn main() {
     let mut strict_parity = false;
     let mut use_wgain = true;
     let mut use_gpu: bool = env::var("LR_GPU")
+        .ok()
+        .is_some_and(|v| !v.is_empty() && v != "0");
+    let mut units_only: bool = env::var("LR_UNITS_ONLY")
         .ok()
         .is_some_and(|v| !v.is_empty() && v != "0");
     let mut shard: (usize, usize) = env::var("LR_SHARD")
@@ -6141,6 +6435,9 @@ fn main() {
             "--strict-parity" => {
                 strict_parity = true;
             }
+            "--units-only" => {
+                units_only = true;
+            }
             "--verbose" => {
                 verbose = true;
             }
@@ -6164,6 +6461,7 @@ fn main() {
         shard,
         use_wgain,
         use_gpu,
+        units_only,
     );
 
     if verbose {
@@ -6538,10 +6836,10 @@ mod tests {
         ] {
             let q0 = if strict { u32::MAX } else { default_q0(n, p) };
             let cpu = solve_hybrid_full_opts(
-                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, false,
+                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, false, false,
             );
             let gpu = solve_hybrid_full_opts(
-                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, true,
+                n, p, max_e, n - 1, q0, strict, 4, Some(15000), (0, 1), true, true, false,
             );
             assert!(gpu.used_gpu, "expected GPU execution for n={n} p={p}");
             assert_eq!(gpu.verdict, cpu.verdict, "verdict mismatch n={n} p={p}");
@@ -6555,13 +6853,13 @@ mod tests {
         }
         // Also verify 4-way deterministic shard parity between CPU and GPU on k=12 p=163
         let full_cpu = solve_hybrid_full_opts(
-            11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (0, 1), true, false,
+            11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (0, 1), true, false, false,
         );
         let mut sum_l1 = 0u64;
         let mut sum_hash = 0u128;
         for si in 0..4 {
             let sh = solve_hybrid_full_opts(
-                11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (si, 4), true, true,
+                11, 163, 4, 10, u32::MAX, true, 4, Some(15000), (si, 4), true, true, false,
             );
             assert!(sh.used_gpu);
             sum_l1 += sh.l1_covers;
@@ -6629,8 +6927,8 @@ mod tests {
             };
             let mut clauses_e1 = Vec::with_capacity(tbl.h);
             let mut clauses_stack = vec![Vec::with_capacity(512); 7];
-            let mut pos_arr = [0u32; 256];
-            let mut neg_arr = [0u32; 256];
+            let mut pos_arr = [0u32; 640];
+            let mut neg_arr = [0u32; 640];
             let mut saw_tight = false;
             let mut example_survivor = None;
             let timed_out = AtomicBool::new(false);
@@ -6776,8 +7074,8 @@ mod tests {
             };
             let mut cl_e1 = Vec::new();
             let mut cl_stk = vec![Vec::new(); 1];
-            let mut pa = [0u32; 256];
-            let mut na = [0u32; 256];
+            let mut pa = [0u32; 640];
+            let mut na = [0u32; 640];
             let mut saw_t = false;
             let mut ex = None;
             let to = AtomicBool::new(false);
@@ -6820,8 +7118,8 @@ mod tests {
             };
             let mut cl_e1 = Vec::with_capacity(tbl18.h);
             let mut cl_stk = vec![Vec::with_capacity(512); 5];
-            let mut pa = [0u32; 256];
-            let mut na = [0u32; 256];
+            let mut pa = [0u32; 640];
+            let mut na = [0u32; 640];
             let mut saw_t = false;
             let mut ex = None;
             let to = AtomicBool::new(false);
@@ -6849,8 +7147,8 @@ mod tests {
             };
             let mut cl_e1 = Vec::with_capacity(tbl19.h);
             let mut cl_stk = vec![Vec::with_capacity(512); 5];
-            let mut pa = [0u32; 256];
-            let mut na = [0u32; 256];
+            let mut pa = [0u32; 640];
+            let mut na = [0u32; 640];
             let mut saw_t = false;
             let mut ex = None;
             let to = AtomicBool::new(false);
@@ -6883,5 +7181,199 @@ mod tests {
         let tbl20 = PrimeTables::<u128>::new(20, 173);
         assert!(tbl20.is_tight_mod_p(&std20));
         assert!(!tbl20.is_u19_tight_mod_p(&std20));
+    }
+
+    /// Independent exhaustive brute-force enumerator of canonical `(Z/MZ)^*`-orbit
+    /// inclusion-minimal unit level-1 covers of size `<= n` modulo odd squarefree `M`.
+    /// Zero O3/O4/O5, zero wgain, zero MRV — pure combinatorial ground truth.
+    fn brute_force_unit_covers(n: usize, m: u32) -> (u64, u128, [u64; MAX_N + 1]) {
+        let h = ((m - 1) / 2) as usize;
+        assert!(h <= 128);
+        let all_times: u128 = if h == 128 { u128::MAX } else { (1u128 << h) - 1 };
+        let units: Vec<u32> = (1..=h as u32).filter(|&x| gcd(x, m) == 1).collect();
+        let mut cov_of: Vec<u128> = vec![0; h + 1];
+        for &x in &units {
+            let mut mask = 0u128;
+            for ti in 0..h {
+                if covers_time(n as u32, (ti + 1) as u32, m, x) {
+                    mask |= 1u128 << ti;
+                }
+            }
+            cov_of[x as usize] = mask;
+        }
+
+        // Recursive subset enumeration with `1` fixed (every unit cover has an orbit copy with 1)
+        let mut seen_orbits: HashSet<Vec<u32>> = HashSet::new();
+        let mut cur: Vec<u32> = vec![1];
+
+        fn rec(
+            n: usize,
+            m: u32,
+            all_times: u128,
+            units: &[u32],
+            cov_of: &[u128],
+            start_idx: usize,
+            cur: &mut Vec<u32>,
+            cov: u128,
+            seen_orbits: &mut HashSet<Vec<u32>>,
+        ) {
+            if cov == all_times {
+                // Check inclusion-minimality: removing any element must uncover some time
+                let mut minimal = true;
+                for drop_i in 0..cur.len() {
+                    let mut sub = 0u128;
+                    for (j, &x) in cur.iter().enumerate() {
+                        if j != drop_i {
+                            sub |= cov_of[x as usize];
+                        }
+                    }
+                    if sub == all_times {
+                        minimal = false;
+                        break;
+                    }
+                }
+                if minimal {
+                    // Canonical lex-min `(Z/MZ)^*`-orbit representative
+                    let mut best: Vec<u32> = vec![u32::MAX; cur.len()];
+                    for &x in cur.iter() {
+                        let inv = mod_inv(x, m).unwrap() as u64;
+                        let mut scaled: Vec<u32> = cur
+                            .iter()
+                            .map(|&y| fold_mod(inv * (y as u64), m as u64))
+                            .collect();
+                        scaled.sort_unstable();
+                        if scaled < best {
+                            best = scaled;
+                        }
+                    }
+                    seen_orbits.insert(best);
+                }
+                return;
+            }
+            if cur.len() == n {
+                return;
+            }
+            for idx in start_idx..units.len() {
+                let x = units[idx];
+                let new_cov = cov | cov_of[x as usize];
+                if new_cov == cov {
+                    continue; // cannot be inclusion-minimal if adding x covers nothing new
+                }
+                cur.push(x);
+                rec(n, m, all_times, units, cov_of, idx + 1, cur, new_cov, seen_orbits);
+                cur.pop();
+            }
+        }
+
+        // units[0] == 1, so start from index 1
+        rec(n, m, all_times, &units, &cov_of, 1, &mut cur, cov_of[1], &mut seen_orbits);
+
+        let mut total_hash = 0u128;
+        let mut hist = [0u64; MAX_N + 1];
+        for rep in &seen_orbits {
+            hist[rep.len()] += 1;
+            total_hash = total_hash.wrapping_add(l1_tuple_hash128(m, rep));
+        }
+        (seen_orbits.len() as u64, total_hash, hist)
+    }
+
+    #[test]
+    fn test_units_only_semiprime_brute_force_parity() {
+        // Test bit-exact parity against independent exhaustive brute-force enumerator
+        // on small semiprimes: (n=4, M=35=5*7), (n=5, M=77=7*11), (n=6, M=143=11*13).
+        for &(n, m) in &[(4usize, 35u32), (5, 77), (6, 143)] {
+            let (bf_cnt, bf_hash, bf_hist) = brute_force_unit_covers(n, m);
+
+            let res_wgain = solve_hybrid_full_opts(
+                n, m, 5, n - 1, default_q0(n, m), false, 2, None, (0, 1), true, false, true,
+            );
+            let res_nowgain = solve_hybrid_full_opts(
+                n, m, 5, n - 1, default_q0(n, m), false, 2, None, (0, 1), false, false, true,
+            );
+
+            assert_eq!(
+                res_wgain.l1_covers, bf_cnt,
+                "l1_covers mismatch vs brute force for n={n} M={m}"
+            );
+            assert_eq!(
+                res_wgain.l1_hash, bf_hash,
+                "l1_hash mismatch vs brute force for n={n} M={m}"
+            );
+            assert_eq!(
+                res_wgain.size_hist, bf_hist,
+                "size_hist mismatch vs brute force for n={n} M={m}"
+            );
+            assert_eq!(res_nowgain.l1_covers, bf_cnt);
+            assert_eq!(res_nowgain.l1_hash, bf_hash);
+            assert_eq!(res_wgain.verdict, res_nowgain.verdict);
+
+            // Shard invariance across 4 shards
+            let mut sh_covers = 0u64;
+            let mut sh_hash = 0u128;
+            for si in 0..4 {
+                let r = solve_hybrid_full_opts(
+                    n, m, 5, n - 1, default_q0(n, m), false, 2, None, (si, 4), true, false, true,
+                );
+                sh_covers += r.l1_covers;
+                sh_hash = sh_hash.wrapping_add(r.l1_hash);
+            }
+            assert_eq!(sh_covers, bf_cnt, "shard l1_covers mismatch for n={n} M={m}");
+            assert_eq!(sh_hash, bf_hash, "shard l1_hash mismatch for n={n} M={m}");
+        }
+    }
+
+    #[test]
+    fn test_units_only_mask512_mask640_smoke() {
+        // Verify Mask512 (M=667=23*29, h=333) and Mask640 (M=1081=23*47, h=540) construct & run cleanly
+        let tbl512 = PrimeTables::<Mask512>::new_with_mode(17, 667, true);
+        assert_eq!(tbl512.h, 333);
+        assert_eq!(tbl512.unit_mask.count_ones(), (22 * 28 / 2) as u32);
+        assert!(!tbl512.unit_mask.get_bit(22)); // x=23 is non-unit
+        assert!(!tbl512.unit_mask.get_bit(28)); // x=29 is non-unit
+        assert!(tbl512.cov[22].is_zero());
+
+        let tbl640 = PrimeTables::<Mask640>::new_with_mode(20, 1081, true);
+        assert_eq!(tbl640.h, 540);
+        assert_eq!(tbl640.unit_mask.count_ones(), (22 * 46 / 2) as u32);
+        assert!(!tbl640.unit_mask.get_bit(22)); // x=23 is non-unit
+        assert!(!tbl640.unit_mask.get_bit(46)); // x=47 is non-unit
+        assert!(tbl640.cov[46].is_zero());
+
+        // Verify tight-orbit closure (std19 + u19Base for k=20 M=713=23*31; std20 for k=21 M=667=23*29)
+        let tbl_k20 = PrimeTables::<Mask512>::new_with_mode(19, 713, true);
+        let cfg_k20 = LiftCfg { n: 19, p: 713, max_e: 4, q0: default_q0(19, 713), strict_parity: false };
+        assert_eq!(cfg_k20.q0, 1901);
+        let std19: Vec<u32> = (1..=19).collect();
+        assert!(tbl_k20.is_tight_mod_p(&std19));
+        assert!(tbl_k20.is_u19_tight_mod_p(&U19_BASE));
+        let mut cl_e1 = Vec::with_capacity(tbl_k20.h);
+        let mut cl_stk = vec![Vec::with_capacity(512); 5];
+        let mut pa = [0u32; 640];
+        let mut na = [0u32; 640];
+        let to = AtomicBool::new(false);
+        for tup in [&std19[..], &U19_BASE[..]] {
+            let mut saw_t = false;
+            let mut ex = None;
+            let out = close_census_cover(
+                &tbl_k20, &cfg_k20, tup, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+                &mut saw_t, &mut ex, None, &to,
+            );
+            assert_eq!(out, LiftOutcome::TightOnly);
+            assert!(saw_t && ex.is_none());
+        }
+
+        let tbl_k21 = PrimeTables::<Mask512>::new_with_mode(20, 667, true);
+        let cfg_k21 = LiftCfg { n: 20, p: 667, max_e: 4, q0: default_q0(20, 667), strict_parity: false };
+        assert_eq!(cfg_k21.q0, 2311);
+        let std20: Vec<u32> = (1..=20).collect();
+        assert!(tbl_k21.is_tight_mod_p(&std20));
+        let mut saw_t = false;
+        let mut ex = None;
+        let out = close_census_cover(
+            &tbl_k21, &cfg_k21, &std20, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+            &mut saw_t, &mut ex, None, &to,
+        );
+        assert_eq!(out, LiftOutcome::TightOnly);
+        assert!(saw_t && ex.is_none());
     }
 }

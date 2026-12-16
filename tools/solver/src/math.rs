@@ -1,9 +1,45 @@
 //! Exact modular arithmetic, primality, few-exception bounds (Allikvere Lemma 4.6),
 //! and precomputed `u64` good-time witness tables matching Lean's `CoverChecker` / `CompositeElim`.
 
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
 use crate::bitset::BitSet;
 
 pub const MAX_N: usize = 20;
+
+pub const COSET_WSHIFT_MAX_D: u32 = 70;
+pub const COSET_WSHIFT_MAX_SLACK: u32 = 4;
+pub const COSET_WSHIFT_MAX_EXC: usize = 9;
+pub const COSET_WSHIFT_NODE_BUDGET: u32 = 3500;
+const COSET_CACHE_MAX_ENTRIES: usize = 262_144;
+
+/// Result of checking divisibility / shift obstructions at a lifting level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DivObstruction {
+    /// `gcdFail skip d` (all runners divisible by `d`, or all except `skip`).
+    GcdFail { skip: usize, d: u32 },
+    /// `fewExcept d` (Allikvere Lemma 4.6) or stock `weightedShift d` (Toner Lemma C.3).
+    FewOrStockWShift(u32),
+    /// Cyclic coset-shape weighted-shift obstruction (no covering of `Z/dZ` exists).
+    /// Tracked distinctly from stock `weightedShift` so it is never silently emitted as a stock cert.
+    CosetWShift(u32),
+}
+
+/// Optional minimum modulus `d` for `LR_COSET_WSHIFT` (default `4`).
+/// Useful for A/B benchmarking early pruning (e.g. `d = 24`) vs leaf-only (`d = 48`).
+#[inline(always)]
+pub fn coset_wshift_min_d() -> u32 {
+    static MIN_D: OnceLock<u32> = OnceLock::new();
+    *MIN_D.get_or_init(|| {
+        std::env::var("LR_COSET_WSHIFT_MIN_D")
+            .ok()
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(4)
+            .max(4)
+    })
+}
 
 #[inline(always)]
 pub fn dist_mod(a: u64, q: u64) -> u64 {
@@ -162,6 +198,278 @@ pub fn has_weighted_shift(n: u32, d: u32, u: &[u32]) -> bool {
         }
     }
     has_div && bad < d
+}
+
+/// Build the `h = d / gcd(d, v)` translated bad-shift bitmasks in `Z/dZ` for an exception
+/// residue `v` (`1 <= v < d`) with runner count `k = n + 1` and `d <= 70`.
+/// Returns `(mask_popcount, masks)`.
+pub fn coset_shifts(k: u32, d: u32, v: u32) -> (u32, Vec<u128>) {
+    let g = gcd(d, v);
+    let h = d / g;
+    let l = (2 * h + k - 1) / k;
+    if l >= h {
+        let full = (1u128 << d) - 1;
+        return (d, vec![full]);
+    }
+    let s = (v / g) % h;
+    let inv = mod_inv(s, h).expect("v/g must be coprime to d/g");
+    let mut masks = Vec::with_capacity(h as usize);
+    for a in 0..h {
+        let mut mask = 0u128;
+        for i in 0..l {
+            let x = (((a + i) % h) * inv) % h;
+            for b in 0..g {
+                mask |= 1u128 << (x + b * h);
+            }
+        }
+        masks.push(mask);
+    }
+    (g * l, masks)
+}
+
+/// Exact cyclic coset-shape covering test for `sorted_slopes` (`1 <= v <= d/2`, sorted ascending).
+/// - Returns `Some(true)` if some choice of independent translates covers all of `Z/dZ` (NO prune).
+/// - Returns `Some(false)` if NO choice of translates covers `Z/dZ` (PRUNE!).
+/// - Returns `None` if out of bounds (`d > 70`, `slack > 4`, `len > 9`) or search budget exceeded (NO prune).
+pub fn coset_can_cover(k: u32, d: u32, sorted_slopes: &[u8]) -> Option<bool> {
+    let m = sorted_slopes.len();
+    if m == 0 || m > COSET_WSHIFT_MAX_EXC || d < 4 || d > COSET_WSHIFT_MAX_D || k < 2 {
+        return None;
+    }
+    let full = (1u128 << d) - 1;
+    let mut opts: Vec<Vec<u128>> = Vec::with_capacity(m);
+    let mut lens: Vec<u32> = Vec::with_capacity(m);
+    let mut cap = 0u32;
+    for &sv in sorted_slopes {
+        let (len, masks) = coset_shifts(k, d, sv as u32);
+        if len >= d {
+            return Some(true);
+        }
+        cap += len;
+        lens.push(len);
+        opts.push(masks);
+    }
+    if cap < d {
+        return Some(false);
+    }
+    let slack = cap - d;
+    if slack > COSET_WSHIFT_MAX_SLACK {
+        return None;
+    }
+
+    // Build inverted index: `ix[i][j]` = all masks of exception `i` that cover shift `j`.
+    let du = d as usize;
+    let mut ix: Vec<Vec<Vec<u128>>> = Vec::with_capacity(m);
+    for i in 0..m {
+        let mut per_j = vec![Vec::new(); du];
+        for &mask in &opts[i] {
+            let mut bits = mask;
+            while bits != 0 {
+                let j = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                per_j[j].push(mask);
+            }
+        }
+        ix.push(per_j);
+    }
+
+    struct SearchCtx<'a> {
+        m: usize,
+        slopes: &'a [u8],
+        lens: &'a [u32],
+        ix: &'a [Vec<Vec<u128>>],
+        nodes: u32,
+        failed: HashSet<(u16, u128)>,
+    }
+
+    fn rec(ctx: &mut SearchCtx<'_>, left: u16, u: u128) -> Option<bool> {
+        if u == 0 {
+            return Some(true);
+        }
+        if left == 0 {
+            return Some(false);
+        }
+        if ctx.failed.contains(&(left, u)) {
+            return Some(false);
+        }
+        ctx.nodes += 1;
+        if ctx.nodes > COSET_WSHIFT_NODE_BUDGET {
+            return None;
+        }
+        let miss = u.count_ones();
+        let mut rem_cap = 0u32;
+        for i in 0..ctx.m {
+            if (left >> i) & 1 != 0 {
+                rem_cap += ctx.lens[i];
+            }
+        }
+        if rem_cap < miss {
+            ctx.failed.insert((left, u));
+            return Some(false);
+        }
+        let waste = rem_cap - miss;
+
+        // MRV: pick uncovered shift `j` with fewest valid placements `(i, mask)`.
+        let mut best_j = 0usize;
+        let mut best_cnt = usize::MAX;
+        let mut js = u;
+        while js != 0 {
+            let j = js.trailing_zeros() as usize;
+            js &= js - 1;
+            let mut cnt = 0usize;
+            let mut last_slope = 0u8;
+            for i in 0..ctx.m {
+                if (left >> i) & 1 == 0 {
+                    continue;
+                }
+                let sl = ctx.slopes[i];
+                if sl == last_slope {
+                    continue;
+                }
+                last_slope = sl;
+                let need = ctx.lens[i].saturating_sub(waste);
+                for &c in &ctx.ix[i][j] {
+                    if (c & u).count_ones() >= need {
+                        cnt += 1;
+                        if cnt >= best_cnt {
+                            break;
+                        }
+                    }
+                }
+                if cnt >= best_cnt {
+                    break;
+                }
+            }
+            if cnt == 0 {
+                ctx.failed.insert((left, u));
+                return Some(false);
+            }
+            if cnt < best_cnt {
+                best_cnt = cnt;
+                best_j = j;
+                if best_cnt == 1 {
+                    break;
+                }
+            }
+        }
+
+        // Branch on valid placements for `best_j`.
+        let mut last_slope = 0u8;
+        for i in 0..ctx.m {
+            if (left >> i) & 1 == 0 {
+                continue;
+            }
+            let sl = ctx.slopes[i];
+            if sl == last_slope {
+                continue;
+            }
+            last_slope = sl;
+            let need = ctx.lens[i].saturating_sub(waste);
+            for &c in &ctx.ix[i][best_j] {
+                if (c & u).count_ones() >= need {
+                    match rec(ctx, left ^ (1u16 << i), u & !c) {
+                        Some(true) => return Some(true),
+                        None => return None,
+                        Some(false) => {}
+                    }
+                }
+            }
+        }
+        ctx.failed.insert((left, u));
+        Some(false)
+    }
+
+    let mut ctx = SearchCtx {
+        m,
+        slopes: sorted_slopes,
+        lens: &lens,
+        ix: &ix,
+        nodes: 0,
+        failed: HashSet::new(),
+    };
+    // Fix translate of the first exception to `a = 0` via global time translation.
+    let init_left = ((1u16 << m) - 1) ^ 1;
+    let init_u = full & !opts[0][0];
+    rec(&mut ctx, init_left, init_u)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct CosetKey {
+    k: u8,
+    d: u8,
+    len: u8,
+    slopes: [u8; COSET_WSHIFT_MAX_EXC],
+}
+
+thread_local! {
+    static COSET_MEMO: RefCell<HashMap<CosetKey, bool>> = RefCell::new(HashMap::with_capacity(4096));
+}
+
+/// Cyclic coset-shape weighted-shift test (memoized per thread).
+/// Returns `true` ONLY when:
+/// - `4 <= d <= 70`, at least one `v in u` is divisible by `d`,
+/// - `1 <= num_exceptions <= 9`, `0 <= cap - d <= 4` (so stock `has_weighted_shift` already failed),
+/// - and the exact MRV covering search proves NO independent-phase cover of `Z/dZ` exists.
+pub fn has_coset_weighted_shift(n: u32, d: u32, u: &[u32]) -> bool {
+    if d < 4 || d > COSET_WSHIFT_MAX_D || n == 0 {
+        return false;
+    }
+    let k = n + 1;
+    let mut has_div = false;
+    let mut exc_cnt = 0usize;
+    let mut slopes = [0u8; COSET_WSHIFT_MAX_EXC];
+    let mut cap = 0u32;
+
+    for &v in u {
+        let r = v % d;
+        if r == 0 {
+            has_div = true;
+        } else {
+            if exc_cnt >= COSET_WSHIFT_MAX_EXC {
+                return false;
+            }
+            let rf = r.min(d - r);
+            let g = gcd(rf, d);
+            let h = d / g;
+            let l = (2 * h + k - 1) / k;
+            cap += g * l;
+            if cap > d + COSET_WSHIFT_MAX_SLACK {
+                return false;
+            }
+            slopes[exc_cnt] = rf as u8;
+            exc_cnt += 1;
+        }
+    }
+    if !has_div || exc_cnt == 0 || cap < d {
+        return false;
+    }
+    // Insertion sort on `slopes[..exc_cnt]` (`exc_cnt <= 9`).
+    for i in 1..exc_cnt {
+        let x = slopes[i];
+        let mut j = i;
+        while j > 0 && slopes[j - 1] > x {
+            slopes[j] = slopes[j - 1];
+            j -= 1;
+        }
+        slopes[j] = x;
+    }
+    let key = CosetKey {
+        k: k as u8,
+        d: d as u8,
+        len: exc_cnt as u8,
+        slopes,
+    };
+    COSET_MEMO.with(|cell| {
+        if let Some(&cached) = cell.borrow().get(&key) {
+            return cached;
+        }
+        let closes = matches!(coset_can_cover(k, d, &slopes[..exc_cnt]), Some(false));
+        let mut map = cell.borrow_mut();
+        if map.len() < COSET_CACHE_MAX_ENTRIES {
+            map.insert(key, closes);
+        }
+        closes
+    })
 }
 
 /// Canonical `fix0` prefix computation matching `Symmetry.exists_canonical_improper_primePow`:
@@ -354,6 +662,9 @@ pub struct LevelTables {
     /// Composite divisors `d >= 4` of `ell` (and small composite divisors of `ell * p` when `p` is composite)
     /// for Toner Lemma C.3 weighted shift, enabled via `LR_WSHIFT=1`.
     pub wshift_d: Vec<u32>,
+    /// Divisors `d` of `q = ell * p` with `4 <= d <= COSET_WSHIFT_MAX_D` for cyclic coset-shape
+    /// weighted-shift covering tests, enabled via `LR_COSET_WSHIFT=1`.
+    pub coset_wshift_d: Vec<u32>,
 }
 
 impl LevelTables {
@@ -478,6 +789,14 @@ impl LevelTables {
         wshift_d.sort_unstable();
         wshift_d.dedup();
 
+        let mut coset_wshift_d = Vec::new();
+        let d_cap = q.min(COSET_WSHIFT_MAX_D);
+        for d in 4..=d_cap {
+            if q % d == 0 {
+                coset_wshift_d.push(d);
+            }
+        }
+
         Self {
             n,
             ell,
@@ -493,7 +812,62 @@ impl LevelTables {
             ell_primes,
             ell_few_max,
             wshift_d,
+            coset_wshift_d,
         }
+    }
+
+    /// Check GCD obstruction (`gcdFail skip d`), few-exception shift (`fewExcept d`),
+    /// stock weighted composite shift (`has_weighted_shift`), and optionally cyclic coset-shape
+    /// weighted shift (`has_coset_weighted_shift`).
+    #[inline(always)]
+    pub fn check_div_obstruction_full(
+        &self,
+        v: &[u32],
+        use_ext: bool,
+        use_wshift: bool,
+        use_coset_wshift: bool,
+    ) -> Option<DivObstruction> {
+        for (pi, &d) in self.ell_primes.iter().enumerate() {
+            let mut not_dvd = 0u32;
+            let mut last_skip = 0usize;
+            for (i, &vi) in v.iter().enumerate() {
+                if vi % d != 0 {
+                    not_dvd += 1;
+                    last_skip = i;
+                }
+            }
+            if not_dvd == 0 {
+                return Some(DivObstruction::GcdFail { skip: 0, d });
+            }
+            if not_dvd == 1 {
+                return Some(DivObstruction::GcdFail {
+                    skip: last_skip,
+                    d,
+                });
+            }
+            if use_ext && not_dvd <= self.ell_few_max[pi] {
+                return Some(DivObstruction::FewOrStockWShift(d));
+            }
+        }
+        // Always run stock O(n) `has_weighted_shift` before coset-shape covering.
+        if (use_wshift || use_coset_wshift) && !self.wshift_d.is_empty() {
+            let n = self.n as u32;
+            for &d in &self.wshift_d {
+                if has_weighted_shift(n, d, v) {
+                    return Some(DivObstruction::FewOrStockWShift(d));
+                }
+            }
+        }
+        if use_coset_wshift && !self.coset_wshift_d.is_empty() {
+            let n = self.n as u32;
+            let min_d = coset_wshift_min_d();
+            for &d in &self.coset_wshift_d {
+                if d >= min_d && has_coset_weighted_shift(n, d, v) {
+                    return Some(DivObstruction::CosetWShift(d));
+                }
+            }
+        }
+        None
     }
 
     /// Check GCD obstruction (`gcdFail skip d`), few-exception shift (`fewExcept d`),
@@ -509,34 +883,11 @@ impl LevelTables {
         use_ext: bool,
         use_wshift: bool,
     ) -> Option<(bool, usize, u32)> {
-        for (pi, &d) in self.ell_primes.iter().enumerate() {
-            let mut not_dvd = 0u32;
-            let mut last_skip = 0usize;
-            for (i, &vi) in v.iter().enumerate() {
-                if vi % d != 0 {
-                    not_dvd += 1;
-                    last_skip = i;
-                }
-            }
-            if not_dvd == 0 {
-                return Some((false, 0, d));
-            }
-            if not_dvd == 1 {
-                return Some((false, last_skip, d));
-            }
-            if use_ext && not_dvd <= self.ell_few_max[pi] {
-                return Some((true, 0, d));
-            }
+        match self.check_div_obstruction_full(v, use_ext, use_wshift, false)? {
+            DivObstruction::GcdFail { skip, d } => Some((false, skip, d)),
+            DivObstruction::FewOrStockWShift(d) => Some((true, 0, d)),
+            DivObstruction::CosetWShift(_) => unreachable!(),
         }
-        if use_wshift && !self.wshift_d.is_empty() {
-            let n = self.n as u32;
-            for &d in &self.wshift_d {
-                if has_weighted_shift(n, d, v) {
-                    return Some((true, 0, d));
-                }
-            }
-        }
-        None
     }
 
     /// Scan remaining witness chunks (`start_chunk..n_chunks`) for a grid time witness `t`.

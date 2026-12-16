@@ -146,12 +146,14 @@ fn cmd_solve(args: &[String]) {
     let mut timeout: Option<Duration> = None;
     let mut cascade_spec: Option<String> = None;
     let mut inb_prod_flag = false;
+    let mut units_only_flag = false;
 
     let mut i = 3;
     while i < args.len() {
         match args[i].as_str() {
             "--no-ext" => use_ext = false,
             "--inb-prod" => inb_prod_flag = true,
+            "--units-only" => units_only_flag = true,
             "--threads" => {
                 i += 1;
                 let t: usize = args[i].parse().expect("invalid --threads");
@@ -221,6 +223,9 @@ fn cmd_solve(args: &[String]) {
     if inb_prod_flag {
         solver::INB_PROD.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    if units_only_flag {
+        solver::UNITS_ONLY.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let st = if let Some(spec) = cascade_spec.as_deref() {
         let stages = solver::parse_cascade_spec(spec, &steps);
         solver::solve_prime_with_full_opts(
@@ -261,6 +266,13 @@ fn cmd_solve(args: &[String]) {
         st.gcd_hits,
         st.few_except_hits,
     );
+    if st.coset_wshift_hits > 0
+        || std::env::var("LR_COSET_WSHIFT")
+            .map(|v| v != "0" && !v.is_empty())
+            .unwrap_or(false)
+    {
+        println!("COSETWSHIFT hits={}", st.coset_wshift_hits);
+    }
     if st.wgain_prunes > 0
         || st.wgain_dels > 0
         || solver::WGAIN.load(std::sync::atomic::Ordering::Relaxed) > 0
@@ -1592,6 +1604,173 @@ mod tests {
         // Composite prime-power modulus p = 343 = 7^3 includes composite divisors <= 512 of ell*p.
         let lt_pp = LevelTables::new(7, 1, 343);
         assert_eq!(lt_pp.wshift_d, vec![49, 343]);
+    }
+
+    #[test]
+    fn test_coset_shape_wshift_archived_floor() {
+        use crate::math::{
+            coset_can_cover, gcd, has_coset_weighted_shift, has_weighted_shift, DivObstruction,
+            LevelTables, COSET_WSHIFT_MAX_D,
+        };
+        use std::collections::{BTreeMap, BTreeSet};
+        use std::path::PathBuf;
+
+        // Independent exact BFS mask-union checker (no inverse arithmetic) to cross-check every closing signature.
+        fn independent_can_cover(k: u32, d: u32, slopes: &[u8]) -> bool {
+            let full = (1u128 << d) - 1;
+            let mut opts: Vec<Vec<u128>> = Vec::with_capacity(slopes.len());
+            for &sv in slopes {
+                let v = sv as u32;
+                let g = gcd(d, v);
+                let h = d / g;
+                let limit = (2 * h + k - 1) / k;
+                let s = v / g;
+                let mut set = BTreeSet::new();
+                for a in 0..h {
+                    let mut mask = 0u128;
+                    for j in 0..d {
+                        let r = ((j * s) % h + h - a) % h;
+                        if r < limit {
+                            mask |= 1u128 << j;
+                        }
+                    }
+                    set.insert(mask);
+                }
+                opts.push(set.into_iter().collect());
+            }
+            opts.sort_by_key(|os| (std::cmp::Reverse(os[0].count_ones()), os.len()));
+            let mut states: BTreeSet<u128> = BTreeSet::new();
+            states.insert(opts[0][0]);
+            let mut rem: u32 = opts[1..].iter().map(|os| os[0].count_ones()).sum();
+            for os in &opts[1..] {
+                rem -= os[0].count_ones();
+                let mut next = BTreeSet::new();
+                for &a in &states {
+                    for &b in os {
+                        let u = a | b;
+                        if u.count_ones() + rem >= d {
+                            next.insert(u);
+                        }
+                    }
+                }
+                states = next;
+            }
+            states.contains(&full)
+        }
+
+        let floor_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ideas/floor");
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&floor_dir)
+            .expect("ideas/floor directory must exist")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("txt"))
+            .collect();
+        files.sort();
+
+        let mut new_closes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut breakdowns: BTreeMap<(String, u32, u32, u32, u32), usize> = BTreeMap::new();
+        let mut signatures: BTreeSet<(u32, u32, Vec<u8>)> = BTreeSet::new();
+
+        for path in files {
+            let fname = path.file_name().unwrap().to_string_lossy().to_string();
+            let content = std::fs::read_to_string(&path).unwrap();
+            for line in content.lines() {
+                let toks: Vec<&str> = line.split_whitespace().collect();
+                if toks.len() != 4 {
+                    continue;
+                }
+                let Ok(n) = toks[0].parse::<u32>() else { continue };
+                let Ok(p) = toks[1].parse::<u32>() else { continue };
+                let Ok(m) = toks[2].parse::<u32>() else { continue };
+                let Ok(a) = toks[3]
+                    .split(',')
+                    .map(|s| s.parse::<u32>())
+                    .collect::<Result<Vec<u32>, _>>()
+                else {
+                    continue;
+                };
+                if a.len() != n as usize {
+                    continue;
+                }
+                let ds: Vec<u32> = (2..=m.min(COSET_WSHIFT_MAX_D))
+                    .filter(|&d| m % d == 0)
+                    .collect();
+                // Skip rows already closed by stock weighted shift on any divisor d | m.
+                if ds.iter().any(|&d| has_weighted_shift(n, d, &a)) {
+                    continue;
+                }
+                for &d in &ds {
+                    if has_coset_weighted_shift(n, d, &a) {
+                        *new_closes.entry(fname.clone()).or_default() += 1;
+                        *breakdowns.entry((fname.clone(), n, p, m, d)).or_default() += 1;
+                        let mut z: Vec<u8> = a
+                            .iter()
+                            .filter_map(|&v| {
+                                let r = v % d;
+                                if r == 0 {
+                                    None
+                                } else {
+                                    Some(r.min(d - r) as u8)
+                                }
+                            })
+                            .collect();
+                        z.sort_unstable();
+                        signatures.insert((n + 1, d, z));
+                        break;
+                    }
+                }
+            }
+        }
+
+        assert_eq!(signatures.len(), 144, "expected 144 distinct closing signatures");
+        assert_eq!(new_closes.get("k20_c.txt").copied().unwrap_or(0), 1704);
+        assert_eq!(new_closes.get("k20_b.txt").copied().unwrap_or(0), 128);
+        assert_eq!(
+            breakdowns
+                .get(&("k20_c.txt".to_string(), 19, 127, 48, 24))
+                .copied()
+                .unwrap_or(0),
+            404
+        );
+        assert_eq!(
+            breakdowns
+                .get(&("k20_c.txt".to_string(), 19, 127, 48, 48))
+                .copied()
+                .unwrap_or(0),
+            1300
+        );
+        assert_eq!(
+            breakdowns
+                .get(&("k20_b.txt".to_string(), 19, 127, 32, 32))
+                .copied()
+                .unwrap_or(0),
+            128
+        );
+
+        // Cross-check all 144 distinct closing signatures with both `coset_can_cover` and independent BFS.
+        for (k, d, z) in &signatures {
+            assert_eq!(coset_can_cover(*k, *d, z), Some(false), "MRV mismatch on ({k}, {d}, {z:?})");
+            assert!(
+                !independent_can_cover(*k, *d, z),
+                "independent BFS found a cover for ({k}, {d}, {z:?})"
+            );
+        }
+
+        // Verify `check_div_obstruction_full` returns distinct `CosetWShift(24)` and NEVER leaks when disabled.
+        let lt24 = LevelTables::new(19, 24, 127);
+        let mut row24 = vec![24u32; 19];
+        for (i, &v) in [1u32, 4, 6, 8, 9].iter().enumerate() {
+            row24[i] = v;
+        }
+        assert!(!has_weighted_shift(19, 24, &row24));
+        assert_eq!(lt24.check_div_obstruction(&row24, true, true), None);
+        assert_eq!(
+            lt24.check_div_obstruction_full(&row24, true, true, false),
+            None
+        );
+        assert_eq!(
+            lt24.check_div_obstruction_full(&row24, true, true, true),
+            Some(DivObstruction::CosetWShift(24))
+        );
     }
 
     #[test]

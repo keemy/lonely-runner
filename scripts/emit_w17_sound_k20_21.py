@@ -554,7 +554,10 @@ def build_stage_row(
 # ==============================================================================
 
 
-_PDD_LOG_CERT_CACHE: Dict[Tuple[int, int, Fraction], Optional[Tuple[int, int, int, int]]] = {}
+_PDD_LOG_CERT_CACHE: Dict[
+    Tuple[int, int, Tuple[Tuple[int, int], ...], int, Fraction],
+    Optional[Tuple[int, int, int, int]],
+] = {}
 _RAT_LOG_RHS_CACHE: Dict[Tuple[int, int, Fraction], Fraction] = {}
 _POW_EHI_CACHE: Dict[int, int] = {}
 _POW_ELO_CACHE: Dict[int, int] = {}
@@ -646,7 +649,7 @@ def synthesize_fast_pdd_log_cert(
     k: int, n_q: int, facs: Sequence[Tuple[int, int]], g_val: int, b0: Fraction,
 ) -> Optional[Tuple[int, int, int, int]]:
     """Synthesize `(m_c, k_c, c_c, d_c)` passing `checkPddLogCertQ`; prefers `k_c = 0` when feasible."""
-    ckey = (k, g_val, b0)
+    ckey = (k, n_q, tuple(facs), g_val, b0)
     if ckey in _PDD_LOG_CERT_CACHE:
         return _PDD_LOG_CERT_CACHE[ckey]
     pdd_n = (g_val ** (k - 1)) * n_q * e0.pdd_bonus_list(facs, k)

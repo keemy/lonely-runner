@@ -1,0 +1,21 @@
+18 289 2,3,3 5202 grid witness
+18 512 2,3,3 9216 excluded by product
+18 529 2,3,3 9522 grid witness
+18 625 2,3,3 11250 grid witness
+19 243 3,2 1458 excluded by product
+19 361 2,2 1444 grid witness
+19 512 2,2 2048 excluded by product
+19 529 2 1058 needs tight exception
+19 625 5 3125 needs tight exception
+20 243 2,2,5 4860 excluded by product
+20 343 2,2,5 6860 grid witness
+20 361 2,2,5 7220 grid witness
+20 512 2,2 2048 excluded by product
+20 529 2,2,5 10580 grid witness
+20 625 2,2 2500 grid witness
+21 343 3,5 5145 grid witness
+21 512 3,7 10752 excluded by product
+21 529 3,7 11109 grid witness
+21 625 3,7 13125 excluded by product
+21 729 3,7 15309 excluded by product
+21 841 3,7 17661 grid witness

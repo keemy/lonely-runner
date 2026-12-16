@@ -1,0 +1,2 @@
+{"verdict":"EMPTY","q0":248,"max_e":8,"wall_ms":8051.99,"nodes":9900281,"l1_covers":170,"l1_hash":"b5847abed3286846491ade8cedc13cd7","work_items":170,"total_work_items":5567443,"horn_words":5567647,"survivors":0,"closed_tight":0,"closed_wshift":0,"closed_div":0}
+{"verdict":"EMPTY","q0":248,"max_e":8,"wall_ms":7954.87,"nodes":11766785,"l1_covers":170,"l1_hash":"405d6c954d1ae5fb23d228bf67a97190","work_items":170,"total_work_items":5567443,"horn_words":5567647,"survivors":0,"closed_tight":0,"closed_wshift":1,"closed_div":0}

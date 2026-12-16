@@ -93,6 +93,8 @@ pub static GPU_FLAGS: AtomicUsize = AtomicUsize::new(1_735_124_037);
 pub static UNIT_PROP: AtomicUsize = AtomicUsize::new(2);
 /// Adaptive `LR_ORDERLY=auto` / `LR_ORDERLY_AUTO=1` mode.
 pub static ORDERLY_AUTO: AtomicBool = AtomicBool::new(false);
+/// Units-only semiprime/squarefree disjunction mode (`gcd(v_i, M) = 1`; env `LR_UNITS_ONLY=1` or `--units-only`).
+pub static UNITS_ONLY: AtomicBool = AtomicBool::new(false);
 /// Algebraic Cayley disjointness clique packing pruning (`0=off`, `1=static Cayley`, `2=dynamic + |K|==rem fixing`; env `LR_CLIQUE`).
 pub static CLIQUE_MODE: AtomicUsize = AtomicUsize::new(0);
 /// Hunter-Worsley star overlap tightening (`0=off`, `1=unweighted`, `2=unweighted + weighted inside wgain`; env `LR_HW`).
@@ -377,6 +379,7 @@ pub struct SolveStats {
     pub full_witness_hits: u64,
     pub gcd_hits: u64,
     pub few_except_hits: u64,
+    pub coset_wshift_hits: u64,
     pub survivors: Vec<Vec<u32>>,
     pub elapsed: Duration,
     pub ell: u32,
@@ -442,6 +445,7 @@ struct LocalStats {
     full_witness_hits: u64,
     gcd_hits: u64,
     few_except_hits: u64,
+    coset_wshift_hits: u64,
     survivors: Vec<Vec<u32>>,
     // O3 per-root-subtree forbid tables (cached per thread)
     of_valid: bool,
@@ -820,11 +824,13 @@ impl GpuDutyPacer {
 struct ChainContext {
     ct: Arc<CoverTables>,
     allowed_full: BitSet,
+    units_only: bool,
     steps: Vec<u32>,
     fix0: Vec<bool>,
     levels: Vec<LevelTables>,
     use_ext: bool,
     use_wshift: bool,
+    use_coset_wshift: bool,
     lpcut: usize,
     lpcut_max: usize,
     lpwarm: bool,
@@ -933,7 +939,9 @@ fn resolve_orderly_env(n: usize, p: u32, steps: &[u32], opts: &SolverOpts) -> (u
             .is_some_and(|s| s.eq_ignore_ascii_case("auto"));
     if is_auto {
         let ell: u32 = steps.iter().product();
-        if !crate::math::is_prime_power(p) || (ell > 1 && (p as usize) <= 8 * n) {
+        let units_only = UNITS_ONLY.load(Ordering::Relaxed)
+            || std::env::var("LR_UNITS_ONLY").is_ok_and(|x| x != "0" && !x.is_empty());
+        if (!crate::math::is_prime_power(p) && !units_only) || (ell > 1 && (p as usize) <= 8 * n) {
             return (0, false);
         }
         let leaf = opts.orderly_leaf.unwrap_or_else(|| {
@@ -951,6 +959,49 @@ fn resolve_orderly_env(n: usize, p: u32, steps: &[u32], opts: &SolverOpts) -> (u
                 .unwrap_or(false)
         });
     (lvl, leaf)
+}
+
+fn strip_non_units_from_cover_tables(ct: &mut CoverTables) {
+    let p = ct.p;
+    let half = ct.half;
+    for v in 1..=half {
+        if gcd(v as u32, p) > 1 {
+            ct.masks[v] = BitSet::ZERO;
+            for nib in 0..ct.n_nibs {
+                ct.mask_nibs[nib * ct.n_v_pad + v] = 0;
+            }
+        }
+    }
+    for t in 0..half {
+        ct.coverers[t].retain(|&v16| gcd(v16 as u32, p) == 1);
+        let mut cb = BitSet::ZERO;
+        for &v16 in &ct.coverers[t] {
+            cb.set(v16 as usize);
+        }
+        ct.coverer_bits[t] = cb;
+    }
+    let mut has_disj = false;
+    for t in 0..half {
+        let mut dt = BitSet::ZERO;
+        for s in 0..half {
+            if s != t && (0..ct.cov_nw).all(|w| (ct.coverer_bits[t].w[w] & ct.coverer_bits[s].w[w]) == 0) {
+                dt.set(s);
+                has_disj = true;
+            }
+        }
+        ct.disjoint_times[t] = dt;
+    }
+    ct.has_disjoint_pairs = has_disj;
+    let mut max_pop = 0usize;
+    for v in 1..=half {
+        if gcd(v as u32, p) == 1 {
+            let pop = ct.masks[v].count_ones(ct.nw) as usize;
+            if pop > max_pop {
+                max_pop = pop;
+            }
+        }
+    }
+    ct.max_mask_pop = max_pop;
 }
 
 impl ChainContext {
@@ -993,6 +1044,10 @@ impl ChainContext {
                     .map(|x| x != "0" && !x.is_empty())
                     .unwrap_or(false)
             });
+        let use_coset_wshift = use_ext
+            && std::env::var("LR_COSET_WSHIFT")
+                .map(|x| x != "0" && !x.is_empty())
+                .unwrap_or(false);
         let lpcut = opts.lpcut.unwrap_or_else(|| LPCUT.load(Ordering::Relaxed));
         let lpcut_max = opts.lpcut_max.unwrap_or_else(|| LPCUT_MAX.load(Ordering::Relaxed));
         let lpwarm = opts.lpwarm.unwrap_or_else(|| LPWARM.load(Ordering::Relaxed) > 0);
@@ -1176,20 +1231,31 @@ impl ChainContext {
                 steps.to_vec(),
             )
         };
-        let ct = Arc::new(CoverTables::new(n, p));
-        let mut allowed_full = BitSet::full(ct.half + 1);
+        let units_only = UNITS_ONLY.load(Ordering::Relaxed)
+            || std::env::var("LR_UNITS_ONLY").is_ok_and(|x| x != "0" && !x.is_empty());
+        let mut ct_val = CoverTables::new(n, p);
+        let mut allowed_full = BitSet::full(ct_val.half + 1);
         allowed_full.w[0] &= !1u64;
+        if units_only {
+            strip_non_units_from_cover_tables(&mut ct_val);
+            for v in 1..=ct_val.half {
+                if gcd(v as u32, p) > 1 {
+                    allowed_full.w[v >> 6] &= !(1u64 << (v & 63));
+                }
+            }
+        }
+        let ct = Arc::new(ct_val);
         let orderly = orderly_lvl >= 1;
         if orderly {
             assert!(
-                crate::math::is_prime_power(p),
-                "LR_ORDERLY requires prime or prime-power modulus p >= 3 (got p={p})"
+                crate::math::is_prime_power(p) || units_only,
+                "LR_ORDERLY requires prime, prime-power, or --units-only modulus p >= 3 (got p={p})"
             );
         }
         let inb_prod = opts
             .inb_prod
             .unwrap_or_else(|| INB_PROD.load(Ordering::Relaxed));
-        let (val_q, val_q_forb, pp_e) = if inb_prod {
+        let (val_q, val_q_forb, pp_e) = if inb_prod && !units_only {
             if let Some((q, e)) = crate::math::prime_power_decomp(p) {
                 let mut vq = vec![0u8; ct.half + 1];
                 for v in 1..=ct.half {
@@ -1320,11 +1386,13 @@ impl ChainContext {
             timed_out_hit: AtomicBool::new(false),
             ct,
             allowed_full,
+            units_only,
             steps: active_steps,
             fix0,
             levels,
             use_ext,
             use_wshift,
+            use_coset_wshift,
             lpcut,
             lpcut_max,
             lpwarm,
@@ -1349,7 +1417,7 @@ impl ChainContext {
             gpu_wgain,
             gpu_wgain_rounds,
             gpu_wgain_min_rem,
-            gpu_flags: if crate::math::is_prime(p) { gpu_flags } else { gpu_flags & !(128u32 | 8_388_608u32) },
+            gpu_flags: if crate::math::is_prime(p) || units_only { gpu_flags } else { gpu_flags & !(128u32 | 8_388_608u32) },
             unit_prop,
             clique_mode,
             hw_mode,
@@ -1447,9 +1515,9 @@ impl ChainContext {
             return (0, None);
         }
         let p = self.ct.p;
-        let is_prime_p = crate::math::is_prime(p);
+        let all_units = crate::math::is_prime(p) || self.units_only;
         let (o3_rfwd, o3_rinv, inv_mod_p): (Vec<u16>, Vec<u16>, Vec<u16>) =
-            if is_prime_p && self.orderly_lvl >= 3 && self.root_t0 != usize::MAX {
+            if all_units && self.orderly_lvl >= 3 && self.root_t0 != usize::MAX {
                 let rf = self.ct.coverers[self.root_t0].clone();
                 let ri = rf.iter().map(|&r| self.inv[r as usize] as u16).collect();
                 let imp = self.inv.iter().map(|&x| x as u16).collect();
@@ -1457,7 +1525,7 @@ impl ChainContext {
             } else {
                 (Vec::new(), Vec::new(), Vec::new())
             };
-        let (rank1_flat, rank1_stride, num_rho) = if is_prime_p && self.orderly_lvl >= 4 && !self.rank1.is_empty() {
+        let (rank1_flat, rank1_stride, num_rho) = if all_units && self.orderly_lvl >= 4 && !self.rank1.is_empty() {
             let mut flat = Vec::with_capacity(self.rank1.len() * self.hp1);
             for rk in &self.rank1 {
                 flat.extend_from_slice(rk);
@@ -1549,11 +1617,13 @@ impl ChainContext {
         Self {
             ct: Arc::clone(&parent.ct),
             allowed_full: parent.allowed_full,
+            units_only: parent.units_only,
             steps: stage_steps.to_vec(),
             fix0,
             levels,
             use_ext: parent.use_ext,
             use_wshift: parent.use_wshift,
+            use_coset_wshift: parent.use_coset_wshift,
             lpcut: 0,
             lpcut_max: 0,
             lpwarm: false,
@@ -1871,6 +1941,7 @@ fn lift_step_search_inner(
                                 stats.fast_witness_hits += dummy_stats.fast_witness_hits;
                                 stats.full_witness_hits += dummy_stats.full_witness_hits;
                                 stats.few_except_hits += dummy_stats.few_except_hits;
+                                stats.coset_wshift_hits += dummy_stats.coset_wshift_hits;
                                 stats.gcd_hits += dummy_stats.gcd_hits;
                                 return LiftStepOutcome::Continue;
                             }
@@ -1898,6 +1969,7 @@ fn lift_step_search_inner(
                                 stats.fast_witness_hits += dummy_stats.fast_witness_hits;
                                 stats.full_witness_hits += dummy_stats.full_witness_hits;
                                 stats.few_except_hits += dummy_stats.few_except_hits;
+                                stats.coset_wshift_hits += dummy_stats.coset_wshift_hits;
                                 stats.gcd_hits += dummy_stats.gcd_hits;
                                 return LiftStepOutcome::Continue;
                             }
@@ -2040,11 +2112,16 @@ fn lift_step_search_inner(
                         continue;
                     }
                 }
-                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], ctx.use_ext, ctx.use_wshift) {
-                    if is_few {
-                        stats.few_except_hits += 1;
-                    } else {
-                        stats.gcd_hits += 1;
+                if let Some(obs) = lvl.check_div_obstruction_full(
+                    &u_buf[..n],
+                    ctx.use_ext,
+                    ctx.use_wshift,
+                    ctx.use_coset_wshift,
+                ) {
+                    match obs {
+                        crate::math::DivObstruction::GcdFail { .. } => stats.gcd_hits += 1,
+                        crate::math::DivObstruction::FewOrStockWShift(_) => stats.few_except_hits += 1,
+                        crate::math::DivObstruction::CosetWShift(_) => stats.coset_wshift_hits += 1,
                     }
                     continue;
                 }
@@ -2470,11 +2547,16 @@ fn check_level1_tuple_ex(
             stats.fast_witness_hits += 1;
             return (true, false);
         }
-        if let Some((is_few, _, _)) = lvl.check_div_obstruction(&acc[..n], stage_ctx.use_ext, stage_ctx.use_wshift) {
-            if is_few {
-                stats.few_except_hits += 1;
-            } else {
-                stats.gcd_hits += 1;
+        if let Some(obs) = lvl.check_div_obstruction_full(
+            &acc[..n],
+            stage_ctx.use_ext,
+            stage_ctx.use_wshift,
+            stage_ctx.use_coset_wshift,
+        ) {
+            match obs {
+                crate::math::DivObstruction::GcdFail { .. } => stats.gcd_hits += 1,
+                crate::math::DivObstruction::FewOrStockWShift(_) => stats.few_except_hits += 1,
+                crate::math::DivObstruction::CosetWShift(_) => stats.coset_wshift_hits += 1,
             }
             return (true, false);
         }
@@ -2531,6 +2613,7 @@ fn check_level1_tuple_ex(
         stats.full_witness_hits += probe_stats.full_witness_hits;
         stats.gcd_hits += probe_stats.gcd_hits;
         stats.few_except_hits += probe_stats.few_except_hits;
+        stats.coset_wshift_hits += probe_stats.coset_wshift_hits;
         if stop.load(Ordering::Relaxed) {
             return false;
         }
@@ -2572,6 +2655,7 @@ fn check_level1_tuple_ex(
             stats.full_witness_hits += mid_stats.full_witness_hits;
             stats.gcd_hits += mid_stats.gcd_hits;
             stats.few_except_hits += mid_stats.few_except_hits;
+            stats.coset_wshift_hits += mid_stats.coset_wshift_hits;
             if stop.load(Ordering::Relaxed) {
                 return false;
             }
@@ -9989,6 +10073,7 @@ fn dispatch_gpu_items_list(
                         stats_out.full_witness_hits += ls.full_witness_hits;
                         stats_out.gcd_hits += ls.gcd_hits;
                         stats_out.few_except_hits += ls.few_except_hits;
+                        stats_out.coset_wshift_hits += ls.coset_wshift_hits;
                         stats_out.lift_prunes += ls.lift_prunes;
                         stats_out.leaf_dups += ls.leaf_dups;
                         stats_out.survivors.extend(ls.survivors);
@@ -10217,13 +10302,21 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         && !ctx.irred
         && unsafe { lr_cuda_sm_major() > 0 };
     #[cfg(not(feature = "cuda"))]
+    let mut init_forb = BitSet::ZERO;
+    if ctx.units_only {
+        for v in 1..=ctx.ct.half {
+            if gcd(v as u32, ctx.ct.p) > 1 {
+                init_forb.set(v);
+            }
+        }
+    }
     let async_gpu_coord = false;
     if async_gpu_coord {
         collect_work_items(
             &ctx.ct,
             cfg.n - 1,
             ctx.ct.masks[1],
-            BitSet::ZERO,
+            init_forb,
             &mut root_acc,
             1,
             1 + split_depth,
@@ -10264,7 +10357,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 &ctx.ct,
                 cfg.n - 1,
                 ctx.ct.masks[1],
-                BitSet::ZERO,
+                init_forb,
                 &mut root_acc,
                 1,
                 1 + split_depth,
@@ -10392,6 +10485,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
     let total_full = AtomicU64::new(0);
     let total_gcd = AtomicU64::new(0);
     let total_few = AtomicU64::new(0);
+    let total_coset_wshift = AtomicU64::new(0);
     let total_cap = AtomicU64::new(0);
     let total_lift_prunes = AtomicU64::new(0);
     let total_lp_calls = AtomicU64::new(0);
@@ -10910,6 +11004,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             let tfu = &total_full;
             let tgc = &total_gcd;
             let tfe = &total_few;
+            let tcw = &total_coset_wshift;
             let tcap = &total_cap;
             let tlp = &total_lift_prunes;
             let tlpc = &total_lp_calls;
@@ -11568,6 +11663,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
                 tfu.fetch_add(ls.full_witness_hits, Ordering::Relaxed);
                 tgc.fetch_add(ls.gcd_hits, Ordering::Relaxed);
                 tfe.fetch_add(ls.few_except_hits, Ordering::Relaxed);
+                tcw.fetch_add(ls.coset_wshift_hits, Ordering::Relaxed);
                 tcap.fetch_add(ls.cap_prunes, Ordering::Relaxed);
                 tlp.fetch_add(ls.lift_prunes, Ordering::Relaxed);
                 tlpc.fetch_add(ls.lp_calls, Ordering::Relaxed);
@@ -11649,6 +11745,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         full_witness_hits: total_full.load(Ordering::Relaxed),
         gcd_hits: total_gcd.load(Ordering::Relaxed),
         few_except_hits: total_few.load(Ordering::Relaxed),
+        coset_wshift_hits: total_coset_wshift.load(Ordering::Relaxed),
         survivors,
         elapsed,
         ell: if ctx.cascade_next.is_empty() { ctx.ell } else { ctx.cascade_final_ell },
@@ -12088,6 +12185,10 @@ pub fn solve_orbit_lift(
         && std::env::var("LR_WSHIFT")
             .map(|x| x != "0" && !x.is_empty())
             .unwrap_or(false);
+    let use_coset_wshift = use_ext
+        && std::env::var("LR_COSET_WSHIFT")
+            .map(|x| x != "0" && !x.is_empty())
+            .unwrap_or(false);
     let q1_inv_q2 = mod_inv(q1 % q2, q2).expect("gcd(q1, q2) = 1");
 
     // Helper: unique `a in 0..q2` such that `(r + q1 * a) % q2 == target`
@@ -12184,6 +12285,7 @@ pub fn solve_orbit_lift(
         q2: u32,
         use_ext: bool,
         use_wshift: bool,
+        use_coset_wshift: bool,
         lvl: &crate::math::LevelTables,
         r: &[u32; MAX_N],
         u_buf: &mut [u32; MAX_N],
@@ -12202,11 +12304,11 @@ pub fn solve_orbit_lift(
                 ls.fast_witness_hits += 1;
                 return true;
             }
-            if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext, use_wshift) {
-                if is_few {
-                    ls.few_except_hits += 1;
-                } else {
-                    ls.gcd_hits += 1;
+            if let Some(obs) = lvl.check_div_obstruction_full(&u_buf[..n], use_ext, use_wshift, use_coset_wshift) {
+                match obs {
+                    crate::math::DivObstruction::GcdFail { .. } => ls.gcd_hits += 1,
+                    crate::math::DivObstruction::FewOrStockWShift(_) => ls.few_except_hits += 1,
+                    crate::math::DivObstruction::CosetWShift(_) => ls.coset_wshift_hits += 1,
                 }
                 return true;
             }
@@ -12243,11 +12345,11 @@ pub fn solve_orbit_lift(
                         continue;
                     }
                 }
-                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u_buf[..n], use_ext, use_wshift) {
-                    if is_few {
-                        ls.few_except_hits += 1;
-                    } else {
-                        ls.gcd_hits += 1;
+                if let Some(obs) = lvl.check_div_obstruction_full(&u_buf[..n], use_ext, use_wshift, use_coset_wshift) {
+                    match obs {
+                        crate::math::DivObstruction::GcdFail { .. } => ls.gcd_hits += 1,
+                        crate::math::DivObstruction::FewOrStockWShift(_) => ls.few_except_hits += 1,
+                        crate::math::DivObstruction::CosetWShift(_) => ls.coset_wshift_hits += 1,
                     }
                     continue;
                 }
@@ -12274,6 +12376,7 @@ pub fn solve_orbit_lift(
                 q2,
                 use_ext,
                 use_wshift,
+                use_coset_wshift,
                 lvl,
                 r,
                 u_buf,
@@ -12328,6 +12431,7 @@ pub fn solve_orbit_lift(
                         q2,
                         use_ext,
                         use_wshift,
+                        use_coset_wshift,
                         lvl_ref,
                         &item.r,
                         &mut u_buf,
@@ -13550,11 +13654,11 @@ fn dom_dfs_prime_lift(
                     stats.fast_witness_hits += 1;
                     return Ok(true);
                 }
-                if let Some((is_few, _, _)) = lvl.check_div_obstruction(&u[..n], ctx.use_ext, ctx.use_wshift) {
-                    if is_few {
-                        stats.few_except_hits += 1;
-                    } else {
-                        stats.gcd_hits += 1;
+                if let Some(obs) = lvl.check_div_obstruction_full(&u[..n], ctx.use_ext, ctx.use_wshift, ctx.use_coset_wshift) {
+                    match obs {
+                        crate::math::DivObstruction::GcdFail { .. } => stats.gcd_hits += 1,
+                        crate::math::DivObstruction::FewOrStockWShift(_) => stats.few_except_hits += 1,
+                        crate::math::DivObstruction::CosetWShift(_) => stats.coset_wshift_hits += 1,
                     }
                     return Ok(true);
                 }
@@ -13953,11 +14057,11 @@ fn check_u19_lift5_closes(
                 let a = dom[i].trailing_zeros();
                 u[i] = vp[i] + a * q_old;
             }
-            if let Some((is_few, _, _)) = lvl5.check_div_obstruction(&u, true, ctx.use_wshift) {
-                if is_few {
-                    stats.few_except_hits += 1;
-                } else {
-                    stats.gcd_hits += 1;
+            if let Some(obs) = lvl5.check_div_obstruction_full(&u, true, ctx.use_wshift, ctx.use_coset_wshift) {
+                match obs {
+                    crate::math::DivObstruction::GcdFail { .. } => stats.gcd_hits += 1,
+                    crate::math::DivObstruction::FewOrStockWShift(_) => stats.few_except_hits += 1,
+                    crate::math::DivObstruction::CosetWShift(_) => stats.coset_wshift_hits += 1,
                 }
                 return Ok(true);
             }

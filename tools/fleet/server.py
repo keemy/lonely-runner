@@ -28,6 +28,7 @@ DEFAULT_SOLVER_ENV: Dict[str, str] = {
     "LR_ORDERLY": "4",
     "LR_ORDERLY_LEAF": "1",
     "LR_WSHIFT": "1",
+    "LR_COSET_WSHIFT": "1",
     "LR_BRANCH": "4",
     "LR_WGAIN": "4",
     "LR_WGAIN_ROUNDS": "9",
@@ -386,6 +387,7 @@ class FleetStore:
         notes: str = "",
         pp_gates: Optional[List[int]] = None,
         pp_chains: Optional[Dict[int, str]] = None,
+        semiprime_gates: Optional[List[int]] = None,
         run_kind: Optional[str] = None,
         engine: str = "lr-solver",
         use_gpu_opt: Optional[bool] = None,
@@ -395,6 +397,7 @@ class FleetStore:
         now = time.time()
         pp_list = list(pp_gates or [])
         pp_chain_map = dict(pp_chains or {})
+        sp_list = list(semiprime_gates or [])
         for p in primes:
             if not is_prime(p):
                 raise ValueError(f"Normal prime list contains non-prime modulus p={p}")
@@ -406,11 +409,22 @@ class FleetStore:
                 raise ValueError(f"Prime-power gate m={m} is not a strict prime power q^e (q prime, e >= 2)")
             if m <= k:
                 raise ValueError(f"Prime-power gate m={m} must exceed k={k} (already divides baseLcm)")
-        if not primes and not pp_list:
-            raise ValueError("Nothing to enqueue: both primes and pp_gates are empty")
+        for m in sp_list:
+            if m < 15 or (m & 1) == 0 or is_prime(m):
+                raise ValueError(f"Semiprime gate m={m} must be an odd squarefree semiprime p*q (p < q odd primes)")
+            f = 3
+            while f * f <= m and m % f != 0:
+                f += 2
+            q_fac = m // f
+            if not (is_prime(f) and is_prime(q_fac) and f < q_fac):
+                raise ValueError(f"Semiprime gate m={m} must be an odd squarefree semiprime p*q (p < q odd primes)")
+        if not primes and not pp_list and not sp_list:
+            raise ValueError("Nothing to enqueue: primes, pp_gates, and semiprime_gates are all empty")
 
         eff_run_kind = run_kind or (
-            "pp_gate" if (pp_list and not primes) else ("mixed" if pp_list else "prime_sieve")
+            "semiprime_units"
+            if (sp_list and not primes and not pp_list)
+            else ("pp_gate" if (pp_list and not primes and not sp_list) else ("mixed" if (pp_list or sp_list) else "prime_sieve"))
         )
         pp_gates_str = ",".join(str(m) for m in pp_list)
 
@@ -423,6 +437,9 @@ class FleetStore:
         for m in pp_list:
             m_chain = pp_chain_map.get(m) or PP_GATE_SAFE_CHAINS.get(k, {}).get(m) or chain
             moduli_entries.append((m, "prime_power", m_chain))
+        for m in sp_list:
+            m_chain = pp_chain_map.get(m) or chain
+            moduli_entries.append((m, "semiprime_units", m_chain))
 
         with self.lock:
             self.conn.execute(
@@ -568,6 +585,7 @@ class FleetStore:
         cpu_only: bool = False,
         engines: Optional[List[str]] = None,
         supports_wait: bool = False,
+        supports_semiprime: bool = False,
     ) -> Optional[Dict[str, Any]]:
         now = time.time()
         with self.lock:
@@ -575,6 +593,8 @@ class FleetStore:
             self._touch_worker_locked(worker_id, now, hostname, gpu_name, threads, os_name)
             clauses = ["status = 'pending'"]
             params: List[Any] = []
+            if not supports_semiprime:
+                clauses.append("modulus_kind != 'semiprime_units'")
             if run_id:
                 clauses.append("run_id = ?")
                 params.append(run_id)
@@ -1374,6 +1394,7 @@ def make_handler(store: FleetStore, auth_token: Optional[str]):
                     cpu_only=cpu_only_arg,
                     engines=engines_arg,
                     supports_wait=bool(data.get("supports_wait", False)),
+                    supports_semiprime=bool(data.get("supports_semiprime", False)),
                 )
                 if isinstance(task, dict) and task.get("_wait"):
                     self._send_json(200, {"task": None, "retry_after_s": int(task.get("retry_after_s", 30))})
@@ -1443,6 +1464,11 @@ def main() -> None:
         "--pp-gates",
         default="",
         help="Comma-separated prime-power gate moduli q^e (q prime, e >= 2), e.g. 121,169,343",
+    )
+    p_enq.add_argument(
+        "--semiprime-gates",
+        default="",
+        help="Comma-separated odd squarefree semiprime moduli p*q for --units-only disjunction gates, e.g. 667,713",
     )
     p_enq.add_argument(
         "--pp-suite",
@@ -1535,6 +1561,15 @@ def main() -> None:
                     if val not in pp_gates:
                         pp_gates.append(val)
 
+        semiprime_gates: List[int] = []
+        if args.semiprime_gates:
+            for tok in args.semiprime_gates.split(","):
+                tok = tok.strip()
+                if tok:
+                    val = int(tok)
+                    if val not in semiprime_gates:
+                        semiprime_gates.append(val)
+
         pp_chains: Dict[int, str] = {}
         if args.pp_chains:
             for item in args.pp_chains.split(";"):
@@ -1574,8 +1609,8 @@ def main() -> None:
         elif args.p_min is not None or preset.get("p_min") is not None:
             p_min = args.p_min if args.p_min is not None else preset.get("p_min")
             primes = pick_primes_via_wbounds(args.wbounds, k, bound, d_val, p_min, exclude)
-        elif not pp_gates:
-            ap.error("Specify --primes, --p-min, --preset, --pp-gates, or --pp-suite")
+        elif not pp_gates and not semiprime_gates:
+            ap.error("Specify --primes, --p-min, --preset, --pp-gates, --semiprime-gates, or --pp-suite")
 
         env_overrides: Dict[str, str] = {}
         if args.cascade:
@@ -1613,6 +1648,7 @@ def main() -> None:
             notes=args.notes,
             pp_gates=pp_gates,
             pp_chains=pp_chains,
+            semiprime_gates=semiprime_gates,
             engine=args.engine,
             use_gpu_opt=args.gpu,
         )

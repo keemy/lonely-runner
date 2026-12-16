@@ -253,3 +253,34 @@ GROUP BY p HAVING max(shard_total)=count(*) ORDER BY p;
 ```
 
 No fleet jobs were submitted, no production solver or proof sources were edited, and the review does not claim a new bound or completed 20-runner proof.
+
+---
+
+## Implementation Review & Feedback (Post-Execution)
+
+*Added after implementing and back-porting all five items across `k = 18..21` (`73a522b` + live Sailbox / Lean verification).*
+
+### What Worked Well
+1. **Evidence-first discipline (`ideas/k20_validation/`):** Every recommendation came with a minimal, executable repro (`hybrid_probe.py`, `check.py`, `PrimeLists.lean`, `n2_probe.py`) and clearly separated synthesis from Lean verification and Knuth node counts from real GPU wall time.
+2. **Real production bug caught (`u19Base` in `lr_hybrid`):** Identifying that 10 primes in `[173..251]` give `u19Base` a minimal cover at level 0 and falsely fail as `NonTightSurvivor` caught a real bug before any `k = 20` hybrid GPU runs. Fixed across `lr_hybrid.rs`, `hybrid_dfs.metal`, and `hybrid_dfs.cu` (`103/103` tests PASS, bit-exact Metal parity).
+3. **High-ROI cherry unlocked (`k = 20, p = 29` at `--max-e 8`):** Independently verifying that all 15 `e = 7` survivors die at `e = 8` turned a written-off prime into an `~80×–120×` ROI win (`80/80` pilot shards `EMPTY`, both tight roots closed `TIGHT`, full 1,024-shard run `k20_cherry_p29_e8` running on 16 Sailboxes in ~50–60 min for `~$2`, buying `+3.3673` nats).
+4. **Silent Lean assembly gaps caught early:**
+   - All 5 missing `k = 20` `d = 5` cherry moduli (`292, 296, 316, 464, 472`) were emitted and proved purely in Lean ([ConcreteQCertsK20D5Extra.lean](../LonelyRunner/Sieve/ConcreteQCertsK20D5Extra.lean), strictly `[propext, Classical.choice, Quot.sound]`).
+   - Flagging the hardcoded `pc.D = baseLcm` wrapper and `⌈v/s⌉` prime-power PDD softening in `StagedCellsN2Delta` caught a real `k = 18` assembly constraint before `k18_fs_finish` completed.
+5. **Knuth tail-prime optimization transferred cleanly:** Confirmed `8–13%` tail compute savings across `k = 19, 20, 21` (see [RESULTS_k20_p29_e8_pilot.md](RESULTS_k20_p29_e8_pilot.md)).
+
+### Blind Spots & Corrections for Future Passes
+1. **GPU kernel bitset-width cliff at `p = 768` (`nw12 → nw14`) flipped `751` vs `797`:**
+   - Knuth's abstract CPU tree-node model ranked `{757, 797}` above `{751, 757}`. Interleaved Metal GPU timing showed a **`-27%` GPU throughput cliff** crossing `p = 768` (`nw12 → nw14`, matching CUDA `sm_120` `-28%` / `sm_86` `-23%`), making **`Drop {701, 727, 733} + Add {751, 757}`** the clear winner (`-43.7%` GPU vs `-32.0%` for `{757, 797}`). *(Credit: §3 did warn to time `751` vs `797` on hardware before locking it in; future cost optimizers should include per-`nw` hardware throughput weights directly.)*
+2. **`625.60` only synthesized the final round and missed the Stage-0 boost tangency cliff:**
+   - Re-synthesizing the full `k = 20` ladder at the lowered `625.60` `NQ_floor` hit a Stage-0 boost tangency cliff below **`626.20`**. The clean, axiom-verified drop with the current boost schedule is **`-1.80` nats (`StagedCellsN2Delta20_626`, `626.20`)**, not `-2.40` (`625.60`). Future bound-reduction probes should test the Stage-0 boost rounds at the new `NQ_floor` first, not just the final round.
+3. **Underestimated the magnitude of the boosted-`D'` PDD penalty in §5:**
+   - While §5 derived the exact `⌈v/s⌉` formula, it did not measure the resulting `B_target` shift when folding a full PP suite into `D'`. On `k = 18` (`{289, 512, 529, 625}`, `+17.40` raw nats), the Stage-0 `590 → 545` jump failed at `476.0` and required `B_target = 478.00` (`+11.50` nat PDD penalty, netting only `+5.90` nats unless the Stage-0 boost schedule is refined or `23` from `529 = 23²` is kept in `Q`). Pricing PPs end-to-end through the Stage-0 boost + Stage-2 ladder is essential.
+4. **Single-`k` tunnel vision (`k = 20` only):**
+   - The same stale `tools/fleet/server.py` PP defaults existed across `k = 18, 19, 21` (all now cleaned).
+   - Knuth + GPU tail swaps also deliver `-11.1%` on `k = 19` (`drop {613, 631}, add {643, 661}`) and `-13.2%` on `k = 21` (`drop {809}, add {839}`).
+   - `k = 21` had a concrete-`Q` `d = 7` gap (`Q = 2624 < 7141` on `p = 31, 37, 41`, now closed unconditionally at `Q₀ = 7141`), while `k = 18 p = 37, 41` and `k = 20 p = 41` were confirmed NO-GO at `--max-e 8` (`>40×` heavier than `k = 20 p = 29`).
+5. **Minor items:**
+   - `tools/ref_oracle` was over-weighted in Priority 1 (removed from the repo as an optional side tool).
+   - The `k = 20, p = 37` hash mismatch reported against `CHERRY_AND_PP_MATRIX_k12_k21.md` was already resolved in the matrix (`5bd921cc353398720e783bf92407f29d`).
+   - Production sharding for `k = 20, p = 29` should use `1,024`–`2,048` shards rather than `32,768` to amortize `band1_dyadic_horn` startup overhead.
