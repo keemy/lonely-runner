@@ -1482,7 +1482,7 @@ impl ChainContext {
                 let nw12_rem8 = std::env::var("LR_C3_NW12_REM8")
                     .map(|v| v != "0" && !v.is_empty())
                     .unwrap_or_else(|_| cuda_is_sm120());
-                if nw12_rem8 && self.ct.half <= 384 {
+                if nw12_rem8 && self.ct.half <= 384 && n <= 18 {
                     (n / 2).clamp(5, 8)
                 } else {
                     (n / 2).clamp(5, 9)
