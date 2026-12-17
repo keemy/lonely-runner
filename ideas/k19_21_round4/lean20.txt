@@ -1,0 +1,2 @@
+k 20 region 12 [(1, (41 / 40))] prior 2499/4 B 1243/2 NQ floor at 1243/2 layers 6 bytes 6575106
+Lean accepted 20 12

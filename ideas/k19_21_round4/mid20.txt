@@ -1,0 +1,11 @@
+20 () 621.5 775 760 C 7 1 8.33 ok
+20 () 621.5 775 760 C 10 1 14.41 ok
+20 () 621.5 775 760 C 8 1 17.46 ok
+SUMMARY 20 0 775 760 3 3 []
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+    [reg 1.75..2.10] default failed (final=False, B=745.00); retrying extended budget
+    [reg 1.45..1.75] default failed (final=False, B=745.00); retrying extended budget
+20 () 621.5 760 745 C 10 1 9.51 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=760)
+20 () 621.5 760 745 C 8 1 13.11 fail Failed to close region [7/4, 21/10] at n=19 B=745 (bPrior=760)
+20 () 621.5 760 745 C 7 1 19.74 fail Failed to close region [29/20, 7/4] at n=19 B=745 (bPrior=760)
+SUMMARY 20 0 760 745 0 3 [7, 8, 10]

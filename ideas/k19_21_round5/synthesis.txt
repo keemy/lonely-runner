@@ -1,0 +1,34 @@
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[22]=[31/10, 19/5] (3.1000..3.8000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 3.100..3.800] ok layers=1 ivs=1 dt=8.36s
+[single-region] DONE solve=8.364s total=9.052s cert_bytes=1211564 lean=orig_623-621.5-0-1-1-22/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[22]=[31/10, 19/5] (3.1000..3.8000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 3.100..3.800] ok layers=1 ivs=1 dt=8.46s
+[single-region] DONE solve=8.466s total=9.175s cert_bytes=1138212 lean=wide_623-621.5-0-1-1-22/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 0.975..1.000] ok layers=6 dt=130.87s
+[single-region] DONE solve=131.058s total=131.842s cert_bytes=6242629 lean=orig_623-621.5-0-1-1-11/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 0.975..1.000] ok layers=6 dt=101.23s
+[single-region] DONE solve=101.384s total=102.160s cert_bytes=4259057 lean=wide_623-621.5-0-1-1-11/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[8]=[7/4, 21/10] (1.7500..2.1000) b_prior=Some(775/1) b_scen=7449/10 b_round=745/1 is_boost=true is_fine=false is_final=false
+    [reg 1.750..2.100] default failed (final=false, B=745.00); retrying extended budget
+    [reg 1.750..2.100] boost ok (ext) ivs=2 dt=12.28s
+[single-region] DONE solve=12.284s total=12.964s cert_bytes=739452 lean=orig_775-745-1-0-0-8/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[8]=[7/4, 21/10] (1.7500..2.1000) b_prior=Some(775/1) b_scen=7449/10 b_round=745/1 is_boost=true is_fine=false is_final=false
+    [reg 1.750..2.100] default failed (final=false, B=745.00); retrying extended budget
+    [reg 1.750..2.100] boost ok (ext) ivs=2 dt=9.32s
+[single-region] DONE solve=9.333s total=10.012s cert_bytes=445614 lean=wide_775-745-1-0-0-8/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[5]=[29/40, 4/5] (0.7250..0.8000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 0.725..0.800] ok layers=6 dt=135.99s
+[single-region] DONE solve=136.165s total=136.988s cert_bytes=6311372 lean=orig_623-621.5-0-1-1-5/TestRegion.lean
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2_K20_R5_589.genumCaps19_n2_r5_589 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[5]=[29/40, 4/5] (0.7250..0.8000) b_prior=Some(623/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 0.725..0.800] ok layers=6 dt=99.20s
+[single-region] DONE solve=99.350s total=100.154s cert_bytes=4304347 lean=wide_623-621.5-0-1-1-5/TestRegion.lean

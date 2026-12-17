@@ -1,0 +1,7 @@
+    [reg 1.75..2.10] default failed (final=False, B=745.00); retrying extended budget
+20 () 621.5 775 745 C 5 1 10.61 ok
+20 () 621.5 775 745 C 4 1 12.82 ok
+    [reg 1.75..2.10] ok (ext) layers=1 ivs=2 dt=22.7s
+20 () 621.5 775 745 C 8 1 22.73 ok
+[(1, (28 / 25)), ((28 / 25), (63 / 50)), ((7 / 4), (21 / 10))]
+Lean accepted three repaired boost regions under the 589 cap

@@ -1,0 +1,15 @@
+[package]
+name = "lr-n2-synth"
+version = "0.1.0"
+edition = "2024"
+description = "Pure, zero-dependency, multi-threaded Rust Wave N2 certificate synthesizer and direct QCert1 emitter"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = false
+
+[profile.test]
+opt-level = 2

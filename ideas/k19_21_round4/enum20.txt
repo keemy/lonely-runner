@@ -1,0 +1,18 @@
+cell (5, 11) n=19 gmin=590: profiles=19, leaves=359552638, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=55.518s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 12) n=19 gmin=590: profiles=19, leaves=173456542, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=33.484s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 13) n=19 gmin=590: profiles=23, leaves=70246133, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=15.242s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 14) n=19 gmin=590: profiles=23, leaves=50723779, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=9.795s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 15) n=19 gmin=590: profiles=27, leaves=45314535, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=7.920s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 16) n=19 gmin=590: profiles=27, leaves=44099020, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=7.070s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 17) n=19 gmin=590: profiles=31, leaves=43602722, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=7.133s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 18) n=19 gmin=590: profiles=31, leaves=43587154, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=7.273s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0
+cell (5, 19) n=19 gmin=590: profiles=35, leaves=43497554, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=7.131s
+MAXG_PRE=0 MAXG_FINAL=589 THMK_OK=0 THMK_FAIL=0

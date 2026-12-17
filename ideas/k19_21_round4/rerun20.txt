@@ -1,0 +1,23 @@
+20 () 621.5 775 745 C 5 1 10.1 ok
+20 () 621.5 775 745 C 4 1 12.3 ok
+    [reg 1.26..1.45] default failed (final=False, B=745.00); retrying extended budget
+    [reg 2.10..2.55] default failed (final=False, B=745.00); retrying extended budget
+    [reg 1.45..1.75] default failed (final=False, B=745.00); retrying extended budget
+    [reg 1.26..1.45] ok (ext) layers=1 ivs=1 dt=26.5s
+20 () 621.5 775 745 C 6 1 26.51 ok
+    [reg 3.10..3.80] default failed (final=False, B=745.00); retrying extended budget
+    [reg 1.45..1.75] ok (ext) layers=1 ivs=2 dt=32.7s
+20 () 621.5 775 745 C 7 1 32.71 ok
+    [reg 3.80..4.65] default failed (final=False, B=745.00); retrying extended budget
+    [reg 3.80..4.65] ok (ext) layers=1 ivs=2 dt=14.4s
+20 () 621.5 775 745 C 12 1 14.41 ok
+    [reg 4.65..5.70] default failed (final=False, B=745.00); retrying extended budget
+    [reg 3.10..3.80] ok (ext+quarter) layers=1 ivs=4 dt=32.6s
+20 () 621.5 775 745 C 11 1 32.63 ok
+20 () 621.5 775 745 C 14 1 3.5 ok
+20 () 621.5 775 745 C 15 1 0.83 ok
+    [reg 2.10..2.55] ok (ext+quarter) layers=1 ivs=4 dt=53.1s
+20 () 621.5 775 745 C 9 1 53.2 ok
+    [reg 4.65..5.70] ok (ext) layers=1 ivs=2 dt=10.5s
+20 () 621.5 775 745 C 13 1 10.5 ok
+SUMMARY 20 589 775 745 10 10 []

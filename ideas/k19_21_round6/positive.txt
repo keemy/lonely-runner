@@ -1,0 +1,10 @@
+iterations 0
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=18.03ms cover_nodes=26149 cap_prunes=1720 lift_prunes=424227 l1_covers=10894 l1_hash=2d8c6ebd8c97be41ece612ced5b760c7 lifts=5312 (fast=5188 full=19 gcd=13594 few_ext=0) threads=1
+WGAINSTATS prunes=1023 dels=137284
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 4, 5, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+iterations 64
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=70.79ms cover_nodes=25286 cap_prunes=1675 lift_prunes=424227 l1_covers=10894 l1_hash=2d8c6ebd8c97be41ece612ced5b760c7 lifts=5312 (fast=5188 full=19 gcd=13594 few_ext=0) threads=1
+WGAINSTATS prunes=883 dels=133941
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 4, 5, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)

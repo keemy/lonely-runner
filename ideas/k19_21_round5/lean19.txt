@@ -1,0 +1,4 @@
+'LonelyRunner.RoundFive.sanity' does not depend on any axioms
+real 76.77
+user 72.81
+sys 2.80

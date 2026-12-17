@@ -1,0 +1,24 @@
+[lr-n2-synth] k=19 n=18 B_target=535/1 (535.000) caps=GenumCapsN2_K19_R5.genumCaps18_n2_r5 active_cells=79 threads=1 steps=10 sig=4
+[single-region] reg[7]=[29/20, 7/4] (1.4500..1.7500) b_prior=Some(655/1) b_scen=6179/10 b_round=618/1 is_boost=true is_fine=false is_final=false
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[29/20,7/4]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[29/20,8/5]
+    [reg 1.450..1.750] default failed (final=false, B=618.00); retrying extended budget
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[29/20,7/4]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[29/20,8/5]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[61/40,8/5]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[25/16,8/5]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[8/5,67/40]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[67/40,7/4]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[67/40,137/80]
+  [dbg boost] FAIL cell r=5 a=10 d=829 s_max=8 w=[137/80,7/4]
+    [reg 1.450..1.750] ok (ext+quarter) ivs=10 dt=323.61s
+[single-region] DONE solve=324.098s total=324.950s cert_bytes=4397610 lean=b_old_655-618-1-0-0-7/TestRegion.lean
+[lr-n2-synth] k=19 n=18 B_target=535/1 (535.000) caps=GenumCapsN2_K19_R5.genumCaps18_n2_r5 active_cells=79 threads=1 steps=10 sig=4
+[single-region] reg[7]=[29/20, 7/4] (1.4500..1.7500) b_prior=Some(655/1) b_scen=6179/10 b_round=618/1 is_boost=true is_fine=false is_final=false
+  [dbg boost] FAIL cell r=5 a=18 d=792 s_max=0 w=[29/20,7/4]
+  [dbg boost] FAIL cell r=5 a=18 d=792 s_max=0 w=[29/20,8/5]
+    [reg 1.450..1.750] default failed (final=false, B=618.00); retrying extended budget
+  [dbg boost] FAIL cell r=5 a=18 d=792 s_max=0 w=[29/20,7/4]
+  [dbg boost] FAIL cell r=5 a=18 d=792 s_max=0 w=[8/5,7/4]
+    [reg 1.450..1.750] ok (ext+quarter) ivs=4 dt=146.48s
+[single-region] DONE solve=146.707s total=147.392s cert_bytes=2140132 lean=b_cap_655-618-1-0-0-7/TestRegion.lean

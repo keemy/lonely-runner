@@ -1,0 +1,2 @@
+cell (5, 10) n=20 gmin=495: profiles=14, leaves=315360052, admitted_bases=0, distinct_lattices=0, orbits=0, maxg=0, time=51.588s
+MAXG_PRE=0 MAXG_FINAL=494 THMK_OK=0 THMK_FAIL=0

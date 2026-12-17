@@ -1,0 +1,18 @@
+default11
+    [reg 0.975..1.000] ok layers=6 dt=18.84s
+[single-region] DONE solve=18.893s total=18.956s cert_bytes=4259416
+split11
+    [reg 0.975..1.000] ok layers=2 dt=15.25s
+[single-region] DONE solve=15.301s total=15.348s cert_bytes=3088712
+default5
+    [reg 0.725..0.800] ok layers=6 dt=15.62s
+[single-region] DONE solve=15.673s total=15.735s cert_bytes=4296497
+split5
+    [reg 0.725..0.800] ok layers=2 dt=13.87s
+[single-region] DONE solve=13.915s total=13.961s cert_bytes=3118717
+default22
+    [reg 3.100..3.800] ok layers=1 ivs=1 dt=1.41s
+[single-region] DONE solve=1.411s total=1.437s cert_bytes=1143632
+split22
+    [reg 3.100..3.800] ok layers=1 ivs=1 dt=1.41s
+[single-region] DONE solve=1.412s total=1.437s cert_bytes=1143632

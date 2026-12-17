@@ -1,0 +1,32 @@
+1-655-618 10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+1-655-618 11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+1-655-654.75 10
+    [reg 2.550..3.100] ok (ext+quarter) ivs=5 dt=0.85s
+[single-region] DONE solve=0.848s total=0.863s cert_bytes=147406
+1-655-654.75 11
+    [reg 3.100..3.800] ok (ext+quarter) ivs=6 dt=1.23s
+[single-region] DONE solve=1.230s total=1.244s cert_bytes=145624
+1-654-653 10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=653/1 (bPrior=Some(654/1))
+1-654-653 11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=653/1 (bPrior=Some(654/1))
+0-654-653 10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=653/1 (bPrior=Some(654/1))
+0-654-653 11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=653/1 (bPrior=Some(654/1))
+1-644-618 10
+[single-region] reg[10]=[51/20, 31/10] (2.5500..3.1000) b_prior=Some(644/1) b_scen=6179/10 b_round=618/1 is_boost=true is_fine=false is_final=false
+[single-region] DONE solve=1.287s total=1.302s cert_bytes=194368
+1-644-618 11
+[single-region] reg[11]=[31/10, 19/5] (3.1000..3.8000) b_prior=Some(644/1) b_scen=6179/10 b_round=618/1 is_boost=true is_fine=false is_final=false
+[single-region] DONE solve=1.697s total=1.711s cert_bytes=216090
+1-655-618-high 10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+1-655-618-high 11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+1-654-653-high 10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=653/1 (bPrior=Some(654/1))
+1-654-653-high 11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=653/1 (bPrior=Some(654/1))

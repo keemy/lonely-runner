@@ -1,0 +1,10 @@
+cell (5, 18) n=18 gmin=700: profiles=36, leaves=50260433, admitted_bases=756, distinct_lattices=565, orbits=5, maxg=792, time=23.180s
+  orbit #1: count=72, g=704, profile=[3, 3, 3, 3, 15], thmk_n_eq_a=FAIL(Failed to find Theorem K witness)
+  orbit #2: count=205, g=728, profile=[3, 3, 3, 3, 17], thmk_n_eq_a=FAIL(Failed to find Theorem K witness)
+  orbit #3: count=144, g=744, profile=[3, 3, 3, 3, 17], thmk_n_eq_a=FAIL(Failed to find Theorem K witness)
+  orbit #4: count=72, g=776, profile=[3, 3, 3, 3, 17], thmk_n_eq_a=FAIL(Failed to find Theorem K witness)
+  orbit #5: count=72, g=792, profile=[3, 3, 3, 3, 17], thmk_n_eq_a=FAIL(Failed to find Theorem K witness)
+MAXG_PRE=792 MAXG_FINAL=792 THMK_OK=0 THMK_FAIL=5
+cell (5, 17) n=18 gmin=700: profiles=36, leaves=50461462, admitted_bases=168, distinct_lattices=144, orbits=1, maxg=752, time=20.775s
+  orbit #1: count=144, g=752, profile=[3, 3, 3, 3, 17], thmk_mout=FAIL(deep Putinar requires d_ker in 1..=2, got 12)
+MAXG_PRE=752 MAXG_FINAL=752 THMK_OK=0 THMK_FAIL=1

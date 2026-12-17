@@ -1,0 +1,8 @@
+block 7/4 21/10 6 20 59806 None []
+block 7/4 21/10 6 20 59806 None []
+block 7/4 77/40 6 20 59806 None []
+    [reg 1.75..2.10] default failed (final=True, B=715.50); retrying extended budget
+block 7/4 21/10 6 20 59806 None []
+block 7/4 21/10 6 20 59806 None []
+block 7/4 77/40 6 20 59806 None []
+FAIL (21, Fraction(1431, 2), Fraction(2875, 4), Fraction(1431, 2), 19) Failed to close region [7/4, 21/10] at n=20 B=1431/2 (bPrior=2875/4)

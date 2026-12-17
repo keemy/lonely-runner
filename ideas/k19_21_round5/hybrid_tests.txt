@@ -1,0 +1,9 @@
+
+running 4 tests
+test tests::test_dyadic_doubling_shard_parity_vs_old_q0 ... ok
+test tests::test_k18_to_k21_tight_orbit_and_q0_parity ... ok
+test tests::test_u19_base_orbit_and_census_closure ... ok
+test tests::test_units_only_semiprime_brute_force_parity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.03s
+

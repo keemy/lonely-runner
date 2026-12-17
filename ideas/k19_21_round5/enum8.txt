@@ -1,0 +1,6 @@
+cell (5, 8) n=18 gmin=400: profiles=11, leaves=36713140, admitted_bases=168, distinct_lattices=80, orbits=4, maxg=645, time=7.209s
+  orbit #1: count=18, g=418, profile=[3, 3, 5, 5, 5], thmk_mout=OK(val=-2.07604)
+  orbit #2: count=32, g=591, profile=[3, 3, 5, 5, 5], thmk_mout=OK(val=-2.07205)
+  orbit #3: count=18, g=642, profile=[3, 3, 5, 5, 7], thmk_mout=OK(val=-2.07214)
+  orbit #4: count=12, g=645, profile=[3, 3, 5, 5, 5], thmk_mout=OK(val=-2.07799)
+MAXG_PRE=645 MAXG_FINAL=399 THMK_OK=4 THMK_FAIL=0

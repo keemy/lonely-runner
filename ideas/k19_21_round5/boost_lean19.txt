@@ -1,0 +1,9 @@
+Round 4 table
+real 25.29
+user 22.94
+sys 2.21
+729
+'LonelyRunner.RoundFive.sanity' does not depend on any axioms
+real 17.39
+user 11.56
+sys 3.20

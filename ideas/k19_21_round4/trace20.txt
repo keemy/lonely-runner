@@ -1,0 +1,16 @@
+probe 20 0 8
+probe 20 0 10
+block 51/20 31/10 5 12 779 None []
+block 7/4 21/10 5 12 779 None []
+block 51/20 113/40 5 12 779 None []
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 7/4 77/40 5 12 779 None []
+    [reg 1.75..2.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 12 779 None []
+block 51/20 113/40 5 12 779 None []
+block 7/4 21/10 5 12 779 None []
+block 51/20 43/16 5 12 779 None []
+20 () 621.5 775 745 C 10 1 10.7 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+block 7/4 77/40 5 12 779 None []
+block 7/4 147/80 5 12 779 None []
+20 () 621.5 775 745 C 8 1 13.88 fail Failed to close region [7/4, 21/10] at n=19 B=745 (bPrior=775)

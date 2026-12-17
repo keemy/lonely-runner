@@ -1,0 +1,15 @@
+probe 20 589 8
+probe 20 589 10
+block 51/20 31/10 5 11 589 None []
+block 7/4 21/10 5 11 589 None []
+block 51/20 113/40 5 11 589 None []
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 7/4 77/40 5 11 589 None []
+    [reg 1.75..2.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 11 589 None []
+block 7/4 21/10 5 11 589 None []
+block 51/20 113/40 5 11 589 None []
+    [reg 1.75..2.10] ok (ext) layers=1 ivs=2 dt=24.8s
+20 () 621.5 775 745 C 8 1 24.81 ok
+    [reg 2.55..3.10] ok (ext+quarter) layers=1 ivs=4 dt=35.3s
+20 () 621.5 775 745 C 10 1 35.37 ok

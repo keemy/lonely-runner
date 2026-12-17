@@ -1,0 +1,6 @@
+corpus,chunk,original,packed
+CertData20_624,N12k.cert,1638230,527299
+20_624_N12k exact equality and original chunk passed Lean 25.79 seconds
+corpus,chunk,original,packed
+CertData21_718,N17a.cert,5933959,2430087
+21_718_N17a exact equality and original chunk passed Lean 60.43 seconds

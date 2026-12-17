@@ -1,0 +1,843 @@
+//! `lr-n2-synth`: Pure, zero-dependency, multi-threaded Rust Wave N2 certificate
+//! synthesizer and direct `QCert1` emitter.
+
+mod bigint;
+mod caps;
+mod codec;
+mod hw_rpp;
+mod qmath;
+mod solver;
+mod stage2;
+mod types;
+
+use crate::bigint::BigRat;
+use crate::caps::{build_n2_caps, parse_cap_overrides, KConfig};
+use crate::codec::{emit_full_qcert1_suite, emit_single_region_test, SolvedRound};
+use crate::hw_rpp::synthesize_calc_table_for_n;
+use crate::solver::{
+    build_prime_cert_for_pmin, build_w_grid_for_round, compute_nq_floor, solve_region_worker,
+    RoundContext, SynthOptions,
+};
+use crate::stage2::{pdd_loss_log, Stage2Cache};
+use crate::types::SolvedRegion;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
+
+#[derive(Clone, Debug)]
+struct RoundSpec {
+    b_round: BigRat,
+    is_boost: bool,
+    is_coarse: bool,
+}
+
+#[derive(Clone, Debug)]
+struct SingleRegionSpec {
+    b_prior: Option<BigRat>,
+    b_round: BigRat,
+    is_boost: bool,
+    is_fine: bool,
+    is_final: bool,
+    reg_idx: usize,
+}
+
+#[derive(Clone, Debug)]
+struct RegionSplitSpec {
+    round_b: BigRat,
+    reg_idx: usize,
+    cuts: Vec<BigRat>,
+}
+
+struct CliArgs {
+    k: usize,
+    b_target: Option<BigRat>,
+    suffix: String,
+    steps: usize,
+    sig: usize,
+    ge: Option<Vec<(usize, BigRat)>>,
+    cap_override: String,
+    caps_mod: Option<String>,
+    caps_ident: Option<String>,
+    schedule: Option<Vec<RoundSpec>>,
+    region_splits: Vec<RegionSplitSpec>,
+    threads: usize,
+    cache_dir: Option<PathBuf>,
+    single_region: Option<SingleRegionSpec>,
+    out_dir: Option<PathBuf>,
+    repo_root: PathBuf,
+}
+
+fn print_usage() {
+    eprintln!(
+        "Usage: lr-n2-synth --k <18|19|20|21> [OPTIONS]\n\
+         \n\
+         Options:\n\
+         \x20 --k <18|19|20|21>              Number of runners k (n = k - 1)\n\
+         \x20 --b-target <num/den>           Target B (e.g. 1243/2, 1431/2)\n\
+         \x20 --suffix <tag>                 Output suffix (e.g. 621, 715)\n\
+         \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
+         \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
+         \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
+         \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
+         \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
+         \x20 --caps-ident <ident>           Lean caps identifier\n\
+         \x20 --schedule <spec>              Custom round list: B:boost|n2[:coarse|fine],...\n\
+         \x20 --region-split <B:idx:w0,...>  Targeted W-subdivision (repeatable)\n\
+         \x20 --threads <N>                  Worker threads (default: 12)\n\
+         \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
+         \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
+         \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
+         \x20 --repo-root <dir>              Repository root (default: .)"
+    );
+}
+
+fn parse_ge_spec(s: &str) -> Result<Vec<(usize, BigRat)>, String> {
+    let mut out = Vec::new();
+    for tok in s.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = tok.split(':').collect();
+        if parts.len() != 2 {
+            return Err(format!("invalid --ge token '{}' (expected s:num/den)", tok));
+        }
+        let s_val: usize = parts[0]
+            .trim()
+            .parse()
+            .map_err(|_| format!("invalid s in --ge '{}'", tok))?;
+        let w_val = BigRat::parse_str(parts[1].trim())
+            .map_err(|_| format!("invalid rational in --ge '{}'", tok))?;
+        out.push((s_val, w_val));
+    }
+    Ok(out)
+}
+
+fn parse_schedule(s: &str) -> Result<Vec<RoundSpec>, String> {
+    let mut out = Vec::new();
+    for tok in s.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = tok.split(':').collect();
+        if parts.len() < 2 || parts.len() > 3 {
+            return Err(format!(
+                "invalid --schedule token '{}' (expected B:boost|n2[:coarse|fine])",
+                tok
+            ));
+        }
+        let b_round = BigRat::parse_str(parts[0].trim())
+            .map_err(|_| format!("invalid B in --schedule '{}'", tok))?;
+        let is_boost = match parts[1].trim().to_ascii_lowercase().as_str() {
+            "boost" | "b" | "ign" | "1" => true,
+            "n2" | "n" | "0" => false,
+            other => return Err(format!("invalid round kind '{}' in --schedule", other)),
+        };
+        let is_coarse = if parts.len() == 3 {
+            match parts[2].trim().to_ascii_lowercase().as_str() {
+                "coarse" | "c" => true,
+                "fine" | "f" => false,
+                other => return Err(format!("invalid grid kind '{}' in --schedule", other)),
+            }
+        } else {
+            false
+        };
+        out.push(RoundSpec {
+            b_round,
+            is_boost,
+            is_coarse,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_region_split(s: &str) -> Result<RegionSplitSpec, String> {
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() != 3 {
+        return Err(format!(
+            "invalid --region-split '{}' (expected round_b:reg_idx:w0,w1,...)",
+            s
+        ));
+    }
+    let round_b = BigRat::parse_str(parts[0].trim())
+        .map_err(|_| format!("invalid round_b in --region-split '{}'", s))?;
+    let reg_idx: usize = parts[1]
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid reg_idx in --region-split '{}'", s))?;
+    let mut cuts = Vec::new();
+    for w in parts[2].split(',') {
+        let w = w.trim();
+        if w.is_empty() {
+            continue;
+        }
+        let r = BigRat::parse_str(w)
+            .map_err(|_| format!("invalid cut '{}' in --region-split", w))?;
+        cuts.push(r);
+    }
+    if cuts.len() < 2 {
+        return Err(format!("--region-split '{}' needs at least 2 cuts", s));
+    }
+    Ok(RegionSplitSpec {
+        round_b,
+        reg_idx,
+        cuts,
+    })
+}
+
+fn parse_single_region(s: &str) -> Result<SingleRegionSpec, String> {
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() != 6 {
+        return Err(format!(
+            "invalid --single-region '{}' (expected b_prior:b_round:is_boost:is_fine:is_final:reg_idx)",
+            s
+        ));
+    }
+    let bp_s = parts[0].trim().to_ascii_lowercase();
+    let b_prior = if bp_s == "none" || bp_s == "-" || bp_s.is_empty() {
+        None
+    } else {
+        Some(
+            BigRat::parse_str(parts[0].trim())
+                .map_err(|_| format!("invalid b_prior in --single-region '{}'", s))?,
+        )
+    };
+    let b_round = BigRat::parse_str(parts[1].trim())
+        .map_err(|_| format!("invalid b_round in --single-region '{}'", s))?;
+    let parse_flag = |tok: &str, name: &str| -> Result<bool, String> {
+        match tok.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "y" => Ok(true),
+            "0" | "false" | "no" | "n" => Ok(false),
+            _ => Err(format!("invalid {} '{}' in --single-region", name, tok)),
+        }
+    };
+    let is_boost = parse_flag(parts[2], "is_boost")?;
+    let is_fine = parse_flag(parts[3], "is_fine")?;
+    let is_final = parse_flag(parts[4], "is_final")?;
+    let reg_idx: usize = parts[5]
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid reg_idx in --single-region '{}'", s))?;
+    Ok(SingleRegionSpec {
+        b_prior,
+        b_round,
+        is_boost,
+        is_fine,
+        is_final,
+        reg_idx,
+    })
+}
+
+fn parse_args() -> Result<CliArgs, String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
+        print_usage();
+        std::process::exit(0);
+    }
+
+    let mut k: Option<usize> = None;
+    let mut b_target: Option<BigRat> = None;
+    let mut suffix = String::new();
+    let mut steps: usize = 10;
+    let mut sig: usize = 4;
+    let mut ge: Option<Vec<(usize, BigRat)>> = None;
+    let mut cap_override = String::new();
+    let mut caps_mod: Option<String> = None;
+    let mut caps_ident: Option<String> = None;
+    let mut schedule: Option<Vec<RoundSpec>> = None;
+    let mut region_splits: Vec<RegionSplitSpec> = Vec::new();
+    let mut threads: usize = 12;
+    let mut cache_dir: Option<PathBuf> = None;
+    let mut single_region: Option<SingleRegionSpec> = None;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut repo_root = PathBuf::from(".");
+
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let next_val = |idx: &mut usize, name: &str| -> Result<String, String> {
+            *idx += 1;
+            if *idx >= args.len() {
+                return Err(format!("missing value for {}", name));
+            }
+            Ok(args[*idx].clone())
+        };
+        match flag {
+            "--k" => {
+                let v = next_val(&mut i, "--k")?;
+                k = Some(v.parse().map_err(|_| format!("invalid --k '{}'", v))?);
+            }
+            "--b-target" => {
+                let v = next_val(&mut i, "--b-target")?;
+                b_target = Some(
+                    BigRat::parse_str(&v)
+                        .map_err(|_| format!("invalid --b-target '{}'", v))?,
+                );
+            }
+            "--suffix" => {
+                suffix = next_val(&mut i, "--suffix")?;
+            }
+            "--steps" => {
+                let v = next_val(&mut i, "--steps")?;
+                steps = v.parse().map_err(|_| format!("invalid --steps '{}'", v))?;
+            }
+            "--sig" => {
+                let v = next_val(&mut i, "--sig")?;
+                sig = v.parse().map_err(|_| format!("invalid --sig '{}'", v))?;
+            }
+            "--ge" => {
+                let v = next_val(&mut i, "--ge")?;
+                ge = Some(parse_ge_spec(&v)?);
+            }
+            "--cap-override" => {
+                let v = next_val(&mut i, "--cap-override")?;
+                if !cap_override.is_empty() {
+                    cap_override.push(';');
+                }
+                cap_override.push_str(&v);
+            }
+            "--caps-mod" => {
+                caps_mod = Some(next_val(&mut i, "--caps-mod")?);
+            }
+            "--caps-ident" => {
+                caps_ident = Some(next_val(&mut i, "--caps-ident")?);
+            }
+            "--schedule" => {
+                let v = next_val(&mut i, "--schedule")?;
+                schedule = Some(parse_schedule(&v)?);
+            }
+            "--region-split" => {
+                let v = next_val(&mut i, "--region-split")?;
+                region_splits.push(parse_region_split(&v)?);
+            }
+            "--threads" => {
+                let v = next_val(&mut i, "--threads")?;
+                threads = v.parse().map_err(|_| format!("invalid --threads '{}'", v))?;
+                if threads == 0 {
+                    threads = 1;
+                }
+            }
+            "--cache-dir" => {
+                cache_dir = Some(PathBuf::from(next_val(&mut i, "--cache-dir")?));
+            }
+            "--single-region" => {
+                let v = next_val(&mut i, "--single-region")?;
+                single_region = Some(parse_single_region(&v)?);
+            }
+            "--out-dir" => {
+                out_dir = Some(PathBuf::from(next_val(&mut i, "--out-dir")?));
+            }
+            "--repo-root" => {
+                repo_root = PathBuf::from(next_val(&mut i, "--repo-root")?);
+            }
+            other => {
+                return Err(format!("unknown argument '{}'", other));
+            }
+        }
+        i += 1;
+    }
+
+    let k = k.ok_or_else(|| "missing required --k <18|19|20|21>".to_string())?;
+    Ok(CliArgs {
+        k,
+        b_target,
+        suffix,
+        steps,
+        sig,
+        ge,
+        cap_override,
+        caps_mod,
+        caps_ident,
+        schedule,
+        region_splits,
+        threads,
+        cache_dir,
+        single_region,
+        out_dir,
+        repo_root,
+    })
+}
+
+fn apply_region_splits(
+    base_grid: Vec<(BigRat, BigRat)>,
+    b_round: &BigRat,
+    splits: &[RegionSplitSpec],
+) -> Vec<(BigRat, BigRat)> {
+    let mut by_idx: HashMap<usize, Vec<(BigRat, BigRat)>> = HashMap::new();
+    for sp in splits {
+        if &sp.round_b == b_round {
+            let mut sub = Vec::new();
+            for w in sp.cuts.windows(2) {
+                if w[0] < w[1] {
+                    sub.push((w[0].clone(), w[1].clone()));
+                }
+            }
+            if !sub.is_empty() {
+                by_idx.insert(sp.reg_idx, sub);
+            }
+        }
+    }
+    if by_idx.is_empty() {
+        return base_grid;
+    }
+    let mut out = Vec::new();
+    for (idx, reg) in base_grid.into_iter().enumerate() {
+        if let Some(sub) = by_idx.get(&idx) {
+            out.extend(sub.iter().cloned());
+        } else {
+            out.push(reg);
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_round_parallel(
+    ctx: &RoundContext<'_>,
+    grid: &[(BigRat, BigRat)],
+    threads: usize,
+) -> Result<Vec<SolvedRegion>, String> {
+    let n_regs = grid.len();
+    let n_workers = threads.min(n_regs).max(1);
+    let next_idx = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<SolvedRegion>>> = Mutex::new(vec![None; n_regs]);
+    let first_err: Mutex<Option<String>> = Mutex::new(None);
+
+    std::thread::scope(|s| {
+        for _ in 0..n_workers {
+            s.spawn(|| {
+                loop {
+                    if first_err.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                    if idx >= n_regs {
+                        break;
+                    }
+                    let (ref lo, ref hi) = grid[idx];
+                    match solve_region_worker(ctx, lo, hi) {
+                        Ok(solved) => {
+                            results.lock().unwrap()[idx] = Some(solved);
+                        }
+                        Err(e) => {
+                            let mut guard = first_err.lock().unwrap();
+                            if guard.is_none() {
+                                *guard = Some(format!("region[{}] [{}, {}]: {}", idx, lo, hi, e));
+                            }
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(err) = first_err.into_inner().unwrap() {
+        return Err(err);
+    }
+    let out: Vec<SolvedRegion> = results
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .map(|o| o.expect("all regions solved"))
+        .collect();
+    Ok(out)
+}
+
+fn resolve_stage1_ge(cfg: &KConfig, cli_ge: Option<Vec<(usize, BigRat)>>) -> Vec<(usize, BigRat)> {
+    cli_ge.unwrap_or_else(|| cfg.default_stage1_ge.clone())
+}
+
+fn default_schedule(cfg: &KConfig, b_target: &BigRat) -> Vec<RoundSpec> {
+    let mut sched = Vec::new();
+    for b in &cfg.ladder_mids {
+        if b > b_target {
+            sched.push(RoundSpec {
+                b_round: b.clone(),
+                is_boost: true,
+                is_coarse: true,
+            });
+        }
+    }
+    for b in &cfg.fine_ign_mids {
+        if b > b_target {
+            sched.push(RoundSpec {
+                b_round: b.clone(),
+                is_boost: true,
+                is_coarse: false,
+            });
+        }
+    }
+    for b in &cfg.aniso_mids {
+        if b > b_target {
+            sched.push(RoundSpec {
+                b_round: b.clone(),
+                is_boost: false,
+                is_coarse: false,
+            });
+        }
+    }
+    sched.push(RoundSpec {
+        b_round: b_target.clone(),
+        is_boost: false,
+        is_coarse: false,
+    });
+    sched
+}
+
+fn run() -> Result<(), String> {
+    let t_total = Instant::now();
+    let cli = parse_args()?;
+    let cfg = KConfig::for_k(cli.k)?;
+    let b_target = cli
+        .b_target
+        .clone()
+        .unwrap_or_else(|| cfg.default_b_target.clone());
+    let caps_mod = cli
+        .caps_mod
+        .clone()
+        .unwrap_or_else(|| cfg.default_caps_mod.clone());
+    let caps_ident = cli
+        .caps_ident
+        .clone()
+        .unwrap_or_else(|| cfg.default_caps_ident.clone());
+
+    let mut opts = SynthOptions::default();
+    opts.rpp_steps = cli.steps;
+    opts.prefix_sig = cli.sig;
+    opts.stage1_ge = resolve_stage1_ge(&cfg, cli.ge);
+
+    let overrides = parse_cap_overrides(&cli.cap_override)?;
+    let sieve_dir_repo = cli.repo_root.join("LonelyRunner").join("Sieve");
+    let (_cap_map, active_cells) = build_n2_caps(&sieve_dir_repo, cfg.n, cfg.r_hi, &overrides)?;
+    let calc_table = synthesize_calc_table_for_n(cfg.n);
+    let (nq_floor, nq_cert) = compute_nq_floor(cfg.d_base, &b_target)?;
+    let pdd_losses: Vec<f64> = (0..=cfg.n)
+        .map(|s| {
+            if s == 0 {
+                0.0
+            } else {
+                pdd_loss_log(&cfg.facs, s)
+            }
+        })
+        .collect();
+
+    eprintln!(
+        "[lr-n2-synth] k={} n={} B_target={} ({:.3}) caps={}.{} active_cells={} threads={} steps={} sig={}",
+        cfg.k,
+        cfg.n,
+        b_target,
+        b_target.to_f64(),
+        caps_mod,
+        caps_ident,
+        active_cells.len(),
+        cli.threads,
+        opts.rpp_steps,
+        opts.prefix_sig,
+    );
+
+    // ------------------------------------------------------------------------
+    // Mode A: --single-region isolated parity test
+    // ------------------------------------------------------------------------
+    if let Some(sr) = cli.single_region {
+        let base_grid = build_w_grid_for_round(cfg.n, !sr.is_fine);
+        let grid = apply_region_splits(base_grid, &sr.b_round, &cli.region_splits);
+        if sr.reg_idx >= grid.len() {
+            return Err(format!(
+                "--single-region reg_idx={} out of range (grid len={})",
+                sr.reg_idx,
+                grid.len()
+            ));
+        }
+        let (ref reg_lo, ref reg_hi) = grid[sr.reg_idx];
+        let b_scen = if sr.is_final {
+            sr.b_round.sub(&BigRat::from_i128(1, 100))
+        } else {
+            sr.b_round.sub(&BigRat::from_i128(1, 10))
+        };
+        eprintln!(
+            "[single-region] reg[{}]=[{}, {}] ({:.4}..{:.4}) b_prior={:?} b_scen={} b_round={} is_boost={} is_fine={} is_final={}",
+            sr.reg_idx,
+            reg_lo,
+            reg_hi,
+            reg_lo.to_f64(),
+            reg_hi.to_f64(),
+            sr.b_prior,
+            b_scen,
+            sr.b_round,
+            sr.is_boost,
+            sr.is_fine,
+            sr.is_final
+        );
+        let ctx = RoundContext {
+            n: cfg.n,
+            r_hi: cfg.r_hi,
+            d_base: cfg.d_base,
+            active_cells: &active_cells,
+            b_prior: sr.b_prior.as_ref(),
+            b_scen: &b_scen,
+            b_round: &sr.b_round,
+            n_q: &nq_floor,
+            facs: &cfg.facs,
+            subset_dmax: &cfg.subset_dmax,
+            calc_table: &calc_table,
+            pdd_losses: &pdd_losses,
+            is_final: !sr.is_boost,
+            opts: &opts,
+        };
+        let t_solve = Instant::now();
+        let solved = solve_region_worker(&ctx, reg_lo, reg_hi)?;
+        let dt_solve = t_solve.elapsed().as_secs_f64();
+
+        let out_dir = cli
+            .out_dir
+            .unwrap_or_else(|| PathBuf::from("/tmp/lr_n2_single_region"));
+        let (lean_path, cert_bytes) = emit_single_region_test(
+            &out_dir,
+            &cfg,
+            &caps_mod,
+            &caps_ident,
+            sr.b_prior.as_ref(),
+            &b_scen,
+            &sr.b_round,
+            &nq_floor,
+            &solved,
+        )?;
+        eprintln!(
+            "[single-region] DONE solve={:.3}s total={:.3}s cert_bytes={} lean={}",
+            dt_solve,
+            t_total.elapsed().as_secs_f64(),
+            cert_bytes,
+            lean_path
+        );
+        return Ok(());
+    }
+
+    // ------------------------------------------------------------------------
+    // Mode B: Full multi-round ladder synthesis + auto-bisect + direct QCert1
+    // ------------------------------------------------------------------------
+    if let Some(ref cdir) = cli.cache_dir {
+        std::fs::create_dir_all(cdir)
+            .map_err(|e| format!("create cache dir {:?}: {}", cdir, e))?;
+    }
+
+    let mut queue: Vec<RoundSpec> = match cli.schedule {
+        Some(s) => s,
+        None => default_schedule(&cfg, &b_target),
+    };
+    if queue.is_empty() {
+        return Err("empty round schedule".to_string());
+    }
+
+    let mut solved_rounds: Vec<SolvedRound> = Vec::new();
+    let mut b_prior: Option<BigRat> = None;
+    let mut round_no = 0usize;
+
+    while !queue.is_empty() {
+        let mut spec = queue.remove(0);
+        round_no += 1;
+        let is_last_target = queue.is_empty() && !spec.is_boost;
+        let b_scen = if is_last_target {
+            spec.b_round.sub(&BigRat::from_i128(1, 100))
+        } else {
+            spec.b_round.sub(&BigRat::from_i128(1, 10))
+        };
+        let base_grid = build_w_grid_for_round(cfg.n, spec.is_coarse);
+        let grid = apply_region_splits(base_grid, &spec.b_round, &cli.region_splits);
+
+        eprintln!(
+            "\n=== Round {} ({}, {}, {} regions): b_prior={:?} -> b_round={} ({:.3}) ===",
+            round_no,
+            if spec.is_boost { "BOOST" } else { "N2" },
+            if spec.is_coarse { "coarse" } else { "fine" },
+            grid.len(),
+            b_prior.as_ref().map(|b| format!("{:.3}", b.to_f64())),
+            spec.b_round,
+            spec.b_round.to_f64(),
+        );
+        let t_rd = Instant::now();
+        let ctx = RoundContext {
+            n: cfg.n,
+            r_hi: cfg.r_hi,
+            d_base: cfg.d_base,
+            active_cells: &active_cells,
+            b_prior: b_prior.as_ref(),
+            b_scen: &b_scen,
+            b_round: &spec.b_round,
+            n_q: &nq_floor,
+            facs: &cfg.facs,
+            subset_dmax: &cfg.subset_dmax,
+            calc_table: &calc_table,
+            pdd_losses: &pdd_losses,
+            is_final: !spec.is_boost,
+            opts: &opts,
+        };
+
+        match solve_round_parallel(&ctx, &grid, cli.threads) {
+            Ok(regions) => {
+                eprintln!(
+                    "=== Round {} OK ({} regions) in {:.2}s ===",
+                    round_no,
+                    regions.len(),
+                    t_rd.elapsed().as_secs_f64()
+                );
+                if let Some(ref cdir) = cli.cache_dir {
+                    let marker = cdir.join(format!(
+                        "round_{:02}_{}_{}.ok",
+                        round_no,
+                        if spec.is_boost { "boost" } else { "n2" },
+                        spec.b_round.to_string().replace('/', "_")
+                    ));
+                    let _ = std::fs::write(
+                        &marker,
+                        format!(
+                            "b_round={} regions={} dt={:.2}s\n",
+                            spec.b_round,
+                            regions.len(),
+                            t_rd.elapsed().as_secs_f64()
+                        ),
+                    );
+                }
+                solved_rounds.push(SolvedRound {
+                    b_prior: b_prior.clone(),
+                    b_scen,
+                    b_round: spec.b_round.clone(),
+                    is_boost: spec.is_boost,
+                    regions,
+                });
+                b_prior = Some(spec.b_round);
+            }
+            Err(err) => {
+                // If a coarse round failed, retry the same B on the fine 28-region grid first.
+                if spec.is_coarse {
+                    eprintln!(
+                        "!!! Round {} (coarse) failed ({}); retrying B={} ({:.3}) on fine grid !!!",
+                        round_no,
+                        err,
+                        spec.b_round,
+                        spec.b_round.to_f64()
+                    );
+                    spec.is_coarse = false;
+                    queue.insert(0, spec);
+                    continue;
+                }
+                // If fine BOOST cannot close a <= 3-nat step, hand off to N2 mode for this and all remaining rounds.
+                if spec.is_boost {
+                    if let Some(ref bp) = b_prior {
+                        if bp.sub(&spec.b_round) <= BigRat::from_int(3) {
+                            eprintln!(
+                                "!!! Round {} (fine BOOST) hit floor ({}); switching B={} ({:.3}) and all remaining rounds to N2 mode !!!",
+                                round_no,
+                                err,
+                                spec.b_round,
+                                spec.b_round.to_f64()
+                            );
+                            spec.is_boost = false;
+                            spec.is_coarse = false;
+                            for r in &mut queue {
+                                r.is_boost = false;
+                                r.is_coarse = false;
+                            }
+                            queue.insert(0, spec);
+                            continue;
+                        }
+                    }
+                }
+                // Auto-bisect the failed round if b_prior is available and gap > 1/4
+                if let Some(ref bp) = b_prior {
+                    let gap = bp.sub(&spec.b_round);
+                    let min_gap = BigRat::from_i128(1, 4);
+                    if gap > min_gap {
+                        let mid = bp
+                            .add(&spec.b_round)
+                            .div(&BigRat::from_int(2))
+                            .floor_sig(4);
+                        if mid < *bp && mid > spec.b_round {
+                            eprintln!(
+                                "!!! Round {} failed ({}); auto-bisecting via mid={} ({:.3}) !!!",
+                                round_no,
+                                err,
+                                mid,
+                                mid.to_f64()
+                            );
+                            let mid_spec = RoundSpec {
+                                b_round: mid,
+                                is_boost: spec.is_boost,
+                                is_coarse: false,
+                            };
+                            spec.is_coarse = false;
+                            queue.insert(0, spec);
+                            queue.insert(0, mid_spec);
+                            continue;
+                        }
+                    }
+                }
+                return Err(format!("Round {} (B={}) failed: {}", round_no, spec.b_round, err));
+            }
+        }
+    }
+
+    // Synthesize PrimeCerts
+    let mut s2_cache = Stage2Cache::default();
+    let mut prime_certs = Vec::new();
+    for (lbl, p_min) in &cfg.prime_mins {
+        let pc = build_prime_cert_for_pmin(lbl, cfg.d_base, &b_target, *p_min, &mut s2_cache)?;
+        prime_certs.push(pc);
+    }
+
+    let out_sieve_dir: PathBuf = cli.out_dir.unwrap_or(sieve_dir_repo);
+    let (n_chunks, total_bytes) = emit_full_qcert1_suite(
+        Path::new(&out_sieve_dir),
+        &cfg,
+        &cli.suffix,
+        &caps_mod,
+        &caps_ident,
+        &b_target,
+        &nq_floor,
+        &nq_cert,
+        &solved_rounds,
+        &prime_certs,
+    )?;
+    eprintln!(
+        "\n[lr-n2-synth] COMPLETE: {} rounds, {} chunks, {:.2} MB total .cert, wall={:.2}s",
+        solved_rounds.len(),
+        n_chunks,
+        (total_bytes as f64) / 1_000_000.0,
+        t_total.elapsed().as_secs_f64(),
+    );
+    Ok(())
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("ERROR: {}", e);
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_stage1_ge_uses_per_k_default_and_respects_cli_override() {
+        let cfg18 = KConfig::for_k(18).unwrap();
+        let cfg19 = KConfig::for_k(19).unwrap();
+        let cfg20 = KConfig::for_k(20).unwrap();
+        let cfg21 = KConfig::for_k(21).unwrap();
+
+        assert_eq!(resolve_stage1_ge(&cfg18, None), cfg18.default_stage1_ge);
+        assert_eq!(resolve_stage1_ge(&cfg19, None), cfg19.default_stage1_ge);
+        assert_eq!(resolve_stage1_ge(&cfg20, None), cfg20.default_stage1_ge);
+        assert_eq!(resolve_stage1_ge(&cfg21, None), cfg21.default_stage1_ge);
+
+        let override_ge = parse_ge_spec("3:1/200").unwrap();
+        assert_eq!(
+            resolve_stage1_ge(&cfg20, Some(override_ge.clone())),
+            override_ge
+        );
+    }
+}

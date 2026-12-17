@@ -1,0 +1,10 @@
+    [reg 5.70..6.03] default failed (final=False, B=800.00); retrying extended budget
+    [reg 5.70..6.03] ok (ext) layers=1 ivs=2 dt=9.6s
+    [reg 6.03..6.35] default failed (final=False, B=800.00); retrying extended budget
+    [reg 6.03..6.35] ok (ext) layers=1 ivs=2 dt=6.5s
+    [reg 6.35..6.67] default failed (final=False, B=800.00); retrying extended budget
+    [reg 6.35..6.67] ok (ext) layers=1 ivs=1 dt=5.2s
+    [reg 6.67..7.00] default failed (final=False, B=800.00); retrying extended budget
+    [reg 6.67..7.00] ok (ext) layers=1 ivs=1 dt=2.3s
+21 () 715.5 860 800 C 14 4 23.83 ok
+[1]

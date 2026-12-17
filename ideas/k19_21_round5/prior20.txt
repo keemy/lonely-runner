@@ -1,0 +1,12 @@
+[lr-n2-synth] k=20 n=19 B_target=615/1 (615.000) caps=GenumCapsN2.genumCaps19_n2 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(622/1) b_scen=61499/100 b_round=615/1 is_boost=false is_fine=true is_final=true
+    [reg 0.975..1.000] default failed (final=true, B=615.00); retrying extended budget
+ERROR: Failed to close region [39/40, 1/1] at n=19 B=615/1 (bPrior=Some(622/1))
+[lr-n2-synth] k=20 n=19 B_target=618/1 (618.000) caps=GenumCapsN2.genumCaps19_n2 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(622/1) b_scen=61799/100 b_round=618/1 is_boost=false is_fine=true is_final=true
+    [reg 0.975..1.000] default failed (final=true, B=618.00); retrying extended budget
+ERROR: Failed to close region [39/40, 1/1] at n=19 B=618/1 (bPrior=Some(622/1))
+[lr-n2-synth] k=20 n=19 B_target=1243/2 (621.500) caps=GenumCapsN2.genumCaps19_n2 active_cells=93 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(622/1) b_scen=62149/100 b_round=1243/2 is_boost=false is_fine=true is_final=true
+    [reg 0.975..1.000] ok layers=2 dt=107.13s
+[single-region] DONE solve=107.303s total=108.084s cert_bytes=4000932 lean=k20_621.5/TestRegion.lean

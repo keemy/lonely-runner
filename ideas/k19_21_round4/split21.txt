@@ -1,0 +1,6 @@
+7/4 9/5 pass
+37/20 77/40 pass
+9/5 37/20 pass
+77/40 21/10 pass
+k 21 region 19 [((7 / 4), (21 / 10))] prior 2875/4 B 1431/2 NQ floor at 1431/2 layers 1 bytes 8031797
+Lean accepted 21 19

@@ -1,0 +1,11 @@
+probe 21 539 14
+probe 21 539 16
+block 41/5 10 5 10 549 None []
+block 57/10 7 5 10 549 None []
+block 57/10 127/20 5 10 549 None []
+    [reg 5.70..7.00] default failed (final=False, B=860.00); retrying extended budget
+block 57/10 7 5 10 549 None []
+block 57/10 127/20 5 10 549 None []
+21 () 715.5 920 860 C 16 1 2.04 ok
+    [reg 5.70..7.00] ok (ext+quarter) layers=1 ivs=4 dt=7.2s
+21 () 715.5 920 860 C 14 1 7.26 ok

@@ -663,29 +663,46 @@ fn k20_concrete_q_entry(p: u32) -> Option<ConcreteQEntry> {
         })
 }
 
-/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`)
-/// for `k = 20` standard (`n = 19`, `stdBase 19`): `(p, start_q)` where every `2^a * start_q`
-/// up to `>= 1901` is certified unconditionally (`137 -> 548`, all other 10 floor primes `-> 2*p`).
+/// Pure-kernel unconditional tight-lift closures (`LonelyRunner/Sieve/DyadicDoublingTwoStep.lean`)
+/// for `k = 19` standard (`n = 18`, `stdBase 18`): `(p, start_q)` for `closeS19_127` (`127`),
+/// `closeS19_278` (`2 * 139`), and `closeS19_314` (`2 * 157`).
+/// Note: `gate19` (`139, 157, 173, 179, 229, 233` at `Q = p`) additionally requires
+/// `LonelyRunnerPosInt 17 (1/18)` + distinct positive primitive speeds and is NOT folded into
+/// this unconditional table.
+const K19_STD_DYADIC_DOUBLING_FLOOR: &[(u32, u32)] = &[
+    (127, 127),
+    (139, 278),
+    (157, 314),
+];
+
+/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`
+/// + `LonelyRunner/Sieve/DyadicDoublingTwoStep.lean`) for `k = 20` standard (`n = 19`, `stdBase 19`):
+/// `(p, start_q)` where every `2^a * start_q` is certified unconditionally (`universalS20` certifies
+/// all `Q >= 651`; odd-modulus closures `137 -> 137`, `173 -> 173`, `529 -> 529`).
 const K20_STD_DYADIC_DOUBLING_FLOOR: &[(u32, u32)] = &[
     (127, 254),
     (131, 262),
-    (137, 548),
+    (137, 137),
     (139, 278),
     (149, 298),
     (151, 302),
     (157, 314),
     (163, 326),
     (167, 334),
-    (173, 346),
+    (173, 173),
     (179, 358),
+    (529, 529),
 ];
 
-/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`)
-/// for `k = 20` `u19Base` (`n = 19`, `[1..=17, 19, 36]`): `(p, start_q)` where every `2^a * start_q`
-/// up to `>= 2081` is certified unconditionally.
-/// Kept strictly separate from `k = 20` std: `p = 127` starts at `508` (NEVER `254`).
+/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`
+/// + `LonelyRunner/Sieve/DyadicDoublingTwoStep.lean`) for `k = 20` `u19Base` (`n = 19`,
+/// `[1..=17, 19, 36]`): `(p, start_q)` where every `2^a * start_q` is certified unconditionally
+/// (`universalU20` certifies all `Q >= 651`).
+/// Kept strictly separate from `k = 20` std: `p = 127` starts at `254` (`closeU20_254`, NEVER `127`),
+/// `p = 137` starts at `274` (NEVER `137`, unlike std `closeS20_137`), and odd-modulus closures
+/// apply only to `173` (`closeU20_173`) and `529` (`closeU20_529`).
 const K20_U19_DYADIC_DOUBLING_FLOOR: &[(u32, u32)] = &[
-    (127, 508),
+    (127, 254),
     (131, 262),
     (137, 274),
     (139, 278),
@@ -694,30 +711,40 @@ const K20_U19_DYADIC_DOUBLING_FLOOR: &[(u32, u32)] = &[
     (157, 314),
     (163, 326),
     (167, 334),
-    (173, 346),
+    (173, 173),
     (179, 358),
+    (529, 529),
 ];
 
-/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`)
-/// for `k = 21` standard (`n = 20`, `stdBase 20`): `(p, start_q)` where every `2^a * start_q`
-/// up to `>= 7141` is certified unconditionally (`137 -> 548`, `163 -> 652`, `667 -> 2668`,
-/// `29 -> 3712`, `31 -> 3968`, and all other 9 floor primes in `[127, 179]` `-> 2*p`).
+/// Pure-kernel dyadic tight-lift doubling thresholds (`LonelyRunner/Sieve/DyadicDoublingCerts.lean`
+/// + `LonelyRunner/Sieve/DyadicDoublingTwoStep.lean`) for `k = 21` standard (`n = 20`, `stdBase 20`):
+/// `(p, start_q)` where every `2^a * start_q` is certified unconditionally below `universalS21`
+/// (`Q >= 457`): `29 -> 232` (`closeS21_232`), `31 -> 248` (`closeS21_248`),
+/// `137 -> 274` (`closeS21_274`), `163 -> 326` (`closeS21_326`), `167 -> 167` (`closeS21_167`),
+/// and all other floor primes in `[127, 179]` `-> 2*p`.
 const K21_STD_DYADIC_DOUBLING_FLOOR: &[(u32, u32)] = &[
-    (29, 3712),
-    (31, 3968),
+    (29, 232),
+    (31, 248),
     (127, 254),
     (131, 262),
-    (137, 548),
+    (137, 274),
     (139, 278),
     (149, 298),
     (151, 302),
     (157, 314),
-    (163, 652),
-    (167, 334),
+    (163, 326),
+    (167, 167),
     (173, 346),
     (179, 358),
-    (667, 2668),
 ];
+
+#[inline(always)]
+fn k19_std_dyadic_doubling_q0(p: u32) -> Option<u32> {
+    K19_STD_DYADIC_DOUBLING_FLOOR
+        .binary_search_by_key(&p, |&(pp, _)| pp)
+        .ok()
+        .map(|idx| K19_STD_DYADIC_DOUBLING_FLOOR[idx].1)
+}
 
 #[inline(always)]
 fn k20_std_dyadic_doubling_q0(p: u32) -> Option<u32> {
@@ -743,11 +770,11 @@ fn k21_std_dyadic_doubling_q0(p: u32) -> Option<u32> {
         .map(|idx| K21_STD_DYADIC_DOUBLING_FLOOR[idx].1)
 }
 
-/// Returns true iff `m = 2^a * p` (`a >= 1`, odd `p`) lies on a certified `u19Base`
-/// dyadic doubling chain in `LonelyRunner/Sieve/DyadicDoublingCerts.lean`.
+/// Returns true iff `m = 2^a * p` (`a >= 0`, odd `p`) lies on a certified `u19Base`
+/// dyadic doubling chain in `DyadicDoublingCerts.lean` / `DyadicDoublingTwoStep.lean`.
 #[inline(always)]
 fn is_certified_u19_dyadic_doubling(m: u32) -> bool {
-    if m == 0 || (m & 1) != 0 {
+    if m == 0 {
         return false;
     }
     let odd_part = m >> m.trailing_zeros();
@@ -772,15 +799,18 @@ fn is_certified_u19_dyadic_doubling(m: u32) -> bool {
 /// - `k = 18` (`n = 17`): pure-dyadic concrete-`Q` schedule (`d = 2, 3, 9`) across all primes
 ///   `p >= 19` (`L = 1` for `p >= 337` and 20 floor primes in `[173, 317]`, `L = 2..32` below),
 ///   falling back to `CompositeTightK18` asymptotic `Q0 = 1621`.
-/// - `k = 19` (`n = 18`, prime `k`): `Q0 = 325` (`18^2 + 1`).
+/// - `k = 19` (`n = 18`, prime `k`): unconditional `DyadicDoublingTwoStep` (`127 -> 127`,
+///   `139 -> 278`, `157 -> 314`), falling back to `Q0 = 325` (`18^2 + 1`).
 /// - `k = 20` (`n = 19`): concrete-`Q` (`Q = L * p`, `v_2(L) <= 3`) combined with certified
-///   pure-kernel dyadic doubling (`DyadicDoublingCerts.lean`, lowering `131 -> 262`, `151 -> 302`),
+///   pure-kernel dyadic doubling (`DyadicDoublingCerts` + `DyadicDoublingTwoStep`, lowering
+///   `131 -> 262`, `137 -> 137`, `151 -> 302`, `173 -> 173`, `529 -> 529`),
 ///   plus verified pure-dyadic `2^e * p` thresholds for the five `3 | L` floor primes
 ///   (`23 -> 736`, `29 -> 464`, `31 -> 248`, `41 -> 656`, `43 -> 688`),
-///   falling back to asymptotic `Q0 = 1901` otherwise (mirroring `lr_tree_pure.rs`).
-/// - `k = 21` (`n = 20`): certified pure-kernel dyadic doubling (`DyadicDoublingCerts.lean`)
-///   for floor primes `p ∈ [127, 179]` (`137 -> 548`, `163 -> 652`, others `-> 2*p`),
-///   `29 -> 3712`, `31 -> 3968`, `667 -> 2668`, falling back to `Q0 = 2311`.
+///   falling back to unconditional `universalS20` `Q0 = 651` otherwise.
+/// - `k = 21` (`n = 20`): certified pure-kernel dyadic doubling (`DyadicDoublingCerts` +
+///   `DyadicDoublingTwoStep`) for floor primes (`29 -> 232`, `31 -> 248`, `137 -> 274`,
+///   `163 -> 326`, `167 -> 167`, others in `[127, 179]` `-> 2*p`), falling back to
+///   unconditional `universalS21` `Q0 = 457` (odd or even, subsuming `667` and replacing `2311`).
 /// - Other prime `k = n + 1`: `n^2 + 1`.
 /// - Other composite `k = n + 1`: `n * (n + 1) + 1`.
 fn default_q0(n: usize, p: u32) -> u32 {
@@ -818,9 +848,9 @@ fn default_q0(n: usize, p: u32) -> u32 {
             }
             1621
         }
-        18 => 325, // k = 19: n^2 + 1 = 325
+        18 => k19_std_dyadic_doubling_q0(p).unwrap_or(325), // k = 19: DyadicDoublingTwoStep + 18^2 + 1 = 325
         19 => {
-            // k = 20: pure-dyadic concrete-Q schedule + DyadicDoublingCerts
+            // k = 20: pure-dyadic concrete-Q schedule + DyadicDoublingCerts + DyadicDoublingTwoStep
             if p >= 337 && is_prime(p) {
                 return p;
             }
@@ -839,7 +869,7 @@ fn default_q0(n: usize, p: u32) -> u32 {
                         (Some(a), Some(b)) => a.min(b),
                         (Some(a), None) => a,
                         (None, Some(b)) => b,
-                        (None, None) => 1901,
+                        (None, None) => 651, // unconditional universalS20 (Q >= 651)
                     }
                 }
             }
@@ -848,7 +878,7 @@ fn default_q0(n: usize, p: u32) -> u32 {
             if let Some(dd_q) = k21_std_dyadic_doubling_q0(p) {
                 return dd_q;
             }
-            2311 // k = 21: fallback Q0 = 2311
+            457 // k = 21: unconditional universalS21 (Q >= 457, odd or even)
         }
         _ => {
             if is_prime(n32 + 1) {
@@ -1436,13 +1466,16 @@ const U19_BASE: [u32; 19] = [
 ];
 
 /// Verified tight-orbit modulus threshold for `u19Base` (`[1..=17, 19, 36]`):
-/// `CompositeTightK20` proves `u19Base` for all `Q >= 2081`, `CompositeTightConcreteQ`
-/// proves `u19Base` at `Q = 743`, and `DyadicDoublingCerts` proves the 11 floor-prime
-/// dyadic chains in `K20_U19_DYADIC_DOUBLING_FLOOR` (`p = 127` starts at `508`, NEVER `254`).
-/// Kept strictly separate from the standard `q0` threshold.
+/// `DyadicDoublingTwoStep.universalU20` proves `u19Base` unconditionally for all `Q >= 651`
+/// (subsuming `CompositeTightK20` `Q >= 2081` and `CompositeTightConcreteQ` `Q = 743`), and
+/// `DyadicDoublingCerts` + `DyadicDoublingTwoStep` prove the certified chains in
+/// `K20_U19_DYADIC_DOUBLING_FLOOR` (`127 -> 254`, `173 -> 173`, `529 -> 529`, etc.).
+/// Kept strictly separate from the standard `q0` threshold (e.g. `137` is NOT certified for
+/// `u19Base` even though `closeS20_137` certifies `k = 20` std; `394 = 2*197` and `650` are NOT
+/// certified for `u19Base`).
 #[inline(always)]
 fn u19_modulus_ok(n: usize, m: u32) -> bool {
-    n == 19 && (m >= 2081 || m == 743 || is_certified_u19_dyadic_doubling(m))
+    n == 19 && (m >= 651 || is_certified_u19_dyadic_doubling(m))
 }
 
 /// Checks if `v` (of length `19`) lies in the signed unit-orbit of `u19Base = (1..=17, 19, 36)`
@@ -3323,6 +3356,162 @@ fn generate_full_lifts_ge2(
     )
 }
 
+/// Precomputed odd-time coverage columns for a full lift `m -> 2m` (even `m`).
+///
+/// For each folded residue `x in 1..=m`, stores two bitmasks per 64-time block:
+/// `pairs[b][x][0]` for polarity 0 (`x`) and `pairs[b][x][1]` for polarity 1 (`m - x`).
+/// Shared read-only across worker threads; falls back to `generate_full_lifts_ge2` when
+/// `m > 2048` (or `n < 3` / odd `m`).
+struct OddTimeColumns {
+    m: u32,
+    n: usize,
+    pairs: Vec<Vec<[u64; 2]>>,
+}
+
+impl OddTimeColumns {
+    fn new(n: usize, m: u32) -> Self {
+        let len = (m / 2) as usize;
+        let mut pairs = Vec::new();
+        if m <= 2048 && (m & 1) == 0 && n >= 3 {
+            let two_m = 2 * m;
+            let th = (two_m - 1) / (n as u32 + 1);
+            let hi_th = m - th;
+            for start in (0..len).step_by(64) {
+                let mut block = vec![[0u64; 2]; m as usize + 1];
+                let count = 64.min(len - start);
+                let t0 = 2 * start as u32 + 1;
+                for x in 1..=m {
+                    let mut r = (t0 * x) % two_m;
+                    let step = {
+                        let s = x + x;
+                        if s >= two_m { s - two_m } else { s }
+                    };
+                    let mut c0 = 0u64;
+                    let mut c1 = 0u64;
+                    for j in 0..count {
+                        let d = r.min(two_m - r);
+                        if d <= th {
+                            c0 |= 1u64 << j;
+                        } else if d >= hi_th {
+                            c1 |= 1u64 << j;
+                        }
+                        r += step;
+                        if r >= two_m {
+                            r -= two_m;
+                        }
+                    }
+                    block[x as usize] = [c0, c1];
+                }
+                pairs.push(block);
+            }
+        }
+        Self { m, n, pairs }
+    }
+
+    fn run(
+        &self,
+        w: &[u32],
+        buf: &mut Vec<Clause>,
+        mut on_lift: impl FnMut(&[u32]) -> bool,
+    ) -> bool {
+        let n = self.n;
+        let m = self.m;
+        if self.pairs.is_empty() || w.iter().any(|&x| x == 0 || x > m) {
+            return generate_full_lifts_ge2(n, m, w, buf, on_lift);
+        }
+        let mut assigned = 0u32;
+        let mut val = 0u32;
+        // u = 1 + M unit-orbit symmetry (valid for even M): fix first odd coordinate to bit 0
+        if let Some(i) = w.iter().position(|&v| (v & 1) == 1) {
+            assigned = 1u32 << i;
+        }
+        let len = (m / 2) as usize;
+        let mask = |b: usize| u64::MAX >> 64usize.saturating_sub(len - 64 * b);
+
+        // Pass 1: reject missing odd times and apply all private-time unit forces
+        for (b, col) in self.pairs.iter().enumerate() {
+            let (mut seen, mut twice) = (0u64, 0u64);
+            for &x in w {
+                let [a, c] = col[x as usize];
+                let ac = a | c;
+                twice |= seen & ac;
+                seen |= ac;
+            }
+            if seen != mask(b) {
+                return true;
+            }
+            let unique = seen & !twice;
+            if unique == 0 {
+                continue;
+            }
+            for (i, &x) in w.iter().enumerate() {
+                let [a, c] = col[x as usize];
+                let bit = 1u32 << i;
+                if (a & unique) != 0 {
+                    if (c & unique) != 0 || (val & bit) != 0 {
+                        return true;
+                    }
+                    assigned |= bit;
+                } else if (c & unique) != 0 {
+                    if ((assigned & !val) & bit) != 0 {
+                        return true;
+                    }
+                    assigned |= bit;
+                    val |= bit;
+                }
+            }
+        }
+
+        // Pass 2: build clauses only for odd times not already hit by forced coordinates
+        buf.clear();
+        for (b, col) in self.pairs.iter().enumerate() {
+            let mut todo = mask(b);
+            for (i, &x) in w.iter().enumerate() {
+                if ((assigned >> i) & 1) != 0 {
+                    todo &= !col[x as usize][((val >> i) & 1) as usize];
+                }
+            }
+            if todo == 0 {
+                continue;
+            }
+            let mut tmp = [Clause { pos: 0, neg: 0 }; 64];
+            for (i, &x) in w.iter().enumerate() {
+                if ((assigned >> i) & 1) != 0 {
+                    continue;
+                }
+                let [mut a, mut c] = col[x as usize];
+                a &= todo;
+                c &= todo;
+                while a != 0 {
+                    tmp[a.trailing_zeros() as usize].neg |= 1u32 << i;
+                    a &= a - 1;
+                }
+                while c != 0 {
+                    tmp[c.trailing_zeros() as usize].pos |= 1u32 << i;
+                    c &= c - 1;
+                }
+            }
+            while todo != 0 {
+                let cl = tmp[todo.trailing_zeros() as usize];
+                if (cl.pos | cl.neg) == 0 {
+                    return true;
+                }
+                buf.push(cl);
+                todo &= todo - 1;
+            }
+        }
+
+        let l = buf.len();
+        let mut next_w = [0u32; MAX_N];
+        sat_enumerate(n, buf, l, assigned, val, false, 0, &mut |sol_mask| {
+            for (i, &x) in w.iter().enumerate() {
+                next_w[i] = if ((sol_mask >> i) & 1) != 0 { m - x } else { x };
+            }
+            on_lift(&next_w[..n])
+        })
+    }
+}
+
 /// Streams a single `n`-element minimal cover `c` (1-based classes in `1..=h`) directly
 /// through dyadic levels `e = 1..=max_e` (Census half, `F = ∅`).
 fn close_census_cover<M: BitMask>(
@@ -3353,7 +3542,7 @@ fn close_census_cover<M: BitMask>(
         return LiftOutcome::TightOnly;
     }
     if cfg.max_e == 0 {
-        if may_be_std || (may_be_u19 && u19_modulus_ok(n, cfg.p)) {
+        if (cfg.strict_parity && may_be_std) || (may_be_u19 && u19_modulus_ok(n, cfg.p)) {
             *saw_tight = true;
             return LiftOutcome::TightOnly;
         }
@@ -3497,7 +3686,9 @@ fn close_census_cover<M: BitMask>(
                 return true;
             }
             if cfg.max_e == 1 {
-                let std_max_e1 = may_be_std && is_tight_orbit_mod_q(&w1[..n], q1, 1);
+                let std_max_e1 = cfg.strict_parity
+                    && may_be_std
+                    && is_tight_orbit_mod_q(&w1[..n], q1, 1);
                 let u19_max_e1 = may_be_u19
                     && u19_modulus_ok(n, q1)
                     && is_u19_tight_orbit_mod_q(&w1[..n], q1, 1);
@@ -3596,7 +3787,9 @@ fn lift_full_recursive(
             return true;
         }
         if next_e == cfg.max_e {
-            let std_max = may_be_std && is_tight_orbit_mod_q(w_next, next_m, next_e);
+            let std_max = cfg.strict_parity
+                && may_be_std
+                && is_tight_orbit_mod_q(w_next, next_m, next_e);
             let u19_max = may_be_u19
                 && u19_modulus_ok(cfg.n, next_m)
                 && is_u19_tight_orbit_mod_q(w_next, next_m, next_e);
@@ -4592,6 +4785,213 @@ fn cover_uncov_times(
     true
 }
 
+/// Exact two-free-coordinate feasibility check for a prefix of mandatory odd times (`<= 14`).
+///
+/// Decides whether two candidate residues (not necessarily distinct) can cover all times in
+/// `us[..us.len().min(14)]`. Used as a sound pruning filter when `f == 2` and `ft.cands.len() <= 1024`.
+fn two_ok<const W: usize>(ft: &LevelFreeTable, us: &[usize]) -> bool {
+    fn go<const W: usize>(
+        ft: &LevelFreeTable,
+        left: &[usize],
+        mut a: [u64; W],
+        mut b: [u64; W],
+    ) -> bool {
+        for (j, &ti) in left.iter().enumerate() {
+            let mut aa = [0u64; W];
+            let mut bb = [0u64; W];
+            let mut sa = 0u64;
+            let mut sb = 0u64;
+            for (k, &v) in ft.time_cands[ti].words.iter().enumerate() {
+                aa[k] = a[k] & v;
+                bb[k] = b[k] & v;
+                sa |= aa[k];
+                sb |= bb[k];
+            }
+            if sa == 0 && sb == 0 {
+                return false;
+            }
+            if sa == 0 {
+                b = bb;
+            } else if sb == 0 {
+                a = aa;
+            } else if aa != a && bb != b {
+                if go(ft, &left[j + 1..], aa, b) {
+                    return true;
+                }
+                b = bb;
+            }
+        }
+        true
+    }
+    let mut a = [0u64; W];
+    let first = &ft.time_cands[us[0]].words;
+    a[..first.len()].copy_from_slice(first);
+    if a.iter().all(|&w| w == 0) {
+        return false;
+    }
+    go(ft, &us[1..us.len().min(14)], a, [!0u64; W])
+}
+
+#[derive(Copy, Clone)]
+struct LiftOneRow<const T: usize> {
+    last: [u64; T],
+    cov: [[u64; T]; 2],
+    bit: u32,
+}
+
+/// Fast transposed-clause DFS for `f == 1` partial lifts: charges each odd time to the
+/// free-coordinate pool exactly when its last remaining variable is assigned.
+fn lift_one<const T: usize, const F: usize>(
+    ft: &LevelFreeTable,
+    m: u32,
+    x: &[u32],
+    p: &[u32],
+    q: &[u32],
+    free: &DynBits,
+    deadline: Option<Instant>,
+    timed_out: &AtomicBool,
+    cb: &mut impl FnMut(&[u32]) -> bool,
+) -> bool {
+    let mut order = [LiftOneRow {
+        last: [0u64; T],
+        cov: [[0u64; T]; 2],
+        bit: 0,
+    }; MAX_N];
+    let mut rem = (1u32 << x.len()) - 1;
+    for row in &mut order[..x.len()] {
+        let mut score = [0u16; MAX_N];
+        for i in 0..p.len() {
+            let r = (p[i] | q[i]) & rem;
+            if r.is_power_of_two() {
+                score[r.trailing_zeros() as usize] += 1;
+            }
+        }
+        let j = (0..x.len())
+            .filter(|&j| ((rem >> j) & 1) != 0)
+            .max_by_key(|&j| score[j])
+            .unwrap();
+        row.bit = 1u32 << j;
+        for i in 0..p.len() {
+            let bit = 1u64 << (i % 64);
+            if ((p[i] | q[i]) & rem) == row.bit {
+                row.last[i / 64] |= bit;
+            }
+            if (p[i] & row.bit) != 0 {
+                row.cov[1][i / 64] |= bit;
+            }
+            if (q[i] & row.bit) != 0 {
+                row.cov[0][i / 64] |= bit;
+            }
+        }
+        rem ^= row.bit;
+    }
+
+    fn dfs<const T: usize, const F: usize>(
+        ft: &LevelFreeTable,
+        m: u32,
+        x: &[u32],
+        rows: &[LiftOneRow<T>],
+        miss: [u64; T],
+        pool: [u64; F],
+        val: u32,
+        need: bool,
+        ticks: &mut u64,
+        deadline: Option<Instant>,
+        timed_out: &AtomicBool,
+        cb: &mut impl FnMut(&[u32]) -> bool,
+    ) -> bool {
+        *ticks += 1;
+        if (*ticks & 4095) == 0 {
+            if timed_out.load(Ordering::Relaxed) {
+                return false;
+            }
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                timed_out.store(true, Ordering::Relaxed);
+                return false;
+            }
+        }
+        if rows.is_empty() {
+            let mut out = [0u32; MAX_N];
+            for (i, &v) in x.iter().enumerate() {
+                out[i] = if ((val >> i) & 1) == 0 { v } else { m - v };
+            }
+            if !need {
+                return cb(&out[..x.len()]);
+            }
+            for (b, &set) in pool.iter().enumerate() {
+                let mut y = set;
+                while y != 0 {
+                    out[x.len()] = ft.cands[b * 64 + y.trailing_zeros() as usize];
+                    if !cb(&out[..x.len() + 1]) {
+                        return false;
+                    }
+                    y &= y - 1;
+                }
+            }
+            return true;
+        }
+        let row = &rows[0];
+        'branch: for k in 0..2 {
+            let mut left = miss;
+            let mut valid = pool;
+            let mut charge = need;
+            for b in 0..T {
+                left[b] &= !row.cov[k][b];
+                let mut expired = left[b] & row.last[b];
+                while expired != 0 {
+                    let list = &ft.time_cands[b * 64 + expired.trailing_zeros() as usize].words;
+                    let mut any = 0u64;
+                    for (dst, &v) in valid.iter_mut().zip(list) {
+                        *dst &= v;
+                        any |= *dst;
+                    }
+                    if any == 0 {
+                        continue 'branch;
+                    }
+                    charge = true;
+                    expired &= expired - 1;
+                }
+            }
+            if !dfs(
+                ft,
+                m,
+                x,
+                &rows[1..],
+                left,
+                valid,
+                val | if k == 1 { row.bit } else { 0 },
+                charge,
+                ticks,
+                deadline,
+                timed_out,
+                cb,
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+
+    let mut pool = [0u64; F];
+    pool[..free.words.len()].copy_from_slice(&free.words);
+    let init_need = p.iter().zip(q).any(|(&a, &b)| (a | b) == 0);
+    let mut ticks = 0u64;
+    dfs(
+        ft,
+        m,
+        x,
+        &order[..x.len()],
+        [!0u64; T],
+        pool,
+        0,
+        init_need,
+        &mut ticks,
+        deadline,
+        timed_out,
+        cb,
+    )
+}
+
 /// Lifts a partial node `x` (`|x| = s < n`, `f = n - s >= 1`) from `m = 2^{e-1} p` to `2m = 2^e p`,
 /// pruning branches whose definitely-uncovered odd times cannot be covered by `<= f` free coordinates,
 /// and emitting all minimal completed nodes `Z = X' ∪ Y` (`|Z| <= n`) to `on_node`.
@@ -4671,6 +5071,24 @@ fn lift_partial_node(
     } else {
         None
     };
+
+    if let Some(pool) = &init_free {
+        if n_times <= 128 && pool.words.len() <= 4 {
+            return lift_one::<2, 4>(
+                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+            );
+        }
+        if n_times <= 256 && pool.words.len() <= 8 {
+            return lift_one::<4, 8>(
+                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+            );
+        }
+        if n_times <= 512 && pool.words.len() <= 16 {
+            return lift_one::<8, 16>(
+                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+            );
+        }
+    }
 
     // Active times: those with (pos | neg) != 0
     let active_times: Vec<usize> = (0..n_times)
@@ -4763,6 +5181,19 @@ fn lift_partial_node(
                     best_var = bit;
                     best_prefer_one = (rem_pos & bit) != 0;
                 }
+            }
+        }
+
+        if f == 2 && uncov.len() >= 5 && (uncov.len() > saved_uncov_len || assigned == 0) {
+            let ok = match ft.cands.len() {
+                0..=256 => two_ok::<4>(ft, uncov),
+                257..=512 => two_ok::<8>(ft, uncov),
+                513..=1024 => two_ok::<16>(ft, uncov),
+                _ => true,
+            };
+            if !ok {
+                uncov.truncate(saved_uncov_len);
+                return true;
             }
         }
 
@@ -4931,6 +5362,7 @@ fn run_tree_half(
 
     let mut saw_tight = false;
     let mut cur_nodes = roots;
+    let mut cached_cols: Option<OddTimeColumns> = None;
 
     for e in 1..=cfg.max_e {
         if found_survivor.load(Ordering::Relaxed) || timed_out.load(Ordering::Relaxed) {
@@ -4947,6 +5379,7 @@ fn run_tree_half(
         }
 
         let has_partial = cur_nodes.iter().any(|k| (k.len as usize) < cfg.n);
+        let has_full = cur_nodes.iter().any(|k| (k.len as usize) == cfg.n);
         let free_tbl = if has_partial || e == 1 {
             Some(LevelFreeTable::new(cfg.n, cfg.p, e))
         } else {
@@ -4955,6 +5388,17 @@ fn run_tree_half(
 
         let m_prev = cfg.p << (e - 1);
         let m_next = m_prev << 1;
+        let need_cols = e == 1 || has_full;
+        let col_m = if e == 1 { m_next } else { m_prev };
+        if need_cols {
+            let rebuild = match cached_cols.as_ref() {
+                Some(c) => c.m != col_m,
+                None => true,
+            };
+            if rebuild {
+                cached_cols = Some(OddTimeColumns::new(cfg.n, col_m));
+            }
+        }
         let next_idx = AtomicUsize::new(0);
         let n_nodes = cur_nodes.len();
         let any_tight = AtomicBool::new(false);
@@ -4966,6 +5410,7 @@ fn run_tree_half(
             for _ in 0..n_workers {
                 let nodes_ref = &cur_nodes;
                 let ft_ref = free_tbl.as_ref();
+                let cols_ref = if need_cols { cached_cols.as_ref() } else { None };
                 let next_idx_ref = &next_idx;
                 let any_tight_ref = &any_tight;
                 let surv_ref = &surv_mutex;
@@ -5010,7 +5455,8 @@ fn run_tree_half(
                                     return true;
                                 }
                                 if e == cfg.max_e {
-                                    let std_max = is_tight_orbit_mod_q(z, m_next, e);
+                                    let std_max = cfg.strict_parity
+                                        && is_tight_orbit_mod_q(z, m_next, e);
                                     let u19_max = u19_modulus_ok(cfg.n, m_next)
                                         && is_u19_tight_orbit_mod_q(z, m_next, e);
                                     if std_max || u19_max {
@@ -5028,9 +5474,7 @@ fn run_tree_half(
                                 // full-size nodes that have 0 witness-free lifts at e == 2!
                                 if e == 1 {
                                     let mut has_child = false;
-                                    generate_full_lifts_ge2(
-                                        cfg.n,
-                                        m_next,
+                                    cols_ref.unwrap().run(
                                         z,
                                         &mut clauses_e2_buf,
                                         |w2| {
@@ -5072,9 +5516,7 @@ fn run_tree_half(
                                     &mut handle_z,
                                 );
                             } else {
-                                generate_full_lifts_ge2(
-                                    cfg.n,
-                                    m_prev,
+                                cols_ref.unwrap().run(
                                     node.as_slice(),
                                     &mut clauses_buf,
                                     handle_z,
@@ -6734,8 +7176,9 @@ mod tests {
         // (2) 1-thread vs 4-thread execution
         // (3) 4-way deterministic sharding (sum(work_items) == total_work_items, sum(l1_hash) mod 2^128)
         for &(n, p) in &[(11usize, 47u32), (11, 53), (11, 59)] {
-            let full_opt = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 4, Some(10000), (0, 1), true);
-            let full_ref = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 1, Some(10000), (0, 1), false);
+            let q0 = default_q0(n, p);
+            let full_opt = solve_hybrid_full(n, p, 4, n - 1, q0, false, 4, Some(10000), (0, 1), true);
+            let full_ref = solve_hybrid_full(n, p, 4, n - 1, q0, false, 1, Some(10000), (0, 1), false);
             assert_eq!(full_opt.verdict, full_ref.verdict, "verdict mismatch n={n} p={p}");
             assert_eq!(full_opt.l1_covers, full_ref.l1_covers, "l1_covers mismatch n={n} p={p}");
             assert_eq!(full_opt.l1_hash, full_ref.l1_hash, "l1_hash mismatch n={n} p={p}");
@@ -6747,7 +7190,7 @@ mod tests {
             let mut sum_items = 0usize;
             let mut any_tight = false;
             for si in 0..4 {
-                let sh = solve_hybrid_full(n, p, 4, n - 1, 1000, false, 2, Some(10000), (si, 4), true);
+                let sh = solve_hybrid_full(n, p, 4, n - 1, q0, false, 2, Some(10000), (si, 4), true);
                 assert_eq!(sh.total_work_items, full_opt.total_work_items);
                 assert!(sh.verdict == "EMPTY" || sh.verdict == "TIGHT");
                 if sh.verdict == "TIGHT" {
@@ -6781,15 +7224,24 @@ mod tests {
 
     #[test]
     fn test_k19_k20_concrete_q_and_k21_defaults() {
-        // k = 19 (n = 18): Q0 = 325
-        assert_eq!(default_q0(18, 127), 325);
+        // k = 19 (n = 18): unconditional DyadicDoublingTwoStep (127, 278, 314) + Q0 = 325
+        // (gate19 primes 229, 233 stay at 325 without explicit gate-level opt-in)
+        assert_eq!(default_q0(18, 127), 127);
+        assert_eq!(default_q0(18, 139), 278);
+        assert_eq!(default_q0(18, 157), 314);
         assert_eq!(default_q0(18, 211), 325);
-        // k = 21 (n = 20): DyadicDoublingCerts floor primes + fallback Q0 = 2311
+        assert_eq!(default_q0(18, 229), 325);
+        assert_eq!(default_q0(18, 233), 325);
+        // k = 21 (n = 20): DyadicDoublingCerts + DyadicDoublingTwoStep + universalS21 (457)
+        assert_eq!(default_q0(20, 29), 232);
+        assert_eq!(default_q0(20, 31), 248);
         assert_eq!(default_q0(20, 127), 254);
-        assert_eq!(default_q0(20, 137), 548);
-        assert_eq!(default_q0(20, 163), 652);
-        assert_eq!(default_q0(20, 667), 2668);
-        assert_eq!(default_q0(20, 211), 2311);
+        assert_eq!(default_q0(20, 137), 274);
+        assert_eq!(default_q0(20, 163), 326);
+        assert_eq!(default_q0(20, 167), 167);
+        assert_eq!(default_q0(20, 211), 457);
+        assert_eq!(default_q0(20, 229), 457);
+        assert_eq!(default_q0(20, 667), 457);
         // k = 18 (n = 17): pure-dyadic concrete-Q schedule across all 250 primes in [19, 1621]
         assert_eq!(default_q0(17, 17), 1621); // fallback for p < 19
         let mut k18_count = 0usize;
@@ -6989,18 +7441,23 @@ mod tests {
     #[test]
     fn test_u19_base_orbit_and_census_closure() {
         // 1. Threshold separation: u19Base is valid ONLY at n == 19 with
-        //    m >= 2081 || m == 743 || certified DyadicDoublingCerts u19Base chain.
+        //    m >= 651 (universalU20) || certified DyadicDoublingCerts/TwoStep u19Base chain.
+        assert!(u19_modulus_ok(19, 651)); // universalU20
         assert!(u19_modulus_ok(19, 743));
         assert!(u19_modulus_ok(19, 2081));
         assert!(u19_modulus_ok(19, 2768));
+        assert!(u19_modulus_ok(19, 254)); // closeU20_254 (2*127)
         assert!(u19_modulus_ok(19, 508)); // closeU20_508 (4*127)
+        assert!(u19_modulus_ok(19, 173)); // closeU20_173
         assert!(u19_modulus_ok(19, 346)); // closeU20_346 (2*173)
+        assert!(u19_modulus_ok(19, 529)); // closeU20_529
         assert!(u19_modulus_ok(19, 1384)); // closeU20_1384 (8*173)
-        assert!(!u19_modulus_ok(19, 254)); // NEGATIVE CONTROL: 2*127 NOT certified for u19Base!
-        assert!(!u19_modulus_ok(19, 742));
-        assert!(!u19_modulus_ok(19, 744));
-        assert!(!u19_modulus_ok(19, 2080));
-        assert!(!u19_modulus_ok(19, 1576)); // 8*197 not certified for u19Base
+        assert!(!u19_modulus_ok(19, 127)); // NEGATIVE CONTROL: odd 127 NOT certified for u19Base!
+        assert!(!u19_modulus_ok(19, 137)); // NEGATIVE CONTROL: 137 certified for std ONLY, NOT u19Base!
+        assert!(!u19_modulus_ok(19, 394)); // NEGATIVE CONTROL: 2*197 < 651 NOT certified for u19Base!
+        assert!(!u19_modulus_ok(19, 650)); // NEGATIVE CONTROL: 650 < 651 universalU20 boundary!
+        assert!(!u19_modulus_ok(18, 651));
+        assert!(!u19_modulus_ok(20, 651));
         assert!(!u19_modulus_ok(18, 2081));
         assert!(!u19_modulus_ok(20, 2081));
 
@@ -7075,18 +7532,18 @@ mod tests {
             assert!(saw_tight, "p={p}: expected saw_tight == true");
             assert!(example_survivor.is_none(), "p={p}: expected no survivor");
 
-            // Negative control: for uncertified primes p in [197..=251], at max_e = 3,
-            // m = 8*p <= 2008 < 2081 (and != 743, and not in DyadicDoublingCerts),
-            // even though 8*p >= default_q0(19, p) (std threshold!).
+            // Negative control: for uncertified primes p in [197..=251], at max_e = 1,
+            // m = 2*p <= 502 < 651 (and not in DyadicDoublingCerts/TwoStep u19Base table),
+            // even though 2*p >= default_q0(19, p) (std threshold!).
             // u19Base MUST NOT be closed prematurely!
-            // (p = 173 IS certified via DyadicDoublingCerts at 346, 692, 1384.)
+            // (p = 173 IS certified via closeU20_173 at 173 / 346.)
             if p >= 197 {
-                assert!(8 * p < 2081 && 8 * p != 743 && !u19_modulus_ok(19, 8 * p));
-                assert!(8 * p >= default_q0(19, p));
+                assert!(2 * p < 651 && !u19_modulus_ok(19, 2 * p));
+                assert!(2 * p >= default_q0(19, p));
                 let cfg_low = LiftCfg {
                     n: 19,
                     p,
-                    max_e: 3,
+                    max_e: 1,
                     q0: default_q0(19, p),
                     strict_parity: false,
                 };
@@ -7108,17 +7565,16 @@ mod tests {
                 assert_eq!(
                     out_low,
                     LiftOutcome::NonTightSurvivor,
-                    "p={p}: u19Base must NOT close prematurely at m={} < 2081",
-                    8 * p
+                    "p={p}: u19Base must NOT close prematurely at m={} < 651",
+                    2 * p
                 );
-                assert!(!saw_tight_low, "p={p}: saw_tight must remain false when m < 2081");
-                assert!(surv_low.is_some(), "p={p}: expected survivor witness at m < 2081");
+                assert!(!saw_tight_low, "p={p}: saw_tight must remain false when m < 651");
+                assert!(surv_low.is_some(), "p={p}: expected survivor witness at m < 651");
             }
         }
 
-        // 4. Tree-half check on p = 173 (certified at 346/692/1384 < 2081 via DyadicDoublingCerts,
-        //    so max_e = 3 closes TightOnly!) and p = 197 (certified at 3152 = 16*197 >= 2081,
-        //    rejected at max_e = 3, 8*197 = 1576 < 2081).
+        // 4. Tree-half check on p = 173 (certified at 173/346 via closeU20_173) and p = 197
+        //    (certified at 788 = 4*197 >= 651 via universalU20, rejected at max_e = 1, 2*197 = 394 < 651).
         let ws = WShiftTable::new(19);
         let root_u19 = NodeKey::from_slice(&U19_BASE);
         let cfg_tree_173_ok = LiftCfg {
@@ -7145,7 +7601,7 @@ mod tests {
         let cfg_tree_ok = LiftCfg {
             n: 19,
             p: 197,
-            max_e: 4,
+            max_e: 2,
             q0: default_q0(19, 197),
             strict_parity: false,
         };
@@ -7166,7 +7622,7 @@ mod tests {
         let cfg_tree_low = LiftCfg {
             n: 19,
             p: 197,
-            max_e: 3,
+            max_e: 1,
             q0: default_q0(19, 197),
             strict_parity: false,
         };
@@ -7235,8 +7691,11 @@ mod tests {
             assert!(saw_t && ex.is_none());
         }
 
-        // k = 19 (n = 18, prime k = 19): Q0 = 325 + std18 orbit closure, no u19Base.
-        for &p in &[37u32, 127, 173, 331, 337] {
+        // k = 19 (n = 18, prime k = 19): unconditional DyadicDoublingTwoStep (127, 278, 314) + Q0 = 325.
+        assert_eq!(default_q0(18, 127), 127);
+        assert_eq!(default_q0(18, 139), 278);
+        assert_eq!(default_q0(18, 157), 314);
+        for &p in &[37u32, 173, 229, 233, 331, 337] {
             assert_eq!(default_q0(18, p), 325);
         }
         assert!(!u19_modulus_ok(18, 2081));
@@ -7308,11 +7767,16 @@ mod tests {
             assert!(saw_t && ex.is_none());
         }
 
-        // k = 21 (n = 20): DyadicDoublingCerts floor primes + fallback Q0 = 2311, no u19Base.
-        for &p in &[43u32, 257, 337, 509] {
-            assert_eq!(default_q0(20, p), 2311);
+        // k = 21 (n = 20): DyadicDoublingCerts/TwoStep floor primes + universalS21 (457), no u19Base.
+        for &p in &[43u32, 229, 257, 337, 509, 667] {
+            assert_eq!(default_q0(20, p), 457);
         }
+        assert_eq!(default_q0(20, 29), 232);
+        assert_eq!(default_q0(20, 31), 248);
         assert_eq!(default_q0(20, 127), 254);
+        assert_eq!(default_q0(20, 137), 274);
+        assert_eq!(default_q0(20, 163), 326);
+        assert_eq!(default_q0(20, 167), 167);
         assert_eq!(default_q0(20, 173), 346);
         assert!(!u19_modulus_ok(20, 2081));
         assert!(!u19_modulus_ok(20, 743));
@@ -7492,7 +7956,7 @@ mod tests {
         // Verify tight-orbit closure (std19 + u19Base for k=20 M=713=23*31; std20 for k=21 M=667=23*29)
         let tbl_k20 = PrimeTables::<Mask512>::new_with_mode(19, 713, true);
         let cfg_k20 = LiftCfg { n: 19, p: 713, max_e: 4, q0: default_q0(19, 713), strict_parity: false };
-        assert_eq!(cfg_k20.q0, 1901);
+        assert_eq!(cfg_k20.q0, 651);
         let std19: Vec<u32> = (1..=19).collect();
         assert!(tbl_k20.is_tight_mod_p(&std19));
         assert!(tbl_k20.is_u19_tight_mod_p(&U19_BASE));
@@ -7514,7 +7978,7 @@ mod tests {
 
         let tbl_k21 = PrimeTables::<Mask512>::new_with_mode(20, 667, true);
         let cfg_k21 = LiftCfg { n: 20, p: 667, max_e: 4, q0: default_q0(20, 667), strict_parity: false };
-        assert_eq!(cfg_k21.q0, 2668);
+        assert_eq!(cfg_k21.q0, 457);
         let std20: Vec<u32> = (1..=20).collect();
         assert!(tbl_k21.is_tight_mod_p(&std20));
         let mut saw_t = false;
@@ -7529,81 +7993,84 @@ mod tests {
 
     #[test]
     fn test_dyadic_doubling_thresholds_and_u19_negative_control() {
-        // 1. Verify family-keyed DyadicDoublingCerts tables match floor.csv + cherry/semiprime certs.
+        // 1. Verify family-keyed DyadicDoublingCerts + DyadicDoublingTwoStep tables.
+        assert_eq!(k19_std_dyadic_doubling_q0(127), Some(127));
+        assert_eq!(k19_std_dyadic_doubling_q0(139), Some(278));
+        assert_eq!(k19_std_dyadic_doubling_q0(157), Some(314));
+        assert_eq!(k19_std_dyadic_doubling_q0(229), None); // gate19 guarded, NOT unconditional
         assert_eq!(k20_std_dyadic_doubling_q0(127), Some(254));
-        assert_eq!(k20_std_dyadic_doubling_q0(137), Some(548));
-        assert_eq!(k20_u19_dyadic_doubling_q0(127), Some(508));
+        assert_eq!(k20_std_dyadic_doubling_q0(137), Some(137));
+        assert_eq!(k20_std_dyadic_doubling_q0(173), Some(173));
+        assert_eq!(k20_std_dyadic_doubling_q0(529), Some(529));
+        assert_eq!(k20_u19_dyadic_doubling_q0(127), Some(254));
         assert_eq!(k20_u19_dyadic_doubling_q0(137), Some(274));
-        assert_eq!(k21_std_dyadic_doubling_q0(29), Some(3712));
-        assert_eq!(k21_std_dyadic_doubling_q0(31), Some(3968));
+        assert_eq!(k20_u19_dyadic_doubling_q0(173), Some(173));
+        assert_eq!(k20_u19_dyadic_doubling_q0(529), Some(529));
+        assert_eq!(k21_std_dyadic_doubling_q0(29), Some(232));
+        assert_eq!(k21_std_dyadic_doubling_q0(31), Some(248));
         assert_eq!(k21_std_dyadic_doubling_q0(127), Some(254));
-        assert_eq!(k21_std_dyadic_doubling_q0(137), Some(548));
-        assert_eq!(k21_std_dyadic_doubling_q0(163), Some(652));
-        assert_eq!(k21_std_dyadic_doubling_q0(667), Some(2668));
+        assert_eq!(k21_std_dyadic_doubling_q0(137), Some(274));
+        assert_eq!(k21_std_dyadic_doubling_q0(163), Some(326));
+        assert_eq!(k21_std_dyadic_doubling_q0(167), Some(167));
 
-        // 2. Negative control: k = 20 u19Base at p = 127 MUST NOT close at Q = 254 (e = 1),
-        //    and MUST close at Q = 508 (e = 2), while k = 20 std DOES close at Q = 254 (e = 1).
+        // 2. Strict family separation negative controls:
+        //    - k = 20 u19Base at p = 137 MUST NOT close at Q = 137 (e = 0), even though
+        //      k = 20 std DOES close at Q = 137 (closeS20_137); u19Base closes at Q = 274 (e = 1).
+        //    - k = 20 u19Base at p = 127 MUST NOT close at Q = 127 (e = 0), and DOES close at
+        //      Q = 254 (closeU20_254).
         assert!(!u19_modulus_ok(19, 127));
-        assert!(!u19_modulus_ok(19, 254));
+        assert!(u19_modulus_ok(19, 254));
         assert!(u19_modulus_ok(19, 508));
-        assert!(u19_modulus_ok(19, 1016));
-        assert!(u19_modulus_ok(19, 2032));
+        assert!(!u19_modulus_ok(19, 137));
+        assert!(u19_modulus_ok(19, 274));
+        assert!(u19_modulus_ok(19, 173));
+        assert!(u19_modulus_ok(19, 529));
+        assert!(!u19_modulus_ok(19, 650));
+        assert!(u19_modulus_ok(19, 651));
 
-        let tbl127 = PrimeTables::<u128>::new(19, 127);
-        assert!(tbl127.is_u19_tight_mod_p(&U19_BASE));
+        let tbl137 = PrimeTables::<u128>::new(19, 137);
+        assert!(tbl137.is_u19_tight_mod_p(&U19_BASE));
         let std19: Vec<u32> = (1..=19).collect();
-        assert!(tbl127.is_tight_mod_p(&std19));
+        assert!(tbl137.is_tight_mod_p(&std19));
 
-        let mut cl_e1 = Vec::with_capacity(tbl127.h);
+        let mut cl_e1 = Vec::with_capacity(tbl137.h);
         let mut cl_stk = vec![Vec::with_capacity(512); 5];
         let mut pa = [0u32; 640];
         let mut na = [0u32; 640];
         let to = AtomicBool::new(false);
 
-        // u19Base at p = 127, max_e = 1 (Q = 254): MUST NOT close!
-        let cfg_e1 = LiftCfg {
+        // u19Base at p = 137, max_e = 0 (Q = 137): MUST NOT close (even though std q0 == 137)!
+        let cfg137_e0 = LiftCfg {
             n: 19,
-            p: 127,
-            max_e: 1,
-            q0: default_q0(19, 127), // 254 (std threshold!)
+            p: 137,
+            max_e: 0,
+            q0: default_q0(19, 137), // 137 (std threshold!)
             strict_parity: false,
         };
-        assert_eq!(cfg_e1.q0, 254);
-        let mut saw_t = false;
-        let mut ex = None;
-        let out_u19_254 = close_census_cover(
-            &tbl127, &cfg_e1, &U19_BASE, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+        assert_eq!(cfg137_e0.q0, 137);
+        let (mut saw_t, mut ex) = (false, None);
+        let out_u19_137 = close_census_cover(
+            &tbl137, &cfg137_e0, &U19_BASE, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
             &mut saw_t, &mut ex, None, &to,
         );
         assert_eq!(
-            out_u19_254,
+            out_u19_137,
             LiftOutcome::NonTightSurvivor,
-            "u19Base at p=127, Q=254 MUST NOT close"
+            "u19Base at p=137, Q=137 MUST NOT close"
         );
-        assert!(!saw_t);
-        assert!(ex.is_some());
+        assert!(!saw_t && ex.is_some());
 
-        // Same config on tree half at p = 127, max_e = 1 (Q = 254): MUST NOT close!
-        let ws19 = WShiftTable::new(19);
-        let root_u19 = NodeKey::from_slice(&U19_BASE);
-        let mut lvl = Vec::new();
-        let (out_tree_254, surv_tree_254) = run_tree_half(
-            &cfg_e1,
-            &ws19,
-            vec![root_u19],
-            2,
-            None,
-            &AtomicBool::new(false),
-            &AtomicBool::new(false),
-            &mut lvl,
+        // Meanwhile k = 20 std at p = 137, max_e = 0 (Q = 137) DOES close via closeS20_137!
+        let (mut saw_std137, mut ex_std137) = (false, None);
+        let out_std_137 = close_census_cover(
+            &tbl137, &cfg137_e0, &std19, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+            &mut saw_std137, &mut ex_std137, None, &to,
         );
-        assert_eq!(out_tree_254, LiftOutcome::NonTightSurvivor);
-        assert!(surv_tree_254.is_some());
+        assert_eq!(out_std_137, LiftOutcome::TightOnly);
+        assert!(saw_std137 && ex_std137.is_none());
 
-        // u19Base at p = 127: Q = 508 (e = 2) IS certified, so even at max_e = 4
-        // (16 * 127 = 2032 < 2081, below old threshold!), all non-tight lifts die and
-        // the tight lift closes via closeU20_508!
-        assert!(16 * 127 < 2081);
+        // u19Base at p = 127 closes at Q = 254 (closeU20_254, max_e = 4 -> 2032 < old 2081).
+        let tbl127 = PrimeTables::<u128>::new(19, 127);
         let cfg_e4 = LiftCfg {
             n: 19,
             p: 127,
@@ -7611,17 +8078,18 @@ mod tests {
             q0: default_q0(19, 127),
             strict_parity: false,
         };
-        let mut saw_t2 = false;
-        let mut ex2 = None;
-        let out_u19_508 = close_census_cover(
+        let (mut saw_t2, mut ex2) = (false, None);
+        let out_u19_254 = close_census_cover(
             &tbl127, &cfg_e4, &U19_BASE, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
             &mut saw_t2, &mut ex2, None, &to,
         );
-        assert_eq!(out_u19_508, LiftOutcome::TightOnly, "u19Base at p=127 (Q=508..2032) MUST close");
+        assert_eq!(out_u19_254, LiftOutcome::TightOnly, "u19Base at p=127 (Q=254) MUST close");
         assert!(saw_t2 && ex2.is_none());
 
+        let ws19 = WShiftTable::new(19);
+        let root_u19 = NodeKey::from_slice(&U19_BASE);
         let mut lvl2 = Vec::new();
-        let (out_tree_508, surv_tree_508) = run_tree_half(
+        let (out_tree_254, surv_tree_254) = run_tree_half(
             &cfg_e4,
             &ws19,
             vec![root_u19],
@@ -7631,24 +8099,54 @@ mod tests {
             &AtomicBool::new(false),
             &mut lvl2,
         );
-        assert_eq!(out_tree_508, LiftOutcome::TightOnly);
-        assert!(surv_tree_508.is_none());
+        assert_eq!(out_tree_254, LiftOutcome::TightOnly);
+        assert!(surv_tree_254.is_none());
 
-        // Meanwhile k = 20 std at p = 127 closes at Q = 254 (e = 1), with all non-tight lifts
-        // dying by max_e = 4 (well below asymptotic 1901):
-        let mut saw_std = false;
-        let mut ex_std = None;
-        let out_std_254 = close_census_cover(
-            &tbl127, &cfg_e4, &std19, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
-            &mut saw_std, &mut ex_std, None, &to,
-        );
-        assert_eq!(out_std_254, LiftOutcome::TightOnly);
-        assert!(saw_std && ex_std.is_none());
-
-        // 3. k = 21 std early thresholds: 137 -> 548, 163 -> 652, 667 -> 2668.
-        //    Note 16 * 137 = 2192 < 2311, so max_e = 4 proves closure below old 2311 threshold!
+        // 3. Leaf modulus audit negative control (§1 line 39):
+        //    In non-strict mode, a standard tight orbit at max_e with m < q0 MUST NOT be labeled
+        //    TightOnly (must return NonTightSurvivor) in both census and tree halves!
+        //    Test k = 21 std at p = 211 (q0 = 457): max_e = 0 (211 < 457) and max_e = 1 (422 < 457).
         let std20: Vec<u32> = (1..=20).collect();
-        for &(p, expected_q0) in &[(137u32, 548u32), (163, 652)] {
+        let tbl211 = PrimeTables::<u128>::new(20, 211);
+        for &me in &[0u32, 1u32] {
+            let cfg_below = LiftCfg {
+                n: 20,
+                p: 211,
+                max_e: me,
+                q0: default_q0(20, 211), // 457 > 422 = 2 * 211
+                strict_parity: false,
+            };
+            let (mut st_b, mut ex_b) = (false, None);
+            let out_b = close_census_cover(
+                &tbl211, &cfg_below, &std20, &mut cl_e1, &mut cl_stk, &mut pa, &mut na,
+                &mut st_b, &mut ex_b, None, &to,
+            );
+            assert_eq!(
+                out_b,
+                LiftOutcome::NonTightSurvivor,
+                "k=21 std p=211 max_e={me} (m={} < 457) MUST NOT close as TightOnly",
+                211u32 << me
+            );
+            assert!(!st_b && ex_b.is_some());
+        }
+        let ws20 = WShiftTable::new(20);
+        let root_std20 = NodeKey::from_slice(&std20);
+        let mut lvl_b = Vec::new();
+        let (out_tb, surv_tb) = run_tree_half(
+            &LiftCfg { n: 20, p: 211, max_e: 1, q0: default_q0(20, 211), strict_parity: false },
+            &ws20,
+            vec![root_std20],
+            2,
+            None,
+            &AtomicBool::new(false),
+            &AtomicBool::new(false),
+            &mut lvl_b,
+        );
+        assert_eq!(out_tb, LiftOutcome::NonTightSurvivor);
+        assert!(surv_tb.is_some());
+
+        // 4. k = 21 std early thresholds: 137 -> 274, 163 -> 326, 167 -> 167, 229 -> 457 (458 at e=1).
+        for &(p, expected_q0) in &[(137u32, 274u32), (163, 326), (167, 167), (229, 457)] {
             assert_eq!(default_q0(20, p), expected_q0);
             let tbl20 = PrimeTables::<u128>::new(20, p);
             let cfg20 = LiftCfg { n: 20, p, max_e: 4, q0: expected_q0, strict_parity: false };
@@ -7666,14 +8164,14 @@ mod tests {
     #[test]
     fn test_dyadic_doubling_shard_parity_vs_old_q0() {
         // Parity test: verify identical outcomes (verdict, l1_covers, l1_hash, size_hist,
-        // example_survivor) between the new early DyadicDoublingCerts Q0 thresholds and
+        // example_survivor) between the new early DyadicDoublingCerts/TwoStep Q0 thresholds and
         // the old higher Q0 thresholds on fast tail shards (no timeouts) and tight-orbit roots.
         //
         // 1. Tail shard parity on k = 20 (n = 19, p = 131: new q0 = 262 vs old q0 = 524)
-        //    and k = 21 (n = 20, p = 137: new q0 = 548 vs old q0 = 2311).
+        //    and k = 21 (n = 20, p = 137: new q0 = 274 vs old q0 = 2311).
         for &(n, p, new_q0, old_q0, shard) in &[
             (19usize, 131u32, 262u32, 524u32, (83usize, 84usize)),
-            (20usize, 137u32, 548u32, 2311u32, (83usize, 84usize)),
+            (20usize, 137u32, 274u32, 2311u32, (83usize, 84usize)),
         ] {
             assert_eq!(default_q0(n, p), new_q0);
             let r_new = solve_hybrid_full(
@@ -7729,5 +8227,96 @@ mod tests {
             assert_eq!(st_new, st_old);
             assert!(ex_new.is_none() && ex_old.is_none());
         }
+    }
+
+    #[test]
+    fn test_round6_phase2_optimizations_parity() {
+        // Positive and negative controls for Round 6 #1 (OddTimeColumns), #2 (two_ok),
+        // and #3 (lift_one) against exact reference paths.
+        let mut seed = 503u64;
+        let mut draw = |m: u32| -> u32 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ((seed >> 32) as u32) % m
+        };
+
+        // 1. OddTimeColumns::run vs generate_full_lifts_ge2 (including m > 2048 fallback)
+        let mut n_full_hits = 0usize;
+        let mut n_full_empty = 0usize;
+        for &(n, p, max_e) in &[(6usize, 17u32, 3u32), (8, 29, 3), (18, 239, 3), (19, 529, 3)] {
+            for e in 1..=max_e {
+                let m = p << e;
+                let cols = OddTimeColumns::new(n, m);
+                if m > 2048 {
+                    assert!(cols.pairs.is_empty(), "m={m} must use fallback");
+                }
+                let mut buf = Vec::new();
+                for it in 0..40 {
+                    let mut x = vec![1u32; n];
+                    for v in &mut x {
+                        *v = 1 + draw(m - 1);
+                    }
+                    if it % 4 == 0 {
+                        for (j, v) in x.iter_mut().enumerate() {
+                            *v = j as u32 + 1;
+                        }
+                    }
+                    let mut a = Vec::new();
+                    let mut b = Vec::new();
+                    generate_full_lifts_ge2(n, m, &x, &mut buf, |z| {
+                        a.push(z.to_vec());
+                        true
+                    });
+                    cols.run(&x, &mut buf, |z| {
+                        b.push(z.to_vec());
+                        true
+                    });
+                    a.sort_unstable();
+                    b.sort_unstable();
+                    assert_eq!(a, b, "OddTimeColumns mismatch n={n} p={p} m={m}");
+                    if a.is_empty() {
+                        n_full_empty += 1;
+                    } else {
+                        n_full_hits += 1;
+                    }
+                }
+            }
+        }
+        assert!(n_full_hits > 0 && n_full_empty > 0);
+
+        // 2. two_ok vs exact pair enumeration
+        let mut n_two_true = 0usize;
+        let mut n_two_false = 0usize;
+        for &(n, p) in &[(6usize, 17u32), (8, 29), (18, 239)] {
+            let ft = LevelFreeTable::new(n, p, 1);
+            assert!(ft.cands.len() <= 1024);
+            for _ in 0..100 {
+                let len = 5 + draw(10) as usize;
+                let u: Vec<usize> = (0..len)
+                    .map(|_| draw(ft.odd_times.len() as u32) as usize)
+                    .collect();
+                let prefix = &u[..u.len().min(14)];
+                let by_pair = (0..ft.cands.len()).any(|i| {
+                    let mut s = DynBits::all_ones(ft.cands.len());
+                    for &t in prefix {
+                        let pool = &ft.time_cands[t];
+                        if ((pool.words[i / 64] >> (i % 64)) & 1) == 0 {
+                            s.and_assign(pool);
+                        }
+                        if s.is_zero() {
+                            return false;
+                        }
+                    }
+                    true
+                });
+                let fast = two_ok::<16>(&ft, &u);
+                assert_eq!(by_pair, fast, "two_ok mismatch n={n} p={p}");
+                if fast {
+                    n_two_true += 1;
+                } else {
+                    n_two_false += 1;
+                }
+            }
+        }
+        assert!(n_two_true > 0 && n_two_false > 0);
     }
 }

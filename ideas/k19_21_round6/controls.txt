@@ -1,0 +1,1 @@
+full cases 8100 outputs 3695 partial cases [2712, 2700] outputs [151409, 822369] pair checks 6600

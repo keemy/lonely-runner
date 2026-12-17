@@ -1,0 +1,74 @@
+21 () 715.5 None 920 C 1 1 1.76 ok
+21 () 715.5 None 920 C 2 1 2.07 ok
+21 () 715.5 None 920 C 0 1 2.09 ok
+21 () 715.5 None 920 C 5 1 1.52 ok
+21 () 715.5 None 920 C 3 1 1.88 ok
+21 () 715.5 None 920 C 4 1 1.91 ok
+21 () 715.5 None 920 C 6 1 1.46 ok
+21 () 715.5 None 920 C 7 1 2.38 ok
+21 () 715.5 None 920 C 8 1 2.21 ok
+21 () 715.5 None 920 C 9 1 2.0 ok
+21 () 715.5 None 920 C 11 1 1.51 ok
+21 () 715.5 None 920 C 12 1 0.73 ok
+21 () 715.5 None 920 C 10 1 2.04 ok
+21 () 715.5 None 920 C 13 1 0.64 ok
+21 () 715.5 None 920 C 14 1 0.61 ok
+21 () 715.5 None 920 C 15 1 0.59 ok
+21 () 715.5 None 920 C 16 1 0.57 ok
+SUMMARY 21 0 None 920 17 17 []
+21 () 715.5 920 860 C 2 1 17.68 ok
+21 () 715.5 920 860 C 1 1 19.51 ok
+21 () 715.5 920 860 C 0 1 37.19 ok
+21 () 715.5 920 860 C 3 1 20.06 ok
+21 () 715.5 920 860 C 4 1 18.48 ok
+21 () 715.5 920 860 C 5 1 17.64 ok
+21 () 715.5 920 860 C 6 1 20.21 ok
+21 () 715.5 920 860 C 7 1 25.6 ok
+21 () 715.5 920 860 C 8 1 24.47 ok
+21 () 715.5 920 860 C 9 1 24.18 ok
+21 () 715.5 920 860 C 10 1 20.87 ok
+    [reg 3.80..4.65] default failed (final=False, B=860.00); retrying extended budget
+    [reg 4.65..5.70] default failed (final=False, B=860.00); retrying extended budget
+21 () 715.5 920 860 C 12 1 8.94 fail Failed to close region [19/5, 93/20] at n=20 B=860 (bPrior=920)
+21 () 715.5 920 860 C 13 1 6.63 fail Failed to close region [93/20, 57/10] at n=20 B=860 (bPrior=920)
+    [reg 7.00..8.20] default failed (final=False, B=860.00); retrying extended budget
+    [reg 3.10..3.80] default failed (final=False, B=860.00); retrying extended budget
+    [reg 5.70..7.00] default failed (final=False, B=860.00); retrying extended budget
+21 () 715.5 920 860 C 15 1 2.14 fail Failed to close region [7, 41/5] at n=20 B=860 (bPrior=920)
+    [reg 8.20..10.00] default failed (final=False, B=860.00); retrying extended budget
+21 () 715.5 920 860 C 16 1 1.65 fail Failed to close region [41/5, 10] at n=20 B=860 (bPrior=920)
+21 () 715.5 920 860 C 14 1 3.82 fail Failed to close region [57/10, 7] at n=20 B=860 (bPrior=920)
+21 () 715.5 920 860 C 11 1 72.05 fail Failed to close region [31/10, 19/5] at n=20 B=860 (bPrior=920)
+SUMMARY 21 0 920 860 11 17 [11, 12, 13, 14, 15, 16]
+21 () 715.5 860 800 C 1 1 112.3 ok
+21 () 715.5 860 800 C 2 1 140.31 ok
+21 () 715.5 860 800 C 0 1 202.27 ok
+21 () 715.5 860 800 C 3 1 141.45 ok
+21 () 715.5 860 800 C 4 1 129.27 ok
+    [reg 1.45..1.75] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 5 1 140.55 ok
+    [reg 1.75..2.10] default failed (final=False, B=800.00); retrying extended budget
+    [reg 1.75..2.10] ok (ext) layers=1 ivs=2 dt=159.2s
+21 () 715.5 860 800 C 8 1 159.35 ok
+    [reg 2.10..2.55] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 6 1 275.01 ok
+    [reg 2.55..3.10] default failed (final=False, B=800.00); retrying extended budget
+    [reg 1.45..1.75] ok (ext) layers=1 ivs=2 dt=266.8s
+21 () 715.5 860 800 C 7 1 266.91 ok
+    [reg 3.10..3.80] default failed (final=False, B=800.00); retrying extended budget
+    [reg 2.10..2.55] ok (ext) layers=1 ivs=2 dt=151.5s
+21 () 715.5 860 800 C 9 1 151.58 ok
+    [reg 3.80..4.65] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 12 1 6.46 fail Failed to close region [19/5, 93/20] at n=20 B=800 (bPrior=860)
+    [reg 4.65..5.70] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 13 1 4.08 fail Failed to close region [93/20, 57/10] at n=20 B=800 (bPrior=860)
+    [reg 5.70..7.00] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 14 1 2.66 fail Failed to close region [57/10, 7] at n=20 B=800 (bPrior=860)
+    [reg 7.00..8.20] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 15 1 1.53 fail Failed to close region [7, 41/5] at n=20 B=800 (bPrior=860)
+    [reg 8.20..10.00] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 16 1 1.23 fail Failed to close region [41/5, 10] at n=20 B=800 (bPrior=860)
+21 () 715.5 860 800 C 11 1 137.71 fail Failed to close region [31/10, 19/5] at n=20 B=800 (bPrior=860)
+    [reg 2.55..3.10] ok (ext+quarter) layers=1 ivs=4 dt=206.5s
+21 () 715.5 860 800 C 10 1 206.6 ok
+SUMMARY 21 0 860 800 11 17 [11, 12, 13, 14, 15, 16]

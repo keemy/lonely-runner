@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-17 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 542.00 / 624.75 / 718.75`** + Pure-Kernel `DyadicDoubling` + `k = 20 p = 31` Sailbox Closure + `SatLift-CostBox` + `CosetShape-WShift` + `--units-only` + `k = 19` Live on 5-PC Fleet)*
+**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 535.90 / 621.50 / 715.50`** + Pure-Kernel `DyadicDoublingTwoStep` + Round 6 `lr_hybrid` Phase 2 (`5.33×` speedup) + `SatLift-CostBox` + `CosetShape-WShift` + `--units-only` + `k = 19` Live on 5-PC Fleet)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
@@ -16,7 +16,7 @@
   - Local Metal (`Apple M5 Max`, `6T`): **`28.637s`** (`7f7e327`, `1.105×` wall / `1.254×` GPU vs `ded5d4b`; `~1.84×` wall / `~2.71×` GPU cumulative vs `c8cc88d`).
   - Verified: `100/100` local + `94/94` CUDA unit tests PASS, `0` warnings; bit-exact 128-bit `l1_hash` `--parity` across `sm_120`, `sm_86`, and Metal.
 - **`lr_tree_pure.exe` (`fb3e42c` coupled-`WShift` + `a8093aa` `--e1-shard` level-2 sub-sharding with 128-bit `e1_hash` parity):** deployed across fleet PCs + Sailbox `x86-64-v3` cache (`0` bad survivors across all closed Band-1/2 cherries).
-- **`lr_hybrid.exe --gpu` (`41e198c` F2 microarch pass, `sm_120` / `sm_86`):** Two-kernel GPU `cov2` + streaming census-lift with `REDUX` warp ops (`20.55 M/s` `sm_120` [`1.163×`] / `19.27 M/s` `sm_86` [`1.460×`] on `k=18 p=257 nw8`, `100.000%` GPU Kernel-2 closure).
+- **`lr_hybrid.exe --gpu` (`41e198c` F2 microarch pass + Round 5 `#1+#4` `DyadicDoublingTwoStep` + Round 6 `#1–#3` Phase 2 tree-lifting, `sm_120` / `sm_86`):** Two-kernel GPU `cov2` + streaming census-lift with `REDUX` warp ops (`20.55 M/s` `sm_120` [`1.163×`] / `19.27 M/s` `sm_86` [`1.460×`] on `k=18 p=257 nw8`, `100.000%` GPU Kernel-2 closure) + `5.33×` Phase 2 tree-lifting speedup (`OddTimeColumns` + exact `two_ok` + `lift_one`).
 
 ---
 
@@ -59,7 +59,7 @@ All v2 proof bundles (`k = 12..17`) are audited with scalar `--ref-cpu` bit-exac
 | **18** (`17`) | `k18_fs_main` | `49p [257..563]` | `584/584` | `40.49h` | — *(5-PC)* | `40.74B` | **CLOSED `EMPTY`** (`0` bad surv, `lr-solver`) |
 | **18** (`17`) | `k18_fs_pp` | `{289, 512, 529, 625}` (`+17.40` nats) | `1,216/1,216` | `16.29h` | — *(5-PC)* | `12.96B` | **CLOSED `EMPTY`** (`0` bad surv; `625` via `b038fb1` in `8.22h`) |
 | **18** (`17`) | `k18_fs_finish` + `k18_fs_close` | `14p [569..683]` + `{619, 701}` | `704 + 128` | `12.96h` (`close`) | — *(5-PC)* | `53.01B` *(total)* | **PROVED & BUNDLED** ([`proof_bundles/k18`](../../proof_bundles/k18), `EighteenRunnersN2.lean`, `2,650` sh, `0` surv, `14/14 SHA256SUMS OK`) |
-| **19** (`18`) | `k19_fs_hyb` + `k19_fs_tail` | `92p` (`log = 548.90 > 542.00`) | `1,568` *(live)* | — *(active)* | — *(5-PC)* | — | **ACTIVE on 5-PC fleet** (`PlannedCerts` PASS, `0` bad surv) |
+| **19** (`18`) | `k19_fs_hyb` + `k19_fs_tail` | `90p` (`p_max = 661`, retires `{613, 683}`, `log = 535.95 > 535.90`) | `1,568` *(live)* | — *(active)* | — *(5-PC)* | — | **ACTIVE on 5-PC fleet** (`PlannedCerts` PASS, `{613, 683}` held in reserve, `0` bad surv) |
 | **19** (`18`) | `k19_cherry_73` | `p = 73` (`+4.290` nats) | `128/128` (`0 + 128`) | `8.36h` (`30,092s`) | **`3.23h`** | `20,755` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **19** (`18`) | `k19_cherry_71_v3` | `p = 71` (`+4.263` nats) | `512/512` (`0 + 512`) | `4.23h` (`15,243s`) | **`1.43h`** | `15,839` | **CLOSED `TIGHT`** (`0` bad surv) |
 | **19** (`18`) | `k19_cherry_53_v3` | `p = 53` (`+3.970` nats) | `512/512` (`0 + 512`) | `12.06h` (`43,425s`) | **`5.16h`** | `15,975,314` | **CLOSED `TIGHT`** (`0` bad surv) |
@@ -76,15 +76,15 @@ All v2 proof bundles (`k = 12..17`) are audited with scalar `--ref-cpu` bit-exac
 
 ## 3. High-`k` Track `G` ETAs (`k = 17..21`, Wave N2 `StagedCellsN2Delta` + Campaign F2 `41e198c` + Live Closed Cherries)
 
-Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 542.00 / 625.60 / 720.00`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **Campaign F Wave F2** (`41e198c`, `1.188×` 5-PC / `1.186×` 3-PC speedup over `7f7e327`). Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
+Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 535.90 / 621.50 / 715.50`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **Campaign F Wave F2** (`41e198c`, `1.188×` 5-PC / `1.186×` 3-PC speedup over `7f7e327`) + Round 6 `lr_hybrid` Phase 2 (`5.33×`). Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
 
 | `k` (`n`) | Active `log B` (`Δ` vs W15 / W17) | `+PP` / `+Cherry` (Closed) | Dominant `nw` (Safe / Hyb) | Prior `W15+4095d41` 3-PC (Safe / Hyb) | **Safe `p ≥ 211` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **Hybrid `p ≥ 127/131` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **5-PC Boost vs `W15+4095`** (Safe / Hyb) |
 |---:|---:|---|---|---:|---|---|---:|
 | **17** (`16`) | **`421.02`** (`-12.23` / `W17`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.3h`** / `~3.8h` (`64p+5c, 607`) | **`~40m`** / `~1.2h` (`67p+5c, 523`, `p ≥ 131`) | **`4.84×`** / **`5.05×`** |
 | **18** (`17`) | **`466.50`** (`-30.26` / `-16.80`) | `+17.40` (`289,512,529,625`) / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~19.4h`** / `~33.1h` (`69p+5c, 647`) | **`~6.3h`** / `~10.8h` (`72p+5c, 593`, `p ≥ 131`) | **`5.83×`** / **`7.20×`** |
-| **19** (`18`) | **`542.00`** (`-30.51` / `-18.78`) | `+20.81` (`243,361,512,529,625`) / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** / `~10.8d` (`80p+5c, 719`) | **`~2.3d`** / `~4.0d` (`83p+5c, 643`, `p ≥ 127`) | **`8.21×`** / **`8.05×`** |
-| **20** (`19`) | **`624.75`** (`-33.68` / `-19.85`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-3.25` nats + `p=31` closed + `DyadicDoubling`** (`PlannedCerts` PASS) | **`>7.1×`** |
-| **21** (`20`) | **`718.75`** (`-32.88` / `-19.35`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-6.25` nats** (drops `{821, 823}`, unlocks `-827` via `667`, `31` salvaged) | **`>5.9×`** |
+| **19** (`18`) | **`535.90`** (`-36.61` / `-24.88`) | — / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** (ref @ `542`) | **`-6.10` nats (`90p`, `p_max = 661`, retires `{613, 683}`) + `5.33×` Phase 2** | **`>8.2×`** |
+| **20** (`19`) | **`621.50`** (`-36.93` / `-23.10`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-6.50` nats vs `628` (`104p`, retires `757` without `529`, `Q₀ = 457`)** | **`>7.5×`** |
+| **21** (`20`) | **`715.50`** (`-36.13` / `-22.60`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-9.50` nats vs `725` (`117p`, retires `859` without `667`, `Q₀ = 457`)** | **`>6.5×`** |
 
 *Notes:*
 - *Both ETA columns are 100% **Track `G`** (`StagedCellsW17Sound17` + `StagedCellsN2Delta{18..21}`) floor-prime compute ETAs; **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference, while **`Hybrid p ≥ 127/131`** is the production target.*

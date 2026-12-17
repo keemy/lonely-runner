@@ -1,0 +1,2 @@
+k 19 region 17 [((32 / 25), (29 / 20))] prior 537 B 5359/10 NQ floor at 5359/10 layers 3 bytes 5150305
+Lean accepted 19 17

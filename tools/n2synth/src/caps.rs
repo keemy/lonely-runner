@@ -1,0 +1,450 @@
+//! Exact cap-table loader (`scCapConeV5_{n}Full` /\ `genumCaps{n}_n2` + CLI overrides)
+//! and per-`k` (`k = 18..=21`) configuration.
+
+use crate::bigint::BigRat;
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+#[derive(Clone, Debug)]
+pub struct KConfig {
+    pub k: usize,
+    pub n: usize,
+    pub r_hi: usize,
+    pub d_base: u64,
+    pub facs: Vec<(u64, u32)>,
+    pub default_b_target: BigRat,
+    pub ladder_mids: Vec<BigRat>,
+    pub fine_ign_mids: Vec<BigRat>,
+    pub aniso_mids: Vec<BigRat>,
+    pub prime_mins: Vec<(String, u64)>,
+    pub default_caps_mod: String,
+    pub default_caps_ident: String,
+    pub v5_def: String,
+    pub v5_sound: String,
+    pub subset_dmax: Vec<u64>,
+    pub default_stage1_ge: Vec<(usize, BigRat)>,
+}
+
+impl KConfig {
+    pub fn for_k(k: usize) -> Result<Self, String> {
+        let r = |n: i128, d: i128| BigRat::from_i128(n, d);
+        match k {
+            18 => Ok(KConfig {
+                k: 18,
+                n: 17,
+                r_hi: 13,
+                d_base: 12_252_240,
+                facs: vec![(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1)],
+                default_b_target: r(46650, 100),
+                ladder_mids: vec![r(590, 1), r(545, 1), r(510, 1)],
+                fine_ign_mids: vec![r(503, 1)],
+                aniso_mids: vec![r(499, 1), r(496, 1), r(494, 1), r(492, 1), r(486, 1), r(478, 1), r(471, 1)],
+                prime_mins: vec![
+                    ("p_gt_18".into(), 19),
+                    ("p_ge_163".into(), 163),
+                    ("p_ge_211".into(), 211),
+                    ("p_ge_257".into(), 257),
+                ],
+                default_caps_mod: "GenumCapsN2".into(),
+                default_caps_ident: "genumCaps17_n2".into(),
+                v5_def: "scCapConeV5_17Full".into(),
+                v5_sound: "scCapConeV5_17Full_sound".into(),
+                subset_dmax: vec![1, 1, 2, 4, 8, 24, 80, 2380, 161840],
+                default_stage1_ge: vec![(1, r(1, 500)), (2, r(1, 500)), (3, r(1, 200))],
+            }),
+            19 => Ok(KConfig {
+                k: 19,
+                n: 18,
+                r_hi: 13,
+                d_base: 232_792_560,
+                facs: vec![(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
+                default_b_target: r(54200, 100),
+                ladder_mids: vec![r(692, 1), r(655, 1), r(615, 1), r(592, 1)],
+                fine_ign_mids: vec![r(579, 1)],
+                aniso_mids: vec![r(576, 1), r(573, 1), r(569, 1), r(563, 1), r(555, 1), r(548, 1)],
+                prime_mins: vec![
+                    ("p_gt_19".into(), 23),
+                    ("p_ge_211".into(), 211),
+                    ("p_ge_331".into(), 331),
+                ],
+                default_caps_mod: "GenumCapsN2".into(),
+                default_caps_ident: "genumCaps18_n2".into(),
+                v5_def: "scCapConeV5_18Full".into(),
+                v5_sound: "scCapConeV5_18Full_sound".into(),
+                subset_dmax: vec![1, 1, 2, 4, 8, 24, 80, 2016, 96768],
+                default_stage1_ge: vec![(3, r(1, 1000)), (3, r(1, 200)), (4, r(1, 100))],
+            }),
+            20 => Ok(KConfig {
+                k: 20,
+                n: 19,
+                r_hi: 14,
+                d_base: 232_792_560,
+                facs: vec![(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
+                default_b_target: r(62800, 100),
+                ladder_mids: vec![r(815, 1), r(775, 1), r(745, 1), r(710, 1), r(680, 1)],
+                fine_ign_mids: vec![r(671, 1), r(660, 1), r(647, 1)],
+                aniso_mids: vec![r(635, 1)],
+                prime_mins: vec![
+                    ("p_gt_20".into(), 23),
+                    ("p_ge_211".into(), 211),
+                    ("p_ge_347".into(), 347),
+                ],
+                default_caps_mod: "GenumCapsN2".into(),
+                default_caps_ident: "genumCaps19_n2".into(),
+                v5_def: "scCapConeV5_19Full".into(),
+                v5_sound: "scCapConeV5_19Full_sound".into(),
+                subset_dmax: vec![1, 1, 2, 4, 8, 24, 72, 1596, 60648],
+                default_stage1_ge: vec![(3, r(1, 1000)), (3, r(1, 200)), (4, r(1, 100))],
+            }),
+            21 => Ok(KConfig {
+                k: 21,
+                n: 20,
+                r_hi: 14,
+                d_base: 232_792_560,
+                facs: vec![(2, 4), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)],
+                default_b_target: r(72500, 100),
+                ladder_mids: vec![r(920, 1), r(860, 1), r(800, 1), r(780, 1)],
+                fine_ign_mids: vec![r(765, 1)],
+                aniso_mids: vec![r(760, 1), r(755, 1), r(749, 1), r(743, 1), r(737, 1), r(731, 1)],
+                prime_mins: vec![
+                    ("p_gt_21".into(), 23),
+                    ("p_ge_211".into(), 211),
+                    ("p_ge_401".into(), 401),
+                ],
+                default_caps_mod: "GenumCapsN2".into(),
+                default_caps_ident: "genumCaps20_n2".into(),
+                v5_def: "scCapConeV5_20Full".into(),
+                v5_sound: "scCapConeV5_20Full_sound".into(),
+                subset_dmax: vec![1, 1, 2, 4, 8, 24, 72, 1440, 46080],
+                default_stage1_ge: vec![(1, r(1, 500)), (2, r(1, 500)), (3, r(1, 200))],
+            }),
+            _ => Err(format!("Unsupported k={} (expected 18..=21)", k)),
+        }
+    }
+}
+
+#[inline]
+pub fn max_odd_le(a: usize) -> u64 {
+    if a % 2 == 1 { a as u64 } else { (a - 1) as u64 }
+}
+
+fn parse_u64_at(bytes: &[u8], mut i: usize) -> Option<(u64, usize)> {
+    while i < bytes.len() && !bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == start {
+        return None;
+    }
+    let v: u64 = std::str::from_utf8(&bytes[start..i]).ok()?.parse().ok()?;
+    Some((v, i))
+}
+
+fn parse_lookup_pairs(list_slice: &str) -> Vec<(usize, u64)> {
+    let mut out = Vec::new();
+    let b = list_slice.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'(' {
+            if let Some((a, i2)) = parse_u64_at(b, i + 1) {
+                if let Some((val, i3)) = parse_u64_at(b, i2) {
+                    out.push((a as usize, val));
+                    i = i3;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+fn parse_match_lookup_caps(txt: &str, def_name: &str) -> Result<HashMap<(usize, usize), u64>, String> {
+    let marker = format!("def {}", def_name);
+    let start = txt
+        .find(&marker)
+        .ok_or_else(|| format!("Could not find '{}'", marker))?;
+    let rest = &txt[start..];
+    let end = rest
+        .find("| _ => 0")
+        .ok_or_else(|| format!("Could not find '| _ => 0' after '{}'", marker))?;
+    let body = &rest[..end];
+    let mut out = HashMap::new();
+    for line in body.lines() {
+        if let Some(lpos) = line.find("lookupCap") {
+            let before = &line[..lpos];
+            if let Some(bar) = before.find('|') {
+                if let Some((r_val, _)) = parse_u64_at(before.as_bytes(), bar + 1) {
+                    let after = &line[lpos..];
+                    if let (Some(lb), Some(rb)) = (after.find('['), after.find(']')) {
+                        for (a, val) in parse_lookup_pairs(&after[lb + 1..rb]) {
+                            out.insert((r_val as usize, a), val);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_v5_r67_caps(sieve_dir: &Path, n: usize) -> Result<HashMap<(usize, usize), u64>, String> {
+    let p = sieve_dir.join("SpecConeV5Shards").join(format!("Cells{}.lean", n));
+    let txt = fs::read_to_string(&p).map_err(|e| format!("read {:?}: {}", p, e))?;
+    let marker = format!("def scCapV5_{}_r67", n);
+    let start = txt
+        .find(&marker)
+        .ok_or_else(|| format!("Could not find '{}' in {:?}", marker, p))?;
+    let rest = &txt[start..];
+    let end = rest
+        .find("| r, a =>")
+        .ok_or_else(|| format!("Could not find '| r, a =>' in {:?}", p))?;
+    let body = &rest[..end];
+    let mut out = HashMap::new();
+    for line in body.lines() {
+        if let (Some(bar), Some(arr)) = (line.find('|'), line.find("=>")) {
+            let lhs = &line[bar + 1..arr];
+            let rhs = &line[arr + 2..];
+            if let Some((r, i2)) = parse_u64_at(lhs.as_bytes(), 0) {
+                if let Some((a, _)) = parse_u64_at(lhs.as_bytes(), i2) {
+                    if let Some((val, _)) = parse_u64_at(rhs.as_bytes(), 0) {
+                        out.insert((r as usize, a as usize), val);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_cell_cap_list(lean_path: &Path, def_name: &str) -> Result<Vec<(usize, usize, u64)>, String> {
+    let txt = fs::read_to_string(lean_path).map_err(|e| format!("read {:?}: {}", lean_path, e))?;
+    let marker = format!("def {}", def_name);
+    let start = txt
+        .find(&marker)
+        .ok_or_else(|| format!("Could not find '{}' in {:?}", marker, lean_path))?;
+    let rest = &txt[start..];
+    let lb = rest
+        .find('[')
+        .ok_or_else(|| format!("No '[' for '{}' in {:?}", def_name, lean_path))?;
+    let rb = rest[lb..]
+        .find(']')
+        .ok_or_else(|| format!("No ']' for '{}' in {:?}", def_name, lean_path))?;
+    let inner = &rest[lb + 1..lb + rb];
+    let mut out = Vec::new();
+    let mut idx = 0usize;
+    while let Some(ob) = inner[idx..].find('{') {
+        let s = idx + ob + 1;
+        let cb = inner[s..].find('}').ok_or("unclosed '{' in CellCapEntry")?;
+        let item = &inner[s..s + cb];
+        let mut r_val = None;
+        let mut a_val = None;
+        let mut mg_val = None;
+        for part in item.split(',') {
+            let p = part.trim();
+            if let Some(rest_p) = p.strip_prefix("r") {
+                if let Some(eq) = rest_p.find(":=") {
+                    r_val = rest_p[eq + 2..].trim().parse::<usize>().ok();
+                }
+            } else if let Some(rest_p) = p.strip_prefix("a") {
+                if let Some(eq) = rest_p.find(":=") {
+                    a_val = rest_p[eq + 2..].trim().parse::<usize>().ok();
+                }
+            } else if let Some(rest_p) = p.strip_prefix("maxg") {
+                if let Some(eq) = rest_p.find(":=") {
+                    mg_val = rest_p[eq + 2..].trim().parse::<u64>().ok();
+                }
+            }
+        }
+        if let (Some(r), Some(a), Some(mg)) = (r_val, a_val, mg_val) {
+            out.push((r, a, mg));
+        }
+        idx = s + cb + 1;
+    }
+    Ok(out)
+}
+
+fn load_genum_n2_caps(sieve_dir: &Path, n: usize) -> Result<HashMap<(usize, usize), u64>, String> {
+    let gc_path = sieve_dir.join("GenumCaps.lean");
+    let def_name = match n {
+        17 => "genumCaps17_clean",
+        18 => "genumCaps18_SetII",
+        19 => "genumCaps19",
+        20 => "genumCaps20",
+        _ => return Err(format!("Unsupported n={}", n)),
+    };
+    let mut entries = parse_cell_cap_list(&gc_path, def_name)?;
+    // W15/W16 extras
+    match n {
+        18 => {
+            entries.push((6, 11, 36249));
+            entries.push((6, 12, 36249));
+            entries.push((6, 13, 38999));
+        }
+        20 => {
+            entries.push((6, 12, 35999));
+        }
+        _ => {}
+    }
+    let mut mp: HashMap<(usize, usize), u64> = HashMap::new();
+    for (r, a, mg) in entries {
+        mp.insert((r, a), mg);
+    }
+    // W15/W16 overrides
+    let w1516_ovs: &[(usize, usize, u64)] = match n {
+        17 => &[
+            (5, 7, 272), (5, 8, 669), (5, 9, 1021), (5, 10, 1149),
+            (5, 11, 1349), (5, 12, 1406), (6, 8, 8199), (6, 9, 17499), (6, 10, 27999),
+        ],
+        18 => &[
+            (5, 8, 418), (5, 9, 559), (5, 10, 829), (5, 11, 999), (5, 12, 999),
+            (6, 8, 5699), (6, 9, 13399), (6, 10, 18249), (6, 11, 24149), (7, 9, 149999),
+        ],
+        19 => &[
+            (5, 9, 432), (5, 10, 574), (5, 11, 739),
+            (6, 8, 4096), (6, 9, 10299), (6, 10, 14499), (6, 11, 19199), (7, 9, 149999),
+        ],
+        20 => &[
+            (6, 8, 4096), (6, 9, 10299), (6, 10, 14499), (6, 11, 19199), (7, 9, 149999),
+        ],
+        _ => &[],
+    };
+    for &(r, a, v) in w1516_ovs {
+        if mp.contains_key(&(r, a)) {
+            mp.insert((r, a), v);
+        }
+    }
+    // Wave N2 overrides (`GenumCapsN2`)
+    let n2_ovs: &[(usize, usize, u64)] = match n {
+        17 => &[(5, 10, 1140), (5, 11, 1287), (5, 13, 1553), (6, 9, 15299)],
+        18 => &[(5, 11, 839), (5, 13, 1009), (5, 14, 1009), (6, 9, 11699), (6, 10, 15999), (6, 11, 18799)],
+        19 => &[(6, 10, 12699), (6, 11, 16299)],
+        20 => &[(6, 9, 8999), (6, 10, 12699), (6, 11, 14999)],
+        _ => &[],
+    };
+    for &(r, a, v) in n2_ovs {
+        mp.insert((r, a), v);
+    }
+    Ok(mp)
+}
+
+pub fn build_n2_caps(
+    sieve_dir: &Path,
+    n: usize,
+    r_hi: usize,
+    cli_overrides: &[(usize, usize, u64)],
+) -> Result<(HashMap<(usize, usize), u64>, Vec<(usize, usize, u64)>), String> {
+    let v3_txt = fs::read_to_string(sieve_dir.join("RelationCapsSpecConeV3.lean"))
+        .map_err(|e| format!("read RelationCapsSpecConeV3.lean: {}", e))?;
+    let sc3 = parse_match_lookup_caps(&v3_txt, &format!("scCapConeV3_{}", n))?;
+    let hi_txt = fs::read_to_string(sieve_dir.join("SpecConeV5Shards").join("HiRank.lean"))
+        .map_err(|e| format!("read HiRank.lean: {}", e))?;
+    let hi = parse_match_lookup_caps(&hi_txt, &format!("scCapHi_{}", n))?;
+    let r67 = parse_v5_r67_caps(sieve_dir, n)?;
+    let mut gm = load_genum_n2_caps(sieve_dir, n)?;
+    for &(r, a, v) in cli_overrides {
+        gm.insert((r, a), v);
+    }
+
+    let mut caps = HashMap::new();
+    let mut active = Vec::new();
+    for r in 1..=r_hi {
+        for a in (r + 1)..=n {
+            let c_v3: u64 = if r <= 11 {
+                *sc3.get(&(r, a)).unwrap_or(&0)
+            } else {
+                (a as u64).saturating_pow(r as u32)
+            };
+            let mut c_v5 = c_v3;
+            if (12..=13).contains(&r) {
+                if let Some(&hv) = hi.get(&(r, a)) {
+                    c_v5 = c_v5.min(hv);
+                }
+            }
+            if (6..=7).contains(&r) {
+                if let Some(&rv) = r67.get(&(r, a)) {
+                    c_v5 = c_v5.min(rv);
+                }
+            }
+            let g_val = *gm.get(&(r, a)).unwrap_or(&c_v5);
+            let d = c_v5.min(g_val);
+            caps.insert((r, a), d);
+            if d > 0 {
+                active.push((r, a, d));
+            }
+        }
+    }
+    Ok((caps, active))
+}
+
+pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u64)]) -> Vec<(usize, usize, u64)> {
+    let mut by_rs: HashMap<(usize, usize), u64> = HashMap::new();
+    for &(r, a, d) in active_cells {
+        let s_max = n - a;
+        let ent = by_rs.entry((r, s_max)).or_insert(0);
+        if d > *ent {
+            *ent = d;
+        }
+    }
+    let raw: Vec<(usize, usize, u64)> = by_rs.into_iter().map(|((r, s), d)| (r, s, d)).collect();
+    let mut out = Vec::new();
+    for (i, &(r2, s2, d2)) in raw.iter().enumerate() {
+        let dominated = raw.iter().enumerate().any(|(j, &(r1, s1, d1))| {
+            i != j && r1 == r2 && s1 >= s2 && d1 >= d2 && (s1, d1) > (s2, d2)
+        });
+        if !dominated {
+            out.push((r2, s2, d2));
+        }
+    }
+    out.sort();
+    out
+}
+
+pub fn parse_cap_overrides(spec: &str) -> Result<Vec<(usize, usize, u64)>, String> {
+    let mut out = Vec::new();
+    for part in spec.split(';') {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        let (lhs, rhs) = p
+            .split_once('=')
+            .ok_or_else(|| format!("Invalid cap-override '{}' (expected r,a=val)", p))?;
+        let (rs, as_) = lhs
+            .split_once(',')
+            .ok_or_else(|| format!("Invalid cap-override '{}' (expected r,a=val)", p))?;
+        let r: usize = rs.trim().parse().map_err(|_| format!("bad r in '{}'", p))?;
+        let a: usize = as_.trim().parse().map_err(|_| format!("bad a in '{}'", p))?;
+        let val: u64 = rhs.trim().parse().map_err(|_| format!("bad val in '{}'", p))?;
+        out.push((r, a, val));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_stage1_ge_per_k() {
+        let legacy = vec![
+            (1, BigRat::from_i128(1, 500)),
+            (2, BigRat::from_i128(1, 500)),
+            (3, BigRat::from_i128(1, 200)),
+        ];
+        let split_ge = vec![
+            (3, BigRat::from_i128(1, 1000)),
+            (3, BigRat::from_i128(1, 200)),
+            (4, BigRat::from_i128(1, 100)),
+        ];
+
+        assert_eq!(KConfig::for_k(18).unwrap().default_stage1_ge, legacy);
+        assert_eq!(KConfig::for_k(19).unwrap().default_stage1_ge, split_ge);
+        assert_eq!(KConfig::for_k(20).unwrap().default_stage1_ge, split_ge);
+        assert_eq!(KConfig::for_k(21).unwrap().default_stage1_ge, legacy);
+    }
+}

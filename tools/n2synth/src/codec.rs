@@ -1,0 +1,1466 @@
+//! Direct `QCert1` binary wire-format encoder (matching `QuarticCertCodec.lean` bit-for-bit)
+//! and direct `.cert` + `.lean` emitter (zero intermediate Lean AST files!).
+
+use crate::bigint::{BigRat, BigUint};
+use crate::caps::KConfig;
+use crate::types::{
+    CalcNegCert, CalcPosCert, CellRowHkz3, ColoopRow, ColoopWfCell, ExpEndpointCert, LagrangeCert,
+    PddLogCert, PoolMode, PrimeCert, QuarticCellChainBoostCert, QuarticCellChainN2Cert,
+    QuarticHWCert, QuarticHWCertIgnition, QuarticHWEntryIgnition, QuarticLadderRoundBoost,
+    QuarticLadderRoundN2, QuarticLevelAdvanceBoost, QuarticLevelAdvanceN2,
+    QuarticRppEntryIgnition, QuarticRppN2Entry, QuarticStage2WitnessBoost,
+    QuarticStage2WitnessIgnition, QuarticStage2WitnessN2, QuarticStageRow, QuarticStageStepBoost,
+    QuarticStageStepN2, RatLogCert, RppN2CellQ, RppN2Rank2Entry, RppN2WfCell, RppN2WfPair,
+    SolvedRegion, Stage2LagrangeDmaxRow, Stage2LagrangePddBucket, Stage2LagrangePddLadderRow,
+    Stage2LagrangePddRow, Stage2LagrangeSplitCert, Stage2LagrangeTailLeCert,
+    Stage2LagrangeTailLeDmaxRow, Stage2LagrangeTailLePddRow, Stage2RhoT3wPddRow,
+    WIntervalChainBoost, WIntervalChainN2, WRegionBoost, WRegionN2, WTailLayerN2,
+};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+// ============================================================================
+// 1. QCert1 Low-Level Primitives
+// ============================================================================
+
+#[inline]
+fn write_u64(out: &mut Vec<u8>, mut v: u64) {
+    if v == 0 {
+        out.push(b'0');
+        out.push(b' ');
+        return;
+    }
+    let mut buf = [0u8; 16];
+    let mut n = 0usize;
+    while v > 0 {
+        buf[n] = (v & 63) as u8 + 48;
+        v >>= 6;
+        n += 1;
+    }
+    for i in (0..n).rev() {
+        out.push(buf[i]);
+    }
+    out.push(b' ');
+}
+
+#[inline]
+fn write_usize(out: &mut Vec<u8>, v: usize) {
+    write_u64(out, v as u64);
+}
+
+#[inline]
+fn write_u32(out: &mut Vec<u8>, v: u32) {
+    write_u64(out, v as u64);
+}
+
+#[inline]
+fn write_biguint(out: &mut Vec<u8>, v: &BigUint) {
+    v.encode_b64_into(out);
+    out.push(b' ');
+}
+
+#[inline]
+fn write_rat(out: &mut Vec<u8>, r: &BigRat) {
+    r.encode_qcert_into(out);
+}
+
+#[inline]
+fn write_bool(out: &mut Vec<u8>, b: bool) {
+    out.push(if b { b'1' } else { b'0' });
+    out.push(b' ');
+}
+
+pub fn fnv1a_64(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+// ============================================================================
+// 2. Per-Shard Deduplication Tables & Typed Encoders
+// ============================================================================
+
+#[derive(Default)]
+struct ShardTables {
+    calc_pos: Vec<Vec<u8>>,
+    calc_pos_map: HashMap<Vec<u8>, usize>,
+    calc_neg: Vec<Vec<u8>>,
+    calc_neg_map: HashMap<Vec<u8>, usize>,
+    lmin: Vec<Vec<u8>>,
+    lmin_map: HashMap<Vec<u8>, usize>,
+    lmout: Vec<Vec<u8>>,
+    lmout_map: HashMap<Vec<u8>, usize>,
+    splits: Vec<Vec<u8>>,
+    splits_map: HashMap<Vec<u8>, usize>,
+}
+
+impl ShardTables {
+    fn intern(vec: &mut Vec<Vec<u8>>, map: &mut HashMap<Vec<u8>, usize>, item: Vec<u8>) -> usize {
+        if let Some(&idx) = map.get(&item) {
+            idx
+        } else {
+            let idx = vec.len();
+            map.insert(item.clone(), idx);
+            vec.push(item);
+            idx
+        }
+    }
+
+    fn write_tables(&self, out: &mut Vec<u8>) {
+        write_usize(out, self.calc_pos.len());
+        for b in &self.calc_pos {
+            out.extend_from_slice(b);
+        }
+        write_usize(out, self.calc_neg.len());
+        for b in &self.calc_neg {
+            out.extend_from_slice(b);
+        }
+        write_usize(out, self.lmin.len());
+        for b in &self.lmin {
+            out.extend_from_slice(b);
+        }
+        write_usize(out, self.lmout.len());
+        for b in &self.lmout {
+            out.extend_from_slice(b);
+        }
+        write_usize(out, self.splits.len());
+        for b in &self.splits {
+            out.extend_from_slice(b);
+        }
+    }
+
+    fn intern_calc_pos(&mut self, c: &CalcPosCert) -> usize {
+        let mut buf = Vec::with_capacity(64);
+        write_rat(&mut buf, &c.lam_lo);
+        write_rat(&mut buf, &c.lam_hi);
+        write_u32(&mut buf, c.k_lam);
+        write_bool(&mut buf, c.is_mono_dec);
+        write_rat(&mut buf, &c.t_l);
+        write_rat(&mut buf, &c.t_r);
+        write_u32(&mut buf, c.k_b);
+        Self::intern(&mut self.calc_pos, &mut self.calc_pos_map, buf)
+    }
+
+    fn intern_calc_neg(&mut self, c: &CalcNegCert) -> usize {
+        let mut buf = Vec::with_capacity(80);
+        write_rat(&mut buf, &c.mu_lo);
+        write_rat(&mut buf, &c.mu_hi);
+        write_u32(&mut buf, c.k_mu);
+        write_rat(&mut buf, &c.tb_l);
+        write_rat(&mut buf, &c.tb_r);
+        write_u32(&mut buf, c.k_b);
+        write_rat(&mut buf, &c.ti_l);
+        write_rat(&mut buf, &c.ti_r);
+        write_u32(&mut buf, c.k_i);
+        Self::intern(&mut self.calc_neg, &mut self.calc_neg_map, buf)
+    }
+
+    fn intern_lmin(&mut self, c: &LagrangeCert) -> usize {
+        let mut buf = Vec::with_capacity(48);
+        write_rat(&mut buf, &c.mu);
+        write_rat(&mut buf, &c.t_l);
+        write_rat(&mut buf, &c.t_r);
+        write_u32(&mut buf, c.k_exp);
+        write_rat(&mut buf, &c.bound);
+        Self::intern(&mut self.lmin, &mut self.lmin_map, buf)
+    }
+
+    fn intern_lmout(&mut self, c: &LagrangeCert) -> usize {
+        let mut buf = Vec::with_capacity(48);
+        write_rat(&mut buf, &c.mu);
+        write_rat(&mut buf, &c.t_l);
+        write_rat(&mut buf, &c.t_r);
+        write_u32(&mut buf, c.k_exp);
+        write_rat(&mut buf, &c.bound);
+        Self::intern(&mut self.lmout, &mut self.lmout_map, buf)
+    }
+
+    fn intern_split(&mut self, s: &Stage2LagrangeSplitCert) -> usize {
+        let i_min_c = self.intern_lmin(&s.min_c);
+        let i_mout_c = self.intern_lmout(&s.mout_c);
+        let i_min_e = self.intern_lmin(&s.min_e);
+        let i_mout_e = self.intern_lmout(&s.mout_e);
+        let mut buf = Vec::with_capacity(48);
+        write_usize(&mut buf, i_min_c);
+        write_usize(&mut buf, i_mout_c);
+        enc_exp_endpoint(&s.end_c, &mut buf);
+        write_usize(&mut buf, i_min_e);
+        write_usize(&mut buf, i_mout_e);
+        enc_exp_endpoint(&s.end_e, &mut buf);
+        Self::intern(&mut self.splits, &mut self.splits_map, buf)
+    }
+}
+
+fn enc_exp_endpoint(e: &ExpEndpointCert, out: &mut Vec<u8>) {
+    write_u32(out, e.k_lo);
+    write_u32(out, e.k_hi);
+    write_rat(out, &e.bound);
+}
+
+fn enc_rat_log_cert(c: &RatLogCert, out: &mut Vec<u8>) {
+    write_u32(out, c.m);
+    write_u32(out, c.t);
+    write_rat(out, &c.r_rem);
+}
+
+fn enc_pool_mode(m: PoolMode, out: &mut Vec<u8>) {
+    match m {
+        PoolMode::Vor2D => write_usize(out, 0),
+        PoolMode::Hkz3 => write_usize(out, 1),
+    }
+}
+
+fn enc_pdd_cert(p: PddLogCert, out: &mut Vec<u8>) {
+    write_u32(out, p.m_c);
+    write_u32(out, p.k_c);
+    write_u64(out, p.c_c);
+    write_u64(out, p.d_c);
+}
+
+fn enc_rho_t3w_pdd_row(r: &Stage2RhoT3wPddRow, out: &mut Vec<u8>) {
+    write_u64(out, r.gp);
+    enc_pdd_cert(r.pdd, out);
+}
+
+fn enc_hw_cert(tbl: &mut ShardTables, c: &QuarticHWCert, out: &mut Vec<u8>) {
+    match c {
+        QuarticHWCert::DirectPos {
+            c_num, c_den, aux_num, aux_den, cb_num, cb_den, ci_num, ci_den, cert,
+        } => {
+            write_usize(out, 0);
+            write_u64(out, *c_num);
+            write_u64(out, *c_den);
+            write_u64(out, *aux_num);
+            write_u64(out, *aux_den);
+            write_u64(out, *cb_num);
+            write_u64(out, *cb_den);
+            write_u64(out, *ci_num);
+            write_u64(out, *ci_den);
+            let idx = tbl.intern_calc_pos(cert);
+            write_usize(out, idx);
+        }
+        QuarticHWCert::DirectNeg {
+            d_num, d_den, aux_num, aux_den, cb_num, cb_den, ci_num, ci_den, cert,
+        } => {
+            write_usize(out, 1);
+            write_u64(out, *d_num);
+            write_u64(out, *d_den);
+            write_u64(out, *aux_num);
+            write_u64(out, *aux_den);
+            write_u64(out, *cb_num);
+            write_u64(out, *cb_den);
+            write_u64(out, *ci_num);
+            write_u64(out, *ci_den);
+            let idx = tbl.intern_calc_neg(cert);
+            write_usize(out, idx);
+        }
+        QuarticHWCert::SchurPos {
+            t0_num, t0_den, s2_num, s2_den, c_num, c_den, aux_num, aux_den, cb_num, cb_den, ci_num, ci_den, cert,
+        } => {
+            write_usize(out, 2);
+            write_u64(out, *t0_num);
+            write_u64(out, *t0_den);
+            write_u64(out, *s2_num);
+            write_u64(out, *s2_den);
+            write_u64(out, *c_num);
+            write_u64(out, *c_den);
+            write_u64(out, *aux_num);
+            write_u64(out, *aux_den);
+            write_u64(out, *cb_num);
+            write_u64(out, *cb_den);
+            write_u64(out, *ci_num);
+            write_u64(out, *ci_den);
+            let idx = tbl.intern_calc_pos(cert);
+            write_usize(out, idx);
+        }
+        QuarticHWCert::SchurNeg {
+            t0_num, t0_den, s2_num, s2_den, d_num, d_den, aux_num, aux_den, cb_num, cb_den, ci_num, ci_den, cert,
+        } => {
+            write_usize(out, 3);
+            write_u64(out, *t0_num);
+            write_u64(out, *t0_den);
+            write_u64(out, *s2_num);
+            write_u64(out, *s2_den);
+            write_u64(out, *d_num);
+            write_u64(out, *d_den);
+            write_u64(out, *aux_num);
+            write_u64(out, *aux_den);
+            write_u64(out, *cb_num);
+            write_u64(out, *cb_den);
+            write_u64(out, *ci_num);
+            write_u64(out, *ci_den);
+            let idx = tbl.intern_calc_neg(cert);
+            write_usize(out, idx);
+        }
+    }
+}
+
+fn enc_hw_cert_ign(tbl: &mut ShardTables, c: &QuarticHWCertIgnition, out: &mut Vec<u8>) {
+    match c {
+        QuarticHWCertIgnition::Std(inner) => {
+            write_usize(out, 0);
+            enc_hw_cert(tbl, inner, out);
+        }
+        QuarticHWCertIgnition::TailCutDirectW2 {
+            s, k_exp1, k_exp2, w_cut, mu1, mu2, e_cap1, e_cap2,
+            cert_in1, cert_out1, cert_in2, cert_out2,
+        } => {
+            write_usize(out, 1);
+            write_usize(out, *s);
+            write_u32(out, *k_exp1);
+            write_u32(out, *k_exp2);
+            write_rat(out, w_cut);
+            write_rat(out, mu1);
+            write_rat(out, mu2);
+            write_rat(out, e_cap1);
+            write_rat(out, e_cap2);
+            let i1 = tbl.intern_lmin(cert_in1);
+            let o1 = tbl.intern_lmout(cert_out1);
+            let i2 = tbl.intern_lmin(cert_in2);
+            let o2 = tbl.intern_lmout(cert_out2);
+            write_usize(out, i1);
+            write_usize(out, o1);
+            write_usize(out, i2);
+            write_usize(out, o2);
+        }
+    }
+}
+
+fn enc_hw_entry(tbl: &mut ShardTables, e: &QuarticHWEntryIgnition, out: &mut Vec<u8>) {
+    write_usize(out, e.r);
+    write_rat(out, &e.h_val);
+    enc_hw_cert_ign(tbl, &e.cert, out);
+}
+
+fn enc_coloop_wf_cell(c: &ColoopWfCell, out: &mut Vec<u8>) {
+    write_rat(out, &c.wf_lo);
+    write_rat(out, &c.wf_hi);
+    write_rat(out, &c.lam);
+}
+
+fn enc_coloop_row(r: &ColoopRow, out: &mut Vec<u8>) {
+    write_usize(out, r.0.len());
+    for c in &r.0 {
+        enc_coloop_wf_cell(c, out);
+    }
+    write_usize(out, r.1.len());
+    for c in &r.1 {
+        enc_coloop_wf_cell(c, out);
+    }
+}
+
+fn enc_rpp_entry_ign(e: &QuarticRppEntryIgnition, out: &mut Vec<u8>) {
+    write_usize(out, 0); // .tang
+    write_usize(out, e.j);
+    write_usize(out, e.s_max);
+    write_rat(out, &e.r_rad);
+    write_usize(out, e.rows.len());
+    for row in &e.rows {
+        enc_coloop_row(row, out);
+    }
+}
+
+fn enc_rpp_n2_cell(c: &RppN2CellQ, out: &mut Vec<u8>) {
+    write_rat(out, &c.w_lo);
+    write_rat(out, &c.w_hi);
+    write_rat(out, &c.lam);
+    write_rat(out, &c.alpha_sq);
+    write_rat(out, &c.r1);
+    write_rat(out, &c.r2);
+}
+
+fn enc_rpp_n2_rank2(e: &RppN2Rank2Entry, out: &mut Vec<u8>) {
+    write_usize(out, e.k_g);
+    write_usize(out, e.cells_a.len());
+    for c in &e.cells_a {
+        enc_rpp_n2_cell(c, out);
+    }
+    write_usize(out, e.cells_b.len());
+    for c in &e.cells_b {
+        enc_rpp_n2_cell(c, out);
+    }
+}
+
+fn enc_rpp_n2_wf_cell(c: &RppN2WfCell, out: &mut Vec<u8>) {
+    match c {
+        RppN2WfCell::Iso { w_lo, w_hi, lam } => {
+            write_usize(out, 0);
+            write_rat(out, w_lo);
+            write_rat(out, w_hi);
+            write_rat(out, lam);
+        }
+        RppN2WfCell::Aniso1(cell) => {
+            write_usize(out, 1);
+            enc_rpp_n2_cell(cell, out);
+        }
+        RppN2WfCell::Aniso2(cell) => {
+            write_usize(out, 2);
+            enc_rpp_n2_cell(cell, out);
+        }
+    }
+}
+
+fn enc_rpp_n2_wf_pair(p: &RppN2WfPair, out: &mut Vec<u8>) {
+    write_usize(out, p.0.len());
+    for c in &p.0 {
+        enc_rpp_n2_wf_cell(c, out);
+    }
+    write_usize(out, p.1.len());
+    for c in &p.1 {
+        enc_rpp_n2_wf_cell(c, out);
+    }
+}
+
+fn enc_rpp_n2_entry(e: &QuarticRppN2Entry, out: &mut Vec<u8>) {
+    match e {
+        QuarticRppN2Entry::Ign(inner) => {
+            write_usize(out, 0);
+            enc_rpp_entry_ign(inner, out);
+        }
+        QuarticRppN2Entry::AnisoFull {
+            j, s_max, r_rad, r_t3w_sq, s0_skip, s0_rank2, coloop_rows, sjm2_row, sjm1_row,
+        } => {
+            write_usize(out, 2);
+            write_usize(out, *j);
+            write_usize(out, *s_max);
+            write_rat(out, r_rad);
+            write_rat(out, r_t3w_sq);
+            write_usize(out, *s0_skip);
+            write_usize(out, s0_rank2.len());
+            for r2 in s0_rank2 {
+                enc_rpp_n2_rank2(r2, out);
+            }
+            write_usize(out, coloop_rows.len());
+            for (cr, sk, r2l) in coloop_rows {
+                enc_coloop_row(cr, out);
+                write_usize(out, *sk);
+                write_usize(out, r2l.len());
+                for r2 in r2l {
+                    enc_rpp_n2_rank2(r2, out);
+                }
+            }
+            match sjm2_row {
+                None => write_usize(out, 0),
+                Some((wp, sk, r2l)) => {
+                    write_usize(out, 1);
+                    enc_rpp_n2_wf_pair(wp, out);
+                    write_usize(out, *sk);
+                    write_usize(out, r2l.len());
+                    for r2 in r2l {
+                        enc_rpp_n2_rank2(r2, out);
+                    }
+                }
+            }
+            match sjm1_row {
+                None => write_usize(out, 0),
+                Some(wp) => {
+                    write_usize(out, 1);
+                    enc_rpp_n2_wf_pair(wp, out);
+                }
+            }
+        }
+    }
+}
+
+fn enc_cell_row_hkz3(row: &CellRowHkz3, out: &mut Vec<u8>) {
+    write_usize(out, row.r);
+    write_usize(out, row.m);
+    write_u64(out, row.d_cell);
+    write_rat(out, &row.x);
+    write_usize(out, row.fs.len());
+    for f in &row.fs {
+        write_rat(out, f);
+    }
+    write_usize(out, row.fs_nat.len());
+    for &f in &row.fs_nat {
+        write_u64(out, f);
+    }
+    write_usize(out, row.ps_nat.len());
+    for p in &row.ps_nat {
+        write_biguint(out, p);
+    }
+    write_rat(out, &row.b_prime);
+    enc_rat_log_cert(&row.cert, out);
+}
+
+fn enc_stage_row(st: &QuarticStageRow, out: &mut Vec<u8>) {
+    write_rat(out, &st.b_stage);
+    enc_cell_row_hkz3(&st.row, out);
+}
+
+fn enc_lagrange_dmax_row(tbl: &mut ShardTables, row: &Stage2LagrangeDmaxRow, out: &mut Vec<u8>) {
+    write_rat(out, &row.lag_bound);
+    write_bool(out, row.is_sharp);
+    write_usize(out, row.split_certs.len());
+    for sp in &row.split_certs {
+        let idx = tbl.intern_split(sp);
+        write_usize(out, idx);
+    }
+    write_rat(out, &row.lam_hi);
+    enc_rat_log_cert(&row.u_cert, out);
+}
+
+fn enc_lagrange_pdd_row(tbl: &mut ShardTables, row: &Stage2LagrangePddRow, out: &mut Vec<u8>) {
+    write_u64(out, row.gp);
+    enc_pdd_cert(row.pdd, out);
+    write_rat(out, &row.lag_bound);
+    write_bool(out, row.is_sharp);
+    write_usize(out, row.split_certs.len());
+    for sp in &row.split_certs {
+        let idx = tbl.intern_split(sp);
+        write_usize(out, idx);
+    }
+    write_rat(out, &row.lam_hi);
+    enc_rat_log_cert(&row.u_cert, out);
+}
+
+fn enc_lagrange_pdd_bucket(tbl: &mut ShardTables, b: &Stage2LagrangePddBucket, out: &mut Vec<u8>) {
+    write_u64(out, b.d_lo);
+    write_u64(out, b.d_hi);
+    write_rat(out, &b.b_lower);
+    enc_pdd_cert(b.pdd, out);
+    write_rat(out, &b.lag_bound);
+    write_bool(out, b.is_sharp);
+    write_usize(out, b.split_certs.len());
+    for sp in &b.split_certs {
+        let idx = tbl.intern_split(sp);
+        write_usize(out, idx);
+    }
+    write_rat(out, &b.lam_hi);
+    enc_rat_log_cert(&b.u_cert, out);
+}
+
+fn enc_lagrange_pdd_ladder_row(tbl: &mut ShardTables, r: &Stage2LagrangePddLadderRow, out: &mut Vec<u8>) {
+    write_u64(out, r.g_top);
+    match r.top_pdd {
+        None => write_usize(out, 0),
+        Some(p) => {
+            write_usize(out, 1);
+            enc_pdd_cert(p, out);
+        }
+    }
+    write_usize(out, r.buckets.len());
+    for b in &r.buckets {
+        enc_lagrange_pdd_bucket(tbl, b, out);
+    }
+}
+
+fn enc_tail_le_cert(tbl: &mut ShardTables, c: &Stage2LagrangeTailLeCert, out: &mut Vec<u8>) {
+    write_usize(out, c.s_t);
+    write_rat(out, &c.w_cut);
+    let i_min_c = tbl.intern_lmin(&c.min_c);
+    let i_mout_c = tbl.intern_lmout(&c.mout_c);
+    let i_min_t = tbl.intern_lmin(&c.min_t);
+    let i_mout_t = tbl.intern_lmout(&c.mout_t);
+    let i_min_e = tbl.intern_lmin(&c.min_e);
+    let i_mout_e = tbl.intern_lmout(&c.mout_e);
+    write_usize(out, i_min_c);
+    write_usize(out, i_mout_c);
+    write_usize(out, i_min_t);
+    write_usize(out, i_mout_t);
+    write_usize(out, i_min_e);
+    write_usize(out, i_mout_e);
+    enc_exp_endpoint(&c.end_cert, out);
+    write_bool(out, c.is_sharp);
+}
+
+fn enc_tail_le_dmax_row(tbl: &mut ShardTables, r: &Stage2LagrangeTailLeDmaxRow, out: &mut Vec<u8>) {
+    write_rat(out, &r.lam_hi);
+    write_rat(out, &r.lag_bound);
+    enc_tail_le_cert(tbl, &r.cert, out);
+    enc_rat_log_cert(&r.u_cert, out);
+}
+
+fn enc_tail_le_pdd_row(tbl: &mut ShardTables, r: &Stage2LagrangeTailLePddRow, out: &mut Vec<u8>) {
+    write_u64(out, r.gp);
+    enc_pdd_cert(r.pdd, out);
+    write_rat(out, &r.lam_hi);
+    write_rat(out, &r.lag_bound);
+    enc_tail_le_cert(tbl, &r.cert, out);
+    enc_rat_log_cert(&r.u_cert, out);
+}
+
+fn enc_witness_ign(tbl: &mut ShardTables, w: &QuarticStage2WitnessIgnition, out: &mut Vec<u8>) {
+    match w {
+        QuarticStage2WitnessIgnition::Dmax { m_grid, row } => {
+            write_usize(out, 0);
+            write_u64(out, *m_grid);
+            enc_lagrange_dmax_row(tbl, row, out);
+        }
+        QuarticStage2WitnessIgnition::Pdd { m_grid, row } => {
+            write_usize(out, 1);
+            write_u64(out, *m_grid);
+            enc_lagrange_pdd_row(tbl, row, out);
+        }
+        QuarticStage2WitnessIgnition::RhoT3wDmax { m_grid } => {
+            write_usize(out, 2);
+            write_u64(out, *m_grid);
+        }
+        QuarticStage2WitnessIgnition::RhoT3wPdd { m_grid, row } => {
+            write_usize(out, 3);
+            write_u64(out, *m_grid);
+            enc_rho_t3w_pdd_row(row, out);
+        }
+        QuarticStage2WitnessIgnition::PddLadder { m_grid, row } => {
+            write_usize(out, 4);
+            write_u64(out, *m_grid);
+            enc_lagrange_pdd_ladder_row(tbl, row, out);
+        }
+        QuarticStage2WitnessIgnition::WComplDmax { m_grid } => {
+            write_usize(out, 5);
+            write_u64(out, *m_grid);
+        }
+        QuarticStage2WitnessIgnition::WComplPdd { m_grid, row } => {
+            write_usize(out, 6);
+            write_u64(out, *m_grid);
+            enc_rho_t3w_pdd_row(row, out);
+        }
+    }
+}
+
+fn enc_witness_boost(tbl: &mut ShardTables, w: &QuarticStage2WitnessBoost, out: &mut Vec<u8>) {
+    match w {
+        QuarticStage2WitnessBoost::Ign(inner) => {
+            write_usize(out, 0);
+            enc_witness_ign(tbl, inner, out);
+        }
+        QuarticStage2WitnessBoost::T3wBoost { cuts } => {
+            write_usize(out, 1);
+            write_usize(out, cuts.len());
+            for c in cuts {
+                write_rat(out, c);
+            }
+        }
+        QuarticStage2WitnessBoost::RhoT3wBoostDmax { m_grid, cuts } => {
+            write_usize(out, 2);
+            write_u64(out, *m_grid);
+            write_usize(out, cuts.len());
+            for c in cuts {
+                write_rat(out, c);
+            }
+        }
+        QuarticStage2WitnessBoost::RhoT3wBoostPdd { m_grid, cuts, row } => {
+            write_usize(out, 3);
+            write_u64(out, *m_grid);
+            write_usize(out, cuts.len());
+            for c in cuts {
+                write_rat(out, c);
+            }
+            enc_rho_t3w_pdd_row(row, out);
+        }
+    }
+}
+
+fn enc_advance_boost(tbl: &mut ShardTables, a: &QuarticLevelAdvanceBoost, out: &mut Vec<u8>) {
+    write_usize(out, a.j_idx);
+    write_usize(out, a.rpp_idx);
+    write_usize(out, a.s2_certs.len());
+    for (k, w) in &a.s2_certs {
+        write_usize(out, *k);
+        enc_witness_boost(tbl, w, out);
+    }
+}
+
+fn enc_step_boost(tbl: &mut ShardTables, st: &QuarticStageStepBoost, out: &mut Vec<u8>) {
+    enc_stage_row(&st.next, out);
+    write_usize(out, st.advances.len());
+    for a in &st.advances {
+        enc_advance_boost(tbl, a, out);
+    }
+}
+
+fn enc_ladder_round_boost(tbl: &mut ShardTables, rd: &QuarticLadderRoundBoost, out: &mut Vec<u8>) {
+    write_rat(out, &rd.b_mid);
+    write_usize(out, rd.steps.len());
+    for st in &rd.steps {
+        enc_step_boost(tbl, st, out);
+    }
+}
+
+fn enc_cell_chain_boost(tbl: &mut ShardTables, c: &QuarticCellChainBoostCert, out: &mut Vec<u8>) {
+    enc_pool_mode(c.mode, out);
+    write_usize(out, c.r);
+    write_usize(out, c.a);
+    write_u64(out, c.d_cell);
+    write_usize(out, c.s_max);
+    write_usize(out, c.hw_idx);
+    enc_stage_row(&c.init_stage, out);
+    write_usize(out, c.rounds.len());
+    for rd in &c.rounds {
+        enc_ladder_round_boost(tbl, rd, out);
+    }
+    write_usize(out, c.steps.len());
+    for st in &c.steps {
+        enc_step_boost(tbl, st, out);
+    }
+}
+
+fn enc_interval_boost(tbl: &mut ShardTables, iv: &WIntervalChainBoost, out: &mut Vec<u8>) {
+    write_rat(out, &iv.lo);
+    write_rat(out, &iv.hi);
+    write_usize(out, iv.hw_table.len());
+    for hw in &iv.hw_table {
+        enc_hw_entry(tbl, hw, out);
+    }
+    write_usize(out, iv.rpp_table.len());
+    for rpp in &iv.rpp_table {
+        enc_rpp_entry_ign(rpp, out);
+    }
+    write_usize(out, iv.cells.len());
+    for c in &iv.cells {
+        enc_cell_chain_boost(tbl, c, out);
+    }
+    enc_cell_chain_boost(tbl, &iv.overflow_cell, out);
+}
+
+fn enc_region_boost(tbl: &mut ShardTables, reg: &WRegionBoost, out: &mut Vec<u8>) {
+    write_rat(out, &reg.lo);
+    write_rat(out, &reg.hi);
+    write_usize(out, reg.chains.len());
+    for iv in &reg.chains {
+        enc_interval_boost(tbl, iv, out);
+    }
+}
+
+fn enc_witness_n2(tbl: &mut ShardTables, w: &QuarticStage2WitnessN2, out: &mut Vec<u8>) {
+    match w {
+        QuarticStage2WitnessN2::Ign(inner) => {
+            write_usize(out, 0);
+            enc_witness_ign(tbl, inner, out);
+        }
+        QuarticStage2WitnessN2::TailGeDmax { m_grid, s_t, w_cut } => {
+            write_usize(out, 1);
+            write_u64(out, *m_grid);
+            write_usize(out, *s_t);
+            write_rat(out, w_cut);
+        }
+        QuarticStage2WitnessN2::TailGePdd { m_grid, s_t, w_cut, row } => {
+            write_usize(out, 2);
+            write_u64(out, *m_grid);
+            write_usize(out, *s_t);
+            write_rat(out, w_cut);
+            enc_rho_t3w_pdd_row(row, out);
+        }
+        QuarticStage2WitnessN2::TailLeLagrangeDmax { m_grid, row } => {
+            write_usize(out, 3);
+            write_u64(out, *m_grid);
+            enc_tail_le_dmax_row(tbl, row, out);
+        }
+        QuarticStage2WitnessN2::TailLeLagrangePdd { m_grid, row } => {
+            write_usize(out, 4);
+            write_u64(out, *m_grid);
+            enc_tail_le_pdd_row(tbl, row, out);
+        }
+    }
+}
+
+fn enc_advance_n2(tbl: &mut ShardTables, a: &QuarticLevelAdvanceN2, out: &mut Vec<u8>) {
+    write_usize(out, a.j_idx);
+    write_usize(out, a.rpp_idx);
+    write_usize(out, a.s2_certs.len());
+    for (k, w) in &a.s2_certs {
+        write_usize(out, *k);
+        enc_witness_n2(tbl, w, out);
+    }
+}
+
+fn enc_step_n2(tbl: &mut ShardTables, st: &QuarticStageStepN2, out: &mut Vec<u8>) {
+    enc_stage_row(&st.next, out);
+    write_usize(out, st.advances.len());
+    for a in &st.advances {
+        enc_advance_n2(tbl, a, out);
+    }
+}
+
+fn enc_ladder_round_n2(tbl: &mut ShardTables, rd: &QuarticLadderRoundN2, out: &mut Vec<u8>) {
+    write_rat(out, &rd.b_mid);
+    write_usize(out, rd.steps.len());
+    for st in &rd.steps {
+        enc_step_n2(tbl, st, out);
+    }
+}
+
+fn enc_cell_chain_n2(tbl: &mut ShardTables, c: &QuarticCellChainN2Cert, out: &mut Vec<u8>) {
+    enc_pool_mode(c.mode, out);
+    write_usize(out, c.r);
+    write_usize(out, c.a);
+    write_u64(out, c.d_cell);
+    write_usize(out, c.s_max);
+    write_usize(out, c.hw_idx);
+    enc_stage_row(&c.init_stage, out);
+    write_usize(out, c.rounds.len());
+    for rd in &c.rounds {
+        enc_ladder_round_n2(tbl, rd, out);
+    }
+    write_usize(out, c.steps.len());
+    for st in &c.steps {
+        enc_step_n2(tbl, st, out);
+    }
+}
+
+fn enc_interval_n2(tbl: &mut ShardTables, iv: &WIntervalChainN2, out: &mut Vec<u8>) {
+    write_rat(out, &iv.lo);
+    write_rat(out, &iv.hi);
+    write_usize(out, iv.hw_table.len());
+    for hw in &iv.hw_table {
+        enc_hw_entry(tbl, hw, out);
+    }
+    write_usize(out, iv.rpp_table.len());
+    for rpp in &iv.rpp_table {
+        enc_rpp_n2_entry(rpp, out);
+    }
+    write_usize(out, iv.cells.len());
+    for c in &iv.cells {
+        enc_cell_chain_n2(tbl, c, out);
+    }
+    enc_cell_chain_n2(tbl, &iv.overflow_cell, out);
+}
+
+fn enc_tail_layer_n2(tbl: &mut ShardTables, lay: &WTailLayerN2, out: &mut Vec<u8>) {
+    write_usize(out, lay.s_cut);
+    write_rat(out, &lay.w_cut);
+    write_bool(out, lay.close_tail_le);
+    write_usize(out, lay.chains.len());
+    for iv in &lay.chains {
+        enc_interval_n2(tbl, iv, out);
+    }
+}
+
+fn enc_region_n2(tbl: &mut ShardTables, reg: &WRegionN2, out: &mut Vec<u8>) {
+    write_rat(out, &reg.lo);
+    write_rat(out, &reg.hi);
+    write_usize(out, reg.layers.len());
+    for lay in &reg.layers {
+        enc_tail_layer_n2(tbl, lay, out);
+    }
+}
+
+// ============================================================================
+// 3. Shard & Chunk Blob Encoding + Direct Lean Emission
+// ============================================================================
+
+pub struct EncodedShard {
+    pub bytes: Vec<u8>,
+    pub bounds: Vec<(BigRat, BigRat)>,
+}
+
+pub fn encode_boost_shard(regions: &[&WRegionBoost]) -> EncodedShard {
+    let mut tbl = ShardTables::default();
+    let mut body = Vec::with_capacity(65536);
+    let mut bounds = Vec::with_capacity(regions.len());
+    write_usize(&mut body, regions.len());
+    for reg in regions {
+        bounds.push((reg.lo.clone(), reg.hi.clone()));
+        enc_region_boost(&mut tbl, reg, &mut body);
+    }
+    let mut out = Vec::with_capacity(body.len() + 16384);
+    tbl.write_tables(&mut out);
+    out.extend_from_slice(&body);
+    EncodedShard { bytes: out, bounds }
+}
+
+pub fn encode_n2_shard(regions: &[&WRegionN2]) -> EncodedShard {
+    let mut tbl = ShardTables::default();
+    let mut body = Vec::with_capacity(65536);
+    let mut bounds = Vec::with_capacity(regions.len());
+    write_usize(&mut body, regions.len());
+    for reg in regions {
+        bounds.push((reg.lo.clone(), reg.hi.clone()));
+        enc_region_n2(&mut tbl, reg, &mut body);
+    }
+    let mut out = Vec::with_capacity(body.len() + 16384);
+    tbl.write_tables(&mut out);
+    out.extend_from_slice(&body);
+    EncodedShard { bytes: out, bounds }
+}
+
+pub fn build_chunk_blob(shards: &[&EncodedShard]) -> (Vec<u8>, Vec<(BigRat, BigRat)>) {
+    let mut blob = Vec::new();
+    write_usize(&mut blob, shards.len());
+    let mut bounds = Vec::new();
+    for sh in shards {
+        blob.extend_from_slice(&sh.bytes);
+        bounds.extend_from_slice(&sh.bounds);
+    }
+    (blob, bounds)
+}
+
+fn format_bounds_lean(bounds: &[(BigRat, BigRat)]) -> String {
+    let items: Vec<String> = bounds
+        .iter()
+        .map(|(a, b)| format!("({}, {})", a.to_lean_str(), b.to_lean_str()))
+        .collect();
+    format!("[{}]", items.join(", "))
+}
+
+pub struct SolvedRound {
+    pub b_prior: Option<BigRat>,
+    pub b_scen: BigRat,
+    pub b_round: BigRat,
+    pub is_boost: bool,
+    pub regions: Vec<SolvedRegion>,
+}
+
+const MAX_CHUNK_CERT_BYTES: usize = 13_000_000; // <= 13 MB per .cert chunk
+
+fn chunk_suffix(gi: usize) -> String {
+    if gi < 26 {
+        ((b'a' + gi as u8) as char).to_string()
+    } else {
+        let a = (b'a' + ((gi / 26 - 1) as u8)) as char;
+        let b = (b'a' + ((gi % 26) as u8)) as char;
+        format!("{}{}", a, b)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn emit_full_qcert1_suite(
+    sieve_dir: &Path,
+    cfg: &KConfig,
+    suffix: &str,
+    caps_mod: &str,
+    caps_ident: &str,
+    b_target: &BigRat,
+    nq_floor: &BigUint,
+    nq_cert: &RatLogCert,
+    rounds: &[SolvedRound],
+    prime_certs: &[PrimeCert],
+) -> Result<(usize, usize), String> {
+    let k = cfg.k;
+    let n = cfg.n;
+    let r_hi = cfg.r_hi;
+    let d_base = cfg.d_base;
+    let sfx = if suffix.is_empty() {
+        String::new()
+    } else {
+        format!("_{}", suffix)
+    };
+    let mod_prefix = format!("StagedCellsN2Delta{}{}", k, sfx);
+    let cert_dir_name = format!("CertData{}{}", k, sfx);
+    let cert_dir = sieve_dir.join(&cert_dir_name);
+    fs::create_dir_all(&cert_dir).map_err(|e| format!("mkdir {:?}: {}", cert_dir, e))?;
+
+    // 1. Emit Base module
+    let facs_s = format!(
+        "[{}]",
+        cfg.facs
+            .iter()
+            .map(|(p, e)| format!("({}, {})", p, e))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let extra_open = if caps_mod == "GenumCapsN2" {
+        String::new()
+    } else {
+        format!(" LonelyRunner.{}", caps_mod)
+    };
+    let base_lean = format!(
+        r#"import LonelyRunner.Sieve.QuarticN2Kernel
+import LonelyRunner.Sieve.QuarticStage0Boost
+import LonelyRunner.Sieve.RelationCapsSpecConeV5
+import LonelyRunner.Sieve.{caps_mod}
+
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2{extra_open}
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5
+open LonelyRunner.QuarticStage0Boost
+
+def capN2_{n} (r a : ℕ) : ℕ :=
+  min (RelationCapsSpecConeV5.{v5_def} r a)
+    (capFromList {caps_mod}.{caps_ident} RelationCapsSpecConeV5.{v5_def} r a)
+
+theorem hasCapSound_capN2_{n}
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident}) :
+    HasCapSound {n} capN2_{n} :=
+  hasCapSound_min RelationCapsSpecConeV5.{v5_sound}
+    (hasCapSound_of_hasRelationCellCaps hgen RelationCapsSpecConeV5.{v5_sound})
+
+def B_target_n2_{n} : ℚ := {b_target}
+def facs_n2_{n} : List (ℕ × ℕ) := {facs_s}
+theorem facs_n2_{n}_ok : checkDvdFacs {d_base} facs_n2_{n} = true := by native_decide
+def NQ_floor_n2_{n} : ℕ := {nq_floor}
+def nqFloorCert_n2_{n} : RatLogCert := ⟨{nq_m}, {nq_t}, {nq_r}⟩
+theorem nqFloorCert_n2_{n}_ok : checkRatLogCert 2 (({d_base} * NQ_floor_n2_{n} : ℕ) : ℚ) B_target_n2_{n} nqFloorCert_n2_{n} = true := by native_decide
+def pddCtx_n2_{n} : Option (ℕ × List (ℕ × ℕ)) := some (NQ_floor_n2_{n}, facs_n2_{n})
+
+end LonelyRunner.{mod_prefix}
+"#,
+        caps_mod = caps_mod,
+        caps_ident = caps_ident,
+        mod_prefix = mod_prefix,
+        extra_open = extra_open,
+        n = n,
+        v5_def = cfg.v5_def,
+        v5_sound = cfg.v5_sound,
+        b_target = b_target.to_lean_str(),
+        facs_s = facs_s,
+        d_base = d_base,
+        nq_floor = nq_floor.to_dec_string(),
+        nq_m = nq_cert.m,
+        nq_t = nq_cert.t,
+        nq_r = nq_cert.r_rem.to_lean_str(),
+    );
+    fs::write(sieve_dir.join(format!("{}_Base.lean", mod_prefix)), base_lean)
+        .map_err(|e| format!("write Base.lean: {}", e))?;
+
+    // 2. Encode shards & emit <= 13 MB .cert chunks + thin Lean chunk wrappers
+    let mut all_chunk_names: Vec<String> = Vec::new();
+    let mut chunks_by_round: Vec<Vec<String>> = vec![Vec::new(); rounds.len()];
+    let mut total_cert_bytes = 0usize;
+
+    for (r_idx, rd) in rounds.iter().enumerate() {
+        let pfx = if rd.is_boost { "B" } else { "N" };
+        // Encode 1 shard per region
+        let shards: Vec<EncodedShard> = rd
+            .regions
+            .iter()
+            .map(|reg| match reg {
+                SolvedRegion::Boost(rb) => encode_boost_shard(&[rb]),
+                SolvedRegion::N2(rn) => encode_n2_shard(&[rn]),
+            })
+            .collect();
+
+        // Group shards into chunks <= MAX_CHUNK_CERT_BYTES
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut cur: Vec<usize> = Vec::new();
+        let mut cur_bytes = 0usize;
+        for (si, sh) in shards.iter().enumerate() {
+            if !cur.is_empty() && cur_bytes + sh.bytes.len() > MAX_CHUNK_CERT_BYTES {
+                groups.push(cur);
+                cur = Vec::new();
+                cur_bytes = 0;
+            }
+            cur.push(si);
+            cur_bytes += sh.bytes.len();
+        }
+        if !cur.is_empty() {
+            groups.push(cur);
+        }
+
+        let multi = groups.len() > 1;
+        let bp_s = match &rd.b_prior {
+            None => "none".to_string(),
+            Some(b) => format!("(some {})", b.to_lean_str()),
+        };
+        let bs_s = rd.b_scen.to_lean_str();
+        let br_s = rd.b_round.to_lean_str();
+        let (shard_ty, sound_fn) = if rd.is_boost {
+            ("BoostedShard", "checkDecodedBoostedShards_sound")
+        } else {
+            ("N2Shard", "checkDecodedN2Shards_sound")
+        };
+
+        for (gi, grp) in groups.into_iter().enumerate() {
+            let cname = if multi {
+                format!("{}{:02}{}", pfx, r_idx, chunk_suffix(gi))
+            } else {
+                format!("{}{:02}", pfx, r_idx)
+            };
+            let sh_refs: Vec<&EncodedShard> = grp.iter().map(|&i| &shards[i]).collect();
+            let (blob, bounds) = build_chunk_blob(&sh_refs);
+            total_cert_bytes += blob.len();
+
+            let cert_rel = format!("{}/{}.cert", cert_dir_name, cname);
+            fs::write(sieve_dir.join(&cert_rel), &blob)
+                .map_err(|e| format!("write {}: {}", cert_rel, e))?;
+
+            let h = fnv1a_64(&blob);
+            let lean = format!(
+                r#"import LonelyRunner.Sieve.{mod_prefix}_Base
+import LonelyRunner.Sieve.QuarticCertCodec
+
+-- cert-hash: {cname}={h:016x}
+
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticCertCodec
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+private def blob_{cname} : String := include_str "{cert_rel}"
+def bounds_{cname} : List (ℚ × ℚ) := {bounds}
+
+theorem chunk_{cname}_valid :
+    ∃ shards : List {shard_ty},
+      (shards.flatMap (·.regions)).map (fun reg => (reg.lo, reg.hi)) = bounds_{cname} ∧
+      ∀ sh ∈ shards, sh.check {n} {r_hi} capN2_{n} {bp_s} {bs_s} {br_s} pddCtx_n2_{n} = true :=
+  {sound_fn} (blob := blob_{cname}) (by native_decide)
+
+end LonelyRunner.{mod_prefix}
+"#,
+                mod_prefix = mod_prefix,
+                cname = cname,
+                h = h,
+                cert_rel = cert_rel,
+                bounds = format_bounds_lean(&bounds),
+                shard_ty = shard_ty,
+                sound_fn = sound_fn,
+                n = n,
+                r_hi = r_hi,
+                bp_s = bp_s,
+                bs_s = bs_s,
+                br_s = br_s,
+            );
+            fs::write(sieve_dir.join(format!("{}_{}.lean", mod_prefix, cname)), lean)
+                .map_err(|e| format!("write chunk {}.lean: {}", cname, e))?;
+            all_chunk_names.push(cname.clone());
+            chunks_by_round[r_idx].push(cname);
+        }
+    }
+
+    // 3. Emit Aggregator module
+    let mut agg = String::new();
+    agg.push_str(&format!("import LonelyRunner.Sieve.{}_Base\n", mod_prefix));
+    agg.push_str("import LonelyRunner.Sieve.QuarticCertCodec\n");
+    for cn in &all_chunk_names {
+        agg.push_str(&format!("import LonelyRunner.Sieve.{}_{}\n", mod_prefix, cn));
+    }
+    agg.push_str(&format!(
+        r#"
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticCertCodec
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+"#,
+        mod_prefix = mod_prefix
+    ));
+
+    let mut boost_idxs = Vec::new();
+    let mut n2_idxs = Vec::new();
+    for (r_idx, rd) in rounds.iter().enumerate() {
+        if rd.is_boost {
+            boost_idxs.push(r_idx);
+        } else {
+            n2_idxs.push(r_idx);
+        }
+        let cnames = &chunks_by_round[r_idx];
+        let bounds_expr = cnames
+            .iter()
+            .map(|c| format!("bounds_{}", c))
+            .collect::<Vec<_>>()
+            .join(" ++ ");
+        let (round_ty, valid_ty, append_fn, build_fn) = if rd.is_boost {
+            (
+                "BoostedShardedRound",
+                "BoostedShardedRoundValid",
+                "exists_boostedShards_append",
+                "exists_boostedShardedRound_of_shards",
+            )
+        } else {
+            (
+                "N2ShardedRound",
+                "N2ShardedRoundValid",
+                "exists_n2Shards_append",
+                "exists_n2ShardedRound_of_shards",
+            )
+        };
+        let mut proof_expr = format!("chunk_{}_valid", cnames[0]);
+        for c in &cnames[1..] {
+            proof_expr = format!("{} ({}) chunk_{}_valid", append_fn, proof_expr, c);
+        }
+        let bp_s = match &rd.b_prior {
+            None => "none".to_string(),
+            Some(b) => format!("(some {})", b.to_lean_str()),
+        };
+        agg.push_str(&format!(
+            "def bounds_r{idx} : List (ℚ × ℚ) := {bexpr}\n\
+             theorem cover_r{idx}_ok : checkWCoverQuartic {n} bounds_r{idx} = true := by native_decide\n\
+             theorem round_r{idx}_exists : ∃ rd : {rty}, rd.B_round = {br} ∧ {vty} {n} capN2_{n} pddCtx_n2_{n} {bp} rd :=\n  \
+               {bfn} (by decide) (by decide) (by native_decide) cover_r{idx}_ok ({pexpr})\n\n",
+            n = n,
+            idx = r_idx,
+            bexpr = bounds_expr,
+            rty = round_ty,
+            br = rd.b_round.to_lean_str(),
+            vty = valid_ty,
+            bp = bp_s,
+            bfn = build_fn,
+            pexpr = proof_expr,
+        ));
+    }
+
+    let has_boost = !boost_idxs.is_empty();
+    if has_boost {
+        let b_ign_val = &rounds[*boost_idxs.last().unwrap()].b_round;
+        agg.push_str(&format!("def B_ign_n2_{} : ℚ := {}\n\n", n, b_ign_val.to_lean_str()));
+        agg.push_str(&format!(
+            "theorem rounds_boost_{n}_exists :\n    ∃ rds : List BoostedShardedRound,\n      BoostedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_ign_n2_{n} none rds := by\n",
+            n = n
+        ));
+        for &i in &boost_idxs {
+            agg.push_str(&format!("  rcases round_r{i}_exists with ⟨r{i}, hr{i}, hv{i}⟩\n", i = i));
+        }
+        let blist = boost_idxs.iter().map(|i| format!("r{}", i)).collect::<Vec<_>>().join(", ");
+        agg.push_str(&format!("  refine ⟨[{}], hv{}, ?_⟩\n", blist, boost_idxs[0]));
+        for w in boost_idxs.windows(2) {
+            agg.push_str(&format!("  rw [hr{}]; refine ⟨hv{}, ?_⟩\n", w[0], w[1]));
+        }
+        agg.push_str(&format!("  rw [hr{}]; first | exact le_rfl | decide\n\n", boost_idxs.last().unwrap()));
+    }
+
+    if !n2_idxs.is_empty() {
+        let start_opt = if has_boost {
+            format!("(some B_ign_n2_{})", n)
+        } else {
+            "none".to_string()
+        };
+        agg.push_str(&format!(
+            "theorem rounds_n2_{n}_exists :\n    ∃ rds : List N2ShardedRound,\n      N2ShardedLadderValid {n} capN2_{n} pddCtx_n2_{n} B_target_n2_{n} {start_opt} rds := by\n",
+            n = n,
+            start_opt = start_opt
+        ));
+        for &i in &n2_idxs {
+            agg.push_str(&format!("  rcases round_r{i}_exists with ⟨r{i}, hr{i}, hv{i}⟩\n", i = i));
+        }
+        let nlist = n2_idxs.iter().map(|i| format!("r{}", i)).collect::<Vec<_>>().join(", ");
+        agg.push_str(&format!("  refine ⟨[{}], hv{}, ?_⟩\n", nlist, n2_idxs[0]));
+        for w in n2_idxs.windows(2) {
+            agg.push_str(&format!("  rw [hr{}]; refine ⟨hv{}, ?_⟩\n", w[0], w[1]));
+        }
+        agg.push_str(&format!("  rw [hr{}]; first | exact le_rfl | decide\n\n", n2_idxs.last().unwrap()));
+    }
+
+    // NQ floor lemma & generic of_primeCert endpoints
+    agg.push_str(&format!(
+        r#"private theorem nqFloor_n2_{n}_le_prod (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base}) (hB : B_target_n2_{n} ≤ pc.B_cert) (hchk : pc.check = true) :
+    NQ_floor_n2_{n} ≤ pc.primes.prod := by
+  have hlt1 : Real.log (({d_base} * NQ_floor_n2_{n} : ℕ) : ℝ) < (B_target_n2_{n} : ℝ) := by
+    have h := Staged.half_mul_log_lt_of_checkRatLogCert nqFloorCert_n2_{n}_ok; simpa using h
+  have hpc := checkPrimeCert_sound pc.D pc.B_cert pc.primes pc.m_c pc.k_c pc.c_c pc.d_c pc.modulus hchk
+  have hprod : ∏ q ∈ pc.primes.toFinset, q = pc.primes.prod := by simpa using List.prod_toFinset id hpc.1
+  have hgt : (B_target_n2_{n} : ℝ) < Real.log (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    have h1 := lt_of_le_of_lt (Rat.cast_le (K := ℝ).mpr hB) hpc.2.2.2; rwa [hpcD, hprod] at h1
+  have hlog_lt : Real.log (({d_base} * NQ_floor_n2_{n} : ℕ) : ℝ) < Real.log (({d_base} * pc.primes.prod : ℕ) : ℝ) := lt_trans hlt1 hgt
+  have hpos1 : (0 : ℝ) < (({d_base} * NQ_floor_n2_{n} : ℕ) : ℝ) := by unfold NQ_floor_n2_{n}; positivity
+  have hpos2 : (0 : ℝ) < (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    by_contra hle; push Not at hle
+    have h0 : (({d_base} * pc.primes.prod : ℕ) : ℝ) = 0 := le_antisymm hle (Nat.cast_nonneg _)
+    rw [h0, Real.log_zero] at hgt; have hbp : (0 : ℝ) < (B_target_n2_{n} : ℝ) := by unfold B_target_n2_{n}; norm_num
+    linarith
+  have hmul_lt : (({d_base} * NQ_floor_n2_{n} : ℕ) : ℝ) < (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    by_contra hle; push Not at hle; linarith [Real.log_le_log hpos2 hle]
+  have hmul_nat : {d_base} * NQ_floor_n2_{n} < {d_base} * pc.primes.prod := by exact_mod_cast hmul_lt
+  exact le_of_lt (Nat.lt_of_mul_lt_mul_left hmul_nat)
+
+"#,
+        n = n,
+        d_base = d_base
+    ));
+
+    if has_boost && !n2_idxs.is_empty() {
+        agg.push_str(&format!(
+            r#"theorem lonelyRunnerPosInt_N2_{n}_of_primeCert
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base})
+    (hB_cert : B_target_n2_{n} ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
+  rcases rounds_boost_{n}_exists with ⟨rb, hrb⟩
+  rcases rounds_n2_{n}_exists with ⟨rn, hrn⟩
+  exact lonelyRunnerPosInt_of_boost_then_n2_primeCert (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)
+    rb rn B_ign_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert
+    (boostedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) hrb)
+    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) hrn)
+    hD hq
+
+theorem lonelyRunnerPosInt_N2_{n}_of_primeCert_noImproper
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base})
+    (hB_cert : B_target_n2_{n} ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin {n} → ℕ, ¬ isImproper ({n} + 1) q w) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
+  rcases rounds_boost_{n}_exists with ⟨rb, hrb⟩
+  rcases rounds_n2_{n}_exists with ⟨rn, hrn⟩
+  exact lonelyRunnerPosInt_of_boost_then_n2_primeCert_noImproper (by omega) hprev capN2_{n} (hasCapSound_capN2_{n} hgen)
+    rb rn B_ign_n2_{n} B_target_n2_{n} pc facs_n2_{n} hprime (hpcD ▸ facs_n2_{n}_ok) hB_cert
+    (boostedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) hrb)
+    (n2ShardedLadderValid_mono_pdd (nqFloor_n2_{n}_le_prod pc hpcD hB_cert hprime) hrn)
+    hD hnoImp
+
+"#,
+            n = n,
+            caps_mod = caps_mod,
+            caps_ident = caps_ident,
+            d_base = d_base,
+        ));
+    }
+
+    for pcd in prime_certs {
+        let ps_s = format!(
+            "[{}]",
+            pcd.primes.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ")
+        );
+        agg.push_str(&format!(
+            r#"def primes_n2_{n}_{lbl} : List ℕ := {ps_s}
+def primeCert_n2_{n}_{lbl} : W17QuarticPrimeCert :=
+  ⟨{d_base}, {b_cert}, primes_n2_{n}_{lbl}, {mc}, {kc}, {cc}, {dc}, {modulus}⟩
+theorem primeCert_n2_{n}_{lbl}_ok : primeCert_n2_{n}_{lbl}.check = true := by native_decide
+theorem lonelyRunnerPosInt_N2_{n}_{lbl}
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → {d_base} ∣ speedProd v)
+    (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ primes_n2_{n}_{lbl}.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) :=
+  lonelyRunnerPosInt_N2_{n}_of_primeCert hprev hgen primeCert_n2_{n}_{lbl} rfl le_rfl primeCert_n2_{n}_{lbl}_ok hD hq
+
+"#,
+            n = n,
+            lbl = pcd.label,
+            ps_s = ps_s,
+            d_base = pcd.d_base,
+            b_cert = pcd.b_cert.to_lean_str(),
+            mc = pcd.pdd.m_c,
+            kc = pcd.pdd.k_c,
+            cc = pcd.pdd.c_c,
+            dc = pcd.pdd.d_c,
+            modulus = pcd.modulus.to_dec_string(),
+            caps_mod = caps_mod,
+            caps_ident = caps_ident,
+        ));
+    }
+
+    agg.push_str(&format!("end LonelyRunner.{}\n", mod_prefix));
+    fs::write(sieve_dir.join(format!("{}.lean", mod_prefix)), agg)
+        .map_err(|e| format!("write aggregator: {}", e))?;
+
+    Ok((all_chunk_names.len(), total_cert_bytes))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn emit_single_region_test(
+    out_dir: &Path,
+    cfg: &KConfig,
+    caps_mod: &str,
+    caps_ident: &str,
+    b_prior: Option<&BigRat>,
+    b_scen: &BigRat,
+    b_round: &BigRat,
+    nq_floor: &BigUint,
+    reg: &SolvedRegion,
+) -> Result<(String, usize), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {:?}: {}", out_dir, e))?;
+    let (sh, is_boost) = match reg {
+        SolvedRegion::Boost(rb) => (encode_boost_shard(&[rb]), true),
+        SolvedRegion::N2(rn) => (encode_n2_shard(&[rn]), false),
+    };
+    let (blob, bounds) = build_chunk_blob(&[&sh]);
+    let cert_path = out_dir.join("test_region.cert");
+    fs::write(&cert_path, &blob).map_err(|e| format!("write {:?}: {}", cert_path, e))?;
+
+    let n = cfg.n;
+    let r_hi = cfg.r_hi;
+    let facs_s = format!(
+        "[{}]",
+        cfg.facs
+            .iter()
+            .map(|(p, e)| format!("({}, {})", p, e))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let bp_s = match b_prior {
+        None => "none".to_string(),
+        Some(b) => format!("(some {})", b.to_lean_str()),
+    };
+    let (shard_ty, sound_fn) = if is_boost {
+        ("BoostedShard", "checkDecodedBoostedShards_sound")
+    } else {
+        ("N2Shard", "checkDecodedN2Shards_sound")
+    };
+    let extra_open = if caps_mod == "GenumCapsN2" {
+        String::new()
+    } else {
+        format!(" LonelyRunner.{}", caps_mod)
+    };
+    let lean = format!(
+        r#"import LonelyRunner.Sieve.QuarticN2Kernel
+import LonelyRunner.Sieve.QuarticStage0Boost
+import LonelyRunner.Sieve.RelationCapsSpecConeV5
+import LonelyRunner.Sieve.{caps_mod}
+import LonelyRunner.Sieve.QuarticCertCodec
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2{extra_open}
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.RelationCapsSpecConeV5
+open LonelyRunner.QuarticStage0Boost LonelyRunner.QuarticCertCodec
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+private def capN2_test (r a : ℕ) : ℕ :=
+  min (RelationCapsSpecConeV5.{v5_def} r a)
+    (capFromList {caps_mod}.{caps_ident} RelationCapsSpecConeV5.{v5_def} r a)
+
+private def pddCtx_test : Option (ℕ × List (ℕ × ℕ)) :=
+  some ({nq_floor}, {facs_s})
+
+private def blob_test : String := include_str "test_region.cert"
+def bounds_test : List (ℚ × ℚ) := {bounds}
+
+theorem test_region_valid :
+    ∃ shards : List {shard_ty},
+      (shards.flatMap (·.regions)).map (fun reg => (reg.lo, reg.hi)) = bounds_test ∧
+      ∀ sh ∈ shards, sh.check {n} {r_hi} capN2_test {bp_s} {bs_s} {br_s} pddCtx_test = true :=
+  {sound_fn} (blob := blob_test) (by native_decide)
+"#,
+        caps_mod = caps_mod,
+        caps_ident = caps_ident,
+        extra_open = extra_open,
+        v5_def = cfg.v5_def,
+        nq_floor = nq_floor.to_dec_string(),
+        facs_s = facs_s,
+        bounds = format_bounds_lean(&bounds),
+        shard_ty = shard_ty,
+        sound_fn = sound_fn,
+        n = n,
+        r_hi = r_hi,
+        bp_s = bp_s,
+        bs_s = b_scen.to_lean_str(),
+        br_s = b_round.to_lean_str(),
+    );
+    let lean_path = out_dir.join("TestRegion.lean");
+    fs::write(&lean_path, lean).map_err(|e| format!("write {:?}: {}", lean_path, e))?;
+    Ok((lean_path.to_string_lossy().to_string(), blob.len()))
+}

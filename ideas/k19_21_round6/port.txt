@@ -1,0 +1,27 @@
+
+running 14 tests
+test tests::test_canonical_orbit_invariance ... ok
+test tests::test_dyadic_doubling_shard_parity_vs_old_q0 ... ok
+test tests::test_dyadic_doubling_thresholds_and_u19_negative_control ... ok
+test tests::test_k12_primes_close ... ok
+test tests::test_k12_to_k17_concrete_q_schedules ... ok
+test tests::test_k13_and_k14_strict_parity ... ok
+test tests::test_k18_to_k21_tight_orbit_and_q0_parity ... ok
+test tests::test_k19_k20_concrete_q_and_k21_defaults ... ok
+test tests::test_sharding_and_wgain_l1_hash_invariance ... ok
+test tests::test_tight_orbit_mod_q ... ok
+test tests::test_u19_base_orbit_and_census_closure ... ok
+test tests::test_units_only_mask512_mask640_smoke ... ok
+test tests::test_units_only_semiprime_brute_force_parity ... ok
+test tests::test_wshift_and_all_even ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.88s
+
+SHARD 286/100000: 1 of 711 work items
+{"verdict":"EMPTY","wall_ms":1202.40,"cover_nodes":104624,"l1_covers":34517,"l1_hash":"413cf947ac9c0da2e4e1f498e285cc42","census_covers":33633,"tree_covers":884,"work_items":1,"total_work_items":711,"phase1_ms":210.56,"phase2_ms":991.84,"gpu_ms":0.00,"gpu":0,"survivors":0}
+SHARD 352/100000: 1 of 711 work items
+{"verdict":"EMPTY","wall_ms":2360.30,"cover_nodes":92590,"l1_covers":26707,"l1_hash":"47abdcfc4332251da422bd91fb152d0a","census_covers":25740,"tree_covers":967,"work_items":1,"total_work_items":711,"phase1_ms":196.39,"phase2_ms":2163.91,"gpu_ms":0.00,"gpu":0,"survivors":0}
+SHARD 341/100000: 1 of 602 work items
+{"verdict":"EMPTY","wall_ms":382.37,"cover_nodes":5593,"l1_covers":405,"l1_hash":"316f17a225db20a09578cfae3072ed9e","census_covers":333,"tree_covers":72,"work_items":1,"total_work_items":602,"phase1_ms":10.73,"phase2_ms":371.64,"gpu_ms":0.00,"gpu":0,"survivors":0}
+SHARD 385/100000: 1 of 740 work items
+{"verdict":"EMPTY","wall_ms":383.99,"cover_nodes":6718,"l1_covers":791,"l1_hash":"b9e89ae4f231c78d54b61bbe267c2774","census_covers":772,"tree_covers":19,"work_items":1,"total_work_items":740,"phase1_ms":11.75,"phase2_ms":372.24,"gpu_ms":0.00,"gpu":0,"survivors":0}

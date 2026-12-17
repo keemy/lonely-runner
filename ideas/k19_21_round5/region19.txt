@@ -1,0 +1,64 @@
+[lr-n2-synth] k=19 n=18 B_target=535/1 (535.000) caps=GenumCapsN2_K19_R5.genumCaps18_n2_r5 active_cells=79 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(5359/10) b_scen=53499/100 b_round=535/1 is_boost=false is_fine=true is_final=true
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=2.46s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=2.94s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=2.50s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=3.53s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=3.81s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.75s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.21s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=0.50s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.81s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.31s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=2.42s
+    [reg 0.975..1.000] default failed (final=true, B=535.00); retrying extended budget
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.32s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.62s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.58s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.29s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.78s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.29s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.08s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=0.09s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.39s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.30s
+  [dbg n2] FAIL cell r=5 a=10 d=829 s_max=8 dt=0.30s
+ERROR: Failed to close region [39/40, 1/1] at n=18 B=535/1 (bPrior=Some(5359/10))
+[lr-n2-synth] k=19 n=18 B_target=535/1 (535.000) caps=GenumCapsN2_K19_R5.genumCaps18_n2_r5 active_cells=79 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(5359/10) b_scen=53499/100 b_round=535/1 is_boost=false is_fine=true is_final=true
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.25s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.55s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=1.21s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.30s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=1.32s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.48s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.26s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=0.53s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.91s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.54s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.56s
+    [reg 0.975..1.000] default failed (final=true, B=535.00); retrying extended budget
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.56s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.93s
+    [reg 0.975..1.000] ok (ext) layers=3 dt=238.02s
+[single-region] DONE solve=238.435s total=239.235s cert_bytes=4837103 lean=k19_cap/TestRegion.lean
+[lr-n2-synth] k=19 n=18 B_target=535/1 (535.000) caps=GenumCapsN2_K19_R5.genumCaps18_n2_r5 active_cells=79 threads=1 steps=10 sig=4
+[single-region] reg[11]=[39/40, 1/1] (0.9750..1.0000) b_prior=Some(5359/10) b_scen=53499/100 b_round=535/1 is_boost=false is_fine=true is_final=true
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.37s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.61s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=1.19s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.54s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.66s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=1.51s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.54s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.26s
+  [dbg n2] FAIL cell r=5 a=8 d=418 s_max=10 dt=0.55s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.87s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=1.26s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.55s
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=3.43s
+    [reg 0.975..1.000] default failed (final=true, B=535.00); retrying extended budget
+  [dbg n2] FAIL cell r=5 a=10 d=729 s_max=8 dt=0.54s
+  [dbg n2] FAIL cell r=6 a=9 d=11699 s_max=9 dt=0.91s
+    [reg 0.975..1.000] ok (ext) layers=3 dt=248.80s
+[single-region] DONE solve=249.193s total=249.977s cert_bytes=4837103 lean=try_cut/TestRegion.lean

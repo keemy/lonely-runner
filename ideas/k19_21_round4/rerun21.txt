@@ -1,0 +1,25 @@
+    [reg 4.65..5.70] default failed (final=False, B=860.00); retrying extended budget
+21 () 715.5 920 860 C 11 1 9.14 ok
+    [reg 5.70..7.00] default failed (final=False, B=860.00); retrying extended budget
+21 () 715.5 920 860 C 12 1 11.87 ok
+21 () 715.5 920 860 C 15 1 2.87 ok
+21 () 715.5 920 860 C 16 1 1.01 ok
+    [reg 4.65..5.70] ok (ext+quarter) layers=1 ivs=4 dt=17.3s
+21 () 715.5 920 860 C 13 1 17.38 ok
+    [reg 5.70..7.00] ok (ext+quarter) layers=1 ivs=4 dt=9.0s
+21 () 715.5 920 860 C 14 1 9.04 ok
+SUMMARY 21 539 920 860 6 6 []
+    [reg 4.65..5.70] default failed (final=False, B=800.00); retrying extended budget
+    [reg 3.80..4.65] default failed (final=False, B=800.00); retrying extended budget
+    [reg 4.65..5.70] ok (ext+quarter) layers=1 ivs=4 dt=33.4s
+21 () 715.5 860 800 C 13 1 33.41 ok
+    [reg 5.70..7.00] default failed (final=False, B=800.00); retrying extended budget
+21 () 715.5 860 800 C 14 1 2.53 fail Failed to close region [57/10, 7] at n=20 B=800 (bPrior=860)
+    [reg 7.00..8.20] default failed (final=False, B=800.00); retrying extended budget
+    [reg 7.00..8.20] ok (ext+quarter) layers=1 ivs=4 dt=6.8s
+21 () 715.5 860 800 C 15 1 6.8 ok
+21 () 715.5 860 800 C 16 1 0.83 ok
+    [reg 3.80..4.65] ok (ext) layers=1 ivs=2 dt=44.8s
+21 () 715.5 860 800 C 12 1 44.88 ok
+21 () 715.5 860 800 C 11 1 78.0 ok
+SUMMARY 21 539 860 800 5 6 [14]

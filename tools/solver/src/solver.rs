@@ -12941,8 +12941,10 @@ pub fn is_tight_variant_u13_mod_q(v: &[u32], q: u64) -> bool {
 /// Default unconditional asymptotic tight-orbit threshold `Q₀(n)` (where `k = n + 1`):
 /// - `n = 17` (`k = 18`): `336` (Silver `Tight_17(336)`).
 /// - `n = 18` (`k = 19`, prime `N = 19`): `325` (`18² + 1`, sharp, `CompositeTightQ0.hypTightH_18_ge325`).
-/// - `n = 19` (`k = 20`, `N = 20 = 2²·5`): `1901` (asymptotic sharp; concrete-`Q` table closes smaller `Q = L·p`).
-/// - `n = 20` (`k = 21`, `N = 21 = 3·7`): `2311` (sharp, `CompositeTightQ0.hypTightH_20_of_d7_ge2311`).
+/// - `n = 19` (`k = 20`, `N = 20 = 2²·5`): `1901` (asymptotic sharp; concrete-`Q` table closes smaller `Q = L·p`,
+///   and `DyadicDoublingTwoStep.universalS20` proves unconditional closure for all `Q ≥ 651`).
+/// - `n = 20` (`k = 21`, `N = 21 = 3·7`): `457` (unconditional for all `Q ≥ 457`, odd or even, via
+///   `DyadicDoublingTwoStep.universalS21`, replacing the conditional `2311` `d = 7` fallback).
 /// - Other prime `N = n + 1`: `n² + 1`; other composite `N = n + 1`: `n·(n + 1) + 1`.
 pub fn default_tight_q0(n: usize) -> u32 {
     let n32 = n as u32;
@@ -12950,7 +12952,7 @@ pub fn default_tight_q0(n: usize) -> u32 {
         17 => 336,
         18 => 325,
         19 => 1901,
-        20 => 2311,
+        20 => 457,
         _ if crate::math::is_prime(n32 + 1) => n32 * n32 + 1,
         _ => n32 * (n32 + 1) + 1,
     }
@@ -16175,7 +16177,7 @@ mod tests {
         assert_eq!(default_tight_q0(17), 336);
         assert_eq!(default_tight_q0(18), 325);
         assert_eq!(default_tight_q0(19), 1901);
-        assert_eq!(default_tight_q0(20), 2311);
+        assert_eq!(default_tight_q0(20), 457);
 
         // k = 19 (n = 18): sharp threshold Q0 = 325 (324 open, 325/331/337 closed)
         assert!(!is_tight_orbit_closed_mod_q(18, 163, 163, None));
@@ -16184,8 +16186,10 @@ mod tests {
         assert!(is_tight_orbit_closed_mod_q(18, 331, 331, None));
         assert!(is_tight_orbit_closed_mod_q(18, 337, 337, None));
 
-        // k = 21 (n = 20): sharp threshold Q0 = 2311
-        assert!(!is_tight_orbit_closed_mod_q(20, 41, 2310, None));
+        // k = 21 (n = 20): unconditional threshold Q0 = 457 (DyadicDoublingTwoStep.universalS21;
+        // 456 negative control stays open, 457 / 2311 / 2624 closed)
+        assert!(!is_tight_orbit_closed_mod_q(20, 41, 456, None));
+        assert!(is_tight_orbit_closed_mod_q(20, 41, 457, None));
         assert!(is_tight_orbit_closed_mod_q(20, 41, 2311, None));
         assert!(is_tight_orbit_closed_mod_q(20, 41, 2624, None));
 

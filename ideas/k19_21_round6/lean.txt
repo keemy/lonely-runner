@@ -1,0 +1,32 @@
+default 11  4259416
+real 65.88
+user 63.08
+sys 2.41
+split 11  3088712
+real 45.63
+user 42.74
+sys 2.27
+split 11  3088712
+real 45.04
+user 42.37
+sys 2.36
+default 11  4259416
+real 67.27
+user 64.31
+sys 2.52
+default 5  4296497
+real 72.47
+user 67.77
+sys 2.63
+split 5  3118717
+real 45.34
+user 42.68
+sys 2.42
+split 5  3118717
+real 39.79
+user 37.37
+sys 2.34
+default 5  4296497
+real 56.13
+user 53.50
+sys 2.61

@@ -1,0 +1,19 @@
+
+running 14 tests
+test tests::test_canonical_orbit_invariance ... ok
+test tests::test_dyadic_doubling_shard_parity_vs_old_q0 ... ok
+test tests::test_dyadic_doubling_thresholds_and_u19_negative_control ... ok
+test tests::test_k12_primes_close ... ok
+test tests::test_k12_to_k17_concrete_q_schedules ... ok
+test tests::test_k13_and_k14_strict_parity ... ok
+test tests::test_k18_to_k21_tight_orbit_and_q0_parity ... ok
+test tests::test_k19_k20_concrete_q_and_k21_defaults ... ok
+test tests::test_sharding_and_wgain_l1_hash_invariance ... ok
+test tests::test_tight_orbit_mod_q ... ok
+test tests::test_u19_base_orbit_and_census_closure ... ok
+test tests::test_units_only_mask512_mask640_smoke ... ok
+test tests::test_units_only_semiprime_brute_force_parity ... ok
+test tests::test_wshift_and_all_even ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.57s
+
