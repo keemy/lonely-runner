@@ -1,0 +1,6 @@
+    [reg 1.75..2.10] ok layers=1 ivs=1 dt=10.1s
+19 7/4 21/10 layers 1 seconds 10.16
+    [reg 0.80..0.84] ok layers=7 dt=126.3s
+6 4/5 21/25 layers 7 seconds 126.35
+    [reg 0.95..0.97] ok layers=7 dt=143.1s
+10 19/20 39/40 layers 7 seconds 143.18

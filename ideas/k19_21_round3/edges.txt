@@ -1,0 +1,17 @@
+matched 2048 brute-force graph cases
+21 720 [(23, 29), (29, 43)] pinned [] old reported 722.154049 worst branch (29,) 719.018554 passes? False
+correct drop,add ([], [29]) log 725.736359 seeds (False, False)
+21 720 [(23, 29)] pinned [23] old reported 721.922247 worst branch () 718.786753 passes? False
+correct drop,add ([], [23]) log 725.504557 seeds (False, False)
+20 624.75 [(23, 31)] pinned [] old reported 624.799392 worst branch () 621.663897 passes? False
+correct drop,add ([], []) log 628.190392 seeds (True, True)
+20 624.75 [] pinned [23] old reported 624.799392 worst branch () 624.799392 passes? True
+correct drop,add ([683], [23]) log 624.799392 seeds (False, False)
+21 720 [(23, 29)] pinned [] old reported 725.504557 worst branch (23,) 725.504557 passes? True
+correct drop,add ([], [23]) log 725.504557 seeds (False, False)
+21 718.75 [(23, 29)] pinned [] old reported 718.786753 worst branch (23,) 718.786753 passes? True
+correct drop,add ([827], [23]) log 718.786753 seeds (True, False)
+21 719 [] pinned [29] old reported 719.018554 worst branch () 719.018554 passes? True
+correct drop,add ([827], [29]) log 719.018554 seeds (True, False)
+21 720 [] pinned [23, 29] old reported 722.154049 worst branch () 722.154049 passes? True
+correct drop,add ([827], [23, 29]) log 722.154049 seeds (True, False)

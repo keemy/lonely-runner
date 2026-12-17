@@ -5,18 +5,19 @@ Matches Lean `LonelyRunner.LinearMetricW.checkPrimeCert` with exact integer arit
 (zero floating-point rounding traps), applies the measured `nw12 -> nw14` GPU kernel-width
 cliff at `p > 768` (`0.73x` throughput; sensitivity sweep `0.72, 0.73, 0.77`), and supports
 closed cherries, clean `Q`-only prime-power credits (`23` from `529`, `29` from `841`),
-semiprime disjunction credits (`p*q -> min(p, q)`), and pinned/excluded primes.
+semiprime disjunction credits (exact min-product vertex cover over `(p, q)` edges), and pinned/excluded primes.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+from functools import lru_cache
 import itertools
 import json
 import math
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -319,6 +320,55 @@ class PortfolioResult:
     seed_agree: Tuple[bool, bool]
     adj_nodes_e15: float
     cert_ok: bool
+    semiprime_witness: List[int] = field(default_factory=list)
+
+
+@lru_cache(maxsize=None)
+def _min_prod_vertex_cover(edges: Tuple[Tuple[int, int], ...]) -> Tuple[int, ...]:
+    """Exact minimum-product vertex cover over simple prime-disjunction edges `(p, q)`."""
+    if not edges:
+        return ()
+    u, v = edges[0]
+
+    def take(x: int) -> Tuple[int, ...]:
+        rest = tuple(e for e in edges if x not in e)
+        return tuple(sorted((x,) + _min_prod_vertex_cover(rest)))
+
+    c_u = take(u)
+    c_v = take(v)
+    return min((c_u, c_v), key=lambda s: (math.prod(s), s))
+
+
+def guaranteed_semiprime_credit(
+    D: int,
+    fixed_primes: Sequence[int],
+    edges: Sequence[Tuple[int, int]],
+    window_primes: Sequence[int] = (),
+) -> Tuple[int, ...]:
+    """Worst-case (minimum-product) set of additional primes guaranteed by semiprime disjunctions.
+
+    Each edge `(p, q)` asserts `p | speedProd v ∨ q | speedProd v` for distinct primes
+    `p, q` coprime to `D`. Edges already covered by `fixed_primes` contribute no extra
+    credit. Rejects any disjunction whose endpoint overlaps `window_primes`.
+    """
+    fixed_set = set(fixed_primes)
+    window_set = set(window_primes)
+    uncovered: List[Tuple[int, int]] = []
+    for a, b in edges:
+        if a == b:
+            raise ValueError(f"Semiprime disjunction endpoints must be distinct: ({a}, {b})")
+        if not (is_prime(a) and is_prime(b)):
+            raise ValueError(f"Semiprime disjunction endpoints must be prime: ({a}, {b})")
+        if math.gcd(a, D) != 1 or math.gcd(b, D) != 1:
+            raise ValueError(f"Semiprime disjunction endpoints must be coprime to D={D}: ({a}, {b})")
+        if a in window_set or b in window_set:
+            raise ValueError(
+                f"Semiprime disjunction endpoint in ({a}, {b}) overlaps selectable tail window"
+            )
+        if a not in fixed_set and b not in fixed_set:
+            uncovered.append((min(a, b), max(a, b)))
+    unique_edges = tuple(sorted(set(uncovered)))
+    return _min_prod_vertex_cover(unique_edges)
 
 
 def optimize_window(
@@ -331,16 +381,17 @@ def optimize_window(
     knuth: Dict[int, Tuple[float, float]],
     speed: int = 73,
     cliff_p: int = 768,
-    semiprime_min_factors: Sequence[int] = (),
+    semiprime_edges: Sequence[Tuple[int, int]] = (),
 ) -> PortfolioResult:
     """Optimize prime selection inside `window_primes` given `fixed_primes` and exact `bound`."""
     n_min, _, _, _, _ = cert_params(bound)
     fixed_sorted = sorted(set(fixed_primes))
-    extra_mult = math.prod(semiprime_min_factors) if semiprime_min_factors else 1
+    win = sorted(p for p in window_primes if p not in fixed_sorted)
+    semi_witness = guaranteed_semiprime_credit(D, fixed_sorted, semiprime_edges, win)
+    extra_mult = math.prod(semi_witness) if semi_witness else 1
     fixed_prod = D * math.prod(fixed_sorted) * extra_mult
     target = (n_min + fixed_prod - 1) // fixed_prod
 
-    win = sorted(p for p in window_primes if p not in fixed_sorted)
     if target <= 1:
         prefix: List[int] = []
     else:
@@ -374,12 +425,9 @@ def optimize_window(
     pct_s0 = 100.0 * (1.0 - wsum(picked, s0) / wsum(prefix, s0)) if wsum(prefix, s0) > 0 else 0.0
     pct_s1 = 100.0 * (1.0 - wsum(picked, s1) / wsum(prefix, s1)) if wsum(prefix, s1) > 0 else 0.0
 
-    # Combine fixed_primes + picked + semiprime_min_factors (if prime & not already present)
-    full_primes = sorted(set(fixed_sorted) | set(picked) | set(semiprime_min_factors))
-    # Verify exact checkPrimeCert when all factors are distinct primes not dividing D
-    cert_ok = verify_check_prime_cert(D, bound, full_primes) if not any(
-        f in fixed_sorted or f in picked for f in semiprime_min_factors
-    ) else (fixed_prod * math.prod(picked) >= n_min)
+    # Combine pairwise-disjoint fixed_primes + picked + worst-case semiprime witness
+    full_primes = sorted(set(fixed_sorted) | set(picked) | set(semi_witness))
+    cert_ok = verify_check_prime_cert(D, bound, full_primes)
 
     adj_nodes_e15 = c_pick / (2.0 * speed * 1e15)
 
@@ -403,6 +451,7 @@ def optimize_window(
         seed_agree=(p0 == picked, p1 == picked),
         adj_nodes_e15=adj_nodes_e15,
         cert_ok=cert_ok,
+        semiprime_witness=list(semi_witness),
     )
 
 
@@ -509,18 +558,22 @@ def parse_int_list(s: str) -> List[int]:
     return [int(x.strip()) for x in s.split(",") if x.strip()]
 
 
-def parse_semiprimes(s: str) -> List[int]:
-    """Parse `p*q` or `p:q` semiprime disjunction credits into `[min(p, q), ...]`."""
+def parse_semiprimes(s: str) -> List[Tuple[int, int]]:
+    """Parse `p*q` or `p:q` semiprime disjunction credits into edge list `[(min(p,q), max(p,q)), ...]`."""
     if not s or not s.strip():
         return []
-    out = []
+    out: List[Tuple[int, int]] = []
     for item in s.split(","):
         item = item.strip()
         if not item:
             continue
         sep = "*" if "*" in item else ":"
+        if sep not in item:
+            raise ValueError(f"Expected p*q or p:q semiprime specification, got {item!r}")
         a, b = [int(v.strip()) for v in item.split(sep, 1)]
-        out.append(min(a, b))
+        if a == b or not (is_prime(a) and is_prime(b)):
+            raise ValueError(f"Semiprime disjunction must have distinct prime endpoints, got {item!r}")
+        out.append((min(a, b), max(a, b)))
     return out
 
 
@@ -623,10 +676,10 @@ def run_suite(args: argparse.Namespace) -> None:
         ("pp529_23", [23], ()),
         ("pp841_29", [29], ()),
         ("pp529_841", [23, 29], ()),
-        ("semi_667", [], (23,)),  # 23*29 = 667 disjunction credit -> min(23, 29) = 23
+        ("semi_667", [], ((23, 29),)),  # 23*29 = 667 disjunction credit -> worst-case vertex cover (23,)
     ]
     for tag, extra, semi in k21_scenarios:
-        r = optimize_window(f"k21_{tag}", 21, 232792560, Fraction("725.00"), extra + fixed21_base, win21, knuth21, speed=73, semiprime_min_factors=semi)
+        r = optimize_window(f"k21_{tag}", 21, 232792560, Fraction("725.00"), extra + fixed21_base, win21, knuth21, speed=73, semiprime_edges=semi)
         print(
             f"B=725.00 {tag:10s} prefix_end={r.prefix_picked[-1]} log_pre={r.log_prefix:.5f} | "
             f"drop={r.dropped} add={r.added} log={r.log_picked:.5f} "
@@ -648,7 +701,7 @@ def run_single(args: argparse.Namespace) -> None:
     B = Fraction(args.bound if args.bound is not None else cfg["bound"])
     cherries = parse_int_list(args.cherries) if args.cherries is not None else list(cfg["cherries"])
     pp_credits = parse_int_list(args.pp_credits)
-    semi_mins = parse_semiprimes(args.semiprime_credits)
+    semi_edges = parse_semiprimes(args.semiprime_credits)
     floor_p = args.floor if args.floor is not None else cfg["floor"]
     exclude = set(parse_int_list(args.exclude) if args.exclude is not None else cfg["exclude"])
     pinned = parse_int_list(args.pinned)
@@ -683,7 +736,7 @@ def run_single(args: argparse.Namespace) -> None:
             knuth=knuth,
             speed=spd,
             cliff_p=args.cliff_p,
-            semiprime_min_factors=semi_mins,
+            semiprime_edges=semi_edges,
         )
         results.append(r)
 
@@ -694,7 +747,8 @@ def run_single(args: argparse.Namespace) -> None:
     r0 = results[0]
     print(
         f"k={args.k} D={D} B={B} floor={floor_p} cherries={cherries} pp={pp_credits} "
-        f"semi_min={semi_mins} prefix_end={r0.prefix_picked[-1]} log_pre={r0.log_prefix:.5f}"
+        f"semi_edges={semi_edges} semi_witness={r0.semiprime_witness} "
+        f"prefix_end={r0.prefix_picked[-1]} log_pre={r0.log_prefix:.5f}"
     )
     for r in results:
         print(
@@ -706,6 +760,135 @@ def run_single(args: argparse.Namespace) -> None:
         print("\n" + emit_lean_snippet([(f"k{args.k}_opt", D, B, r0.full_primes, True)]))
 
 
+def run_self_test(tail_csv: Path = DEFAULT_TAIL_CSV) -> None:
+    """Self-test exact semiprime vertex cover against 2,048 brute-force graphs and Round 3 counterexamples."""
+    D = 232792560
+
+    # 1. Exhaustive 5-vertex brute-force verification (1,024 simple graphs x 2 fixed sets = 2,048 cases)
+    verts = (23, 29, 31, 37, 41)
+    pairs = list(itertools.combinations(verts, 2))
+    subsets = [set(s) for r in range(len(verts) + 1) for s in itertools.combinations(verts, r)]
+    checked = 0
+    for mask in range(1 << len(pairs)):
+        es = [e for j, e in enumerate(pairs) if (mask >> j) & 1]
+        for fixed in ([], [31]):
+            added = guaranteed_semiprime_credit(D, fixed, es)
+            covered_set = set(fixed) | set(added)
+            assert all(set(e) & covered_set for e in es), f"Uncovered edge for {es}, fixed={fixed}"
+            assert set(added).isdisjoint(fixed), f"Duplicate fixed prime in {added}"
+            brute = min(
+                math.prod(t - set(fixed))
+                for t in subsets
+                if all(set(e) & (set(fixed) | t) for e in es)
+            )
+            assert math.prod(added) == brute, f"Mismatch on {es}, fixed={fixed}: {added} vs {brute}"
+            checked += 1
+    assert checked == 2048
+    print(f"[PASS] Verified all {checked} 5-vertex semiprime disjunction graphs against brute force.")
+
+    # 2. Verify parser and tail-window overlap rejection
+    assert parse_semiprimes("29*23, 43:29") == [(23, 29), (29, 43)]
+    try:
+        guaranteed_semiprime_credit(D, [], [(23, 773)], window_primes=[773, 787])
+        raise AssertionError("Expected ValueError on tail-window overlap")
+    except ValueError:
+        pass
+    print("[PASS] Verified edge-preserving parse_semiprimes and tail-window overlap rejection.")
+
+    # 3. Reproduce all 3 Round 3 overcredit counterexamples and verify fixed planner rejects them
+    knuth20 = load_knuth_costs(20, tail_csv)
+    knuth21 = load_knuth_costs(21, tail_csv)
+    fixed21_base = [31, 37, 41] + primes_between(127, 772)
+    win21 = primes_between(773, 887)
+    fixed20_with31 = [29, 31, 37, 59, 73, 79] + primes_between(127, 640)
+    win20 = primes_between(641, 859)
+
+    def naive_overcredit_pick(
+        bound: Fraction,
+        fixed: Sequence[int],
+        win: Sequence[int],
+        knuth: Dict[int, Tuple[float, float]],
+        edges: Sequence[Tuple[int, int]],
+    ) -> Tuple[List[int], float]:
+        """Reproduce the old buggy planner that multiplied min(p,q) unconditionally."""
+        n_min, _, _, _, _ = cert_params(bound)
+        fixed_sorted = sorted(set(fixed))
+        naive_mult = math.prod(min(a, b) for a, b in edges)
+        naive_prod = D * math.prod(fixed_sorted) * naive_mult
+        target = (n_min + naive_prod - 1) // naive_prod
+        s0 = {p: int(round(knuth[p][0])) * hw_scale(p, 73) for p in win}
+        s1 = {p: int(round(knuth[p][1])) * hw_scale(p, 73) for p in win}
+        comb = {p: s0[p] + s1[p] for p in win}
+        picked = list(choose_exact(comb, target))
+        return picked, math.log(naive_prod * math.prod(picked))
+
+    counterexamples = [
+        (
+            "k=21 B=720 edges=(23*29, 29*43)",
+            21,
+            Fraction("720"),
+            fixed21_base,
+            win21,
+            knuth21,
+            parse_semiprimes("23*29,29*43"),
+            (29,),
+        ),
+        (
+            "k=21 B=720 fixed 23 + edge 23*29",
+            21,
+            Fraction("720"),
+            sorted(fixed21_base + [23]),
+            win21,
+            knuth21,
+            parse_semiprimes("23*29"),
+            (),
+        ),
+        (
+            "k=20 B=624.75 fixed 31 + edge 23*31",
+            20,
+            Fraction("624.75"),
+            fixed20_with31,
+            win20,
+            knuth20,
+            parse_semiprimes("23*31"),
+            (),
+        ),
+    ]
+
+    for name, k, B, fixed, win, knuth, edges, exp_witness in counterexamples:
+        naive_picked, naive_log = naive_overcredit_pick(B, fixed, win, knuth, edges)
+        witness = guaranteed_semiprime_credit(D, fixed, edges, win)
+        assert witness == exp_witness, f"{name}: expected witness {exp_witness}, got {witness}"
+        naive_actual = sorted(set(fixed) | set(witness) | set(naive_picked))
+        naive_actual_log = math.log(D * math.prod(naive_actual))
+        assert not verify_check_prime_cert(D, B, naive_actual), (
+            f"{name}: expected naive overcredited pick to FAIL exact checkPrimeCert on branch {witness}"
+        )
+
+        res = optimize_window(
+            label=f"selftest_{k}",
+            k=k,
+            D=D,
+            bound=B,
+            fixed_primes=fixed,
+            window_primes=win,
+            knuth=knuth,
+            speed=73,
+            semiprime_edges=edges,
+        )
+        assert res.semiprime_witness == list(exp_witness)
+        assert res.cert_ok and verify_check_prime_cert(D, B, res.full_primes), (
+            f"{name}: fixed planner result failed exact checkPrimeCert"
+        )
+        assert set(res.picked) != set(naive_picked), (
+            f"{name}: fixed planner unexpectedly matched overcredited pick"
+        )
+        print(
+            f"[PASS] {name}: naive reported {naive_log:.6f} -> actual {naive_actual_log:.6f} (REJECTED); "
+            f"fixed witness={list(witness)} log={res.log_picked:.6f} cert_ok={res.cert_ok}"
+        )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--k", type=int, choices=(18, 19, 20, 21), default=20, help="Lonely Runner dimension k")
@@ -714,7 +897,7 @@ def main() -> None:
     ap.add_argument("--floor", type=int, default=None, help="Hybrid GPU prime floor (e.g. 127, 179, 211)")
     ap.add_argument("--cherries", type=str, default=None, help="Comma-separated closed cherry primes")
     ap.add_argument("--pp-credits", type=str, default="", help="Comma-separated clean Q-only PP prime credits (e.g. 23,29)")
-    ap.add_argument("--semiprime-credits", type=str, default="", help="Comma-separated p*q semiprime disjunction credits (adds min(p,q))")
+    ap.add_argument("--semiprime-credits", type=str, default="", help="Comma-separated p*q semiprime disjunction credits (exact min-product vertex cover)")
     ap.add_argument("--pinned", type=str, default="", help="Comma-separated already-completed pinned primes")
     ap.add_argument("--exclude", type=str, default=None, help="Comma-separated excluded primes")
     ap.add_argument("--window", type=str, default=None, help="Tail optimization window LO:HI")
@@ -725,10 +908,13 @@ def main() -> None:
     ap.add_argument("--emit-lean", action="store_true", help="Print Lean checkPrimeCert snippet")
     ap.add_argument("--emit-lean-file", type=str, default=None, help="Write suite Lean checks to a file")
     ap.add_argument("--suite", action="store_true", help="Run full k=18..21 decision suite")
+    ap.add_argument("--self-test", action="store_true", help="Run exhaustive semiprime vertex-cover & Round 3 counterexample self-tests")
     ap.add_argument("--json", action="store_true", help="Output JSON (single mode)")
     args = ap.parse_args()
 
-    if args.suite:
+    if args.self_test:
+        run_self_test(Path(args.tail_csv))
+    elif args.suite:
         run_suite(args)
     else:
         run_single(args)

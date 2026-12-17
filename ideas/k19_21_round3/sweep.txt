@@ -1,0 +1,16 @@
+{(5, 12): 839, (5, 13): 839, (5, 14): 839, (5, 15): 839, (5, 16): 839, (5, 17): 839, (5, 18): 839, (5, 19): 839}
+block 51/20 31/10 5 12 839 False
+block 51/20 113/40 5 12 839 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 12 839 True
+block 51/20 113/40 5 12 839 True
+block 43/16 113/40 5 12 839 True
+20 () 624.75 775 745 C 10 1 12.9 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+{(5, 12): 819, (5, 13): 819, (5, 14): 819, (5, 15): 819, (5, 16): 819, (5, 17): 819, (5, 18): 819, (5, 19): 819}
+block 51/20 31/10 5 12 819 False
+block 51/20 113/40 5 12 819 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 12 819 True
+block 51/20 113/40 5 12 819 True
+    [reg 2.55..3.10] ok (ext+quarter) layers=1 ivs=4 dt=30.6s
+20 () 624.75 775 745 C 10 1 30.61 ok

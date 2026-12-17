@@ -1,0 +1,7 @@
+    [reg 3.10..3.80] default failed (final=False, B=745.00); retrying extended budget
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+    [reg 2.10..2.55] default failed (final=False, B=745.00); retrying extended budget
+20 () 624.75 775 745 C 11 1 7.08 fail Failed to close region [31/10, 19/5] at n=19 B=745 (bPrior=775)
+20 () 624.75 775 745 C 10 1 7.88 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+20 () 624.75 775 745 C 9 1 23.11 fail Failed to close region [21/10, 51/20] at n=19 B=745 (bPrior=775)
+cap 819 0 of 3 closed

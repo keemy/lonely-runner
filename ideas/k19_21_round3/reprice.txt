@@ -1,0 +1,15 @@
+19 613 mean 8.54223e+14 log 542.477358 passes True
+19 659 mean 7.49105e+14 log 542.405 passes True
+19 683 mean 7.67475e+14 log 542.369228 passes True
+largest removable estimate per seed [613, 613, 613, 613, 613, 613]
+20 661 mean 1.09224e+16 log 624.832133 passes True
+20 683 mean 1.12378e+16 log 624.799392 passes True
+20 709 mean 1.16473e+16 log 624.762031 passes True
+20 739 mean 1.08097e+16 log 624.720589 passes False
+20 757 mean 1.1846e+16 log 624.696523 passes False
+largest removable estimate per seed [709, 661, 709, 709, 661, 683]
+21 809 mean 1.93545e+17 log 718.808759 passes True
+21 827 mean 2.31888e+17 log 718.786753 passes True
+21 829 mean 2.12318e+17 log 718.784337 passes True
+21 859 mean 2.1482e+17 log 718.748789 passes False
+largest removable estimate per seed [827, 829, 827, 827, 827, 827]

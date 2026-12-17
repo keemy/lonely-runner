@@ -1,0 +1,2 @@
+    [reg 0.80..0.84] ok layers=7 dt=123.0s
+Lean accepted the 0.80 to 0.84 chunk at 718.75

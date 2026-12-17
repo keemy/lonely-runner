@@ -1,0 +1,24 @@
+{(5, 12): 819}
+block 51/20 31/10 5 13 849 False
+block 51/20 113/40 5 13 849 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 13 849 True
+block 51/20 113/40 5 13 849 True
+block 51/20 43/16 5 13 849 True
+20 () 624.75 775 745 C 10 1 6.83 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+{(5, 12): 779}
+block 51/20 31/10 5 13 849 False
+block 51/20 113/40 5 13 849 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 13 849 True
+block 51/20 113/40 5 13 849 True
+block 51/20 43/16 5 13 849 True
+20 () 624.75 775 745 C 10 1 7.04 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+{(5, 12): 779, (5, 13): 799}
+block 51/20 31/10 5 14 849 False
+block 51/20 113/40 5 14 849 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 14 849 True
+block 51/20 113/40 5 14 849 True
+block 51/20 43/16 5 14 849 True
+20 () 624.75 775 745 C 10 1 6.75 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)

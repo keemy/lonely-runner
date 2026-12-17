@@ -1,0 +1,3 @@
+roots 3484474 fullhash 1184533714cca04588aae239719efda5 build_ms 1646
+tight index 3260202
+SHARD 1/33: 32 of 3484474 work items

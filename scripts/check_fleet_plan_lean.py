@@ -58,34 +58,34 @@ K_CONFIG: Dict[int, Dict[str, object]] = {
     20: {
         "n": 19,
         "D": 232792560,
-        "B_num": 3128,
-        "B_den": 5,  # 625.60
-        "B_float": 625.60,
+        "B_num": 2499,
+        "B_den": 4,  # 624.75
+        "B_float": 624.75,
         "module": "LonelyRunner.Sieve.StagedCellsN2Delta20",
         "ns": "LonelyRunner.StagedCellsN2Delta20",
         "thm": "lonelyRunnerPosInt_N2_19_of_primeCert",
-        "caps": "GenumCapsN2.genumCaps19_n2",
+        "caps": "GenumCapsN2_K20_R5.genumCaps19_n2_r5",
         "local_cherries": [37],
-        "m_c": 626,
-        "k_c": 400,
+        "m_c": 625,
+        "k_c": 250,
         "c_c": 1,
         "d_c": 1000,
     },
     21: {
         "n": 20,
         "D": 232792560,
-        "B_num": 720,
-        "B_den": 1,  # 720.00
-        "B_float": 720.00,
+        "B_num": 2875,
+        "B_den": 4,  # 718.75
+        "B_float": 718.75,
         "module": "LonelyRunner.Sieve.StagedCellsN2Delta21",
         "ns": "LonelyRunner.StagedCellsN2Delta21",
         "thm": "lonelyRunnerPosInt_N2_20_of_primeCert",
         "caps": "GenumCapsN2.genumCaps20_n2",
         "local_cherries": [],
-        "m_c": 720,
-        "k_c": 0,
-        "c_c": 0,
-        "d_c": 1,
+        "m_c": 719,
+        "k_c": 250,
+        "c_c": 1,
+        "d_c": 1000,
     },
 }
 
@@ -130,7 +130,11 @@ def load_fleet_primes(
         """
         SELECT run_id, p, COUNT(*),
                SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),
-               SUM(CASE WHEN COALESCE(non_tight,0)>0 THEN 1 ELSE 0 END)
+               SUM(CASE WHEN COALESCE(non_tight,0)>0 THEN 1 ELSE 0 END),
+               MAX(shard_total),
+               COUNT(DISTINCT shard_idx),
+               MIN(shard_idx),
+               MAX(shard_idx)
         FROM tasks
         WHERE n = ?
         GROUP BY run_id, p
@@ -141,10 +145,29 @@ def load_fleet_primes(
 
     primes: Set[int] = set()
     pp_bases: Set[int] = set()
-    for run_id, p, tot, done, bad in rows:
+    for (
+        run_id,
+        p,
+        tot,
+        done,
+        bad,
+        max_shard_total,
+        distinct_shards,
+        min_shard,
+        max_shard,
+    ) in rows:
         if bad != 0:
             continue
-        if done == tot or run_id in include_runs:
+        full_coverage = (
+            max_shard_total is not None
+            and max_shard_total > 0
+            and done == tot
+            and tot == max_shard_total
+            and distinct_shards == max_shard_total
+            and min_shard == 0
+            and max_shard == max_shard_total - 1
+        )
+        if full_coverage or run_id in include_runs:
             if is_prime(p) and p > k and math.gcd(D, p) == 1:
                 primes.add(p)
             else:

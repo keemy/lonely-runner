@@ -1,0 +1,19 @@
+block 31/10 19/5 5 12 779 False
+block 51/20 31/10 5 12 779 False
+block 21/10 51/20 5 12 779 False
+block 31/10 69/20 5 12 779 False
+    [reg 3.10..3.80] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 113/40 5 12 779 False
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+block 31/10 19/5 5 12 779 True
+block 21/10 93/40 5 12 779 False
+    [reg 2.10..2.55] default failed (final=False, B=745.00); retrying extended budget
+block 51/20 31/10 5 12 779 True
+block 21/10 51/20 5 12 779 True
+    [reg 2.55..3.10] ok (ext) layers=1 ivs=2 dt=15.4s
+20 () 624.75 775 745 C 10 1 15.4 ok
+    [reg 3.10..3.80] ok (ext) layers=1 ivs=2 dt=16.8s
+20 () 624.75 775 745 C 11 1 16.89 ok
+    [reg 2.10..2.55] ok (ext) layers=1 ivs=2 dt=22.2s
+20 () 624.75 775 745 C 9 1 22.29 ok
+cap 779 3 of 3 closed

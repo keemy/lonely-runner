@@ -1,0 +1,7 @@
+    [reg 2.55..3.10] default failed (final=False, B=745.00); retrying extended budget
+20 () 624.75 775 745 C 10 1 93.29 fail Failed to close region [51/20, 31/10] at n=19 B=745 (bPrior=775)
+    [reg 2.10..2.55] default failed (final=False, B=745.00); retrying extended budget
+    [reg 2.10..2.55] ok (ext+quarter) layers=1 ivs=4 dt=183.7s
+20 () 624.75 775 745 C 9 1 183.84 ok
+    [reg 3.10..3.80] default failed (final=False, B=745.00); retrying extended budget
+20 () 624.75 775 745 C 11 1 54.81 fail Failed to close region [31/10, 19/5] at n=19 B=745 (bPrior=775)

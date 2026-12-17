@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-17 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 542.00 / 625.60 / 720.00`** + `k = 20 p = 31` Sailbox Closure + `SatLift-CostBox` + `CosetShape-WShift` + `--units-only` + `k = 19` Live on 5-PC Fleet)*
+**Updated:** 2026-12-17 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 542.00 / 624.75 / 718.75`** + Pure-Kernel `DyadicDoubling` + `k = 20 p = 31` Sailbox Closure + `SatLift-CostBox` + `CosetShape-WShift` + `--units-only` + `k = 19` Live on 5-PC Fleet)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
@@ -83,8 +83,8 @@ Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17S
 | **17** (`16`) | **`421.02`** (`-12.23` / `W17`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.3h`** / `~3.8h` (`64p+5c, 607`) | **`~40m`** / `~1.2h` (`67p+5c, 523`, `p ≥ 131`) | **`4.84×`** / **`5.05×`** |
 | **18** (`17`) | **`466.50`** (`-30.26` / `-16.80`) | `+17.40` (`289,512,529,625`) / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~19.4h`** / `~33.1h` (`69p+5c, 647`) | **`~6.3h`** / `~10.8h` (`72p+5c, 593`, `p ≥ 131`) | **`5.83×`** / **`7.20×`** |
 | **19** (`18`) | **`542.00`** (`-30.51` / `-18.78`) | `+20.81` (`243,361,512,529,625`) / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** / `~10.8d` (`80p+5c, 719`) | **`~2.3d`** / `~4.0d` (`83p+5c, 643`, `p ≥ 127`) | **`8.21×`** / **`8.05×`** |
-| **20** (`19`) | **`625.60`** (`-32.83` / `-19.00`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-2.40` nats + `p=31` closed** (drops `733`, `PlannedCerts` PASS) | **`>7.1×`** |
-| **21** (`20`) | **`720.00`** (`-31.63` / `-18.10`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-5.00` nats** (drops `{821, 823}`, `-19.4%` tail work) | **`>5.9×`** |
+| **20** (`19`) | **`624.75`** (`-33.68` / `-19.85`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-3.25` nats + `p=31` closed + `DyadicDoubling`** (`PlannedCerts` PASS) | **`>7.1×`** |
+| **21** (`20`) | **`718.75`** (`-32.88` / `-19.35`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-6.25` nats** (drops `{821, 823}`, unlocks `-827` via `667`, `31` salvaged) | **`>5.9×`** |
 
 *Notes:*
 - *Both ETA columns are 100% **Track `G`** (`StagedCellsW17Sound17` + `StagedCellsN2Delta{18..21}`) floor-prime compute ETAs; **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference, while **`Hybrid p ≥ 127/131`** is the production target.*
