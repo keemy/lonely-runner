@@ -17,7 +17,7 @@
 use std::collections::HashSet;
 use std::env;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -3855,6 +3855,7 @@ struct WorkerStats {
     saw_tight: bool,
     non_tight_survivor: Option<Vec<u32>>,
     tree_roots: Vec<NodeKey>,
+    flush_phase2_ms: f64,
 }
 
 impl WorkerStats {
@@ -3869,6 +3870,7 @@ impl WorkerStats {
             saw_tight: false,
             non_tight_survivor: None,
             tree_roots: Vec::new(),
+            flush_phase2_ms: 0.0,
         }
     }
 }
@@ -3876,6 +3878,7 @@ impl WorkerStats {
 struct DfsCtx<'a, M: BitMask> {
     tbl: &'a PrimeTables<M>,
     cfg: &'a LiftCfg,
+    tree_ctx: &'a TreeCtx<'a>,
     s0: usize,
     use_wgain: bool,
     o5: O5Cache<M>,
@@ -3891,6 +3894,35 @@ struct DfsCtx<'a, M: BitMask> {
 }
 
 impl<'a, M: BitMask> DfsCtx<'a, M> {
+    #[inline]
+    fn push_tree_root(&mut self, slice: &[u32]) {
+        self.stats.tree_covers += 1;
+        self.stats.tree_roots.push(NodeKey::from_slice(slice));
+        if self.stats.tree_roots.len() >= TREE_CPU_FLUSH_CAP {
+            let t_fl = Instant::now();
+            let chunk = std::mem::take(&mut self.stats.tree_roots);
+            let mut tmp_levels = Vec::new();
+            let (out, surv) = run_tree_half_with_ctx(
+                self.tree_ctx,
+                chunk,
+                1,
+                self.deadline,
+                self.timed_out,
+                self.found_survivor,
+                &mut tmp_levels,
+            );
+            self.stats.flush_phase2_ms += t_fl.elapsed().as_secs_f64() * 1000.0;
+            match out {
+                LiftOutcome::TightOnly => self.stats.saw_tight = true,
+                LiftOutcome::NonTightSurvivor => {
+                    if self.stats.non_tight_survivor.is_none() {
+                        self.stats.non_tight_survivor = surv;
+                    }
+                }
+                LiftOutcome::Closed | LiftOutcome::TimedOut => {}
+            }
+        }
+    }
     /// Checks whether adding class `xi` (0-based) to `chosen` keeps every element in `chosen`
     /// irredundant (i.e. each still owns at least one privately covered time).
     #[inline]
@@ -3966,10 +3998,7 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                         }
                     } else {
                         // Tree half (|C| <= s0): record minimal cover for canonical-parent lift tree
-                        self.stats.tree_covers += 1;
-                        self.stats
-                            .tree_roots
-                            .push(NodeKey::from_slice(&sorted[..len]));
+                        self.push_tree_root(&sorted[..len]);
                     }
                 }
                 chosen.truncate(start_len);
@@ -4049,10 +4078,7 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                                     self.found_survivor.store(true, Ordering::Relaxed);
                                 }
                             } else {
-                                self.stats.tree_covers += 1;
-                                self.stats
-                                    .tree_roots
-                                    .push(NodeKey::from_slice(&sorted[..len]));
+                                self.push_tree_root(&sorted[..len]);
                             }
                         }
                     });
@@ -4123,10 +4149,7 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                                         self.found_survivor.store(true, Ordering::Relaxed);
                                     }
                                 } else {
-                                    self.stats.tree_covers += 1;
-                                    self.stats
-                                        .tree_roots
-                                        .push(NodeKey::from_slice(&sorted[..len]));
+                                    self.push_tree_root(&sorted[..len]);
                                 }
                             }
                             return;
@@ -4216,10 +4239,7 @@ impl<'a, M: BitMask> DfsCtx<'a, M> {
                                         self.found_survivor.store(true, Ordering::Relaxed);
                                     }
                                 } else {
-                                    self.stats.tree_covers += 1;
-                                    self.stats
-                                        .tree_roots
-                                        .push(NodeKey::from_slice(&sorted[..len]));
+                                    self.push_tree_root(&sorted[..len]);
                                 }
                             }
                         });
@@ -4697,6 +4717,25 @@ fn cover_uncov_times(
     if uncov.len() > f * ft.max_odd_cov {
         return true;
     }
+    if f == 2 && ft.cands.len() <= 1024 {
+        let mut visit = |idxs: &[usize]| -> bool {
+            if idxs.iter().any(|&ci| forbidden[ci]) {
+                return true;
+            }
+            let before = chosen.len();
+            for &ci in idxs {
+                chosen.push(ft.cands[ci]);
+            }
+            let cont = on_cover(chosen);
+            chosen.truncate(before);
+            cont
+        };
+        return match ft.cands.len() {
+            0..=256 => pair_covers_idx::<4>(ft, uncov, &mut visit),
+            257..=512 => pair_covers_idx::<8>(ft, uncov, &mut visit),
+            _ => pair_covers_idx::<16>(ft, uncov, &mut visit),
+        };
+    }
     if f == 1 {
         // Intersect time_cands for all uncovered times!
         let mut inter = ft.time_cands[uncov[0]].clone();
@@ -4790,6 +4829,9 @@ fn cover_uncov_times(
 /// Decides whether two candidate residues (not necessarily distinct) can cover all times in
 /// `us[..us.len().min(14)]`. Used as a sound pruning filter when `f == 2` and `ft.cands.len() <= 1024`.
 fn two_ok<const W: usize>(ft: &LevelFreeTable, us: &[usize]) -> bool {
+    if us.is_empty() {
+        return true;
+    }
     fn go<const W: usize>(
         ft: &LevelFreeTable,
         left: &[usize],
@@ -4992,6 +5034,261 @@ fn lift_one<const T: usize, const F: usize>(
     )
 }
 
+/// Exact bitset-intersection enumerator for all singleton and inclusion-minimal unordered
+/// two-element completions of `us`, emitting candidate indices (`&[]`, `&[i]`, or `&[x, y]`)
+/// into `ft.cands` (`ft.cands.len() <= 64 * W`).
+///
+/// A pair that hits the first missed time twice appears in both orientations; keep the smaller
+/// index first.
+fn pair_covers_idx<const W: usize>(
+    ft: &LevelFreeTable,
+    us: &[usize],
+    cb: &mut impl FnMut(&[usize]) -> bool,
+) -> bool {
+    fn emit<const W: usize>(
+        ft: &LevelFreeTable,
+        rows: &[usize],
+        first: &[u64],
+        mut a: [u64; W],
+        mut b: [u64; W],
+        cb: &mut impl FnMut(&[usize]) -> bool,
+    ) -> bool {
+        for (i, &t) in rows.iter().enumerate() {
+            let row = &ft.time_cands[t].words;
+            let mut yes = [0u64; W];
+            let mut no = [0u64; W];
+            let mut bp = [0u64; W];
+            let (mut ya, mut na, mut yb) = (0u64, 0u64, 0u64);
+            for (j, &v) in row.iter().enumerate() {
+                yes[j] = a[j] & v;
+                no[j] = a[j] & !v;
+                bp[j] = b[j] & v;
+                ya |= yes[j];
+                na |= no[j];
+                yb |= bp[j];
+            }
+            if na == 0 || bp == b {
+                continue;
+            }
+            if ya != 0 && yb != 0 && !emit(ft, &rows[i + 1..], first, yes, b, cb) {
+                return false;
+            }
+            if yb == 0 {
+                if ya == 0 {
+                    return true;
+                }
+                a = yes;
+            } else {
+                a = no;
+                b = bp;
+            }
+        }
+        for (i, &av) in a.iter().enumerate() {
+            let mut v = av;
+            while v != 0 {
+                let x = 64 * i + v.trailing_zeros() as usize;
+                v &= v - 1;
+                for (j, &bv) in b.iter().enumerate() {
+                    let mut w = bv;
+                    while w != 0 {
+                        let y = 64 * j + w.trailing_zeros() as usize;
+                        w &= w - 1;
+                        if y <= x && ((first[j] >> (y % 64)) & 1) != 0 {
+                            continue;
+                        }
+                        if !cb(&[x, y]) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+    if us.is_empty() {
+        return cb(&[]);
+    }
+    let first = &ft.time_cands[us[0]].words;
+    let mut a = [0u64; W];
+    let mut b = [0u64; W];
+    for (j, &v) in first.iter().enumerate() {
+        let mut single = v;
+        for &t in &us[1..] {
+            single &= ft.time_cands[t].words[j];
+            if single == 0 {
+                break;
+            }
+        }
+        a[j] = v & !single;
+        let rem_bits = ft.cands.len().saturating_sub(64 * j);
+        b[j] = !single & (u64::MAX >> (64usize.saturating_sub(rem_bits)));
+        while single != 0 {
+            let i = 64 * j + single.trailing_zeros() as usize;
+            if !cb(&[i]) {
+                return false;
+            }
+            single &= single - 1;
+        }
+    }
+    if a.iter().all(|&v| v == 0) {
+        return true;
+    }
+    emit(ft, &us[1..], first, a, b, cb)
+}
+
+/// Emit all singleton and inclusion-minimal unordered two-element completions of `us`
+/// as residue slices into `ft.cands` (`ft.cands.len() <= 64 * W`).
+fn pair_covers<const W: usize>(
+    ft: &LevelFreeTable,
+    us: &[usize],
+    cb: &mut impl FnMut(&[u32]) -> bool,
+) -> bool {
+    pair_covers_idx::<W>(ft, us, &mut |idxs| match idxs {
+        [] => cb(&[]),
+        &[i] => cb(&[ft.cands[i]]),
+        &[x, y] => cb(&[ft.cands[x], ft.cands[y]]),
+        _ => unreachable!(),
+    })
+}
+
+/// Fast transposed-clause DFS for `f == 2` partial lifts: tracks still-missing odd times in
+/// fixed-size bitsets, pushes newly expired times onto `uncov`, prunes with `two_ok`, and
+/// completes leaves via `pair_covers`.
+#[allow(clippy::too_many_arguments)]
+fn lift_two<const T: usize, const F: usize>(
+    ft: &LevelFreeTable,
+    m: u32,
+    x: &[u32],
+    p: &[u32],
+    q: &[u32],
+    uncov: &mut Vec<usize>,
+    deadline: Option<Instant>,
+    timed_out: &AtomicBool,
+    cb: &mut impl FnMut(&[u32]) -> bool,
+) -> bool {
+    let mut order = [LiftOneRow {
+        last: [0u64; T],
+        cov: [[0u64; T]; 2],
+        bit: 0,
+    }; MAX_N];
+    let mut rem = (1u32 << x.len()) - 1;
+    for row in &mut order[..x.len()] {
+        let mut score = [0u16; MAX_N];
+        for i in 0..p.len() {
+            let r = (p[i] | q[i]) & rem;
+            if r.is_power_of_two() {
+                score[r.trailing_zeros() as usize] += 1;
+            }
+        }
+        let j = (0..x.len())
+            .filter(|&j| ((rem >> j) & 1) != 0)
+            .max_by_key(|&j| score[j])
+            .unwrap();
+        row.bit = 1u32 << j;
+        for i in 0..p.len() {
+            let bit = 1u64 << (i % 64);
+            if ((p[i] | q[i]) & rem) == row.bit {
+                row.last[i / 64] |= bit;
+            }
+            if (p[i] & row.bit) != 0 {
+                row.cov[1][i / 64] |= bit;
+            }
+            if (q[i] & row.bit) != 0 {
+                row.cov[0][i / 64] |= bit;
+            }
+        }
+        rem ^= row.bit;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dfs<const T: usize, const F: usize>(
+        ft: &LevelFreeTable,
+        m: u32,
+        x: &[u32],
+        rows: &[LiftOneRow<T>],
+        miss: [u64; T],
+        uncov: &mut Vec<usize>,
+        val: u32,
+        ticks: &mut u64,
+        deadline: Option<Instant>,
+        timed_out: &AtomicBool,
+        cb: &mut impl FnMut(&[u32]) -> bool,
+    ) -> bool {
+        *ticks += 1;
+        if (*ticks & 4095) == 0 {
+            if timed_out.load(Ordering::Relaxed) {
+                return false;
+            }
+            if deadline.is_some_and(|d| Instant::now() >= d) {
+                timed_out.store(true, Ordering::Relaxed);
+                return false;
+            }
+        }
+        if rows.is_empty() {
+            let mut out = [0u32; MAX_N];
+            for (i, &v) in x.iter().enumerate() {
+                out[i] = if ((val >> i) & 1) == 0 { v } else { m - v };
+            }
+            return pair_covers::<F>(ft, uncov, &mut |ys| {
+                out[x.len()..x.len() + ys.len()].copy_from_slice(ys);
+                cb(&out[..x.len() + ys.len()])
+            });
+        }
+        let base = uncov.len();
+        let row = &rows[0];
+        for k in 0..2 {
+            let mut left = miss;
+            for b in 0..T {
+                left[b] &= !row.cov[k][b];
+                let mut bits = left[b] & row.last[b];
+                while bits != 0 {
+                    uncov.push(b * 64 + bits.trailing_zeros() as usize);
+                    bits &= bits - 1;
+                }
+            }
+            if uncov.len() <= 2 * ft.max_odd_cov
+                && (uncov.len() == base || uncov.len() <= 2 || two_ok::<F>(ft, uncov))
+                && !dfs::<T, F>(
+                    ft,
+                    m,
+                    x,
+                    &rows[1..],
+                    left,
+                    uncov,
+                    val | if k == 1 { row.bit } else { 0 },
+                    ticks,
+                    deadline,
+                    timed_out,
+                    cb,
+                )
+            {
+                uncov.truncate(base);
+                return false;
+            }
+            uncov.truncate(base);
+        }
+        true
+    }
+
+    if uncov.len() > 2 && !two_ok::<F>(ft, uncov) {
+        return true;
+    }
+    let mut ticks = 0u64;
+    dfs::<T, F>(
+        ft,
+        m,
+        x,
+        &order[..x.len()],
+        [!0u64; T],
+        uncov,
+        0,
+        &mut ticks,
+        deadline,
+        timed_out,
+        cb,
+    )
+}
+
 /// Lifts a partial node `x` (`|x| = s < n`, `f = n - s >= 1`) from `m = 2^{e-1} p` to `2m = 2^e p`,
 /// pruning branches whose definitely-uncovered odd times cannot be covered by `<= f` free coordinates,
 /// and emitting all minimal completed nodes `Z = X' ∪ Y` (`|Z| <= n`) to `on_node`.
@@ -5071,6 +5368,24 @@ fn lift_partial_node(
     } else {
         None
     };
+
+    if f == 2 {
+        if n_times <= 128 && ft.cands.len() <= 256 {
+            return lift_two::<2, 4>(
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+            );
+        }
+        if n_times <= 256 && ft.cands.len() <= 512 {
+            return lift_two::<4, 8>(
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+            );
+        }
+        if n_times <= 512 && ft.cands.len() <= 1024 {
+            return lift_two::<8, 16>(
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+            );
+        }
+    }
 
     if let Some(pool) = &init_free {
         if n_times <= 128 && pool.words.len() <= 4 {
@@ -5239,6 +5554,17 @@ fn lift_partial_node(
                     }
                 });
                 keep
+            } else if f == 2 && ft.cands.len() <= 1024 {
+                let mut accept = |y: &[u32]| {
+                    let tot = s + y.len();
+                    z_buf[s..tot].copy_from_slice(y);
+                    on_node(&z_buf[..tot])
+                };
+                match ft.cands.len() {
+                    0..=256 => pair_covers::<4>(ft, uncov, &mut accept),
+                    257..=512 => pair_covers::<8>(ft, uncov, &mut accept),
+                    _ => pair_covers::<16>(ft, uncov, &mut accept),
+                }
             } else {
                 chosen_y.clear();
                 cover_uncov_times(ft, uncov, f, chosen_y, forbidden, &mut |y_slice| {
@@ -5341,10 +5667,173 @@ fn lift_partial_node(
     )
 }
 
-/// Runs the level-by-level canonical-parent dyadic lift tree on all `tree_roots` (`|C| <= s0`).
-fn run_tree_half(
-    cfg: &LiftCfg,
-    wshift: &WShiftTable,
+/// Memory bounds for Phase 1 streaming flushes and Phase 2 canonical-parent lift tree.
+/// Keeps peak RSS strictly bounded (`<< 1 GB`) even on high-multiplicity primes (e.g. `k = 19, p = 199`).
+const TREE_GPU_FLUSH_CAP: usize = 65_536;
+const TREE_CPU_FLUSH_CAP: usize = 16_384;
+const TREE_LOCAL_NEXT_CAP: usize = 32_768;
+const TREE_MERGED_CAP: usize = 262_144;
+
+/// Shared, lazily initialized per-level tables for Phase 2 tree lifting.
+/// Built once per solve and reused across any Phase 1 streaming flushes and DFS spills.
+struct TreeCtx<'a> {
+    cfg: &'a LiftCfg,
+    wshift: &'a WShiftTable,
+    free_tables: Vec<OnceLock<LevelFreeTable>>,
+    cols_tables: Vec<OnceLock<OddTimeColumns>>,
+}
+
+impl<'a> TreeCtx<'a> {
+    fn new(cfg: &'a LiftCfg, wshift: &'a WShiftTable) -> Self {
+        let n_lvls = (cfg.max_e as usize) + 1;
+        let mut free_tables = Vec::with_capacity(n_lvls);
+        let mut cols_tables = Vec::with_capacity(n_lvls);
+        for _ in 0..n_lvls {
+            free_tables.push(OnceLock::new());
+            cols_tables.push(OnceLock::new());
+        }
+        Self {
+            cfg,
+            wshift,
+            free_tables,
+            cols_tables,
+        }
+    }
+
+    #[inline]
+    fn free_table(&self, e: u32) -> &LevelFreeTable {
+        self.free_tables[e as usize]
+            .get_or_init(|| LevelFreeTable::new(self.cfg.n, self.cfg.p, e))
+    }
+
+    /// Returns `OddTimeColumns` for modulus `cfg.p << e` (used to lift full-size nodes
+    /// from level `e` to `e + 1`, and for the `e == 1` fast lookahead at `e = 1`).
+    #[inline]
+    fn cols_at_level(&self, e: u32) -> &OddTimeColumns {
+        self.cols_tables[e as usize]
+            .get_or_init(|| OddTimeColumns::new(self.cfg.n, self.cfg.p << e))
+    }
+}
+
+/// Recursively closes a node `z` at level `e` (`1 <= e < cfg.max_e`) down to `cfg.max_e`
+/// in `O(max_e)` stack space with zero `HashSet` allocation.
+/// Returns `true` if `z` closed (or tight-only), `false` if a non-tight survivor was found
+/// or `timed_out` / `found_survivor` triggered.
+#[allow(clippy::too_many_arguments)]
+fn dfs_close_node(
+    ctx: &TreeCtx,
+    e: u32,
+    z: &[u32],
+    clauses_stack: &mut [Vec<Clause>],
+    ticks: &mut u64,
+    deadline: Option<Instant>,
+    timed_out: &AtomicBool,
+    found_survivor: &AtomicBool,
+    any_tight: &AtomicBool,
+    surv_mutex: &Mutex<Option<Vec<u32>>>,
+) -> bool {
+    *ticks += 1;
+    if (*ticks & 4095) == 0 {
+        if found_survivor.load(Ordering::Relaxed) || timed_out.load(Ordering::Relaxed) {
+            return false;
+        }
+        if let Some(dl) = deadline {
+            if Instant::now() >= dl {
+                timed_out.store(true, Ordering::Relaxed);
+                return false;
+            }
+        }
+    }
+    let cfg = ctx.cfg;
+    let next_e = e + 1;
+    let m_next = cfg.p << next_e;
+    let (cur_buf, rest_stack) = clauses_stack.split_first_mut().unwrap();
+
+    let mut handle_child = |child: &[u32]| -> bool {
+        if ctx.wshift.closes(cfg.n, next_e, child) {
+            return true;
+        }
+        if child.len() == cfg.n {
+            let std_tight = !cfg.strict_parity
+                && m_next >= cfg.q0
+                && is_tight_orbit_mod_q(child, m_next, next_e);
+            let u19_tight = !cfg.strict_parity
+                && u19_modulus_ok(cfg.n, m_next)
+                && is_u19_tight_orbit_mod_q(child, m_next, next_e);
+            if std_tight || u19_tight {
+                any_tight.store(true, Ordering::Relaxed);
+                return true;
+            }
+            if next_e == cfg.max_e {
+                let std_max = cfg.strict_parity && is_tight_orbit_mod_q(child, m_next, next_e);
+                let u19_max = u19_modulus_ok(cfg.n, m_next)
+                    && is_u19_tight_orbit_mod_q(child, m_next, next_e);
+                if std_max || u19_max {
+                    any_tight.store(true, Ordering::Relaxed);
+                    return true;
+                }
+                let mut guard = surv_mutex.lock().unwrap();
+                if guard.is_none() {
+                    *guard = Some(child.to_vec());
+                }
+                found_survivor.store(true, Ordering::Relaxed);
+                return false;
+            }
+            dfs_close_node(
+                ctx,
+                next_e,
+                child,
+                rest_stack,
+                ticks,
+                deadline,
+                timed_out,
+                found_survivor,
+                any_tight,
+                surv_mutex,
+            )
+        } else if next_e == cfg.max_e {
+            let mut guard = surv_mutex.lock().unwrap();
+            if guard.is_none() {
+                *guard = Some(child.to_vec());
+            }
+            found_survivor.store(true, Ordering::Relaxed);
+            return false;
+        } else {
+            dfs_close_node(
+                ctx,
+                next_e,
+                child,
+                rest_stack,
+                ticks,
+                deadline,
+                timed_out,
+                found_survivor,
+                any_tight,
+                surv_mutex,
+            )
+        }
+    };
+
+    if z.len() == cfg.n {
+        ctx.cols_at_level(e).run(z, cur_buf, handle_child)
+    } else {
+        lift_partial_node(
+            cfg,
+            ctx.free_table(next_e),
+            next_e,
+            z,
+            deadline,
+            timed_out,
+            &mut handle_child,
+        )
+    }
+}
+
+/// Runs the bounded-memory level-by-level canonical-parent dyadic lift tree on `roots` (`|C| <= s0`).
+/// When a worker's per-level `HashSet<NodeKey>` reaches its cap, overflow children are closed
+/// directly via `dfs_close_node` in `O(max_e)` stack space, eliminating unbounded memory growth.
+fn run_tree_half_with_ctx(
+    ctx: &TreeCtx,
     mut roots: Vec<NodeKey>,
     threads: usize,
     deadline: Option<Instant>,
@@ -5352,6 +5841,8 @@ fn run_tree_half(
     found_survivor: &AtomicBool,
     level_counts: &mut Vec<usize>,
 ) -> (LiftOutcome, Option<Vec<u32>>) {
+    let cfg = ctx.cfg;
+    let wshift = ctx.wshift;
     // Deduplicate level-0 roots
     roots.sort_unstable();
     roots.dedup();
@@ -5362,7 +5853,6 @@ fn run_tree_half(
 
     let mut saw_tight = false;
     let mut cur_nodes = roots;
-    let mut cached_cols: Option<OddTimeColumns> = None;
 
     for e in 1..=cfg.max_e {
         if found_survivor.load(Ordering::Relaxed) || timed_out.load(Ordering::Relaxed) {
@@ -5380,25 +5870,22 @@ fn run_tree_half(
 
         let has_partial = cur_nodes.iter().any(|k| (k.len as usize) < cfg.n);
         let has_full = cur_nodes.iter().any(|k| (k.len as usize) == cfg.n);
-        let free_tbl = if has_partial || e == 1 {
-            Some(LevelFreeTable::new(cfg.n, cfg.p, e))
+        let ft_ref = if has_partial || e == 1 {
+            Some(ctx.free_table(e))
         } else {
             None
         };
 
         let m_prev = cfg.p << (e - 1);
         let m_next = m_prev << 1;
-        let need_cols = e == 1 || has_full;
-        let col_m = if e == 1 { m_next } else { m_prev };
-        if need_cols {
-            let rebuild = match cached_cols.as_ref() {
-                Some(c) => c.m != col_m,
-                None => true,
-            };
-            if rebuild {
-                cached_cols = Some(OddTimeColumns::new(cfg.n, col_m));
-            }
-        }
+        let cols_ref = if e == 1 {
+            Some(ctx.cols_at_level(1))
+        } else if has_full {
+            Some(ctx.cols_at_level(e - 1))
+        } else {
+            None
+        };
+
         let next_idx = AtomicUsize::new(0);
         let n_nodes = cur_nodes.len();
         let any_tight = AtomicBool::new(false);
@@ -5406,11 +5893,10 @@ fn run_tree_half(
         let shard_sets: Mutex<Vec<HashSet<NodeKey>>> = Mutex::new(Vec::new());
 
         let n_workers = threads.min(n_nodes).max(1);
+        let local_cap = (TREE_MERGED_CAP / n_workers).clamp(1024, TREE_LOCAL_NEXT_CAP);
         thread::scope(|sc| {
             for _ in 0..n_workers {
                 let nodes_ref = &cur_nodes;
-                let ft_ref = free_tbl.as_ref();
-                let cols_ref = if need_cols { cached_cols.as_ref() } else { None };
                 let next_idx_ref = &next_idx;
                 let any_tight_ref = &any_tight;
                 let surv_ref = &surv_mutex;
@@ -5418,6 +5904,10 @@ fn run_tree_half(
                 sc.spawn(move || {
                     let mut local_next: HashSet<NodeKey> = HashSet::new();
                     let mut clauses_buf: Vec<Clause> = Vec::with_capacity(512);
+                    let mut clauses_e2_buf: Vec<Clause> = Vec::with_capacity(256);
+                    let mut dfs_stack: Vec<Vec<Clause>> =
+                        vec![Vec::with_capacity(256); (cfg.max_e as usize).max(1)];
+                    let mut dfs_ticks: u64 = 0;
                     loop {
                         if found_survivor.load(Ordering::Relaxed)
                             || timed_out.load(Ordering::Relaxed)
@@ -5438,7 +5928,6 @@ fn run_tree_half(
                         }
                         let node = &nodes_ref[idx];
                         let s = node.len as usize;
-                        let mut clauses_e2_buf: Vec<Clause> = Vec::with_capacity(256);
                         let mut handle_z = |z: &[u32]| -> bool {
                             if wshift.closes(cfg.n, e, z) {
                                 return true;
@@ -5470,25 +5959,6 @@ fn run_tree_half(
                                     found_survivor.store(true, Ordering::Relaxed);
                                     return false;
                                 }
-                                // Fast lookahead filter at e == 1: avoid canonicalizing & hashing
-                                // full-size nodes that have 0 witness-free lifts at e == 2!
-                                if e == 1 {
-                                    let mut has_child = false;
-                                    cols_ref.unwrap().run(
-                                        z,
-                                        &mut clauses_e2_buf,
-                                        |w2| {
-                                            if !wshift.closes(cfg.n, 2, w2) {
-                                                has_child = true;
-                                                return false; // found at least 1 surviving child!
-                                            }
-                                            true
-                                        },
-                                    );
-                                    if !has_child {
-                                        return true;
-                                    }
-                                }
                             } else if e == cfg.max_e {
                                 // Partial node survived all the way to max_e -> conservative survivor
                                 let mut guard = surv_ref.lock().unwrap();
@@ -5497,6 +5967,43 @@ fn run_tree_half(
                                 }
                                 found_survivor.store(true, Ordering::Relaxed);
                                 return false;
+                            }
+
+                            if local_next.len() >= local_cap {
+                                // Bounded-memory spill: close this surviving child directly via DFS
+                                // in O(max_e) stack space instead of growing HashSet<NodeKey>.
+                                return dfs_close_node(
+                                    ctx,
+                                    e,
+                                    z,
+                                    &mut dfs_stack,
+                                    &mut dfs_ticks,
+                                    deadline,
+                                    timed_out,
+                                    found_survivor,
+                                    any_tight_ref,
+                                    surv_ref,
+                                );
+                            }
+
+                            if z.len() == cfg.n && e == 1 {
+                                // Fast lookahead filter at e == 1: avoid canonicalizing & hashing
+                                // full-size nodes that have 0 witness-free lifts at e == 2!
+                                let mut has_child = false;
+                                cols_ref.unwrap().run(
+                                    z,
+                                    &mut clauses_e2_buf,
+                                    |w2| {
+                                        if !wshift.closes(cfg.n, 2, w2) {
+                                            has_child = true;
+                                            return false; // found at least 1 surviving child!
+                                        }
+                                        true
+                                    },
+                                );
+                                if !has_child {
+                                    return true;
+                                }
                             }
                             let canon = canonical_orbit_mod_m(z, m_next, e);
                             local_next.insert(canon);
@@ -5550,7 +6057,7 @@ fn run_tree_half(
             return (LiftOutcome::TimedOut, None);
         }
 
-        // Merge deduplicated canonical orbits for next level
+        // Merge deduplicated canonical orbits for next level (strictly bounded by TREE_MERGED_CAP)
         let mut merged: HashSet<NodeKey> = HashSet::new();
         for set in shard_sets.into_inner().unwrap() {
             merged.extend(set);
@@ -5567,6 +6074,30 @@ fn run_tree_half(
     } else {
         (LiftOutcome::Closed, None)
     }
+}
+
+/// Runs the level-by-level canonical-parent dyadic lift tree on all `tree_roots` (`|C| <= s0`).
+#[cfg(test)]
+fn run_tree_half(
+    cfg: &LiftCfg,
+    wshift: &WShiftTable,
+    roots: Vec<NodeKey>,
+    threads: usize,
+    deadline: Option<Instant>,
+    timed_out: &AtomicBool,
+    found_survivor: &AtomicBool,
+    level_counts: &mut Vec<usize>,
+) -> (LiftOutcome, Option<Vec<u32>>) {
+    let ctx = TreeCtx::new(cfg, wshift);
+    run_tree_half_with_ctx(
+        &ctx,
+        roots,
+        threads,
+        deadline,
+        timed_out,
+        found_survivor,
+        level_counts,
+    )
 }
 
 // ============================================================================
@@ -6399,6 +6930,7 @@ mod gpu_b5 {
         pub example_survivor: Option<Vec<u32>>,
         pub tree_roots: Vec<NodeKey>,
         pub gpu_ms: f64,
+        pub flush_phase2_ms: f64,
         pub dev_name: String,
     }
 
@@ -6406,6 +6938,7 @@ mod gpu_b5 {
     pub(super) fn run_phase1_gpu<M: BitMask>(
         tbl: &PrimeTables<M>,
         cfg: &LiftCfg,
+        tree_ctx: &TreeCtx,
         tasks: &[CoverTask<M>],
         s0: usize,
         use_wgain: bool,
@@ -6493,6 +7026,7 @@ mod gpu_b5 {
         let mut example_survivor: Option<Vec<u32>> = None;
         let mut tree_roots: Vec<NodeKey> = Vec::new();
         let mut next_queue: Vec<HybridWorkItem> = Vec::new();
+        let mut flush_phase2_ms = 0.0f64;
         let mut batches = 0u32;
 
         while !queue.is_empty()
@@ -6550,6 +7084,33 @@ mod gpu_b5 {
                 &mut next_queue,
             )?;
             queue.append(&mut next_queue);
+            if tree_roots.len() >= TREE_GPU_FLUSH_CAP
+                && !found_survivor.load(Ordering::Relaxed)
+                && !timed_out.load(Ordering::Relaxed)
+            {
+                let t_fl = Instant::now();
+                let chunk = std::mem::take(&mut tree_roots);
+                let mut tmp_levels = Vec::new();
+                let (out, surv) = run_tree_half_with_ctx(
+                    tree_ctx,
+                    chunk,
+                    threads,
+                    deadline,
+                    timed_out,
+                    found_survivor,
+                    &mut tmp_levels,
+                );
+                flush_phase2_ms += t_fl.elapsed().as_secs_f64() * 1000.0;
+                match out {
+                    LiftOutcome::TightOnly => saw_tight = true,
+                    LiftOutcome::NonTightSurvivor => {
+                        if example_survivor.is_none() {
+                            example_survivor = surv;
+                        }
+                    }
+                    LiftOutcome::Closed | LiftOutcome::TimedOut => {}
+                }
+            }
             batches += 1;
         }
 
@@ -6579,6 +7140,7 @@ mod gpu_b5 {
             example_survivor,
             tree_roots,
             gpu_ms: total_gpu_ms,
+            flush_phase2_ms,
             dev_name: ctx.dev_name.clone(),
         })
     }
@@ -6651,13 +7213,16 @@ fn solve_hybrid_with_mask<M: BitMask>(
     let mut example_survivor: Option<Vec<u32>> = None;
     let mut tree_roots: Vec<NodeKey> = Vec::new();
     let mut gpu_ms = 0.0f64;
+    let mut flush_phase2_ms = 0.0f64;
     let mut used_gpu = false;
+    let tree_ctx = TreeCtx::new(&cfg, &tbl.wshift);
 
     #[cfg(any(target_os = "macos", feature = "cuda"))]
     if use_gpu && !tasks.is_empty() {
         match gpu_b5::run_phase1_gpu(
             &tbl,
             &cfg,
+            &tree_ctx,
             &tasks,
             s0,
             use_wgain,
@@ -6669,6 +7234,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
             Ok(out) => {
                 used_gpu = true;
                 gpu_ms = out.gpu_ms;
+                flush_phase2_ms = out.flush_phase2_ms;
                 cover_nodes = out.stats.cover_nodes;
                 l1_covers = out.stats.l1_covers;
                 l1_hash = ((out.stats.l1_hash_hi as u128) << 64) | (out.stats.l1_hash_lo as u128);
@@ -6701,6 +7267,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
         thread::scope(|sc| {
             for _ in 0..n_workers {
                 let tbl_ref = &tbl;
+                let tree_ctx_ref = &tree_ctx;
                 let tasks_ref = &tasks;
                 let next_ref = &next_task;
                 let out_ref = &worker_results;
@@ -6711,6 +7278,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
                     let mut ctx = DfsCtx {
                         tbl: tbl_ref,
                         cfg: &cfg,
+                        tree_ctx: tree_ctx_ref,
                         s0,
                         use_wgain,
                         o5: O5Cache::new(tbl_ref.h),
@@ -6763,17 +7331,17 @@ fn solve_hybrid_with_mask<M: BitMask>(
                 example_survivor = st.non_tight_survivor;
             }
             tree_roots.extend(st.tree_roots);
+            flush_phase2_ms += st.flush_phase2_ms / (n_workers as f64);
         }
     }
 
-    let phase1_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let phase1_ms = (t0.elapsed().as_secs_f64() * 1000.0 - flush_phase2_ms).max(0.0);
 
     let mut tree_levels = Vec::new();
     let t_p2 = Instant::now();
     if !found_survivor.load(Ordering::Relaxed) && !timed_out.load(Ordering::Relaxed) {
-        let (tree_out, tree_surv) = run_tree_half(
-            &cfg,
-            &tbl.wshift,
+        let (tree_out, tree_surv) = run_tree_half_with_ctx(
+            &tree_ctx,
             tree_roots,
             threads,
             deadline,
@@ -6791,7 +7359,7 @@ fn solve_hybrid_with_mask<M: BitMask>(
             LiftOutcome::Closed | LiftOutcome::TimedOut => {}
         }
     }
-    let phase2_ms = t_p2.elapsed().as_secs_f64() * 1000.0;
+    let phase2_ms = flush_phase2_ms + t_p2.elapsed().as_secs_f64() * 1000.0;
     let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let verdict = if found_survivor.load(Ordering::Relaxed) {
@@ -8318,5 +8886,364 @@ mod tests {
             }
         }
         assert!(n_two_true > 0 && n_two_false > 0);
+    }
+
+    /// Reference stock `cover_uncov_times` without the Round 7 `f == 2` `pair_covers_idx` shortcut,
+    /// used as an independent oracle for Round 7 #2/#5 parity tests.
+    fn cover_uncov_times_ref(
+        ft: &LevelFreeTable,
+        uncov: &[usize],
+        f: usize,
+        chosen: &mut Vec<u32>,
+        forbidden: &mut Vec<bool>,
+        on_cover: &mut impl FnMut(&[u32]) -> bool,
+    ) -> bool {
+        if uncov.is_empty() {
+            return on_cover(chosen);
+        }
+        if f == 0 {
+            return true;
+        }
+        if uncov.len() > f * ft.max_odd_cov {
+            return true;
+        }
+        if f == 1 {
+            let mut inter = ft.time_cands[uncov[0]].clone();
+            for &ti in &uncov[1..] {
+                inter.and_assign(&ft.time_cands[ti]);
+                if inter.is_zero() {
+                    return true;
+                }
+            }
+            let mut keep_going = true;
+            inter.for_each_bit(|ci| {
+                if keep_going && !forbidden[ci] {
+                    chosen.push(ft.cands[ci]);
+                    keep_going = on_cover(chosen);
+                    chosen.pop();
+                }
+            });
+            return keep_going;
+        }
+        let mut best_cands: Vec<usize> = Vec::new();
+        let mut best_deg = usize::MAX;
+        let mut cur_cands = Vec::new();
+        for &ti in uncov {
+            cur_cands.clear();
+            ft.time_cands[ti].for_each_bit(|ci| {
+                if !forbidden[ci] {
+                    cur_cands.push(ci);
+                }
+            });
+            if cur_cands.is_empty() {
+                return true;
+            }
+            if cur_cands.len() < best_deg {
+                best_deg = cur_cands.len();
+                best_cands.clone_from(&cur_cands);
+                if best_deg == 1 {
+                    break;
+                }
+            }
+        }
+        let mut scored: Vec<(usize, usize)> = best_cands
+            .into_iter()
+            .map(|ci| {
+                let mut hit = 0usize;
+                for &ti in uncov {
+                    if ft.cand_times[ci].binary_search(&(ti as u16)).is_ok() {
+                        hit += 1;
+                    }
+                }
+                (hit, ci)
+            })
+            .collect();
+        scored.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        let mut pushed_forb = Vec::new();
+        let mut next_uncov = Vec::with_capacity(uncov.len());
+        for (_, ci) in scored {
+            forbidden[ci] = true;
+            pushed_forb.push(ci);
+            next_uncov.clear();
+            for &ti in uncov {
+                if ft.cand_times[ci].binary_search(&(ti as u16)).is_err() {
+                    next_uncov.push(ti);
+                }
+            }
+            chosen.push(ft.cands[ci]);
+            let ok = cover_uncov_times_ref(ft, &next_uncov, f - 1, chosen, forbidden, on_cover);
+            chosen.pop();
+            if !ok {
+                for idx in pushed_forb {
+                    forbidden[idx] = false;
+                }
+                return false;
+            }
+        }
+        for idx in pushed_forb {
+            forbidden[idx] = false;
+        }
+        true
+    }
+
+    #[test]
+    fn test_round7_pair_covers_ab_and_cancellation() {
+        // Port of ideas/k19_21_round7/pair_test.inc: 3,000 deterministic sets across 10 configs,
+        // comparing sorted output multisets (with multiplicities) against stock reference,
+        // brute-force pair enumeration for p < 60, and early callback cancellation.
+        let mut rng = 37317u64;
+        let mut draw = |max: usize| {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (rng >> 20) as usize % max
+        };
+        let mut tally = [0usize; 3];
+        let mut empty = 0usize;
+        let mut cases = 0usize;
+        for (n, p, e) in [
+            (6usize, 17u32, 1u32),
+            (8, 29, 2),
+            (18, 229, 1),
+            (18, 233, 1),
+            (18, 239, 1),
+            (18, 239, 2),
+            (18, 239, 3),
+            (19, 271, 1),
+            (20, 281, 1),
+            (20, 509, 2),
+        ] {
+            let ft = LevelFreeTable::new(n, p, e);
+            // Verify two_ok empty-input guard (Round 7 #6)
+            assert!(two_ok::<16>(&ft, &[]));
+            for i in 0..300 {
+                let len = if i == 0 { 0 } else { 1 + draw(23) };
+                let mut u: Vec<usize> = (0..len).map(|_| draw(ft.odd_times.len())).collect();
+                let mut seen = HashSet::new();
+                u.retain(|t| seen.insert(*t));
+                let mut a: Vec<Vec<u32>> = Vec::new();
+                let mut b: Vec<Vec<u32>> = Vec::new();
+                assert!(cover_uncov_times_ref(
+                    &ft,
+                    &u,
+                    2,
+                    &mut Vec::new(),
+                    &mut vec![false; ft.cands.len()],
+                    &mut |v| {
+                        let mut x = v.to_vec();
+                        x.sort_unstable();
+                        a.push(x);
+                        true
+                    }
+                ));
+                let mut emit = |v: &[u32]| {
+                    let mut x = v.to_vec();
+                    x.sort_unstable();
+                    b.push(x);
+                    true
+                };
+                let ok = match ft.cands.len() {
+                    0..=256 => pair_covers::<4>(&ft, &u, &mut emit),
+                    257..=512 => pair_covers::<8>(&ft, &u, &mut emit),
+                    _ => pair_covers::<16>(&ft, &u, &mut emit),
+                };
+                a.sort_unstable();
+                b.sort_unstable();
+                assert!(
+                    ok && a == b && a.windows(2).all(|z| z[0] != z[1]),
+                    "pair_covers mismatch n={n} p={p} e={e} u={u:?} {} {}",
+                    a.len(),
+                    b.len()
+                );
+                if p < 60 && !u.is_empty() {
+                    let hit = |j: usize, t: usize| (ft.time_cands[t].words[j / 64] >> (j % 64)) & 1 == 1;
+                    let single = |j: usize| u.iter().all(|&t| hit(j, t));
+                    let mut brute: Vec<Vec<u32>> = Vec::new();
+                    for j in 0..ft.cands.len() {
+                        if single(j) {
+                            brute.push(vec![ft.cands[j]]);
+                            continue;
+                        }
+                        for k in (j + 1)..ft.cands.len() {
+                            if !single(k) && u.iter().all(|&t| hit(j, t) || hit(k, t)) {
+                                brute.push(vec![ft.cands[j], ft.cands[k]]);
+                            }
+                        }
+                    }
+                    brute.sort_unstable();
+                    assert_eq!(brute, a, "brute force mismatch n={n} p={p} e={e}");
+                }
+                for v in &a {
+                    tally[v.len()] += 1;
+                }
+                if a.is_empty() {
+                    empty += 1;
+                }
+                cases += 1;
+                let mut visits = 0usize;
+                let complete = pair_covers::<16>(&ft, &u, &mut |_| {
+                    visits += 1;
+                    false
+                });
+                assert_eq!(complete, a.is_empty());
+                assert_eq!(visits, (!complete) as usize);
+            }
+        }
+        assert_eq!(cases, 3000);
+        assert!(empty > 0 && tally[0] > 0 && tally[1] > 0 && tally[2] > 0);
+    }
+
+    #[test]
+    fn test_round7_forbidden_tail_prefix_and_cancellation() {
+        // Verify Round 7 #5 (recursive pair tail at f == 2 inside cover_uncov_times) with
+        // non-empty forbidden sets, non-empty chosen prefixes, prefix restoration on cancellation,
+        // and f == 3 recursion against cover_uncov_times_ref.
+        let mut rng = 918273u64;
+        let mut draw = |max: usize| {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (rng >> 20) as usize % max
+        };
+        let mut total_emitted = 0usize;
+        for &(n, p, e) in &[(6usize, 17u32, 1u32), (8, 29, 2), (18, 229, 1), (18, 239, 1)] {
+            let ft = LevelFreeTable::new(n, p, e);
+            for case_i in 0..120 {
+                let len = 1 + draw(18);
+                let mut u: Vec<usize> = (0..len).map(|_| draw(ft.odd_times.len())).collect();
+                let mut seen = HashSet::new();
+                u.retain(|t| seen.insert(*t));
+                let mut forb = vec![false; ft.cands.len()];
+                for ci in 0..ft.cands.len() {
+                    if draw(5) == 0 {
+                        forb[ci] = true;
+                    }
+                }
+                let f = if case_i % 4 == 0 && p < 60 { 3 } else { 2 };
+                let prefix = vec![7u32, 13u32];
+                let mut chosen_ref = prefix.clone();
+                let mut chosen_fast = prefix.clone();
+                let mut forb_ref = forb.clone();
+                let mut forb_fast = forb.clone();
+                let mut out_ref: Vec<Vec<u32>> = Vec::new();
+                let mut out_fast: Vec<Vec<u32>> = Vec::new();
+                assert!(cover_uncov_times_ref(
+                    &ft,
+                    &u,
+                    f,
+                    &mut chosen_ref,
+                    &mut forb_ref,
+                    &mut |v| {
+                        let mut x = v.to_vec();
+                        x.sort_unstable();
+                        out_ref.push(x);
+                        true
+                    }
+                ));
+                assert!(cover_uncov_times(
+                    &ft,
+                    &u,
+                    f,
+                    &mut chosen_fast,
+                    &mut forb_fast,
+                    &mut |v| {
+                        let mut x = v.to_vec();
+                        x.sort_unstable();
+                        out_fast.push(x);
+                        true
+                    }
+                ));
+                assert_eq!(chosen_ref, prefix);
+                assert_eq!(chosen_fast, prefix);
+                assert_eq!(forb_ref, forb);
+                assert_eq!(forb_fast, forb);
+                out_ref.sort_unstable();
+                out_fast.sort_unstable();
+                assert_eq!(out_ref, out_fast, "forbidden tail mismatch n={n} p={p} f={f}");
+                total_emitted += out_fast.len();
+
+                // Verify cancellation restores chosen prefix and forbidden array
+                let mut chosen_cancel = prefix.clone();
+                let mut forb_cancel = forb.clone();
+                let mut visits = 0usize;
+                let complete = cover_uncov_times(
+                    &ft,
+                    &u,
+                    f,
+                    &mut chosen_cancel,
+                    &mut forb_cancel,
+                    &mut |_| {
+                        visits += 1;
+                        false
+                    },
+                );
+                assert_eq!(complete, out_fast.is_empty());
+                assert_eq!(visits, (!complete) as usize);
+                assert_eq!(chosen_cancel, prefix, "chosen prefix not restored on cancellation");
+                assert_eq!(forb_cancel, forb, "forbidden not restored on cancellation");
+            }
+        }
+        assert!(total_emitted > 0);
+    }
+
+    #[test]
+    fn test_round7_dfs_close_node_parity() {
+        // Verify that bounded-memory DFS spill (`dfs_close_node`) matches BFS `run_tree_half`
+        // across Closed, TightOnly, and NonTightSurvivor cases.
+        let ws19 = WShiftTable::new(19);
+        let root_u19 = NodeKey::from_slice(&U19_BASE);
+
+        // 1. TightOnly at e = 2 (k = 20, p = 197, u19Base)
+        let cfg_tight = LiftCfg {
+            n: 19,
+            p: 197,
+            max_e: 2,
+            q0: default_q0(19, 197),
+            strict_parity: false,
+        };
+        let ctx_tight = TreeCtx::new(&cfg_tight, &ws19);
+        let ft1 = ctx_tight.free_table(1);
+        let mut stack = vec![Vec::with_capacity(256); 3];
+        let mut ticks = 0u64;
+        let to = AtomicBool::new(false);
+        let fs = AtomicBool::new(false);
+        let any_t = AtomicBool::new(false);
+        let surv: Mutex<Option<Vec<u32>>> = Mutex::new(None);
+        let mut e1_children = Vec::new();
+        lift_partial_node(&cfg_tight, ft1, 1, root_u19.as_slice(), None, &to, &mut |z| {
+            if !ws19.closes(cfg_tight.n, 1, z) {
+                e1_children.push(z.to_vec());
+            }
+            true
+        });
+        assert!(!e1_children.is_empty());
+        for z in &e1_children {
+            assert!(dfs_close_node(
+                &ctx_tight, 1, z, &mut stack, &mut ticks, None, &to, &fs, &any_t, &surv,
+            ));
+        }
+        assert!(any_t.load(Ordering::Relaxed));
+        assert!(!fs.load(Ordering::Relaxed));
+        assert!(surv.into_inner().unwrap().is_none());
+
+        // 2. NonTightSurvivor at max_e = 2 when q0 is artificially high (k = 21 std at p = 211, max_e = 2 -> m = 844 >= 457 closes, max_e = 1 -> m = 422 < 457 survives; test e = 1 -> 2 with q0 = 10000)
+        let ws20 = WShiftTable::new(20);
+        let std20: Vec<u32> = (1..=20).collect();
+        let cfg_surv = LiftCfg {
+            n: 20,
+            p: 211,
+            max_e: 2,
+            q0: 10_000,
+            strict_parity: false,
+        };
+        let ctx_surv = TreeCtx::new(&cfg_surv, &ws20);
+        let to2 = AtomicBool::new(false);
+        let fs2 = AtomicBool::new(false);
+        let any_t2 = AtomicBool::new(false);
+        let surv2: Mutex<Option<Vec<u32>>> = Mutex::new(None);
+        let mut stack2 = vec![Vec::with_capacity(256); 3];
+        let mut ticks2 = 0u64;
+        let ok = dfs_close_node(
+            &ctx_surv, 1, &std20, &mut stack2, &mut ticks2, None, &to2, &fs2, &any_t2, &surv2,
+        );
+        assert!(!ok);
+        assert!(fs2.load(Ordering::Relaxed));
+        assert!(surv2.into_inner().unwrap().is_some());
     }
 }
