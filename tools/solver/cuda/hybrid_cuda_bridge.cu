@@ -18,6 +18,7 @@ struct LrHybridCudaCtx {
     uint32_t max_lift_warps;
     cudaStream_t stream;
     cudaEvent_t ev_start;
+    cudaEvent_t ev_mid;
     cudaEvent_t ev_end;
 
     uint8_t  *d_ro_slab;
@@ -134,14 +135,51 @@ extern "C" void *lr_hybrid_gpu_init(
         return nullptr;
     }
     ctx->device_id = dev_id;
-    ctx->nw = (nw <= 4u) ? 4u : 8u;
-    ctx->dfs_warps_per_blk = (ctx->nw == 4u) ? CU_DFS_WARPS_NW4 : CU_DFS_WARPS_NW8;
-    ctx->lift_warps_per_blk = (ctx->nw == 4u) ? CU_LIFT_WARPS_NW4 : CU_LIFT_WARPS_NW8;
+    size_t m_eff = exp_tbl_len;
+    if (m_eff == 0u) m_eff = (size_t)nw * 32u;
+    if (m_eff <= 128u) {
+        ctx->nw = 4u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW4;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW4;
+    } else if (m_eff <= 160u) {
+        ctx->nw = 5u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW5;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW5;
+    } else if (m_eff <= 224u) {
+        ctx->nw = 7u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW7;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW7;
+    } else {
+        ctx->nw = 8u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW8;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW8;
+    }
 
     // Occupancy-based resident persistent grid sizing (eliminates 3x oversubscription).
     int dfs_blks_sm = 4, lift_blks_sm = 6;
-    const void *dfs_fn = (ctx->nw == 4u) ? (const void *)hybrid_cov2_dfs_nw4 : (const void *)hybrid_cov2_dfs_nw8;
-    const void *lift_fn = (ctx->nw == 4u) ? (const void *)hybrid_census_lift_nw4 : (const void *)hybrid_census_lift_nw8;
+    const void *dfs_fn = nullptr;
+    const void *lift_fn = nullptr;
+    switch (ctx->nw) {
+        case 4u:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw4;
+            lift_fn = (const void *)hybrid_census_lift_nw4;
+            break;
+        case 5u:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw5;
+            lift_fn = (const void *)hybrid_census_lift_nw5;
+            break;
+        case 7u:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw7;
+            lift_fn = (const void *)hybrid_census_lift_nw7;
+            break;
+        default:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw8;
+            lift_fn = (const void *)hybrid_census_lift_nw8;
+            break;
+    }
+    (void)cudaFuncSetAttribute(dfs_fn, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
+    (void)cudaFuncSetAttribute(lift_fn, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
+    (void)cudaGetLastError();
     if (cudaOccupancyMaxActiveBlocksPerMultiprocessor(&dfs_blks_sm, dfs_fn, (int)(ctx->dfs_warps_per_blk * 32u), 0) != cudaSuccess || dfs_blks_sm <= 0) {
         (void)cudaGetLastError();
         dfs_blks_sm = 4;
@@ -215,6 +253,7 @@ extern "C" void *lr_hybrid_gpu_init(
 
     if ((err = cudaStreamCreateWithFlags(&ctx->stream, cudaStreamNonBlocking)) != cudaSuccess
         || (err = cudaEventCreate(&ctx->ev_start)) != cudaSuccess
+        || (err = cudaEventCreate(&ctx->ev_mid)) != cudaSuccess
         || (err = cudaEventCreate(&ctx->ev_end)) != cudaSuccess
         || (err = cudaMalloc((void **)&ctx->d_ro_slab, slab_b)) != cudaSuccess
         || (err = cudaMemcpy(ctx->d_ro_slab, h_stage, slab_b, cudaMemcpyHostToDevice)) != cudaSuccess
@@ -408,7 +447,28 @@ extern "C" int lr_hybrid_gpu_run_batch(
             ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
             ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
             ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
         hybrid_census_lift_nw4<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
+            ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
+    } else if (ctx->nw == 5u) {
+        hybrid_cov2_dfs_nw5<<<dfs_blks, ctx->dfs_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_hankel_win, ctx->d_exp_tbl, ctx->d_r_less_log, ctx->d_root_rank_log,
+            ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
+            ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
+            ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
+        hybrid_census_lift_nw5<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
+            ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
+    } else if (ctx->nw == 7u) {
+        hybrid_cov2_dfs_nw7<<<dfs_blks, ctx->dfs_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_hankel_win, ctx->d_exp_tbl, ctx->d_r_less_log, ctx->d_root_rank_log,
+            ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
+            ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
+            ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
+        hybrid_census_lift_nw7<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
             *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
             ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
     } else {
@@ -417,6 +477,7 @@ extern "C" int lr_hybrid_gpu_run_batch(
             ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
             ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
             ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
         hybrid_census_lift_nw8<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
             *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
             ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
@@ -443,6 +504,13 @@ extern "C" int lr_hybrid_gpu_run_batch(
     float ms = 0.0f;
     cudaEventElapsedTime(&ms, ctx->ev_start, ctx->ev_end);
     if (gpu_ms_out) *gpu_ms_out = (ms > 0.0f) ? (double)ms : 0.0;
+    if (ctx->debug) {
+        float dfs_ms = 0.0f, lift_ms = 0.0f;
+        cudaEventElapsedTime(&dfs_ms, ctx->ev_start, ctx->ev_mid);
+        cudaEventElapsedTime(&lift_ms, ctx->ev_mid, ctx->ev_end);
+        fprintf(stderr, "HYBRID_CUDABATCH items=%u cens=%u dfs_ms=%.2f lift_ms=%.2f tot_ms=%.2f\n",
+            num_items, ctx->h_ctrl[CTRL_CENSUS_CNT], dfs_ms, lift_ms, ms);
+    }
 
     memcpy(ctrl_out, ctx->h_ctrl, 16 * sizeof(uint32_t));
     uint32_t trunc = ctrl_out[CTRL_TRUNCATED];
@@ -506,6 +574,7 @@ extern "C" void lr_hybrid_gpu_free(void *ctx_ptr) {
     if (ctx->d_sg_stats)      cudaFree(ctx->d_sg_stats);
     if (ctx->h_sg_stats)      cudaFreeHost(ctx->h_sg_stats);
     if (ctx->ev_start)        cudaEventDestroy(ctx->ev_start);
+    if (ctx->ev_mid)          cudaEventDestroy(ctx->ev_mid);
     if (ctx->ev_end)          cudaEventDestroy(ctx->ev_end);
     if (ctx->stream)          cudaStreamDestroy(ctx->stream);
     free(ctx);

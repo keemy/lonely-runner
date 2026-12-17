@@ -17,8 +17,9 @@
 #include <stdint.h>
 
 static constexpr uint32_t HYBRID_MAX_N         = 24u;
-static constexpr uint32_t HYBRID_MAX_STACK     = 19u;
+static constexpr uint32_t HYBRID_MAX_STACK     = 16u;
 static constexpr uint32_t HYBRID_MAX_CL_E2_NW4 = 256u;
+static constexpr uint32_t HYBRID_MAX_CL_E2_NW5 = 320u;
 static constexpr uint32_t HYBRID_MAX_CL_E2_NW8 = 384u;
 static constexpr uint32_t HYBRID_MAX_SAT_STK   = 26u;
 
@@ -237,16 +238,35 @@ __device__ __forceinline__ void cu_add_u128(
     acc_hi = acc_hi + add_hi + carry;
 }
 
-__device__ __forceinline__ uint32_t cu_hankel_word_smem(
+template<uint32_t NW>
+__device__ __forceinline__ uint32_t cu_hankel_word_tight(
     const uint32_t *sm_hankel,
     uint32_t idx,
     uint32_t w,
     uint32_t last_w,
     uint32_t tail_mask
 ) {
-    if (w > last_w) return 0u;
-    uint32_t v = sm_hankel[idx + (w << 5)];
-    return (w == last_w) ? (v & tail_mask) : v;
+    if constexpr (NW == 5u || NW == 8u) {
+        uint32_t v = sm_hankel[idx + (w << 5)];
+        return (w == NW - 1u) ? (v & tail_mask) : v;
+    } else {
+        if (w > last_w) return 0u;
+        uint32_t v = sm_hankel[idx + (w << 5)];
+        return (w == last_w) ? (v & tail_mask) : v;
+    }
+}
+
+template<uint32_t NW>
+__device__ __forceinline__ uint32_t cu_word_mask_tight(
+    uint32_t w,
+    uint32_t last_w,
+    uint32_t tail_mask
+) {
+    if constexpr (NW == 5u || NW == 8u) {
+        return (w == NW - 1u) ? tail_mask : 0xFFFFFFFFu;
+    } else {
+        return (w < last_w) ? 0xFFFFFFFFu : ((w == last_w) ? tail_mask : 0u);
+    }
 }
 
 // ============================================================================
@@ -300,25 +320,25 @@ __device__ inline bool cu_leaf_is_canonical_o5_log(
             uint32_t y = cu_mod_sub_m(c_log[i], s, m);
             u_log[i] = (uint8_t)y;
             uint16_t r = root_rank_log[y];
+            if (r < rho) return false;
             if (r < ru) ru = r;
         }
-        if (ru < rho) return false;
         if (ru > rho) continue;
         if ((uint32_t)rho < num_rho) {
             uint8_t su = 0xFFu;
             for (uint32_t i = 0u; i < len; i++) {
                 uint8_t r = rk1[u_log[i]];
+                if (r < st) return false;
                 if (r < su) su = r;
             }
-            if (su < st) return false;
             if (su > st) continue;
             if (st != 0xFFu && o5_id != 0xFFFFu) {
                 uint8_t tu = 0xFFu;
                 for (uint32_t i = 0u; i < len; i++) {
                     uint8_t r = rk2[u_log[i]];
+                    if (r < tt) return false;
                     if (r < tu) tu = r;
                 }
-                if (tu < tt) return false;
                 if (tu > tt) continue;
             }
         }
@@ -350,27 +370,27 @@ __device__ inline bool cu_canon_lex_min_hash_and_tight_log(
         return (len == 1u);
     }
     uint16_t min_r = 0xFFFFu;
+    uint32_t min_mask = 0u;
     for (uint32_t si = 0u; si < len; si++) {
         uint32_t sx = c_log[si];
         for (uint32_t yi = 0u; yi < len; yi++) {
             if (yi == si) continue;
             uint16_t r = sm_exp[cu_mod_sub_m(c_log[yi], sx, m)];
-            if (r < min_r) min_r = r;
+            if (r < min_r) {
+                min_r = r;
+                min_mask = (1u << si);
+            } else if (r == min_r) {
+                min_mask |= (1u << si);
+            }
         }
     }
     uint16_t best[HYBRID_MAX_N];
     uint16_t tmp[HYBRID_MAX_N];
     for (uint32_t i = 0u; i < len; i++) best[i] = 0xFFFFu;
-    for (uint32_t si = 0u; si < len; si++) {
+    while (min_mask != 0u) {
+        uint32_t si = cu_ctz(min_mask);
+        min_mask &= min_mask - 1u;
         uint32_t sx = c_log[si];
-        bool has_min = false;
-        for (uint32_t yi = 0u; yi < len; yi++) {
-            if (yi != si && sm_exp[cu_mod_sub_m(c_log[yi], sx, m)] == min_r) {
-                has_min = true;
-                break;
-            }
-        }
-        if (!has_min) continue;
         for (uint32_t yi = 0u; yi < len; yi++) {
             tmp[yi] = sm_exp[cu_mod_sub_m(c_log[yi], sx, m)];
         }
@@ -415,6 +435,29 @@ __device__ __forceinline__ void cu_apply_o3_forb_log(
 }
 
 template<uint32_t NW>
+__device__ __forceinline__ void cu_apply_o3_forb_reg(
+    uint32_t *cand,
+    uint32_t xi,
+    uint16_t rho,
+    uint32_t m,
+    const uint16_t *r_less_log
+) {
+    if (rho == 0xFFFFu || rho == 0u) return;
+    for (uint32_t k = 0u; k < (uint32_t)rho; k++) {
+        uint32_t rl = r_less_log[k];
+        uint32_t p1 = cu_mod_add_m(xi, rl, m);
+        uint32_t q1 = cu_mod_sub_m(xi, rl, m);
+        uint32_t pw = p1 >> 5, pm = ~(1u << (p1 & 31u));
+        uint32_t qw = q1 >> 5, qm = ~(1u << (q1 & 31u));
+        #pragma unroll
+        for (uint32_t w = 0u; w < NW; w++) {
+            if (w == pw) cand[w] &= pm;
+            if (w == qw) cand[w] &= qm;
+        }
+    }
+}
+
+template<uint32_t NW>
 __device__ inline bool cu_o4_o5_cut_warp(
     const uint8_t *chosen,
     uint32_t depth,
@@ -425,18 +468,20 @@ __device__ inline bool cu_o4_o5_cut_warp(
     uint32_t num_rho,
     const uint8_t *rank1_log,
     const uint8_t *rank2_log,
+    uint32_t *sg_pre,
     uint32_t lane
 ) {
     bool do_o4 = (depth >= 3u) && ((uint32_t)rho < num_rho) && (sigma != 0xFFFFu);
     bool do_o5 = (depth >= 4u) && (o5_id != 0xFFFFu);
     if (!do_o4 && !do_o5) return false;
 
-    uint32_t pre[NW];
-    for (uint32_t w = 0u; w < NW; w++) pre[w] = 0u;
-    for (uint32_t i = 0u; i < depth; i++) {
-        uint32_t v = chosen[i];
-        pre[v >> 5] |= (1u << (v & 31u));
+    if (lane < NW) sg_pre[lane] = 0u;
+    __syncwarp();
+    if (lane < depth) {
+        uint32_t v = chosen[lane];
+        atomicOr(&sg_pre[v >> 5], 1u << (v & 31u));
     }
+    __syncwarp();
 
     uint32_t lo = depth - 1u;
     uint32_t new_v = chosen[lo];
@@ -447,7 +492,7 @@ __device__ inline bool cu_o4_o5_cut_warp(
         if (s != 0u) {
             uint32_t r_rho = chosen[1];
             uint32_t b1 = cu_mod_add_m(s, r_rho, m);
-            bool hb1 = ((pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u;
+            bool hb1 = ((sg_pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u;
             if (do_o4 && hb1) {
                 const uint8_t *rk1 = rank1_log + ((uint32_t)rho * m);
                 uint8_t sig8 = (uint8_t)sigma;
@@ -466,7 +511,7 @@ __device__ inline bool cu_o4_o5_cut_warp(
                 if (tau != 0xFFu) {
                     uint32_t s_sig = chosen[2];
                     uint32_t b2 = cu_mod_add_m(s, s_sig, m);
-                    if (((pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u) {
+                    if (((sg_pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u) {
                         bool bnew = (lane < lo) && (b1 == new_v || b2 == new_v);
                         uint32_t a_lo = (lane >= lo || bnew) ? 0u : lo;
                         for (uint32_t ai = a_lo; ai < depth; ai++) {
@@ -497,6 +542,8 @@ __device__ inline void cu_apply_o4_o5_forb_warp(
     const uint16_t *s_less_log,
     const uint8_t *rank2_log,
     const uint16_t *t_less_log,
+    const uint32_t *sg_pre,
+    uint32_t *sg_kill,
     uint32_t *cand,
     uint32_t lane
 ) {
@@ -504,13 +551,8 @@ __device__ inline void cu_apply_o4_o5_forb_warp(
     bool do_o5 = (depth >= 4u) && (o5_id != 0xFFFFu);
     if (!do_o4 && !do_o5) return;
 
-    uint32_t pre[NW];
-    uint32_t kill[NW];
-    for (uint32_t w = 0u; w < NW; w++) { pre[w] = 0u; kill[w] = 0u; }
-    for (uint32_t i = 0u; i < depth; i++) {
-        uint32_t v = chosen[i];
-        pre[v >> 5] |= (1u << (v & 31u));
-    }
+    if (lane < NW) sg_kill[lane] = 0u;
+    __syncwarp();
 
     uint32_t lo = depth - 1u;
     uint32_t new_v = chosen[lo];
@@ -523,22 +565,22 @@ __device__ inline void cu_apply_o4_o5_forb_warp(
         uint32_t s = chosen[lane];
         if (s != 0u) {
             uint32_t b1 = cu_mod_add_m(s, r_rho, m);
-            if (((pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u) {
+            if (((sg_pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u) {
                 if (lane >= lo || b1 == new_v) {
                     for (uint32_t k = 0u; k < (uint32_t)sigma; k++) {
                         uint32_t fv = cu_mod_add_m(s, s_less[k], m);
-                        kill[fv >> 5] |= (1u << (fv & 31u));
+                        atomicOr(&sg_kill[fv >> 5], 1u << (fv & 31u));
                     }
                 }
             } else if (lane >= lo) {
                 for (uint32_t ai = 0u; ai < depth; ai++) {
                     if (rk1[cu_mod_sub_m(chosen[ai], s, m)] < sig8) {
-                        kill[b1 >> 5] |= (1u << (b1 & 31u));
+                        atomicOr(&sg_kill[b1 >> 5], 1u << (b1 & 31u));
                         break;
                     }
                 }
             } else if (rk1[cu_mod_sub_m(new_v, s, m)] < sig8) {
-                kill[b1 >> 5] |= (1u << (b1 & 31u));
+                atomicOr(&sg_kill[b1 >> 5], 1u << (b1 & 31u));
             }
         }
         uint32_t x = cu_mod_sub_m(chosen[lane], r_rho, m);
@@ -546,12 +588,12 @@ __device__ inline void cu_apply_o4_o5_forb_warp(
             if (lane == lo) {
                 for (uint32_t ai = 0u; ai < depth; ai++) {
                     if (rk1[cu_mod_sub_m(chosen[ai], x, m)] < sig8) {
-                        kill[x >> 5] |= (1u << (x & 31u));
+                        atomicOr(&sg_kill[x >> 5], 1u << (x & 31u));
                         break;
                     }
                 }
             } else if (rk1[cu_mod_sub_m(new_v, x, m)] < sig8) {
-                kill[x >> 5] |= (1u << (x & 31u));
+                atomicOr(&sg_kill[x >> 5], 1u << (x & 31u));
             }
         }
     }
@@ -566,145 +608,170 @@ __device__ inline void cu_apply_o4_o5_forb_warp(
             if (s != 0u) {
                 uint32_t b1 = cu_mod_add_m(s, r_rho, m);
                 uint32_t b2 = cu_mod_add_m(s, s_sig, m);
-                bool hb1 = ((pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u;
-                bool hb2 = ((pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u;
+                bool hb1 = ((sg_pre[b1 >> 5] >> (b1 & 31u)) & 1u) != 0u;
+                bool hb2 = ((sg_pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u;
                 if (hb1 && hb2) {
                     if (lane >= lo || b1 == new_v || b2 == new_v) {
                         for (uint32_t k = 0u; k < (uint32_t)tau; k++) {
                             uint32_t fv = cu_mod_add_m(s, t_less[k], m);
-                            kill[fv >> 5] |= (1u << (fv & 31u));
+                            atomicOr(&sg_kill[fv >> 5], 1u << (fv & 31u));
                         }
                     }
                 } else if (hb1) {
                     if (lane >= lo || b1 == new_v) {
                         for (uint32_t ai = 0u; ai < depth; ai++) {
                             if (rk2[cu_mod_sub_m(chosen[ai], s, m)] < tau) {
-                                kill[b2 >> 5] |= (1u << (b2 & 31u));
+                                atomicOr(&sg_kill[b2 >> 5], 1u << (b2 & 31u));
                                 break;
                             }
                         }
                     } else if (rk2[cu_mod_sub_m(new_v, s, m)] < tau) {
-                        kill[b2 >> 5] |= (1u << (b2 & 31u));
+                        atomicOr(&sg_kill[b2 >> 5], 1u << (b2 & 31u));
                     }
                 } else if (hb2) {
                     if (lane >= lo || b2 == new_v) {
                         for (uint32_t ai = 0u; ai < depth; ai++) {
                             if (rk2[cu_mod_sub_m(chosen[ai], s, m)] < tau) {
-                                kill[b1 >> 5] |= (1u << (b1 & 31u));
+                                atomicOr(&sg_kill[b1 >> 5], 1u << (b1 & 31u));
                                 break;
                             }
                         }
                     } else if (rk2[cu_mod_sub_m(new_v, s, m)] < tau) {
-                        kill[b1 >> 5] |= (1u << (b1 & 31u));
+                        atomicOr(&sg_kill[b1 >> 5], 1u << (b1 & 31u));
                     }
                 }
             }
             uint32_t x = cu_mod_sub_m(chosen[lane], r_rho, m);
             if (x > 0u) {
                 uint32_t b2 = cu_mod_add_m(x, s_sig, m);
-                if (((pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u) {
+                if (((sg_pre[b2 >> 5] >> (b2 & 31u)) & 1u) != 0u) {
                     if (lane >= lo || b2 == new_v) {
                         for (uint32_t ai = 0u; ai < depth; ai++) {
                             if (rk2[cu_mod_sub_m(chosen[ai], x, m)] < tau) {
-                                kill[x >> 5] |= (1u << (x & 31u));
+                                atomicOr(&sg_kill[x >> 5], 1u << (x & 31u));
                                 break;
                             }
                         }
                     } else if (rk2[cu_mod_sub_m(new_v, x, m)] < tau) {
-                        kill[x >> 5] |= (1u << (x & 31u));
+                        atomicOr(&sg_kill[x >> 5], 1u << (x & 31u));
                     }
                 }
             }
         }
     }
 
-    for (uint32_t w = 0u; w < NW; w++) {
-        uint32_t kw = cu_warp_or(kill[w]);
-        if (lane == 0u) cand[w] &= ~kw;
-    }
+    __syncwarp();
+    if (lane < NW) cand[lane] &= ~sg_kill[lane];
 }
 
 // ============================================================================
 // Leaf emission
 // ============================================================================
 
-__device__ inline void cu_emit_leaf_lane(
-    const uint8_t *c_log,
-    uint32_t len,
+struct HybridSmStats {
+    uint64_t cover_nodes;
+    uint64_t l1_hash_lo;
+    uint64_t l1_hash_hi;
+    uint32_t l1_covers;
+    uint32_t census_covers;
+    uint32_t tree_covers;
+    uint32_t n_leaves;
+};
+
+struct HybridBlockEnv {
+    HybridGpuParams P;
+    const uint32_t *sm_hankel;
+    const uint16_t *sm_exp;
+    const uint16_t *r_less_log;
+    const uint16_t *root_rank_log;
+    const uint8_t  *rank1_log;
+    const uint16_t *s_less_log;
+    const uint8_t  *rank2_log;
+    const uint16_t *t_less_log;
+    uint32_t *ctrl;
+    HybridCensusItem *census_buf;
+    HybridLeaf *tree_buf;
+    HybridLeaf *fallback_buf;
+    HybridWorkItem *ov_buf;
+};
+
+__device__ __noinline__ void cu_emit_leaf_lane(
+    const HybridBlockEnv * __restrict__ env,
+    const uint8_t *chosen_log,
+    uint32_t base_d,
+    uint32_t n_extra,
+    uint32_t extra_x,
+    uint32_t extra_y,
     uint16_t o5_id,
-    const HybridGpuParams &P,
-    const uint16_t *sm_exp,
-    const uint16_t *root_rank_log,
-    const uint8_t *rank1_log,
-    const uint8_t *rank2_log,
-    uint32_t *ctrl,
-    HybridCensusItem *census_buf,
-    HybridLeaf *tree_buf,
-    HybridLeaf *fallback_buf,
-    uint64_t &my_l1,
-    uint64_t &my_cens,
-    uint64_t &my_tree,
-    uint64_t &my_h_lo,
-    uint64_t &my_h_hi,
-    uint64_t &my_n_leaves,
+    HybridSmStats *sm_st,
     uint32_t *sg_size_hist_lt_n
 ) {
+    uint8_t c_log[HYBRID_MAX_N];
+    for (uint32_t i = 0u; i < base_d; i++) c_log[i] = chosen_log[i];
+    if (n_extra >= 1u) c_log[base_d] = (uint8_t)extra_x;
+    if (n_extra >= 2u) c_log[base_d + 1u] = (uint8_t)extra_y;
+    uint32_t len = base_d + n_extra;
+
+    const uint16_t *sm_exp = env->sm_exp;
     uint16_t sorted_raw[HYBRID_MAX_N];
     for (uint32_t i = 0u; i < len; i++) {
         sorted_raw[i] = sm_exp[c_log[i]];
     }
     cu_insertion_sort_u16(sorted_raw, len);
     if (!cu_leaf_is_canonical_o5_log(
-            c_log, sorted_raw, len, P.m, P.num_rho, o5_id,
-            sm_exp, root_rank_log, rank1_log, rank2_log)) {
+            c_log, sorted_raw, len, env->P.m, env->P.num_rho, o5_id,
+            sm_exp, env->root_rank_log, env->rank1_log, env->rank2_log)) {
         return;
     }
 
-    my_l1 += 1ULL;
+    atomicAdd(&sm_st->l1_covers, 1u);
     uint64_t hlo = 0ULL, hhi = 0ULL;
-    bool may_tight = cu_canon_lex_min_hash_and_tight_log(c_log, len, P.p, P.m, sm_exp, hlo, hhi);
-    cu_add_u128(my_h_lo, my_h_hi, hlo, hhi);
-    if (len == P.n) {
-        my_n_leaves += 1ULL;
+    bool may_tight = cu_canon_lex_min_hash_and_tight_log(c_log, len, env->P.p, env->P.m, sm_exp, hlo, hhi);
+    unsigned long long old_lo = atomicAdd((unsigned long long *)&sm_st->l1_hash_lo, (unsigned long long)hlo);
+    unsigned long long carry = ((old_lo + (unsigned long long)hlo) < old_lo) ? 1ULL : 0ULL;
+    atomicAdd((unsigned long long *)&sm_st->l1_hash_hi, (unsigned long long)hhi + carry);
+    if (len == env->P.n) {
+        atomicAdd(&sm_st->n_leaves, 1u);
     } else {
-        sg_size_hist_lt_n[len] += 1u;
+        atomicAdd(&sg_size_hist_lt_n[len], 1u);
     }
 
-    if (len > P.s0) {
-        my_cens += 1ULL;
-        if (may_tight || P.max_e == 0u) {
+    uint32_t *ctrl = env->ctrl;
+    if (len > env->P.s0) {
+        atomicAdd(&sm_st->census_covers, 1u);
+        if (may_tight || env->P.max_e == 0u) {
             uint32_t idx = atomicAdd(&ctrl[CTRL_FALLBACK_CNT], 1u);
-            if (idx < P.max_fallback) {
+            if (idx < env->P.max_fallback) {
                 HybridLeaf lf;
                 for (uint32_t i = 0u; i < len; i++) lf.vals[i] = sorted_raw[i];
                 for (uint32_t i = len; i < HYBRID_MAX_N; i++) lf.vals[i] = 0u;
                 lf.len = (uint16_t)len;
                 lf.flags = may_tight ? 1u : 0u;
-                fallback_buf[idx] = lf;
+                env->fallback_buf[idx] = lf;
             } else {
                 atomicExch(&ctrl[CTRL_TRUNCATED], 1u);
             }
             return;
         }
         uint32_t idx = atomicAdd(&ctrl[CTRL_CENSUS_CNT], 1u);
-        if (idx < P.max_census) {
+        if (idx < env->P.max_census) {
             HybridCensusItem ci;
             for (uint32_t i = 0u; i < len; i++) ci.c_log[i] = c_log[i];
             for (uint32_t i = len; i < HYBRID_MAX_N; i++) ci.c_log[i] = 0u;
-            census_buf[idx] = ci;
+            env->census_buf[idx] = ci;
         } else {
             atomicExch(&ctrl[CTRL_TRUNCATED], 1u);
         }
     } else {
-        my_tree += 1ULL;
+        atomicAdd(&sm_st->tree_covers, 1u);
         uint32_t idx = atomicAdd(&ctrl[CTRL_TREE_CNT], 1u);
-        if (idx < P.max_tree) {
+        if (idx < env->P.max_tree) {
             HybridLeaf lf;
             for (uint32_t i = 0u; i < len; i++) lf.vals[i] = sorted_raw[i];
             for (uint32_t i = len; i < HYBRID_MAX_N; i++) lf.vals[i] = 0u;
             lf.len = (uint16_t)len;
             lf.flags = 0u;
-            tree_buf[idx] = lf;
+            env->tree_buf[idx] = lf;
         } else {
             atomicExch(&ctrl[CTRL_TRUNCATED], 1u);
         }
@@ -732,19 +799,23 @@ struct HybridDfsScratch {
     uint16_t sigma;
     uint16_t o5_id;
     uint16_t _pad;
-    uint32_t multi_priv[HYBRID_MAX_N][NW];
+    uint32_t multi_priv[HYBRID_MAX_N - 1u][NW];
     uint32_t uncov[NW];
     union {
         struct {
-            uint32_t c_priv[HYBRID_MAX_N][NW];
+            uint32_t c_priv[HYBRID_MAX_N - 1u][NW];
             uint8_t  pend_x[32];
             uint8_t  pend_y[32];
         } rem2;
+        struct {
+            uint32_t pre[NW];
+            uint32_t kill[NW];
+        } o45;
         uint16_t w_u16[NW * 32];
         uint32_t gain_hist[64];
-        uint64_t red_tmp[32];
     } u;
     uint32_t size_hist[25];
+    HybridSmStats st;
 };
 
 __device__ __forceinline__ uint64_t cu_reduce_u64_warp(uint64_t val) {
@@ -758,27 +829,30 @@ __device__ __forceinline__ uint64_t cu_reduce_u64_warp(uint64_t val) {
 
 template<uint32_t NW>
 __device__ __noinline__ void cu_hybrid_spill_stack(
-    const HybridGpuParams P,
-    const uint32_t * __restrict__ sm_hankel,
-    uint32_t * __restrict__ ctrl,
-    HybridWorkItem * __restrict__ ov_buf,
+    const HybridBlockEnv * __restrict__ env,
     HybridDfsScratch<NW> &sg,
     int32_t sp,
     uint32_t lane
 ) {
+    uint32_t *ctrl = env->ctrl;
     if (lane == 0u && cu_global_load_relaxed(&ctrl[CTRL_TRUNCATED]) == 0u) {
+        const uint32_t *sm_hankel = env->sm_hankel;
+        HybridWorkItem *ov_buf = env->ov_buf;
+        uint32_t last_w = env->P.last_w;
+        uint32_t tail_mask = env->P.tail_mask;
+        uint32_t max_overflow = env->P.max_overflow;
         for (int32_t f = 0; f <= sp; f++) {
             uint16_t bt = sg.stack[f].branch_t;
             bool has_work = (bt == 0xFFFFu);
             if (!has_work) {
                 for (uint32_t w = 0u; w < NW; w++) {
-                    uint32_t tc = cu_hankel_word_smem(sm_hankel, bt, w, P.last_w, P.tail_mask);
+                    uint32_t tc = cu_hankel_word_tight<NW>(sm_hankel, bt, w, last_w, tail_mask);
                     if ((tc & sg.stack[f].cand[w]) != 0u) { has_work = true; break; }
                 }
             }
             if (!has_work) continue;
             uint32_t oidx = atomicAdd(&ctrl[CTRL_OV_CNT], 1u);
-            if (oidx < P.max_overflow) {
+            if (oidx < max_overflow) {
                 HybridWorkItem &dst = ov_buf[oidx];
                 for (uint32_t w = 0u; w < NW; w++) {
                     dst.cov[w] = sg.stack[f].cov[w];
@@ -807,12 +881,190 @@ __device__ __noinline__ void cu_hybrid_spill_stack(
 }
 
 template<uint32_t NW>
+__device__ __noinline__ void cu_hybrid_rem2_warp(
+    const HybridBlockEnv * __restrict__ env,
+    const uint32_t * __restrict__ sm_hankel,
+    const uint16_t * __restrict__ r_less_log,
+    uint32_t m,
+    uint32_t last_w,
+    uint32_t tail_mask,
+    HybridDfsScratch<NW> &sg,
+    HybridFrame<NW> &fr,
+    uint32_t d,
+    uint32_t n_multi,
+    uint32_t lane
+) {
+
+    uint32_t best_pk = 0xFFFFFFFFu;
+    for (uint32_t w = 0u; w < NW; w++) {
+        uint32_t ti = (w << 5) + lane;
+        if (ti < m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
+            uint32_t deg = 0u;
+            for (uint32_t ww = 0u; ww < NW; ww++) {
+                deg += cu_popc(cu_hankel_word_tight<NW>(sm_hankel, ti, ww, last_w, tail_mask) & fr.cand[ww]);
+            }
+            uint32_t pk = (deg << 10) | ti;
+            if (pk < best_pk) best_pk = pk;
+        }
+    }
+    uint32_t g_pk = cu_warp_min(best_pk);
+    uint32_t best_deg = g_pk >> 10;
+    uint32_t best_t = g_pk & 1023u;
+    if (best_deg == 0u) return;
+
+    uint32_t rem_cand[NW];
+    uint32_t t_cands[NW];
+    for (uint32_t w = 0u; w < NW; w++) {
+        rem_cand[w] = fr.cand[w];
+        t_cands[w] = cu_hankel_word_tight<NW>(sm_hankel, best_t, w, last_w, tail_mask) & fr.cand[w];
+    }
+    uint32_t pend_cnt = 0u;
+
+    #pragma unroll 1
+    for (uint32_t tw = 0u; tw < NW; tw++) {
+        uint32_t tm = t_cands[tw];
+        while (tm != 0u) {
+            uint32_t bit = cu_ctz(tm);
+            tm &= tm - 1u;
+            uint32_t xi = (tw << 5) + bit;
+            rem_cand[tw] &= ~(1u << bit);
+
+            uint32_t ax[NW];
+            uint32_t u2[NW];
+            uint32_t u2_any = 0u;
+            for (uint32_t ww = 0u; ww < NW; ww++) {
+                ax[ww] = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, last_w, tail_mask);
+                u2[ww] = sg.uncov[ww] & ~ax[ww];
+                u2_any |= u2[ww];
+            }
+
+            uint32_t cp_loc[NW];
+            uint32_t cp_cnt = 0u;
+            uint32_t cp_single = 0xFFFFu;
+            if (lane < n_multi) {
+                for (uint32_t ww = 0u; ww < NW; ww++) {
+                    uint32_t pw = sg.multi_priv[lane][ww] & ~ax[ww];
+                    cp_loc[ww] = pw;
+                    cp_cnt += cu_popc(pw);
+                }
+                if (cp_cnt == 1u) {
+                    for (uint32_t ww = 0u; ww < NW; ww++) {
+                        if (cp_loc[ww] != 0u) { cp_single = (ww << 5) + cu_ctz(cp_loc[ww]); break; }
+                    }
+                }
+            } else if (lane == n_multi) {
+                for (uint32_t ww = 0u; ww < NW; ww++) {
+                    uint32_t pw = ax[ww] & sg.uncov[ww];
+                    cp_loc[ww] = pw;
+                    cp_cnt += cu_popc(pw);
+                }
+                if (cp_cnt == 1u) {
+                    for (uint32_t ww = 0u; ww < NW; ww++) {
+                        if (cp_loc[ww] != 0u) { cp_single = (ww << 5) + cu_ctz(cp_loc[ww]); break; }
+                    }
+                }
+            }
+            if (cu_warp_any(lane < n_multi && cp_cnt == 0u)) continue;
+
+            if (u2_any == 0u) {
+                if (lane == 0u) {
+                    cu_emit_leaf_lane(
+                        env, sg.chosen_log, d, 1u, xi, 0u, sg.o5_id, &sg.st, sg.size_hist);
+                }
+                continue;
+            }
+
+            uint32_t valid[NW];
+            uint32_t v_any = 0u;
+            for (uint32_t ww = 0u; ww < NW; ww++) {
+                uint32_t fw = (cp_single != 0xFFFFu)
+                    ? cu_hankel_word_tight<NW>(sm_hankel, cp_single, ww, last_w, tail_mask)
+                    : 0u;
+                valid[ww] = rem_cand[ww] & ~cu_warp_or(fw);
+            }
+            cu_apply_o3_forb_reg<NW>(valid, xi, sg.rho, m, r_less_log);
+            for (uint32_t ww = 0u; ww < NW; ww++) v_any |= valid[ww];
+            if (v_any == 0u) continue;
+
+            #pragma unroll 1
+            for (uint32_t uw = 0u; uw < NW && v_any != 0u; uw++) {
+                uint32_t um = u2[uw];
+                while (um != 0u) {
+                    uint32_t ub = cu_ctz(um);
+                    um &= um - 1u;
+                    uint32_t ti = (uw << 5) + ub;
+                    v_any = 0u;
+                    for (uint32_t ww = 0u; ww < NW; ww++) {
+                        valid[ww] &= cu_hankel_word_tight<NW>(sm_hankel, ti, ww, last_w, tail_mask);
+                        v_any |= valid[ww];
+                    }
+                    if (v_any == 0u) break;
+                }
+            }
+            if (v_any == 0u) continue;
+
+            uint32_t cp_mask = cu_ballot32(lane <= n_multi && cp_cnt >= 2u);
+            uint32_t n_cp = cu_popc(cp_mask);
+            if (lane <= n_multi && cp_cnt >= 2u) {
+                uint32_t sl = cu_popc(cp_mask & ((1u << lane) - 1u));
+                for (uint32_t ww = 0u; ww < NW; ww++) sg.u.rem2.c_priv[sl][ww] = cp_loc[ww];
+            }
+            __syncwarp();
+
+            #pragma unroll 1
+            for (uint32_t vw = 0u; vw < NW; vw++) {
+                uint32_t yi = (vw << 5) + lane;
+                bool ok_y = false;
+                if (yi < m && ((valid[vw] >> lane) & 1u) != 0u) {
+                    ok_y = true;
+                    uint32_t ay[NW];
+                    for (uint32_t ww = 0u; ww < NW; ww++) {
+                        ay[ww] = cu_hankel_word_tight<NW>(sm_hankel, yi, ww, last_w, tail_mask);
+                    }
+                    for (uint32_t k = 0u; k < n_cp; k++) {
+                        uint32_t rp = 0u;
+                        for (uint32_t ww = 0u; ww < NW; ww++) {
+                            rp |= sg.u.rem2.c_priv[k][ww] & ~ay[ww];
+                        }
+                        if (rp == 0u) { ok_y = false; break; }
+                    }
+                }
+                uint32_t ym = cu_ballot32(ok_y);
+                uint32_t ycnt = cu_popc(ym);
+                if (ycnt > 0u) {
+                    if (pend_cnt + ycnt > 32u) {
+                        if (lane < pend_cnt) {
+                            cu_emit_leaf_lane(
+                                env, sg.chosen_log, d, 2u, sg.u.rem2.pend_x[lane],
+                                sg.u.rem2.pend_y[lane], sg.o5_id, &sg.st, sg.size_hist);
+                        }
+                        pend_cnt = 0u;
+                        __syncwarp();
+                    }
+                    if (ok_y) {
+                        uint32_t sl = pend_cnt + cu_popc(ym & ((1u << lane) - 1u));
+                        sg.u.rem2.pend_x[sl] = (uint8_t)xi;
+                        sg.u.rem2.pend_y[sl] = (uint8_t)yi;
+                    }
+                    pend_cnt += ycnt;
+                    __syncwarp();
+                }
+            }
+        }
+    }
+    if (pend_cnt > 0u && lane < pend_cnt) {
+        cu_emit_leaf_lane(
+            env, sg.chosen_log, d, 2u, sg.u.rem2.pend_x[lane],
+            sg.u.rem2.pend_y[lane], sg.o5_id, &sg.st, sg.size_hist);
+    }
+}
+
+template<uint32_t NW>
 __device__ inline void cu_hybrid_cov2_dfs_impl(
     const HybridGpuParams P,
+    const HybridBlockEnv * __restrict__ env,
     const uint32_t * __restrict__ sm_hankel,
-    const uint16_t * __restrict__ sm_exp,
     const uint16_t * __restrict__ r_less_log,
-    const uint16_t * __restrict__ root_rank_log,
     const uint8_t * __restrict__ rank1_log,
     const uint16_t * __restrict__ s_less_log,
     const uint8_t * __restrict__ rank2_log,
@@ -820,24 +1072,22 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
     const uint16_t * __restrict__ inv_deg_u16,
     const HybridWorkItem * __restrict__ items,
     uint32_t * __restrict__ ctrl,
-    HybridCensusItem * __restrict__ census_buf,
-    HybridLeaf * __restrict__ tree_buf,
-    HybridLeaf * __restrict__ fallback_buf,
     HybridWorkItem * __restrict__ ov_buf,
     HybridSgStats * __restrict__ sg_stats,
     HybridDfsScratch<NW> &sg,
     uint32_t sg_global_id,
     uint32_t lane
 ) {
-    uint64_t cover_nodes = 0ULL;
-    uint64_t my_l1 = 0ULL;
-    uint64_t my_cens = 0ULL;
-    uint64_t my_tree = 0ULL;
-    uint64_t my_h_lo = 0ULL;
-    uint64_t my_h_hi = 0ULL;
-    uint64_t my_n_leaves = 0ULL;
-
     if (lane < 25u) sg.size_hist[lane] = 0u;
+    if (lane == 0u) {
+        sg.st.cover_nodes = 0ULL;
+        sg.st.l1_hash_lo = 0ULL;
+        sg.st.l1_hash_hi = 0ULL;
+        sg.st.l1_covers = 0u;
+        sg.st.census_covers = 0u;
+        sg.st.tree_covers = 0u;
+        sg.st.n_leaves = 0u;
+    }
     __syncwarp();
 
     uint32_t soft_census = (P.max_census > 131072u) ? (P.max_census - 131072u) : (P.max_census >> 1);
@@ -910,7 +1160,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 }
             }
             if (cu_bcast0(need_spill) != 0u) {
-                cu_hybrid_spill_stack<NW>(P, sm_hankel, ctrl, ov_buf, sg, sp, lane);
+                cu_hybrid_spill_stack<NW>(env, sg, sp, lane);
                 break;
             }
 
@@ -921,7 +1171,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 if (lane == 0u) {
                     uint32_t bt = fr.branch_t;
                     for (uint32_t w = 0u; w < NW; w++) {
-                        uint32_t m_w = cu_hankel_word_smem(sm_hankel, bt, w, P.last_w, P.tail_mask) & fr.cand[w];
+                        uint32_t m_w = cu_hankel_word_tight<NW>(sm_hankel, bt, w, P.last_w, P.tail_mask) & fr.cand[w];
                         if (m_w != 0u) {
                             uint32_t bit = cu_ctz(m_w);
                             found_xi = (w << 5) + bit;
@@ -940,13 +1190,13 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 uint32_t nd = (uint32_t)fr.depth + 1u;
                 if (cu_o4_o5_cut_warp<NW>(
                         sg.chosen_log, nd, sg.rho, sg.sigma, sg.o5_id, P.m, P.num_rho,
-                        rank1_log, rank2_log, lane)) {
+                        rank1_log, rank2_log, sg.u.o45.pre, lane)) {
                     continue;
                 }
                 HybridFrame<NW> &ch = sg.stack[sp + 1];
                 if (lane == 0u) {
                     for (uint32_t w = 0u; w < NW; w++) {
-                        uint32_t ax = cu_hankel_word_smem(sm_hankel, found_xi, w, P.last_w, P.tail_mask);
+                        uint32_t ax = cu_hankel_word_tight<NW>(sm_hankel, found_xi, w, P.last_w, P.tail_mask);
                         ch.cov2[w] = fr.cov2[w] | (fr.cov[w] & ax);
                         ch.cov[w] = fr.cov[w] | ax;
                         ch.cand[w] = fr.cand[w];
@@ -958,13 +1208,14 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 __syncwarp();
                 cu_apply_o4_o5_forb_warp<NW>(
                     sg.chosen_log, nd, sg.rho, sg.sigma, sg.o5_id, P.m, P.num_rho,
-                    P.max_l_stride, rank1_log, s_less_log, rank2_log, t_less_log, ch.cand, lane);
+                    P.max_l_stride, rank1_log, s_less_log, rank2_log, t_less_log,
+                    sg.u.o45.pre, sg.u.o45.kill, ch.cand, lane);
                 __syncwarp();
                 sp += 1;
                 continue;
             }
 
-            if (lane == 0u) cover_nodes += 1ULL;
+            if (lane == 0u) sg.st.cover_nodes += 1ULL;
             steps += 1u;
 
             bool popped = false;
@@ -972,8 +1223,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 uint32_t d = fr.depth;
                 uint32_t uncov_any = 0u;
                 for (uint32_t w = 0u; w < NW; w++) {
-                    uint32_t all_w = (w < P.last_w) ? 0xFFFFFFFFu : ((w == P.last_w) ? P.tail_mask : 0u);
-                    uint32_t uw = all_w & ~fr.cov[w];
+                    uint32_t uw = cu_word_mask_tight<NW>(w, P.last_w, P.tail_mask) & ~fr.cov[w];
                     if (lane == 0u) sg.uncov[w] = uw;
                     uncov_any |= uw;
                 }
@@ -981,12 +1231,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
 
                 if (uncov_any == 0u) {
                     if (lane == 0u) {
-                        uint8_t c_loc[HYBRID_MAX_N];
-                        for (uint32_t i = 0u; i < d; i++) c_loc[i] = sg.chosen_log[i];
                         cu_emit_leaf_lane(
-                            c_loc, d, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                            ctrl, census_buf, tree_buf, fallback_buf,
-                            my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
+                            env, sg.chosen_log, d, 0u, 0u, 0u, sg.o5_id, &sg.st, sg.size_hist);
                     }
                     popped = true;
                     break;
@@ -1002,7 +1248,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t ci = sg.chosen_log[lane];
                     for (uint32_t w = 0u; w < NW; w++) {
                         uint32_t priv_w = fr.cov[w] & ~fr.cov2[w];
-                        uint32_t pw = cu_hankel_word_smem(sm_hankel, ci, w, P.last_w, P.tail_mask) & priv_w;
+                        uint32_t pw = cu_hankel_word_tight<NW>(sm_hankel, ci, w, P.last_w, P.tail_mask) & priv_w;
                         pc_loc[w] = pw;
                         pc_cnt += cu_popc(pw);
                     }
@@ -1015,7 +1261,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 if (cu_warp_any(lane < d && pc_cnt == 0u)) { popped = true; break; }
                 for (uint32_t w = 0u; w < NW; w++) {
                     uint32_t fw = (single_pt != 0xFFFFu)
-                        ? cu_hankel_word_smem(sm_hankel, single_pt, w, P.last_w, P.tail_mask)
+                        ? cu_hankel_word_tight<NW>(sm_hankel, single_pt, w, P.last_w, P.tail_mask)
                         : 0u;
                     uint32_t all_fw = cu_warp_or(fw);
                     if (lane == 0u) fr.cand[w] &= ~all_fw;
@@ -1038,26 +1284,27 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             um &= um - 1u;
                             uint32_t ti = (w << 5) + bit;
                             for (uint32_t ww = 0u; ww < NW; ww++) {
-                                valid[ww] &= cu_hankel_word_smem(sm_hankel, ti, ww, P.last_w, P.tail_mask);
+                                valid[ww] &= cu_hankel_word_tight<NW>(sm_hankel, ti, ww, P.last_w, P.tail_mask);
                             }
                         }
                     }
                     uint32_t any_v = 0u;
                     for (uint32_t w = 0u; w < NW; w++) any_v |= valid[w];
                     if (any_v != 0u) {
-                        uint8_t c_loc[HYBRID_MAX_N];
-                        for (uint32_t i = 0u; i < d; i++) c_loc[i] = sg.chosen_log[i];
                         uint32_t pend_cnt = 0u;
                         for (uint32_t w = 0u; w < NW; w++) {
                             uint32_t xi = (w << 5) + lane;
                             bool ok = false;
                             if (xi < P.m && ((valid[w] >> lane) & 1u) != 0u) {
                                 ok = true;
+                                uint32_t ax[NW];
+                                for (uint32_t ww = 0u; ww < NW; ww++) {
+                                    ax[ww] = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask);
+                                }
                                 for (uint32_t k = 0u; k < n_multi; k++) {
                                     uint32_t rem_p = 0u;
                                     for (uint32_t ww = 0u; ww < NW; ww++) {
-                                        uint32_t ax = cu_hankel_word_smem(sm_hankel, xi, ww, P.last_w, P.tail_mask);
-                                        rem_p |= sg.multi_priv[k][ww] & ~ax;
+                                        rem_p |= sg.multi_priv[k][ww] & ~ax[ww];
                                     }
                                     if (rem_p == 0u) { ok = false; break; }
                                 }
@@ -1067,11 +1314,9 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             if (cnt > 0u) {
                                 if (pend_cnt + cnt > 32u) {
                                     if (lane < pend_cnt) {
-                                        c_loc[d] = sg.u.rem2.pend_x[lane];
                                         cu_emit_leaf_lane(
-                                            c_loc, P.n, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                                            ctrl, census_buf, tree_buf, fallback_buf,
-                                            my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
+                                            env, sg.chosen_log, d, 1u, sg.u.rem2.pend_x[lane], 0u,
+                                            sg.o5_id, &sg.st, sg.size_hist);
                                     }
                                     pend_cnt = 0u;
                                     __syncwarp();
@@ -1085,11 +1330,9 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             }
                         }
                         if (pend_cnt > 0u && lane < pend_cnt) {
-                            c_loc[d] = sg.u.rem2.pend_x[lane];
                             cu_emit_leaf_lane(
-                                c_loc, P.n, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                                ctrl, census_buf, tree_buf, fallback_buf,
-                                my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
+                                env, sg.chosen_log, d, 1u, sg.u.rem2.pend_x[lane], 0u,
+                                sg.o5_id, &sg.st, sg.size_hist);
                         }
                     }
                     popped = true;
@@ -1097,175 +1340,9 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 }
 
                 if (rem == 2u) {
-                    uint32_t best_pk = 0xFFFFFFFFu;
-                    for (uint32_t w = 0u; w < NW; w++) {
-                        uint32_t ti = (w << 5) + lane;
-                        if (ti < P.m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
-                            uint32_t deg = 0u;
-                            for (uint32_t ww = 0u; ww < NW; ww++) {
-                                deg += cu_popc(cu_hankel_word_smem(sm_hankel, ti, ww, P.last_w, P.tail_mask) & fr.cand[ww]);
-                            }
-                            uint32_t pk = (deg << 10) | ti;
-                            if (pk < best_pk) best_pk = pk;
-                        }
-                    }
-                    uint32_t g_pk = cu_warp_min(best_pk);
-                    uint32_t best_deg = g_pk >> 10;
-                    uint32_t best_t = g_pk & 1023u;
-                    if (best_deg > 0u) {
-                        uint32_t rem_cand[NW];
-                        uint32_t t_cands[NW];
-                        for (uint32_t w = 0u; w < NW; w++) {
-                            rem_cand[w] = fr.cand[w];
-                            t_cands[w] = cu_hankel_word_smem(sm_hankel, best_t, w, P.last_w, P.tail_mask) & fr.cand[w];
-                        }
-                        uint8_t c_loc[HYBRID_MAX_N];
-                        for (uint32_t i = 0u; i < d; i++) c_loc[i] = sg.chosen_log[i];
-                        uint32_t pend_cnt = 0u;
-
-                        for (uint32_t tw = 0u; tw < NW; tw++) {
-                            uint32_t tm = t_cands[tw];
-                            while (tm != 0u) {
-                                uint32_t bit = cu_ctz(tm);
-                                tm &= tm - 1u;
-                                uint32_t xi = (tw << 5) + bit;
-                                rem_cand[tw] &= ~(1u << bit);
-
-                                uint32_t ax[NW];
-                                uint32_t u2[NW];
-                                uint32_t u2_any = 0u;
-                                for (uint32_t ww = 0u; ww < NW; ww++) {
-                                    ax[ww] = cu_hankel_word_smem(sm_hankel, xi, ww, P.last_w, P.tail_mask);
-                                    u2[ww] = sg.uncov[ww] & ~ax[ww];
-                                    u2_any |= u2[ww];
-                                }
-
-                                uint32_t cp_loc[NW];
-                                uint32_t cp_cnt = 0u;
-                                uint32_t cp_single = 0xFFFFu;
-                                if (lane < n_multi) {
-                                    for (uint32_t ww = 0u; ww < NW; ww++) {
-                                        uint32_t pw = sg.multi_priv[lane][ww] & ~ax[ww];
-                                        cp_loc[ww] = pw;
-                                        cp_cnt += cu_popc(pw);
-                                    }
-                                    if (cp_cnt == 1u) {
-                                        for (uint32_t ww = 0u; ww < NW; ww++) {
-                                            if (cp_loc[ww] != 0u) { cp_single = (ww << 5) + cu_ctz(cp_loc[ww]); break; }
-                                        }
-                                    }
-                                } else if (lane == n_multi) {
-                                    for (uint32_t ww = 0u; ww < NW; ww++) {
-                                        uint32_t c_cov = fr.cov[ww] | ax[ww];
-                                        uint32_t c_cov2 = fr.cov2[ww] | (fr.cov[ww] & ax[ww]);
-                                        uint32_t pw = ax[ww] & (c_cov & ~c_cov2);
-                                        cp_loc[ww] = pw;
-                                        cp_cnt += cu_popc(pw);
-                                    }
-                                    if (cp_cnt == 1u) {
-                                        for (uint32_t ww = 0u; ww < NW; ww++) {
-                                            if (cp_loc[ww] != 0u) { cp_single = (ww << 5) + cu_ctz(cp_loc[ww]); break; }
-                                        }
-                                    }
-                                }
-                                if (cu_warp_any(lane < n_multi && cp_cnt == 0u)) continue;
-
-                                if (u2_any == 0u) {
-                                    if (lane == 0u) {
-                                        c_loc[d] = (uint8_t)xi;
-                                        cu_emit_leaf_lane(
-                                            c_loc, d + 1u, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                                            ctrl, census_buf, tree_buf, fallback_buf,
-                                            my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
-                                    }
-                                    continue;
-                                }
-
-                                uint32_t valid[NW];
-                                uint32_t v_any = 0u;
-                                for (uint32_t ww = 0u; ww < NW; ww++) {
-                                    uint32_t fw = (cp_single != 0xFFFFu)
-                                        ? cu_hankel_word_smem(sm_hankel, cp_single, ww, P.last_w, P.tail_mask)
-                                        : 0u;
-                                    valid[ww] = rem_cand[ww] & ~cu_warp_or(fw);
-                                }
-                                cu_apply_o3_forb_log<NW>(valid, xi, sg.rho, P.m, r_less_log);
-                                for (uint32_t ww = 0u; ww < NW; ww++) v_any |= valid[ww];
-                                if (v_any == 0u) continue;
-
-                                for (uint32_t uw = 0u; uw < NW && v_any != 0u; uw++) {
-                                    uint32_t um = u2[uw];
-                                    while (um != 0u) {
-                                        uint32_t ub = cu_ctz(um);
-                                        um &= um - 1u;
-                                        uint32_t ti = (uw << 5) + ub;
-                                        v_any = 0u;
-                                        for (uint32_t ww = 0u; ww < NW; ww++) {
-                                            valid[ww] &= cu_hankel_word_smem(sm_hankel, ti, ww, P.last_w, P.tail_mask);
-                                            v_any |= valid[ww];
-                                        }
-                                        if (v_any == 0u) break;
-                                    }
-                                }
-                                if (v_any == 0u) continue;
-
-                                uint32_t cp_mask = cu_ballot32(lane <= n_multi && cp_cnt >= 2u);
-                                uint32_t n_cp = cu_popc(cp_mask);
-                                if (lane <= n_multi && cp_cnt >= 2u) {
-                                    uint32_t sl = cu_popc(cp_mask & ((1u << lane) - 1u));
-                                    for (uint32_t ww = 0u; ww < NW; ww++) sg.u.rem2.c_priv[sl][ww] = cp_loc[ww];
-                                }
-                                __syncwarp();
-
-                                for (uint32_t vw = 0u; vw < NW; vw++) {
-                                    uint32_t yi = (vw << 5) + lane;
-                                    bool ok_y = false;
-                                    if (yi < P.m && ((valid[vw] >> lane) & 1u) != 0u) {
-                                        ok_y = true;
-                                        for (uint32_t k = 0u; k < n_cp; k++) {
-                                            uint32_t rp = 0u;
-                                            for (uint32_t ww = 0u; ww < NW; ww++) {
-                                                uint32_t ay = cu_hankel_word_smem(sm_hankel, yi, ww, P.last_w, P.tail_mask);
-                                                rp |= sg.u.rem2.c_priv[k][ww] & ~ay;
-                                            }
-                                            if (rp == 0u) { ok_y = false; break; }
-                                        }
-                                    }
-                                    uint32_t ym = cu_ballot32(ok_y);
-                                    uint32_t ycnt = cu_popc(ym);
-                                    if (ycnt > 0u) {
-                                        if (pend_cnt + ycnt > 32u) {
-                                            if (lane < pend_cnt) {
-                                                c_loc[d] = sg.u.rem2.pend_x[lane];
-                                                c_loc[d + 1u] = sg.u.rem2.pend_y[lane];
-                                                cu_emit_leaf_lane(
-                                                    c_loc, P.n, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                                                    ctrl, census_buf, tree_buf, fallback_buf,
-                                                    my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
-                                            }
-                                            pend_cnt = 0u;
-                                            __syncwarp();
-                                        }
-                                        if (ok_y) {
-                                            uint32_t sl = pend_cnt + cu_popc(ym & ((1u << lane) - 1u));
-                                            sg.u.rem2.pend_x[sl] = (uint8_t)xi;
-                                            sg.u.rem2.pend_y[sl] = (uint8_t)yi;
-                                        }
-                                        pend_cnt += ycnt;
-                                        __syncwarp();
-                                    }
-                                }
-                            }
-                        }
-                        if (pend_cnt > 0u && lane < pend_cnt) {
-                            c_loc[d] = sg.u.rem2.pend_x[lane];
-                            c_loc[d + 1u] = sg.u.rem2.pend_y[lane];
-                            cu_emit_leaf_lane(
-                                c_loc, P.n, sg.o5_id, P, sm_exp, root_rank_log, rank1_log, rank2_log,
-                                ctrl, census_buf, tree_buf, fallback_buf,
-                                my_l1, my_cens, my_tree, my_h_lo, my_h_hi, my_n_leaves, sg.size_hist);
-                        }
-                    }
+                    cu_hybrid_rem2_warp<NW>(
+                        env, sm_hankel, r_less_log, P.m, P.last_w, P.tail_mask,
+                        sg, fr, d, n_multi, lane);
                     popped = true;
                     break;
                 }
@@ -1293,7 +1370,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     if (xi < P.m && ((fr.cand[w] >> lane) & 1u) != 0u) {
                         uint32_t ax[NW];
                         for (uint32_t ww = 0u; ww < NW; ww++) {
-                            ax[ww] = cu_hankel_word_smem(sm_hankel, xi, ww, P.last_w, P.tail_mask);
+                            ax[ww] = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask);
                             g += cu_popc(ax[ww] & sg.uncov[ww]);
                         }
                         if (g > 0u) {
@@ -1357,7 +1434,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     if (ti < P.m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
                         uint32_t deg = 0u;
                         for (uint32_t ww = 0u; ww < NW; ww++) {
-                            deg += cu_popc(cu_hankel_word_smem(sm_hankel, ti, ww, P.last_w, P.tail_mask) & filt[ww]);
+                            deg += cu_popc(cu_hankel_word_tight<NW>(sm_hankel, ti, ww, P.last_w, P.tail_mask) & filt[ww]);
                         }
                         uint32_t pk = (deg << 10) | ti;
                         if (pk < best_pk) best_pk = pk;
@@ -1366,8 +1443,6 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             sg.u.w_u16[ti] = wt;
                             my_tw += (uint32_t)wt;
                         }
-                    } else if (ti < NW * 32u) {
-                        sg.u.w_u16[ti] = 0u;
                     }
                 }
                 uint32_t g_pk = cu_warp_min(best_pk);
@@ -1381,7 +1456,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t fxi = 0xFFFFu;
                     if (lane == 0u) {
                         for (uint32_t w = 0u; w < NW; w++) {
-                            uint32_t m_w = cu_hankel_word_smem(sm_hankel, best_t, w, P.last_w, P.tail_mask) & fr.cand[w];
+                            uint32_t m_w = cu_hankel_word_tight<NW>(sm_hankel, best_t, w, P.last_w, P.tail_mask) & fr.cand[w];
                             if (m_w != 0u) { fxi = (w << 5) + cu_ctz(m_w); break; }
                         }
                     }
@@ -1391,7 +1466,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t new_cov[NW], new_cov2[NW];
                     uint32_t gains_any = 0u;
                     for (uint32_t w = 0u; w < NW; w++) {
-                        uint32_t ax = cu_hankel_word_smem(sm_hankel, fxi, w, P.last_w, P.tail_mask);
+                        uint32_t ax = cu_hankel_word_tight<NW>(sm_hankel, fxi, w, P.last_w, P.tail_mask);
                         gains_any |= ax & ~fr.cov[w];
                         new_cov[w] = fr.cov[w] | ax;
                         new_cov2[w] = fr.cov2[w] | (fr.cov[w] & ax);
@@ -1402,7 +1477,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         uint32_t c_id = sg.chosen_log[lane];
                         uint32_t p_any = 0u;
                         for (uint32_t w = 0u; w < NW; w++) {
-                            p_any |= cu_hankel_word_smem(sm_hankel, c_id, w, P.last_w, P.tail_mask)
+                            p_any |= cu_hankel_word_tight<NW>(sm_hankel, c_id, w, P.last_w, P.tail_mask)
                                      & (new_cov[w] & ~new_cov2[w]);
                         }
                         if (p_any == 0u) my_dead = true;
@@ -1414,7 +1489,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t nd = d + 1u;
                     if (cu_o4_o5_cut_warp<NW>(
                             sg.chosen_log, nd, sg.rho, sg.sigma, sg.o5_id, P.m, P.num_rho,
-                            rank1_log, rank2_log, lane)) {
+                            rank1_log, rank2_log, sg.u.o45.pre, lane)) {
                         popped = true;
                         break;
                     }
@@ -1430,19 +1505,22 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     __syncwarp();
                     cu_apply_o4_o5_forb_warp<NW>(
                         sg.chosen_log, nd, sg.rho, sg.sigma, sg.o5_id, P.m, P.num_rho,
-                        P.max_l_stride, rank1_log, s_less_log, rank2_log, t_less_log, fr.cand, lane);
+                        P.max_l_stride, rank1_log, s_less_log, rank2_log, t_less_log,
+                        sg.u.o45.pre, sg.u.o45.kill, fr.cand, lane);
                     __syncwarp();
                     continue;
                 }
 
                 if (do_wgain) {
                     uint16_t my_g[NW];
+                    uint32_t alive_w = 0u;
                     for (uint32_t w = 0u; w < NW; w++) {
                         uint32_t xi = (w << 5) + lane;
                         uint32_t acc_g = 0u;
                         if (xi < P.m && ((filt[w] >> lane) & 1u) != 0u) {
+                            alive_w |= (1u << w);
                             for (uint32_t ww = 0u; ww < NW; ww++) {
-                                uint32_t hit = cu_hankel_word_smem(sm_hankel, xi, ww, P.last_w, P.tail_mask) & sg.uncov[ww];
+                                uint32_t hit = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask) & sg.uncov[ww];
                                 while (hit != 0u) {
                                     uint32_t b = cu_ctz(hit);
                                     hit &= hit - 1u;
@@ -1458,20 +1536,22 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t cur_total_w = total_w;
 
                     for (uint32_t rnd = 0u; rnd < max_rounds; rnd++) {
-                        uint32_t used_mask = 0u;
+                        uint32_t avail = alive_w;
                         uint32_t top_w_sum = 0u;
                         uint32_t top0_g = 0u;
                         uint32_t last_g = 0u;
+                        bool need_cov = (rnd + 1u < max_rounds);
                         uint32_t top_cov[NW];
-                        for (uint32_t ww = 0u; ww < NW; ww++) top_cov[ww] = 0u;
+                        if (need_cov) {
+                            for (uint32_t ww = 0u; ww < NW; ww++) top_cov[ww] = 0u;
+                        }
 
                         for (uint32_t k = 0u; k < rem; k++) {
                             uint32_t best_c = 0u;
-                            for (uint32_t w = 0u; w < NW; w++) {
-                                if (((used_mask >> w) & 1u) == 0u) {
-                                    uint32_t xi = (w << 5) + lane;
-                                    if (xi < P.m && ((filt[w] >> lane) & 1u) != 0u) {
-                                        uint32_t pk = ((uint32_t)my_g[w] << 9) | xi;
+                            if (avail != 0u) {
+                                for (uint32_t w = 0u; w < NW; w++) {
+                                    if (((avail >> w) & 1u) != 0u) {
+                                        uint32_t pk = ((uint32_t)my_g[w] << 9) | ((w << 5) + lane);
                                         if (pk > best_c) best_c = pk;
                                     }
                                 }
@@ -1483,9 +1563,11 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             top_w_sum += win_g;
                             if (k == 0u) top0_g = win_g;
                             last_g = win_g;
-                            if ((win_xi & 31u) == lane) used_mask |= (1u << (win_xi >> 5));
-                            for (uint32_t ww = 0u; ww < NW; ww++) {
-                                top_cov[ww] |= cu_hankel_word_smem(sm_hankel, win_xi, ww, P.last_w, P.tail_mask);
+                            if ((win_xi & 31u) == lane) avail &= ~(1u << (win_xi >> 5));
+                            if (need_cov) {
+                                for (uint32_t ww = 0u; ww < NW; ww++) {
+                                    top_cov[ww] |= cu_hankel_word_tight<NW>(sm_hankel, win_xi, ww, P.last_w, P.tail_mask);
+                                }
                             }
                         }
 
@@ -1496,8 +1578,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             uint32_t min_need = cur_total_w - top_rm1;
                             uint32_t any_kill = 0u;
                             for (uint32_t w = 0u; w < NW; w++) {
-                                uint32_t xi = (w << 5) + lane;
-                                bool kill = (xi < P.m) && (((filt[w] >> lane) & 1u) != 0u)
+                                bool kill = (((alive_w >> w) & 1u) != 0u)
                                             && ((uint32_t)my_g[w] < min_need);
                                 uint32_t km = cu_ballot32(kill);
                                 if (km != 0u) {
@@ -1535,11 +1616,11 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         cur_total_w += delta * missed_cnt;
 
                         for (uint32_t w = 0u; w < NW; w++) {
-                            uint32_t xi = (w << 5) + lane;
-                            if (xi < P.m && ((filt[w] >> lane) & 1u) != 0u) {
+                            if (((alive_w >> w) & 1u) != 0u) {
+                                uint32_t xi = (w << 5) + lane;
                                 uint32_t hits = 0u;
                                 for (uint32_t ww = 0u; ww < NW; ww++) {
-                                    hits += cu_popc(missed[ww] & cu_hankel_word_smem(sm_hankel, xi, ww, P.last_w, P.tail_mask));
+                                    hits += cu_popc(missed[ww] & cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask));
                                 }
                                 my_g[w] = (uint16_t)((uint32_t)my_g[w] + delta * hits);
                             }
@@ -1560,34 +1641,18 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
         }
     }
 
-    uint64_t tot_l1   = cu_reduce_u64_warp(my_l1);
-    uint64_t tot_cens = cu_reduce_u64_warp(my_cens);
-    uint64_t tot_tree = cu_reduce_u64_warp(my_tree);
-    uint64_t tot_nlf  = cu_reduce_u64_warp(my_n_leaves);
-    uint64_t tot_hhi  = cu_reduce_u64_warp(my_h_hi);
-
-    // 128-bit sum across warp lanes (carry-aware warp shuffle reduction)
-    uint64_t hlo = my_h_lo;
-    uint64_t hcarry = 0ULL;
-    #pragma unroll
-    for (int offset = 16; offset > 0; offset >>= 1) {
-        uint64_t o_lo = __shfl_down_sync(0xFFFFFFFFu, hlo, offset);
-        uint64_t o_c  = __shfl_down_sync(0xFFFFFFFFu, hcarry, offset);
-        uint64_t nlo  = hlo + o_lo;
-        hcarry += o_c + ((nlo < hlo) ? 1ULL : 0ULL);
-        hlo = nlo;
-    }
+    __syncwarp();
     if (lane == 0u) {
         HybridSgStats &st = sg_stats[sg_global_id];
-        st.cover_nodes = cover_nodes;
-        st.l1_covers = tot_l1;
-        st.census_covers = tot_cens;
+        st.cover_nodes = sg.st.cover_nodes;
+        st.l1_covers = (uint64_t)sg.st.l1_covers;
+        st.census_covers = (uint64_t)sg.st.census_covers;
         st.census_e1_fast_killed = 0ULL;
-        st.tree_covers = tot_tree;
-        st.l1_hash_lo = hlo;
-        st.l1_hash_hi = tot_hhi + hcarry;
+        st.tree_covers = (uint64_t)sg.st.tree_covers;
+        st.l1_hash_lo = sg.st.l1_hash_lo;
+        st.l1_hash_hi = sg.st.l1_hash_hi;
         for (uint32_t i = 0u; i < 25u; i++) st.size_hist[i] = (uint64_t)sg.size_hist[i];
-        st.size_hist[P.n] += tot_nlf;
+        st.size_hist[P.n] += (uint64_t)sg.st.n_leaves;
     }
 }
 
@@ -1607,8 +1672,10 @@ struct SatFrame {
 
 template<uint32_t NW>
 struct HybridLiftScratch {
+    static constexpr uint32_t MAX_CL_E2 =
+        (NW <= 4u) ? HYBRID_MAX_CL_E2_NW4 : ((NW <= 5u) ? HYBRID_MAX_CL_E2_NW5 : HYBRID_MAX_CL_E2_NW8);
     SatClause e1_cl[NW * 32u];
-    SatClause e2_cl[(NW == 4u) ? HYBRID_MAX_CL_E2_NW4 : HYBRID_MAX_CL_E2_NW8];
+    SatClause e2_cl[MAX_CL_E2];
     SatFrame  stk1[HYBRID_MAX_SAT_STK];
     SatFrame  stk2[HYBRID_MAX_SAT_STK];
     uint32_t  raw_c[HYBRID_MAX_N];
@@ -1978,7 +2045,7 @@ __device__ inline uint32_t cu_lift_e2_warp(
         uint32_t ecnt = cu_popc(emask);
         if (ecnt > 0u) {
             uint32_t cur_n = sg.n_cl2;
-            constexpr uint32_t MAX_CL_E2 = (NW == 4u) ? HYBRID_MAX_CL_E2_NW4 : HYBRID_MAX_CL_E2_NW8;
+            constexpr uint32_t MAX_CL_E2 = HybridLiftScratch<NW>::MAX_CL_E2;
             if (cur_n + ecnt > MAX_CL_E2) {
                 cl_overflow = true;
                 break;
@@ -2103,7 +2170,7 @@ __device__ inline void cu_hybrid_census_lift_impl(
             bool emit_cl = false;
             if (need_t) {
                 for (uint32_t i = 0u; i < n; i++) {
-                    uint32_t base = (uint32_t)c_log[i] * NW;
+                    uint32_t base = (uint32_t)c_log[i] * P.nw;
                     if (((e1_cov0_log[base + w] >> lane) & 1u) != 0u) neg |= (1u << i);
                     if (((e1_cov1_log[base + w] >> lane) & 1u) != 0u) pos |= (1u << i);
                 }
@@ -2227,9 +2294,46 @@ __device__ inline void cu_hybrid_census_lift_impl(
 // ============================================================================
 
 static constexpr uint32_t CU_DFS_WARPS_NW4  = 4u;
-static constexpr uint32_t CU_DFS_WARPS_NW8  = 2u;
+static constexpr uint32_t CU_DFS_WARPS_NW5  = 4u;
+static constexpr uint32_t CU_DFS_WARPS_NW7  = 4u;
+static constexpr uint32_t CU_DFS_WARPS_NW8  = 4u;
 static constexpr uint32_t CU_LIFT_WARPS_NW4 = 4u;
+static constexpr uint32_t CU_LIFT_WARPS_NW5 = 4u;
+static constexpr uint32_t CU_LIFT_WARPS_NW7 = 4u;
 static constexpr uint32_t CU_LIFT_WARPS_NW8 = 4u;
+
+__device__ __forceinline__ void cu_init_block_env(
+    HybridBlockEnv &sm_env,
+    const HybridGpuParams &P,
+    const uint32_t *sm_hankel,
+    const uint16_t *sm_exp,
+    const uint16_t *r_less_log,
+    const uint16_t *root_rank_log,
+    const uint8_t  *rank1_log,
+    const uint16_t *s_less_log,
+    const uint8_t  *rank2_log,
+    const uint16_t *t_less_log,
+    uint32_t *ctrl,
+    HybridCensusItem *census_buf,
+    HybridLeaf *tree_buf,
+    HybridLeaf *fallback_buf,
+    HybridWorkItem *ov_buf
+) {
+    sm_env.P = P;
+    sm_env.sm_hankel = sm_hankel;
+    sm_env.sm_exp = sm_exp;
+    sm_env.r_less_log = r_less_log;
+    sm_env.root_rank_log = root_rank_log;
+    sm_env.rank1_log = rank1_log;
+    sm_env.s_less_log = s_less_log;
+    sm_env.rank2_log = rank2_log;
+    sm_env.t_less_log = t_less_log;
+    sm_env.ctrl = ctrl;
+    sm_env.census_buf = census_buf;
+    sm_env.tree_buf = tree_buf;
+    sm_env.fallback_buf = fallback_buf;
+    sm_env.ov_buf = ov_buf;
+}
 
 __global__ __launch_bounds__(CU_DFS_WARPS_NW4 * 32, 7) void hybrid_cov2_dfs_nw4(
     HybridGpuParams P,
@@ -2252,25 +2356,118 @@ __global__ __launch_bounds__(CU_DFS_WARPS_NW4 * 32, 7) void hybrid_cov2_dfs_nw4(
 ) {
     __shared__ uint32_t sm_hankel[256];
     __shared__ uint16_t sm_exp[128];
+    __shared__ HybridBlockEnv sm_env;
     __shared__ HybridDfsScratch<4u> scratch[CU_DFS_WARPS_NW4];
 
     uint32_t tid = threadIdx.x;
     uint32_t win_len = P.m + 128u;
     for (uint32_t i = tid; i < win_len; i += CU_DFS_WARPS_NW4 * 32u) sm_hankel[i] = hankel_win[i];
     for (uint32_t i = tid; i < P.m; i += CU_DFS_WARPS_NW4 * 32u) sm_exp[i] = exp_tbl[i];
+    if (tid == 0u) {
+        cu_init_block_env(sm_env, P, sm_hankel, sm_exp, r_less_log, root_rank_log,
+                          rank1_log, s_less_log, rank2_log, t_less_log,
+                          ctrl, census_buf, tree_buf, fallback_buf, ov_buf);
+    }
     __syncthreads();
 
     uint32_t warp_in_blk = tid >> 5;
     uint32_t lane = tid & 31u;
     if (warp_in_blk >= CU_DFS_WARPS_NW4) return;
     cu_hybrid_cov2_dfs_impl<4u>(
-        P, sm_hankel, sm_exp, r_less_log, root_rank_log, rank1_log, s_less_log,
-        rank2_log, t_less_log, inv_deg_u16, items, ctrl, census_buf, tree_buf,
-        fallback_buf, ov_buf, sg_stats, scratch[warp_in_blk],
-        blockIdx.x * CU_DFS_WARPS_NW4 + warp_in_blk, lane);
+        P, &sm_env, sm_hankel, r_less_log, rank1_log, s_less_log,
+        rank2_log, t_less_log, inv_deg_u16, items, ctrl, ov_buf, sg_stats,
+        scratch[warp_in_blk], blockIdx.x * CU_DFS_WARPS_NW4 + warp_in_blk, lane);
 }
 
-__global__ __launch_bounds__(CU_DFS_WARPS_NW8 * 32, 12) void hybrid_cov2_dfs_nw8(
+__global__ __launch_bounds__(CU_DFS_WARPS_NW5 * 32, 7) void hybrid_cov2_dfs_nw5(
+    HybridGpuParams P,
+    const uint32_t * __restrict__ hankel_win,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint16_t * __restrict__ r_less_log,
+    const uint16_t * __restrict__ root_rank_log,
+    const uint8_t  * __restrict__ rank1_log,
+    const uint16_t * __restrict__ s_less_log,
+    const uint8_t  * __restrict__ rank2_log,
+    const uint16_t * __restrict__ t_less_log,
+    const uint16_t * __restrict__ inv_deg_u16,
+    const HybridWorkItem * __restrict__ items,
+    uint32_t * __restrict__ ctrl,
+    HybridCensusItem * __restrict__ census_buf,
+    HybridLeaf * __restrict__ tree_buf,
+    HybridLeaf * __restrict__ fallback_buf,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridSgStats * __restrict__ sg_stats
+) {
+    __shared__ uint32_t sm_hankel[320];
+    __shared__ uint16_t sm_exp[160];
+    __shared__ HybridBlockEnv sm_env;
+    __shared__ HybridDfsScratch<5u> scratch[CU_DFS_WARPS_NW5];
+
+    uint32_t tid = threadIdx.x;
+    uint32_t win_len = P.m + 160u;
+    for (uint32_t i = tid; i < win_len; i += CU_DFS_WARPS_NW5 * 32u) sm_hankel[i] = hankel_win[i];
+    for (uint32_t i = tid; i < P.m; i += CU_DFS_WARPS_NW5 * 32u) sm_exp[i] = exp_tbl[i];
+    if (tid == 0u) {
+        cu_init_block_env(sm_env, P, sm_hankel, sm_exp, r_less_log, root_rank_log,
+                          rank1_log, s_less_log, rank2_log, t_less_log,
+                          ctrl, census_buf, tree_buf, fallback_buf, ov_buf);
+    }
+    __syncthreads();
+
+    uint32_t warp_in_blk = tid >> 5;
+    uint32_t lane = tid & 31u;
+    if (warp_in_blk >= CU_DFS_WARPS_NW5) return;
+    cu_hybrid_cov2_dfs_impl<5u>(
+        P, &sm_env, sm_hankel, r_less_log, rank1_log, s_less_log,
+        rank2_log, t_less_log, inv_deg_u16, items, ctrl, ov_buf, sg_stats,
+        scratch[warp_in_blk], blockIdx.x * CU_DFS_WARPS_NW5 + warp_in_blk, lane);
+}
+
+__global__ __launch_bounds__(CU_DFS_WARPS_NW7 * 32, 6) void hybrid_cov2_dfs_nw7(
+    HybridGpuParams P,
+    const uint32_t * __restrict__ hankel_win,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint16_t * __restrict__ r_less_log,
+    const uint16_t * __restrict__ root_rank_log,
+    const uint8_t  * __restrict__ rank1_log,
+    const uint16_t * __restrict__ s_less_log,
+    const uint8_t  * __restrict__ rank2_log,
+    const uint16_t * __restrict__ t_less_log,
+    const uint16_t * __restrict__ inv_deg_u16,
+    const HybridWorkItem * __restrict__ items,
+    uint32_t * __restrict__ ctrl,
+    HybridCensusItem * __restrict__ census_buf,
+    HybridLeaf * __restrict__ tree_buf,
+    HybridLeaf * __restrict__ fallback_buf,
+    HybridWorkItem * __restrict__ ov_buf,
+    HybridSgStats * __restrict__ sg_stats
+) {
+    __shared__ uint32_t sm_hankel[448];
+    __shared__ uint16_t sm_exp[224];
+    __shared__ HybridBlockEnv sm_env;
+    __shared__ HybridDfsScratch<7u> scratch[CU_DFS_WARPS_NW7];
+
+    uint32_t tid = threadIdx.x;
+    uint32_t win_len = P.m + 224u;
+    for (uint32_t i = tid; i < win_len; i += CU_DFS_WARPS_NW7 * 32u) sm_hankel[i] = hankel_win[i];
+    for (uint32_t i = tid; i < P.m; i += CU_DFS_WARPS_NW7 * 32u) sm_exp[i] = exp_tbl[i];
+    if (tid == 0u) {
+        cu_init_block_env(sm_env, P, sm_hankel, sm_exp, r_less_log, root_rank_log,
+                          rank1_log, s_less_log, rank2_log, t_less_log,
+                          ctrl, census_buf, tree_buf, fallback_buf, ov_buf);
+    }
+    __syncthreads();
+
+    uint32_t warp_in_blk = tid >> 5;
+    uint32_t lane = tid & 31u;
+    if (warp_in_blk >= CU_DFS_WARPS_NW7) return;
+    cu_hybrid_cov2_dfs_impl<7u>(
+        P, &sm_env, sm_hankel, r_less_log, rank1_log, s_less_log,
+        rank2_log, t_less_log, inv_deg_u16, items, ctrl, ov_buf, sg_stats,
+        scratch[warp_in_blk], blockIdx.x * CU_DFS_WARPS_NW7 + warp_in_blk, lane);
+}
+
+__global__ __launch_bounds__(CU_DFS_WARPS_NW8 * 32, 6) void hybrid_cov2_dfs_nw8(
     HybridGpuParams P,
     const uint32_t * __restrict__ hankel_win,
     const uint16_t * __restrict__ exp_tbl,
@@ -2291,22 +2488,27 @@ __global__ __launch_bounds__(CU_DFS_WARPS_NW8 * 32, 12) void hybrid_cov2_dfs_nw8
 ) {
     __shared__ uint32_t sm_hankel[512];
     __shared__ uint16_t sm_exp[256];
+    __shared__ HybridBlockEnv sm_env;
     __shared__ HybridDfsScratch<8u> scratch[CU_DFS_WARPS_NW8];
 
     uint32_t tid = threadIdx.x;
     uint32_t win_len = P.m + 256u;
     for (uint32_t i = tid; i < win_len; i += CU_DFS_WARPS_NW8 * 32u) sm_hankel[i] = hankel_win[i];
     for (uint32_t i = tid; i < P.m; i += CU_DFS_WARPS_NW8 * 32u) sm_exp[i] = exp_tbl[i];
+    if (tid == 0u) {
+        cu_init_block_env(sm_env, P, sm_hankel, sm_exp, r_less_log, root_rank_log,
+                          rank1_log, s_less_log, rank2_log, t_less_log,
+                          ctrl, census_buf, tree_buf, fallback_buf, ov_buf);
+    }
     __syncthreads();
 
     uint32_t warp_in_blk = tid >> 5;
     uint32_t lane = tid & 31u;
     if (warp_in_blk >= CU_DFS_WARPS_NW8) return;
     cu_hybrid_cov2_dfs_impl<8u>(
-        P, sm_hankel, sm_exp, r_less_log, root_rank_log, rank1_log, s_less_log,
-        rank2_log, t_less_log, inv_deg_u16, items, ctrl, census_buf, tree_buf,
-        fallback_buf, ov_buf, sg_stats, scratch[warp_in_blk],
-        blockIdx.x * CU_DFS_WARPS_NW8 + warp_in_blk, lane);
+        P, &sm_env, sm_hankel, r_less_log, rank1_log, s_less_log,
+        rank2_log, t_less_log, inv_deg_u16, items, ctrl, ov_buf, sg_stats,
+        scratch[warp_in_blk], blockIdx.x * CU_DFS_WARPS_NW8 + warp_in_blk, lane);
 }
 
 __global__ __launch_bounds__(CU_LIFT_WARPS_NW4 * 32, 8) void hybrid_census_lift_nw4(
@@ -2324,6 +2526,44 @@ __global__ __launch_bounds__(CU_LIFT_WARPS_NW4 * 32, 8) void hybrid_census_lift_
     uint32_t lane = threadIdx.x & 31u;
     if (warp_in_blk >= CU_LIFT_WARPS_NW4) return;
     cu_hybrid_census_lift_impl<4u>(
+        P, exp_tbl, e1_cov0_log, e1_cov1_log, wshift_cost,
+        census_buf, ctrl, fallback_buf, scratch[warp_in_blk], lane);
+}
+
+__global__ __launch_bounds__(CU_LIFT_WARPS_NW5 * 32, 8) void hybrid_census_lift_nw5(
+    HybridGpuParams P,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint32_t * __restrict__ e1_cov0_log,
+    const uint32_t * __restrict__ e1_cov1_log,
+    const uint32_t * __restrict__ wshift_cost,
+    const HybridCensusItem * __restrict__ census_buf,
+    uint32_t * __restrict__ ctrl,
+    HybridLeaf * __restrict__ fallback_buf
+) {
+    __shared__ HybridLiftScratch<5u> scratch[CU_LIFT_WARPS_NW5];
+    uint32_t warp_in_blk = threadIdx.x >> 5;
+    uint32_t lane = threadIdx.x & 31u;
+    if (warp_in_blk >= CU_LIFT_WARPS_NW5) return;
+    cu_hybrid_census_lift_impl<5u>(
+        P, exp_tbl, e1_cov0_log, e1_cov1_log, wshift_cost,
+        census_buf, ctrl, fallback_buf, scratch[warp_in_blk], lane);
+}
+
+__global__ __launch_bounds__(CU_LIFT_WARPS_NW7 * 32, 8) void hybrid_census_lift_nw7(
+    HybridGpuParams P,
+    const uint16_t * __restrict__ exp_tbl,
+    const uint32_t * __restrict__ e1_cov0_log,
+    const uint32_t * __restrict__ e1_cov1_log,
+    const uint32_t * __restrict__ wshift_cost,
+    const HybridCensusItem * __restrict__ census_buf,
+    uint32_t * __restrict__ ctrl,
+    HybridLeaf * __restrict__ fallback_buf
+) {
+    __shared__ HybridLiftScratch<7u> scratch[CU_LIFT_WARPS_NW7];
+    uint32_t warp_in_blk = threadIdx.x >> 5;
+    uint32_t lane = threadIdx.x & 31u;
+    if (warp_in_blk >= CU_LIFT_WARPS_NW7) return;
+    cu_hybrid_census_lift_impl<7u>(
         P, exp_tbl, e1_cov0_log, e1_cov1_log, wshift_cost,
         census_buf, ctrl, fallback_buf, scratch[warp_in_blk], lane);
 }
