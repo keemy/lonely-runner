@@ -11,7 +11,7 @@ mod stage2;
 mod types;
 
 use crate::bigint::BigRat;
-use crate::caps::{build_n2_caps, parse_cap_overrides, KConfig};
+use crate::caps::{build_n2_caps, parse_cap_overrides, CapPreset, KConfig};
 use crate::codec::{emit_full_qcert1_suite, emit_single_region_test, SolvedRound};
 use crate::hw_rpp::synthesize_calc_table_for_n;
 use crate::solver::{
@@ -57,6 +57,7 @@ struct CliArgs {
     steps: usize,
     sig: usize,
     ge: Option<Vec<(usize, BigRat)>>,
+    cap_preset: Option<String>,
     cap_override: String,
     caps_mod: Option<String>,
     caps_ident: Option<String>,
@@ -80,6 +81,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
+         \x20 --cap-preset <name>            Cap preset (K21_R5_329, K20_R5_329)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -244,6 +246,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut steps: usize = 10;
     let mut sig: usize = 4;
     let mut ge: Option<Vec<(usize, BigRat)>> = None;
+    let mut cap_preset: Option<String> = None;
     let mut cap_override = String::new();
     let mut caps_mod: Option<String> = None;
     let mut caps_ident: Option<String> = None;
@@ -291,6 +294,9 @@ fn parse_args() -> Result<CliArgs, String> {
             "--ge" => {
                 let v = next_val(&mut i, "--ge")?;
                 ge = Some(parse_ge_spec(&v)?);
+            }
+            "--cap-preset" => {
+                cap_preset = Some(next_val(&mut i, "--cap-preset")?);
             }
             "--cap-override" => {
                 let v = next_val(&mut i, "--cap-override")?;
@@ -348,6 +354,7 @@ fn parse_args() -> Result<CliArgs, String> {
         steps,
         sig,
         ge,
+        cap_preset,
         cap_override,
         caps_mod,
         caps_ident,
@@ -451,6 +458,52 @@ fn resolve_stage1_ge(cfg: &KConfig, cli_ge: Option<Vec<(usize, BigRat)>>) -> Vec
     cli_ge.unwrap_or_else(|| cfg.default_stage1_ge.clone())
 }
 
+fn normalize_caps_mod(raw: String) -> String {
+    raw.trim()
+        .strip_prefix("LonelyRunner.Sieve.")
+        .unwrap_or(raw.trim())
+        .to_string()
+}
+
+fn resolve_caps_config(
+    cfg: &KConfig,
+    cap_preset: Option<&str>,
+    cli_caps_mod: Option<String>,
+    cli_caps_ident: Option<String>,
+    cli_overrides: &[(usize, usize, u64)],
+) -> Result<(String, String, Vec<(usize, usize, u64)>), String> {
+    let preset = match cap_preset {
+        Some(name) => Some(CapPreset::from_name(name)?),
+        None => CapPreset::for_caps_mod_or_ident(
+            cli_caps_mod.as_deref(),
+            cli_caps_ident.as_deref(),
+        ),
+    };
+    let mut overrides = Vec::new();
+    let (caps_mod, caps_ident) = if let Some(p) = preset {
+        if p.k != cfg.k {
+            return Err(format!(
+                "cap preset '{}' is for k={}, but --k {} was requested",
+                p.name, p.k, cfg.k
+            ));
+        }
+        overrides.extend_from_slice(&p.overrides);
+        let m = cli_caps_mod
+            .map(normalize_caps_mod)
+            .unwrap_or_else(|| p.caps_mod.to_string());
+        let id = cli_caps_ident.unwrap_or_else(|| p.caps_ident.to_string());
+        (m, id)
+    } else {
+        let m = cli_caps_mod
+            .map(normalize_caps_mod)
+            .unwrap_or_else(|| cfg.default_caps_mod.clone());
+        let id = cli_caps_ident.unwrap_or_else(|| cfg.default_caps_ident.clone());
+        (m, id)
+    };
+    overrides.extend_from_slice(cli_overrides);
+    Ok((caps_mod, caps_ident, overrides))
+}
+
 fn default_schedule(cfg: &KConfig, b_target: &BigRat) -> Vec<RoundSpec> {
     let mut sched = Vec::new();
     for b in &cfg.ladder_mids {
@@ -496,21 +549,20 @@ fn run() -> Result<(), String> {
         .b_target
         .clone()
         .unwrap_or_else(|| cfg.default_b_target.clone());
-    let caps_mod = cli
-        .caps_mod
-        .clone()
-        .unwrap_or_else(|| cfg.default_caps_mod.clone());
-    let caps_ident = cli
-        .caps_ident
-        .clone()
-        .unwrap_or_else(|| cfg.default_caps_ident.clone());
+    let cli_overrides = parse_cap_overrides(&cli.cap_override)?;
+    let (caps_mod, caps_ident, overrides) = resolve_caps_config(
+        &cfg,
+        cli.cap_preset.as_deref(),
+        cli.caps_mod.clone(),
+        cli.caps_ident.clone(),
+        &cli_overrides,
+    )?;
 
     let mut opts = SynthOptions::default();
     opts.rpp_steps = cli.steps;
     opts.prefix_sig = cli.sig;
     opts.stage1_ge = resolve_stage1_ge(&cfg, cli.ge);
 
-    let overrides = parse_cap_overrides(&cli.cap_override)?;
     let sieve_dir_repo = cli.repo_root.join("LonelyRunner").join("Sieve");
     let (_cap_map, active_cells) = build_n2_caps(&sieve_dir_repo, cfg.n, cfg.r_hi, &overrides)?;
     let calc_table = synthesize_calc_table_for_n(cfg.n);
@@ -839,5 +891,35 @@ mod tests {
             resolve_stage1_ge(&cfg20, Some(override_ge.clone())),
             override_ge
         );
+    }
+
+    #[test]
+    fn resolve_caps_config_supports_r5_329_presets_and_mod_inference() {
+        let cfg21 = KConfig::for_k(21).unwrap();
+        let (m21, id21, ov21) =
+            resolve_caps_config(&cfg21, Some("K21_R5_329"), None, None, &[]).unwrap();
+        assert_eq!(m21, "GenumCapsN2_K21_R5_329");
+        assert_eq!(id21, "genumCaps20_n2_r5_329");
+        assert_eq!(ov21.len(), 11);
+        assert_eq!(ov21[0], (5, 10, 329));
+        assert_eq!(ov21[10], (5, 20, 329));
+
+        let cfg20 = KConfig::for_k(20).unwrap();
+        let (m20, id20, ov20) = resolve_caps_config(
+            &cfg20,
+            None,
+            Some("LonelyRunner.Sieve.GenumCapsN2_K20_R5_329".into()),
+            None,
+            &[(6, 10, 12000)],
+        )
+        .unwrap();
+        assert_eq!(m20, "GenumCapsN2_K20_R5_329");
+        assert_eq!(id20, "genumCaps19_n2_r5_329");
+        assert_eq!(ov20.len(), 12);
+        assert_eq!(ov20[0], (5, 9, 329));
+        assert_eq!(ov20[10], (5, 19, 329));
+        assert_eq!(ov20[11], (6, 10, 12000));
+
+        assert!(resolve_caps_config(&cfg20, Some("K21_R5_329"), None, None, &[]).is_err());
     }
 }

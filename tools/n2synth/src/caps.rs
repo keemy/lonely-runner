@@ -117,7 +117,7 @@ impl KConfig {
                 v5_def: "scCapConeV5_20Full".into(),
                 v5_sound: "scCapConeV5_20Full_sound".into(),
                 subset_dmax: vec![1, 1, 2, 4, 8, 24, 72, 1440, 46080],
-                default_stage1_ge: vec![(1, r(1, 500)), (2, r(1, 500)), (3, r(1, 200))],
+                default_stage1_ge: vec![(3, r(1, 1000)), (3, r(1, 200)), (4, r(1, 100))],
             }),
             _ => Err(format!("Unsupported k={} (expected 18..=21)", k)),
         }
@@ -404,6 +404,58 @@ pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u64)]) -> Vec
     out
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapPreset {
+    pub name: &'static str,
+    pub k: usize,
+    pub caps_mod: &'static str,
+    pub caps_ident: &'static str,
+    pub overrides: Vec<(usize, usize, u64)>,
+}
+
+impl CapPreset {
+    pub fn from_name(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim();
+        let norm = trimmed
+            .strip_prefix("LonelyRunner.Sieve.")
+            .unwrap_or(trimmed);
+        match norm.to_ascii_uppercase().as_str() {
+            "K21_R5_329" | "GENUMCAPSN2_K21_R5_329" | "GENUMCAPS20_N2_R5_329" => Ok(CapPreset {
+                name: "K21_R5_329",
+                k: 21,
+                caps_mod: "GenumCapsN2_K21_R5_329",
+                caps_ident: "genumCaps20_n2_r5_329",
+                overrides: (10..=20).map(|a| (5, a, 329)).collect(),
+            }),
+            "K20_R5_329" | "GENUMCAPSN2_K20_R5_329" | "GENUMCAPS19_N2_R5_329" => Ok(CapPreset {
+                name: "K20_R5_329",
+                k: 20,
+                caps_mod: "GenumCapsN2_K20_R5_329",
+                caps_ident: "genumCaps19_n2_r5_329",
+                overrides: (9..=19).map(|a| (5, a, 329)).collect(),
+            }),
+            _ => Err(format!(
+                "Unknown cap preset '{}' (expected K21_R5_329 or K20_R5_329)",
+                raw
+            )),
+        }
+    }
+
+    pub fn for_caps_mod_or_ident(caps_mod: Option<&str>, caps_ident: Option<&str>) -> Option<Self> {
+        if let Some(m) = caps_mod {
+            if let Ok(p) = Self::from_name(m) {
+                return Some(p);
+            }
+        }
+        if let Some(id) = caps_ident {
+            if let Ok(p) = Self::from_name(id) {
+                return Some(p);
+            }
+        }
+        None
+    }
+}
+
 pub fn parse_cap_overrides(spec: &str) -> Result<Vec<(usize, usize, u64)>, String> {
     let mut out = Vec::new();
     for part in spec.split(';') {
@@ -445,6 +497,33 @@ mod tests {
         assert_eq!(KConfig::for_k(18).unwrap().default_stage1_ge, legacy);
         assert_eq!(KConfig::for_k(19).unwrap().default_stage1_ge, split_ge);
         assert_eq!(KConfig::for_k(20).unwrap().default_stage1_ge, split_ge);
-        assert_eq!(KConfig::for_k(21).unwrap().default_stage1_ge, legacy);
+        assert_eq!(KConfig::for_k(21).unwrap().default_stage1_ge, split_ge);
+    }
+
+    #[test]
+    fn cap_presets_k21_and_k20_r5_329() {
+        let p21 = CapPreset::from_name("K21_R5_329").unwrap();
+        assert_eq!(p21.k, 21);
+        assert_eq!(p21.caps_mod, "GenumCapsN2_K21_R5_329");
+        assert_eq!(p21.caps_ident, "genumCaps20_n2_r5_329");
+        assert_eq!(p21.overrides.len(), 11);
+        assert_eq!(p21.overrides.first(), Some(&(5, 10, 329)));
+        assert_eq!(p21.overrides.last(), Some(&(5, 20, 329)));
+        assert_eq!(
+            CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K21_R5_329").unwrap(),
+            p21
+        );
+
+        let p20 = CapPreset::from_name("K20_R5_329").unwrap();
+        assert_eq!(p20.k, 20);
+        assert_eq!(p20.caps_mod, "GenumCapsN2_K20_R5_329");
+        assert_eq!(p20.caps_ident, "genumCaps19_n2_r5_329");
+        assert_eq!(p20.overrides.len(), 11);
+        assert_eq!(p20.overrides.first(), Some(&(5, 9, 329)));
+        assert_eq!(p20.overrides.last(), Some(&(5, 19, 329)));
+        assert_eq!(
+            CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K20_R5_329").unwrap(),
+            p20
+        );
     }
 }
