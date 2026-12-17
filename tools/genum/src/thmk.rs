@@ -98,12 +98,39 @@ impl Ratio {
         acc
     }
 
+    pub fn cmp(self, rhs: Self) -> std::cmp::Ordering {
+        assert!(
+            self.den > 0 && rhs.den > 0,
+            "Ratio denominator must be positive"
+        );
+        if let (Some(lhs), Some(rhs)) = (
+            self.num.checked_mul(rhs.den),
+            rhs.num.checked_mul(self.den),
+        ) {
+            return lhs.cmp(&rhs);
+        }
+        let (mut a, mut b, mut c, mut d) = (self.num, self.den, rhs.num, rhs.den);
+        let mut flip = false;
+        loop {
+            let sign = a.div_euclid(b).cmp(&c.div_euclid(d));
+            if sign != std::cmp::Ordering::Equal {
+                return if flip { sign.reverse() } else { sign };
+            }
+            let (i, j) = (a.rem_euclid(b), c.rem_euclid(d));
+            if i == 0 || j == 0 {
+                return if flip { j.cmp(&i) } else { i.cmp(&j) };
+            }
+            (a, b, c, d) = (b, i, d, j);
+            flip = !flip;
+        }
+    }
+
     pub fn le(self, rhs: Self) -> bool {
-        self.num * rhs.den <= rhs.num * self.den
+        self.cmp(rhs) != std::cmp::Ordering::Greater
     }
 
     pub fn lt(self, rhs: Self) -> bool {
-        self.num * rhs.den < rhs.num * self.den
+        self.cmp(rhs) == std::cmp::Ordering::Less
     }
 }
 
@@ -1069,4 +1096,67 @@ fn find_thmk_cert_with_deg(
         }
     }
     Err(format!("Failed to find Theorem K witness (best_grid={:.4})", best_val))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ratio;
+    use std::cmp::Ordering;
+
+    #[test]
+    fn ratio_cmp_captured_overflow_pair() {
+        let den = 29_268_000_000_000_000_000i128;
+        let a = Ratio::new(11_308_313_265_766_391_983, den);
+        let b = Ratio::new(1_449_329_289_071_853_059, den);
+        assert!(
+            a.num.checked_mul(b.den).is_none(),
+            "captured pair must exercise overflow fallback"
+        );
+
+        // Captured order: a > b
+        assert_eq!(a.cmp(b), Ordering::Greater);
+        assert!(!a.lt(b));
+        assert!(!a.le(b));
+
+        // Reversed order: b < a
+        assert_eq!(b.cmp(a), Ordering::Less);
+        assert!(b.lt(a));
+        assert!(b.le(a));
+
+        // Equality (both reduced and unreduced equivalent)
+        assert_eq!(a.cmp(a), Ordering::Equal);
+        assert!(!a.lt(a));
+        assert!(a.le(a));
+        assert_eq!(b.cmp(b), Ordering::Equal);
+        assert!(!b.lt(b));
+        assert!(b.le(b));
+        let a_scaled = Ratio {
+            num: a.num * 3,
+            den: a.den * 3,
+        };
+        assert_eq!(a.cmp(a_scaled), Ordering::Equal);
+        assert!(!a.lt(a_scaled));
+        assert!(a.le(a_scaled));
+
+        // Negative overflow pair: -a < -b
+        let neg_a = Ratio { num: -a.num, den: a.den };
+        let neg_b = Ratio { num: -b.num, den: b.den };
+        assert_eq!(neg_a.cmp(neg_b), Ordering::Less);
+        assert!(neg_a.lt(neg_b));
+        assert!(neg_a.le(neg_b));
+        assert_eq!(neg_b.cmp(neg_a), Ordering::Greater);
+        assert!(!neg_b.lt(neg_a));
+        assert!(!neg_b.le(neg_a));
+        assert_eq!(neg_a.cmp(neg_a), Ordering::Equal);
+        assert!(neg_a.le(neg_a));
+        assert!(!neg_a.lt(neg_a));
+    }
+
+    #[test]
+    #[should_panic(expected = "Ratio denominator must be positive")]
+    fn ratio_cmp_rejects_nonpositive_den() {
+        let bad = Ratio { num: 1, den: -2 };
+        let ok = Ratio::ONE;
+        let _ = bad.lt(ok);
+    }
 }
