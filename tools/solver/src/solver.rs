@@ -10302,6 +10302,7 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
         && !ctx.irred
         && unsafe { lr_cuda_sm_major() > 0 };
     #[cfg(not(feature = "cuda"))]
+    let async_gpu_coord = false;
     let mut init_forb = BitSet::ZERO;
     if ctx.units_only {
         for v in 1..=ctx.ct.half {
@@ -10310,7 +10311,6 @@ pub fn solve_prime_with_full_opts(cfg: &SolveConfig, mut opts: SolverOpts) -> So
             }
         }
     }
-    let async_gpu_coord = false;
     if async_gpu_coord {
         collect_work_items(
             &ctx.ct,
