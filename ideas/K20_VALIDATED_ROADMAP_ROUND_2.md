@@ -249,3 +249,55 @@ WHERE run_id IN ('k20_cherry_p29_e8','k18_fs_main','k18_fs_hyb',
                  'k18_fs_finish','k18_fs_pp')
 GROUP BY run_id,p ORDER BY run_id,p
 ```
+
+---
+
+## Implementation Review & Feedback (Post-Execution)
+
+**Overall verdict:** Round 2 was **substantially higher signal** than Round 1 — every high-priority recommendation either landed directly in Lean/Python/fleet production or prevented wasted GPU days. Below is what we executed, exact verified outcomes, and updated ground truth for Round 3.
+
+### 1. What Landed & Worked Well
+
+- **#5 (PDD cache bug — fixed immediately):** Fixed `_PDD_LOG_CERT_CACHE` in `scripts/emit_w17_sound_k20_21.py` to key by `(k, n_q, tuple(facs), g_val, b0)`. Both call orders (`strong -> weak` and `weak -> strong`) now match cold calls identically and pass `_fast_check_pdd_log_cert_q`. Huge catch — prevented silent cross-context corruption.
+- **#9 + #3 (`LeafGates.lean` — adopted & built):** Integrated cleanly as `LonelyRunner/Sieve/LeafGates.lean` (`lake build` green, `0 sorry`, `0 native_decide`, strictly `[propext, Classical.choice, Quot.sound]`). Catching that `k = 19` `529`/`625` have `std` as an extended-improper survivor (requiring `TIGHT` at `Q >= 325`, not strict `EMPTY`) prevented a real contract bug.
+- **#1 (`k = 20, p = 31` at `--q0 1984 --max-e 8` — STRONG GO, full burst live):**
+  - Local tight-root check verified both `std` (`18428/32768`, closes at `1984 >= 1901`) and `u19Base` (`18446/32768`, closes at `3968 >= 2081`) close `TIGHT` with `0` non-tight survivors (`44.3s` and `40.6s` at 4T).
+  - Unbiased `128`-shard (`0.39%`, `21,748` roots) Sailbox pilot (`k20_cherry_p31_e8_pilot`): **128/128 `EMPTY`**, `0` survivors, `0` timeouts, `0` bad, `$0.039` spend (`~3.1%` heavy-tail cluster of ~310–335M-node roots closed cleanly in `91–161s`).
+  - Full `2,048`-shard burst (`k20_cherry_p31_e8`, 16× 8v Sailboxes, `LR_TIMEOUT_MS=1800000`, `--max-usd 20`) **FINISHED 2,048/2,048 (`2` `TIGHT`, `0` failed, `0` bad, `4h 18m` wall, `$7.79` total spend)** — **`k = 20, p = 31` (`+3.434` nats) is CLOSED** (`6` closed `k = 20` cherries `{29, 31, 37, 59, 73, 79}` = `+23.15` nats!).
+- **#2 (`k = 20` `625.60` rescue — 100% BUILT & AXIOM-VERIFIED!):**
+  - Ported automatic failed-region retry fallback (`extended_budget=True` + boost `W`-quartering) into `scripts/emit_n2_delta_k18_21.py` — automatically rescued all 5 failing R02 regions (`775 -> 745`) with zero manual tuning.
+  - Synthesized (`86.0m`, 4 workers), packed (`56` chunks / `471.1 MB` `.cert`), built (`22m 31s` at `<= -P 2`), and axiom-audited **`LonelyRunner/Sieve/StagedCellsN2Delta20_625.lean`** (`B = 3128/5 = 625.60`, `-2.40` nats below `628.00`, `0 sorry`, strictly `[propext, Classical.choice, Quot.sound]` + `native_decide`).
+  - Also built & verified **`StagedCellsN2Delta20_626.lean`** (`626.20`) and **`StagedCellsN2Delta21_720.lean`** (`725.00 -> 720.00`, **`-5.00` nats**, 78/78 chunks PASS, `0 sorry`!).
+- **#4 + #10 (Hardware tail optimizer & `k = 18` closure — landed + Lean pre-flight guardrail added):**
+  - Generalized `portfolio.py` into `scripts/optimize_tail_portfolio.py` (`k = 18..21`, exact `checkPrimeCert` integer checks, `nw12 -> nw14` cliff) + `ideas/RESULTS_tail_portfolios_k18_k21.md` (28 Lean-verified boundary lists).
+  - Added permanent Lean pre-flight guardrail `LonelyRunner/Sieve/PlannedCerts.lean` + `scripts/check_fleet_plan_lean.py` so every planned fleet run is type-checked directly against `StagedCellsN2Delta{18..21}` before queueing.
+  - **`k = 18`:** `k18_fs_finish` finished **704/704 (`0` bad)** and `k18_fs_close` (`{619, 701}`, `-21.6%` cheaper than `{653, 659}`) finished **128/128 (`0` bad)**. Exported & verified **`proof_bundles/k18/`** (`BUNDLE VERIFY PASS`, `14/14 SHA256SUMS OK`) and built **`LonelyRunner/EighteenRunnersN2.lean`** proving **`LonelyRunnerConjecture 18`** and **`∀ k ≤ 18, LonelyRunnerConjecture k`** end-to-end (`0 sorry`, `0` errors).
+  - **`k = 19`:** Swapped tail (`Drop {631, 647, 653} -> Add {659, 661, 683}`) + 11 missing `127..199` primes queued & Lean-verified (`log = 548.90 > 542.00`).
+- **#7 (PDD PP cost screen — confirmed & locked in strategy):** Full-ladder synthesis independently confirmed `k = 18` boosted-`D'` PP stalls at `484 -> 482` (`s >= 2` PDD softening eats `10.6–23.1` nats across `k = 18..21`), permanently shifting our strategy away from `D'` prime powers (`2^a, 3^a, 5^a, 7^a`) to **penalty-free `Q` factors** (`23` from `529`, `29` from `841`, cherries, and semiprime disjunctions).
+
+### 2. What We Skipped & Why
+
+- **#6 (Shared Horn index in `lr_tree_pure`):** Skipped — switching `k = 20, p = 31` from `32,768` to `2,048` shards (`~173s`/shard) already cut Horn startup + RPC from `43.4%` to `< 4%` with zero solver changes.
+- **#8 (Prime-support PDD refinement):** Skipped for now — rescues `33%` of failed fixed comparisons at `625.60`, but large-`G` sizes `9–10` remain pinned at `647.71` (no global bound drop yet).
+
+### 3. New Capabilities Now in Main (Updated Ground Truth for Round 3)
+
+1. **Updated verified analytic floors (`k = 18..21`):**
+   - `k = 18`: `466.50` (`StagedCellsN2Delta18`; raw N2 probe reached `466.00`, failed `465.00`)
+   - `k = 19`: `542.00` (`StagedCellsN2Delta19`; raw N2 probe passed `540.50`, not yet packed)
+   - `k = 20`: **`625.60`** (`StagedCellsN2Delta20_625`, built & verified! `626.20` also verified)
+   - `k = 21`: **`720.00`** (`StagedCellsN2Delta21_720`, built & verified! `-5.00` nats — drops `{821, 823}` for `-19.4%` tail savings even without PPs/semiprimes)
+2. **Units-only semiprime disjunction gates (`LonelyRunner/Sieve/SemiprimeDisjunction.lean` + `--units-only` in `lr-solver`/`lr_hybrid`):**
+   - Pure-kernel Lean proof (`0 sorry`, standard axioms) that units-only `M = p * q` (`gcd(v_i, pq) = 1`) proves `p | speedProd v \/ q | speedProd v` (`+ln(min(p, q))`), including `WeightedShiftC2`, `k = 20` `u19Base`, triangle `{pq, pr, qr}`, and direct `W17QuarticPrimeCert` lifting (`primeCert_of_prod_le`).
+   - Metal GPU A/B probes confirmed `k = 21: 23*29 = 667` is **`4.5×` cheaper/nat** than `839`, and `k = 20: 23*31 = 713` is `1.79×` cheaper/nat than `757` (though redundant once `k20_cherry_p31_e8` closes `31`!). Note `2k + 1` primes (`37` at `k = 18`, `41` at `k = 20`, `43` at `k = 21`) cause severe resonance blowups in `p * q`.
+3. **Solver upgrades landed in main (`d650ccf`):**
+   - `SatLift-CostBox-Clauses` (`sat_lift.rs`: `43×` faster `×3` SAT on `p = 37`, `11×` on `p = 41`).
+   - `CosetShape-WShift` (`LR_COSET_WSHIFT=1`: `2.5×` faster `k = 20 p = 127` mixed `3,2,2,2,2`, pure-kernel `WeightedShiftCoset.lean`).
+4. **Pure-kernel Lean path (eliminating `native_decide`):**
+   - `QuarticN2KernelInit.lean` (`Init`-only `letNat` CBV + unreduced `QPos` + table deduplication) runs `decide +kernel` at **2.1–2.8× `native_decide` wall time** and `~0.8–1.5 GB` RSS (`0` axioms), projecting `~35–65 min` across all 141 Wave N2 chunks once emitted as flat `Init`-only records instead of `include_str` `ByteArray` blobs.
+   - `LaneFarkasVM.lean` + `emit_lane_farkas.rs` showed **STRONG GO for pure-kernel `k = 7..11`** (~1h on 16c, beating `k <= 10`), **NO-GO for `k = 12`** (`700–1,400` CPU-h).
+
+**High-value targets for any Round 3:**
+1. Can `k = 20` descend below **`625.60`** (using `extended_budget` + quartering + `aniso` or a new relation-cap/stage-2 lever) enough to drop `p = 727` (`~0.96` nats needed with `31 + 23`, or `~3.2` nats with `31` alone)?
+2. Can `k = 21` descend below **`720.00`** (e.g. `715–718`, which together with `23*29 = 667` or `529` would drop a **second** `800+` tail prime!)?
+3. Any `k = 20` / `k = 21` Band-2 cherry or `lr_hybrid` floor prime (`p = 127..179`) bottlenecks worth addressing before the GPU fleet reaches `k = 20`.

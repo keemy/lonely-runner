@@ -1,0 +1,14 @@
+{
+  "schema": "lr-wbounds-scenario-v1",
+  "k": 18,
+  "n": 17,
+  "track": "G",
+  "divisor_key": "baseLcm",
+  "effective_base_d": 6481434960,
+  "bound_log_b": 466.5,
+  "lean_module": "LonelyRunner.EighteenRunnersN2",
+  "lean_certs_file": "LonelyRunner/Sieve/StagedCellsN2Delta18.lean",
+  "lean_certs_sha256": "9666262d3605f92a4a1297e487635f0558afeff2170172198f05180732c9a359",
+  "mode": "staged_cells_n2delta18_quartic",
+  "B_target": 466.5
+}

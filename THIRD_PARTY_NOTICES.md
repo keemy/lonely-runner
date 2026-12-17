@@ -12,11 +12,12 @@ Portions of the Lean 4 sieve foundations and auxiliary Rust bound/enumeration to
 - Zenodo archives:
   - `doi:10.5281/zenodo.24662550` (*Unconditional computer-assisted proofs and Lean 4 verification of the lonely runner conjecture up to 18 runners*, 2026)
   - `doi:10.5281/zenodo.24822932` (*The lonely runner conjecture for 19 runners and unconditional Lean 4 companion theorems*, 2026)
+  - `doi:10.5281/zenodo.25305947` (*Subproblems, machinery, barriers, and new bounds across the lonely runner conjecture*, `v2.0.0`, 2026)
 
 ### Adapted Files
 
 - **Lean 4 modules (`LonelyRunner/Sieve/`):**
-  - Core geometry, rounding, and $W$-sliced foundations: `FlagGeometry.lean`, `WeightedRounding.lean`, `StagedClosure.lean`, `TorusRppClosure.lean`, `RppWSlice.lean`, `SchurShapeW.lean`, `PddWaste.lean`, `WeightedGain.lean`, `RelationCapsCore.lean`, `GenumCaps.lean`, `GenumCapsLow.lean`, `ForcedPrimePowers.lean`, `WeightedShiftC2Gen.lean`, `CompositeTightOrbit.lean`, `CompositeTightLow.lean`, `DyadicHorn.lean`, `HybridRoute.lean` (Theorem H framework).
+  - Core geometry, rounding, and $W$-sliced foundations: `FlagGeometry.lean`, `WeightedRounding.lean`, `StagedClosure.lean`, `TorusRppClosure.lean`, `RppWSlice.lean`, `SchurShapeW.lean`, `PddWaste.lean`, `WeightedGain.lean`, `RelationCapsCore.lean`, `GenumCaps.lean`, `GenumCapsLow.lean`, `ForcedPrimePowers.lean`, `WeightedShiftC2Gen.lean`, `CompositeTightOrbit.lean`, `CompositeTightLow.lean`, `DyadicHorn.lean`, `HybridRoute.lean` (Theorem H framework), `LaneFarkasVM.lean` (adapted from `LRC89/LaneFarkasVM.lean`, `v2.0.0`).
   - Legacy/baseline certificate tables: `BudgetTablesExt.lean`, `BudgetTablesLow.lean`, `BudgetTablesW*.lean`, `SchurShapeWCerts*.lean`, `StagedCells.lean`, `StagedCellsLow.lean`, `StagedCellsW*.lean`.
 - **Auxiliary Rust tools:**
   - `tools/genum/src/main.rs` (relation-lattice enumerator and Theorem K refutation framework, extended with Putinar degree-2/3 SOS and Woodbury block-Schur `thmk_deg2`/`thmk_deg3`).

@@ -3093,6 +3093,7 @@ def solve_interval_n2(
     subset_dmax: Sequence[int], calc_table: List[Dict[str, Any]],
     pdd_losses: Dict[int, float], use_aniso_n2: bool = True,
     shared_sub_cache: Optional[Dict[Any, Any]] = None,
+    extended_budget: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """Build a complete verified `WIntervalChainN2` for `[w_lo, w_hi]` under `(tail_le_ctx, ge_list)`.
     Uses fast `ew.synthesize_cell_chain` + greedy cell merging first, falling back to `.anisoFull` HKZ-3
@@ -3287,9 +3288,13 @@ def solve_interval_n2(
                     lp_top_f = ps.eval_pooling_log_plast(fcap_b_f, use_vor_b)
                     if 0.5 * n * (log_d_cell - log_h_b - lp_top_f) > b_scen_f + 0.15:
                         continue
+                    boost_max_iters = 65 if extended_budget else 18
+                    boost_sim_mpad = 0.005 if extended_budget else 0.05
+                    boost_sim_bisect = 11 if extended_budget else 7
+
                     def _sim_one_pass(b_cur_p: float, b_low_p: float) -> float:
                         fs_sim = list(fs0_b_f)
-                        for _si in range(18):
+                        for _si in range(boost_max_iters):
                             lp_s = ps.eval_pooling_log_plast(fs_sim, use_vor_b)
                             b_st_s = 0.5 * n * (log_d_cell - log_h_b - lp_s)
                             b0_s = min(b_cur_p, b_st_s)
@@ -3303,14 +3308,14 @@ def solve_interval_n2(
                                     continue
                                 km = (n - jj - 1) if s_max < jj else (n - jj)
                                 aed = s_max < jj
-                                if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], ff, b0_s, b_low_p, ll_s, gp_map_s, mpad=0.05):
+                                if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], ff, b0_s, b_low_p, ll_s, gp_map_s, mpad=boost_sim_mpad):
                                     fs_sim[ji] = ff
                                     mv = True
                                 else:
                                     lo_s, hi_s, bst = fp, ff, fp
-                                    for _ in range(7):
+                                    for _ in range(boost_sim_bisect):
                                         mid_s = math.sqrt(lo_s * hi_s) if lo_s > 0.0 else 0.5 * (lo_s + hi_s)
-                                        if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], mid_s, b0_s, b_low_p, ll_s, gp_map_s, mpad=0.05):
+                                        if _screen_fj_boost_f(jj, km, aed, eta_by_j_f[ji], qpc_by_j[ji], mid_s, b0_s, b_low_p, ll_s, gp_map_s, mpad=boost_sim_mpad):
                                             bst = mid_s
                                             lo_s = mid_s
                                         else:
@@ -3372,8 +3377,11 @@ def solve_interval_n2(
                     steps_b: List[Dict[str, Any]] = []
                     blow_f = float(b_low_in)
                     stall_steps = 0
-                    cur_mpad = 0.04
-                    for _it in range(18):
+                    cur_mpad = 0.005 if extended_budget else 0.04
+                    boost_max_iters_ex = 65 if extended_budget else 18
+                    boost_exact_bisect = 11 if extended_budget else 8
+                    boost_stall_limit = 10 if extended_budget else 3
+                    for _it in range(boost_max_iters_ex):
                         p_prev_b = curr_b["row"]["PsNat"][m_b - 1]
                         b0_b = min(b_cur_in, curr_b["B_stage"])
                         b0_f = float(b0_b)
@@ -3416,7 +3424,7 @@ def solve_interval_n2(
                             else:
                                 lo_f = float(f_prev_b)
                                 hi_f = float(f_full_b)
-                                for _ in range(8):
+                                for _ in range(boost_exact_bisect):
                                     mid_f = math.sqrt(lo_f * hi_f) if lo_f > 0.0 else 0.5 * (lo_f + hi_f)
                                     mid_q = Fraction(int(math.floor(mid_f * 1_000_000)), 1_000_000)
                                     if mid_q <= f_prev_b:
@@ -3468,7 +3476,7 @@ def solve_interval_n2(
                             return steps_b, curr_b, True
                         if float(prev_bb - curr_b["B_stage"]) < 0.005:
                             stall_steps += 1
-                            if stall_steps >= 3:
+                            if stall_steps >= boost_stall_limit:
                                 break
                         else:
                             stall_steps = 0
@@ -3600,7 +3608,9 @@ def solve_interval_n2(
                         return steps, curr, True
 
             # Phase 2B: `.anisoFull` HKZ-3 lift + `tailGe`/`tailLeLagrange` steps
-            for _step_it in range(14 if not steps else 6):
+            n2_step_iters = (24 if not steps else 12) if extended_budget else (14 if not steps else 6)
+            n2_stall_thresh = 0.003 if extended_budget else 0.01
+            for _step_it in range(n2_step_iters):
                 p_prev = curr["row"]["PsNat"][m - 1]
                 b0 = min(b_cur_in, curr["B_stage"])
                 prev_fs_t = tuple(curr["row"]["Fs"])
@@ -3708,7 +3718,7 @@ def solve_interval_n2(
                 curr = st_next
                 if curr["B_stage"] <= b_goal_in:
                     return steps, curr, True
-                if float(prev_b - curr["B_stage"]) < 0.01:
+                if float(prev_b - curr["B_stage"]) < n2_stall_thresh:
                     break
             return steps, curr, False
 
@@ -3763,7 +3773,7 @@ def solve_interval_n2(
             last_reached = d_curr["B_stage"]
 
         # Guided inner-round `.anisoFull` stepping using `last_reached` (eliminates blind 15x retries!)
-        rem_rounds = min(3, max(0, max_rounds - len(rounds)))
+        rem_rounds = min(6 if extended_budget else 3, max(0, max_rounds - len(rounds)))
         for _rd_it in range(rem_rounds):
             if b_cur <= b_scen:
                 break
@@ -3884,11 +3894,12 @@ def solve_interval_with_bisect_n2(
     subset_dmax: Sequence[int], calc_table: List[Dict[str, Any]],
     pdd_losses: Dict[int, float], use_aniso_n2: bool = True, depth: int = 0, max_depth: int = 3,
     shared_sub_cache: Optional[Dict[Any, Any]] = None,
+    extended_budget: bool = False,
 ) -> Optional[List[Dict[str, Any]]]:
     iv = solve_interval_n2(
         n, r_hi, active_cells, w_lo, w_hi, b_prior, b_scen, b_round, n_q, facs,
         tail_le_ctx, ge_list, subset_dmax, calc_table, pdd_losses, use_aniso_n2=use_aniso_n2,
-        shared_sub_cache=shared_sub_cache,
+        shared_sub_cache=shared_sub_cache, extended_budget=extended_budget,
     )
     if iv is not None:
         return [iv]
@@ -3898,14 +3909,14 @@ def solve_interval_with_bisect_n2(
     left = solve_interval_with_bisect_n2(
         n, r_hi, active_cells, w_lo, mid, b_prior, b_scen, b_round, n_q, facs,
         tail_le_ctx, ge_list, subset_dmax, calc_table, pdd_losses, use_aniso_n2, depth + 1, max_depth,
-        shared_sub_cache=shared_sub_cache,
+        shared_sub_cache=shared_sub_cache, extended_budget=extended_budget,
     )
     if left is None:
         return None
     right = solve_interval_with_bisect_n2(
         n, r_hi, active_cells, mid, w_hi, b_prior, b_scen, b_round, n_q, facs,
         tail_le_ctx, ge_list, subset_dmax, calc_table, pdd_losses, use_aniso_n2, depth + 1, max_depth,
-        shared_sub_cache=shared_sub_cache,
+        shared_sub_cache=shared_sub_cache, extended_budget=extended_budget,
     )
     if right is None:
         return None
@@ -3920,64 +3931,98 @@ STAGE1_TAIL_CUTS: List[Tuple[int, Fraction]] = [
 
 
 def _solve_region_worker(args: Tuple[Any, ...]) -> Dict[str, Any]:
-    (n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs, subset_dmax, calc_table, pdd_losses, is_final, d_base) = args
+    (n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs, subset_dmax, calc_table, pdd_losses, is_final, d_base) = args[:15]
     ew.BASE_LCM_D = d_base
     t_reg = time.time()
     shared_sc: Dict[Any, Any] = {}
-    # 1. Try uncut region first (max_depth=0 on final/aniso rounds so cascade regions don't waste 10m bisecting!)
-    ivs = solve_interval_with_bisect_n2(
-        n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs,
-        None, [], subset_dmax, calc_table, pdd_losses, use_aniso_n2=is_final,
-        max_depth=(0 if is_final else 1), shared_sub_cache=shared_sc,
-    )
-    if ivs is not None:
-        if is_final:
-            print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok layers=1 ivs={len(ivs)} dt={time.time()-t_reg:.1f}s", flush=True)
-        return {"lo": reg_lo, "hi": reg_hi, "layers": [{"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": ivs}]}
 
-    # 2. On final/aniso rounds ONLY, apply bottom-up telescoping `WTailLayerN2` cascade!
-    #    Warm-up `.ign` rounds fail fast in ~1s so the outer bisector inserts a clean midpoint.
-    if is_final:
-        cuts_to_try: List[Tuple[int, Fraction]] = []
-        cuts_to_try.extend(STAGE1_TAIL_CUTS)
-        if reg_lo <= Fraction(3, 2):
-            cuts_to_try.extend(LOW_W_S2_CASCADE)
-        layers: List[Dict[str, Any]] = []
-        ge_accum: List[Tuple[int, Fraction]] = []
-        for c_idx, (s_t, w_cut) in enumerate(cuts_to_try):
-            eff_hi = min(reg_hi, Fraction(s_t, 2) + w_cut)
-            if eff_hi < reg_lo:
-                continue
-            le_ivs = solve_interval_with_bisect_n2(
-                n, r_hi, active_cells, reg_lo, eff_hi, b_prior, b_scen, b_round, n_q, facs,
-                (s_t, w_cut), ge_accum, subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=0,
-                shared_sub_cache=shared_sc,
-            )
-            if le_ivs is None:
-                continue
-            layers.append({"s_cut": s_t, "w_cut": w_cut, "closeTailLe": True, "chains": le_ivs})
-            ge_accum = [(s_t, w_cut)] + ge_accum
-            # Skip premature term_ivs checks on tiny early s_t=6 layers (< 1e-5) unless it's the final layer
-            if (s_t <= 3) or (w_cut >= Fraction(1, 10 ** 5)) or (c_idx == len(cuts_to_try) - 1):
-                term_ivs = solve_interval_with_bisect_n2(
-                    n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs,
-                    None, ge_accum, subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=0,
-                    shared_sub_cache=shared_sc,
-                )
-                if term_ivs is not None:
-                    layers.append({"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": term_ivs})
-                    print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok layers={len(layers)} dt={time.time()-t_reg:.1f}s", flush=True)
-                    return {"lo": reg_lo, "hi": reg_hi, "layers": layers}
-
-        # 3. Last resort on final/aniso rounds: 1-level uncut bisect
-        ivs2 = solve_interval_with_bisect_n2(
+    def _try_region(ext: bool) -> Optional[Dict[str, Any]]:
+        tag = " (ext)" if ext else ""
+        # 1. Try uncut region first (max_depth=0 on final/aniso rounds so cascade regions don't waste 10m bisecting!)
+        ivs = solve_interval_with_bisect_n2(
             n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs,
-            None, [], subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=1,
-            shared_sub_cache=shared_sc,
+            None, [], subset_dmax, calc_table, pdd_losses, use_aniso_n2=is_final,
+            max_depth=(0 if is_final else 1), shared_sub_cache=shared_sc, extended_budget=ext,
         )
-        if ivs2 is not None:
-            print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok layers=1 ivs={len(ivs2)} dt={time.time()-t_reg:.1f}s", flush=True)
-            return {"lo": reg_lo, "hi": reg_hi, "layers": [{"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": ivs2}]}
+        if ivs is not None:
+            if is_final or ext:
+                print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok{tag} layers=1 ivs={len(ivs)} dt={time.time()-t_reg:.1f}s", flush=True)
+            return {"lo": reg_lo, "hi": reg_hi, "layers": [{"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": ivs}]}
+
+        # 2. On final/aniso rounds ONLY, apply bottom-up telescoping `WTailLayerN2` cascade!
+        if is_final:
+            cuts_to_try: List[Tuple[int, Fraction]] = []
+            cuts_to_try.extend(STAGE1_TAIL_CUTS)
+            if reg_lo <= Fraction(3, 2):
+                cuts_to_try.extend(LOW_W_S2_CASCADE)
+            layers: List[Dict[str, Any]] = []
+            ge_accum: List[Tuple[int, Fraction]] = []
+            for c_idx, (s_t, w_cut) in enumerate(cuts_to_try):
+                eff_hi = min(reg_hi, Fraction(s_t, 2) + w_cut)
+                if eff_hi < reg_lo:
+                    continue
+                le_ivs = solve_interval_with_bisect_n2(
+                    n, r_hi, active_cells, reg_lo, eff_hi, b_prior, b_scen, b_round, n_q, facs,
+                    (s_t, w_cut), ge_accum, subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=0,
+                    shared_sub_cache=shared_sc, extended_budget=ext,
+                )
+                if le_ivs is None:
+                    continue
+                layers.append({"s_cut": s_t, "w_cut": w_cut, "closeTailLe": True, "chains": le_ivs})
+                ge_accum = [(s_t, w_cut)] + ge_accum
+                # Skip premature term_ivs checks on tiny early s_t=6 layers (< 1e-5) unless it's the final layer
+                if (s_t <= 3) or (w_cut >= Fraction(1, 10 ** 5)) or (c_idx == len(cuts_to_try) - 1):
+                    term_ivs = solve_interval_with_bisect_n2(
+                        n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs,
+                        None, ge_accum, subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=0,
+                        shared_sub_cache=shared_sc, extended_budget=ext,
+                    )
+                    if term_ivs is not None:
+                        layers.append({"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": term_ivs})
+                        print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok{tag} layers={len(layers)} dt={time.time()-t_reg:.1f}s", flush=True)
+                        return {"lo": reg_lo, "hi": reg_hi, "layers": layers}
+
+            # 3. Last resort on final/aniso rounds: 1-level uncut bisect
+            ivs2 = solve_interval_with_bisect_n2(
+                n, r_hi, active_cells, reg_lo, reg_hi, b_prior, b_scen, b_round, n_q, facs,
+                None, [], subset_dmax, calc_table, pdd_losses, use_aniso_n2=True, max_depth=1,
+                shared_sub_cache=shared_sc, extended_budget=ext,
+            )
+            if ivs2 is not None:
+                print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok{tag} layers=1 ivs={len(ivs2)} dt={time.time()-t_reg:.1f}s", flush=True)
+                return {"lo": reg_lo, "hi": reg_hi, "layers": [{"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": ivs2}]}
+        return None
+
+    res = _try_region(ext=False)
+    if res is not None:
+        return res
+
+    # Failed-region retry fallback: extended budget (`tune.py` settings) + optional W-quartering on boost
+    print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] default failed (final={is_final}, B={float(b_round):.2f}); retrying extended budget", flush=True)
+    res_ext = _try_region(ext=True)
+    if res_ext is not None:
+        return res_ext
+
+    if not is_final:
+        step = (reg_hi - reg_lo) / 4
+        q_ivs: List[Dict[str, Any]] = []
+        q_ok = True
+        for qi in range(4):
+            q_lo = reg_lo + step * qi
+            q_hi = reg_lo + step * (qi + 1)
+            sub_ivs = solve_interval_with_bisect_n2(
+                n, r_hi, active_cells, q_lo, q_hi, b_prior, b_scen, b_round, n_q, facs,
+                None, [], subset_dmax, calc_table, pdd_losses, use_aniso_n2=False,
+                max_depth=0, shared_sub_cache=shared_sc, extended_budget=True,
+            )
+            if sub_ivs is None:
+                q_ok = False
+                break
+            q_ivs.extend(sub_ivs)
+        if q_ok and q_ivs:
+            print(f"    [reg {float(reg_lo):.2f}..{float(reg_hi):.2f}] ok (ext+quarter) layers=1 ivs={len(q_ivs)} dt={time.time()-t_reg:.1f}s", flush=True)
+            return {"lo": reg_lo, "hi": reg_hi, "layers": [{"s_cut": 0, "w_cut": Fraction(0, 1), "closeTailLe": False, "chains": q_ivs}]}
+
     raise RuntimeError(f"Failed to close region [{reg_lo}, {reg_hi}] at n={n} B={b_round} (bPrior={b_prior})")
 
 
