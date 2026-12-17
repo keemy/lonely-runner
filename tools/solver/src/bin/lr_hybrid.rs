@@ -3408,107 +3408,229 @@ impl OddTimeColumns {
         Self { m, n, pairs }
     }
 
+    fn run_bits<const T: usize>(
+        &self,
+        w: &[u32],
+        mut on_lift: impl FnMut(&[u32]) -> bool,
+    ) -> bool {
+        let n = self.n;
+        let m = self.m;
+        let len = (m / 2) as usize;
+        let n_blocks = self.pairs.len();
+        let mut cov0 = [[0u64; T]; MAX_N];
+        let mut cov1 = [[0u64; T]; MAX_N];
+        let mut uncov = [0u64; T];
+        for (b, col) in self.pairs.iter().enumerate() {
+            uncov[b] = u64::MAX >> 64usize.saturating_sub(len - 64 * b);
+            for (i, &x) in w.iter().enumerate() {
+                let [a, c] = col[x as usize];
+                cov0[i][b] = a;
+                cov1[i][b] = c;
+            }
+        }
+        let mut assigned = 0u32;
+        // u = 1 + M unit-orbit symmetry (valid for even M): fix first odd coordinate to bit 0
+        if let Some(i) = w.iter().position(|&v| (v & 1) == 1) {
+            assigned = 1u32 << i;
+            for b in 0..n_blocks {
+                uncov[b] &= !cov0[i][b];
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn dfs<const T: usize>(
+            n: usize,
+            m: u32,
+            w: &[u32],
+            cov0: &[[u64; T]; MAX_N],
+            cov1: &[[u64; T]; MAX_N],
+            mut uncov: [u64; T],
+            mut assigned: u32,
+            mut val: u32,
+            on_lift: &mut impl FnMut(&[u32]) -> bool,
+        ) -> bool {
+            let all_vars = (1u32 << n) - 1;
+            let mut best_idx = usize::MAX;
+            let mut best_prefer_one = false;
+
+            loop {
+                let mut any_uncov = 0u64;
+                for b in 0..T {
+                    any_uncov |= uncov[b];
+                }
+                if any_uncov == 0 {
+                    break;
+                }
+                let unass = all_vars & !assigned;
+                if unass == 0 {
+                    return true;
+                }
+                let mut c1 = [0u64; T];
+                let mut c2 = [0u64; T];
+                let mut c3 = [0u64; T];
+                let mut u = unass;
+                while u != 0 {
+                    let i = u.trailing_zeros() as usize;
+                    u &= u - 1;
+                    for b in 0..T {
+                        let ac = (cov0[i][b] | cov1[i][b]) & uncov[b];
+                        c3[b] |= c2[b] & ac;
+                        c2[b] |= c1[b] & ac;
+                        c1[b] |= ac;
+                    }
+                }
+                let mut uniq = [0u64; T];
+                let mut any_uniq = 0u64;
+                for b in 0..T {
+                    if (uncov[b] & !c1[b]) != 0 {
+                        return true;
+                    }
+                    uniq[b] = uncov[b] & !c2[b];
+                    any_uniq |= uniq[b];
+                }
+                if any_uniq != 0 {
+                    let mut forced = false;
+                    let mut u = unass;
+                    while u != 0 {
+                        let i = u.trailing_zeros() as usize;
+                        let bit = 1u32 << i;
+                        u &= u - 1;
+                        let mut hit0 = 0u64;
+                        let mut hit1 = 0u64;
+                        for b in 0..T {
+                            hit0 |= cov0[i][b] & uniq[b];
+                            hit1 |= cov1[i][b] & uniq[b];
+                        }
+                        if hit0 != 0 {
+                            if hit1 != 0 {
+                                return true;
+                            }
+                            assigned |= bit;
+                            for b in 0..T {
+                                uncov[b] &= !cov0[i][b];
+                            }
+                            forced = true;
+                        } else if hit1 != 0 {
+                            assigned |= bit;
+                            val |= bit;
+                            for b in 0..T {
+                                uncov[b] &= !cov1[i][b];
+                            }
+                            forced = true;
+                        }
+                    }
+                    if forced {
+                        continue;
+                    }
+                }
+
+                // Pick MRV variable from a binary clause if present, else any uncovered time
+                let mut target_b = 0usize;
+                let mut target_mask = 0u64;
+                for b in 0..T {
+                    let bin = uncov[b] & c2[b] & !c3[b];
+                    if bin != 0 {
+                        target_b = b;
+                        target_mask = bin & bin.wrapping_neg();
+                        break;
+                    }
+                }
+                if target_mask == 0 {
+                    for b in 0..T {
+                        if uncov[b] != 0 {
+                            target_b = b;
+                            target_mask = uncov[b] & uncov[b].wrapping_neg();
+                            break;
+                        }
+                    }
+                }
+                let mut u = unass;
+                while u != 0 {
+                    let i = u.trailing_zeros() as usize;
+                    u &= u - 1;
+                    if (cov1[i][target_b] & target_mask) != 0 {
+                        best_idx = i;
+                        best_prefer_one = true;
+                        break;
+                    }
+                    if (cov0[i][target_b] & target_mask) != 0 {
+                        best_idx = i;
+                        best_prefer_one = false;
+                        break;
+                    }
+                }
+                break;
+            }
+
+            if assigned == all_vars {
+                let mut next_w = [0u32; MAX_N];
+                for (i, &x) in w.iter().enumerate() {
+                    next_w[i] = if ((val >> i) & 1) != 0 { m - x } else { x };
+                }
+                return on_lift(&next_w[..n]);
+            }
+
+            if best_idx == usize::MAX {
+                let unass = all_vars & !assigned;
+                best_idx = unass.trailing_zeros() as usize;
+                best_prefer_one = false;
+            }
+            let bit = 1u32 << best_idx;
+            let next_assigned = assigned | bit;
+
+            for step in 0..2 {
+                let pick_one = if step == 0 {
+                    best_prefer_one
+                } else {
+                    !best_prefer_one
+                };
+                let mut next_uncov = uncov;
+                if pick_one {
+                    for b in 0..T {
+                        next_uncov[b] &= !cov1[best_idx][b];
+                    }
+                } else {
+                    for b in 0..T {
+                        next_uncov[b] &= !cov0[best_idx][b];
+                    }
+                }
+                let next_val = if pick_one { val | bit } else { val };
+                if !dfs::<T>(
+                    n,
+                    m,
+                    w,
+                    cov0,
+                    cov1,
+                    next_uncov,
+                    next_assigned,
+                    next_val,
+                    on_lift,
+                ) {
+                    return false;
+                }
+            }
+            true
+        }
+
+        dfs::<T>(n, m, w, &cov0, &cov1, uncov, assigned, 0, &mut on_lift)
+    }
+
     fn run(
         &self,
         w: &[u32],
         buf: &mut Vec<Clause>,
-        mut on_lift: impl FnMut(&[u32]) -> bool,
+        on_lift: impl FnMut(&[u32]) -> bool,
     ) -> bool {
         let n = self.n;
         let m = self.m;
         if self.pairs.is_empty() || w.iter().any(|&x| x == 0 || x > m) {
             return generate_full_lifts_ge2(n, m, w, buf, on_lift);
         }
-        let mut assigned = 0u32;
-        let mut val = 0u32;
-        // u = 1 + M unit-orbit symmetry (valid for even M): fix first odd coordinate to bit 0
-        if let Some(i) = w.iter().position(|&v| (v & 1) == 1) {
-            assigned = 1u32 << i;
+        match self.pairs.len() {
+            0..=4 => self.run_bits::<4>(w, on_lift),
+            5..=8 => self.run_bits::<8>(w, on_lift),
+            _ => self.run_bits::<16>(w, on_lift),
         }
-        let len = (m / 2) as usize;
-        let mask = |b: usize| u64::MAX >> 64usize.saturating_sub(len - 64 * b);
-
-        // Pass 1: reject missing odd times and apply all private-time unit forces
-        for (b, col) in self.pairs.iter().enumerate() {
-            let (mut seen, mut twice) = (0u64, 0u64);
-            for &x in w {
-                let [a, c] = col[x as usize];
-                let ac = a | c;
-                twice |= seen & ac;
-                seen |= ac;
-            }
-            if seen != mask(b) {
-                return true;
-            }
-            let unique = seen & !twice;
-            if unique == 0 {
-                continue;
-            }
-            for (i, &x) in w.iter().enumerate() {
-                let [a, c] = col[x as usize];
-                let bit = 1u32 << i;
-                if (a & unique) != 0 {
-                    if (c & unique) != 0 || (val & bit) != 0 {
-                        return true;
-                    }
-                    assigned |= bit;
-                } else if (c & unique) != 0 {
-                    if ((assigned & !val) & bit) != 0 {
-                        return true;
-                    }
-                    assigned |= bit;
-                    val |= bit;
-                }
-            }
-        }
-
-        // Pass 2: build clauses only for odd times not already hit by forced coordinates
-        buf.clear();
-        for (b, col) in self.pairs.iter().enumerate() {
-            let mut todo = mask(b);
-            for (i, &x) in w.iter().enumerate() {
-                if ((assigned >> i) & 1) != 0 {
-                    todo &= !col[x as usize][((val >> i) & 1) as usize];
-                }
-            }
-            if todo == 0 {
-                continue;
-            }
-            let mut tmp = [Clause { pos: 0, neg: 0 }; 64];
-            for (i, &x) in w.iter().enumerate() {
-                if ((assigned >> i) & 1) != 0 {
-                    continue;
-                }
-                let [mut a, mut c] = col[x as usize];
-                a &= todo;
-                c &= todo;
-                while a != 0 {
-                    tmp[a.trailing_zeros() as usize].neg |= 1u32 << i;
-                    a &= a - 1;
-                }
-                while c != 0 {
-                    tmp[c.trailing_zeros() as usize].pos |= 1u32 << i;
-                    c &= c - 1;
-                }
-            }
-            while todo != 0 {
-                let cl = tmp[todo.trailing_zeros() as usize];
-                if (cl.pos | cl.neg) == 0 {
-                    return true;
-                }
-                buf.push(cl);
-                todo &= todo - 1;
-            }
-        }
-
-        let l = buf.len();
-        let mut next_w = [0u32; MAX_N];
-        sat_enumerate(n, buf, l, assigned, val, false, 0, &mut |sol_mask| {
-            for (i, &x) in w.iter().enumerate() {
-                next_w[i] = if ((sol_mask >> i) & 1) != 0 { m - x } else { x };
-            }
-            on_lift(&next_w[..n])
-        })
     }
 }
 
@@ -4871,7 +4993,7 @@ fn two_ok<const W: usize>(ft: &LevelFreeTable, us: &[usize]) -> bool {
     if a.iter().all(|&w| w == 0) {
         return false;
     }
-    go(ft, &us[1..us.len().min(14)], a, [!0u64; W])
+    go(ft, &us[1..], a, [!0u64; W])
 }
 
 #[derive(Copy, Clone)]
@@ -4883,6 +5005,7 @@ struct LiftOneRow<const T: usize> {
 
 /// Fast transposed-clause DFS for `f == 1` partial lifts: charges each odd time to the
 /// free-coordinate pool exactly when its last remaining variable is assigned.
+#[allow(clippy::too_many_arguments)]
 fn lift_one<const T: usize, const F: usize>(
     ft: &LevelFreeTable,
     m: u32,
@@ -4890,22 +5013,67 @@ fn lift_one<const T: usize, const F: usize>(
     p: &[u32],
     q: &[u32],
     free: &DynBits,
+    sym_idx: Option<usize>,
     deadline: Option<Instant>,
     timed_out: &AtomicBool,
     cb: &mut impl FnMut(&[u32]) -> bool,
 ) -> bool {
+    let mut pool = [0u64; F];
+    pool[..free.words.len()].copy_from_slice(&free.words);
+    let mut init_need = p.iter().zip(q).any(|(&a, &b)| (a | b) == 0);
+    let mut rem = (1u32 << x.len()) - 1;
+    let mut init_miss = [!0u64; T];
+    let mut n_rows = x.len();
+    if let Some(si) = sym_idx {
+        let sbit = 1u32 << si;
+        rem ^= sbit;
+        n_rows -= 1;
+        for i in 0..p.len() {
+            if (q[i] & sbit) != 0 {
+                init_miss[i / 64] &= !(1u64 << (i % 64));
+            } else if (p[i] & sbit) != 0 && ((p[i] | q[i]) & rem) == 0 {
+                let list = &ft.time_cands[i].words;
+                let mut any = 0u64;
+                for (dst, &v) in pool.iter_mut().zip(list) {
+                    *dst &= v;
+                    any |= *dst;
+                }
+                if any == 0 {
+                    return true;
+                }
+                init_need = true;
+                init_miss[i / 64] &= !(1u64 << (i % 64));
+            }
+        }
+    }
+
     let mut order = [LiftOneRow {
         last: [0u64; T],
         cov: [[0u64; T]; 2],
         bit: 0,
     }; MAX_N];
-    let mut rem = (1u32 << x.len()) - 1;
-    for row in &mut order[..x.len()] {
-        let mut score = [0u16; MAX_N];
+    for row in &mut order[..n_rows] {
+        let mut score = [0u32; MAX_N];
         for i in 0..p.len() {
+            if ((init_miss[i / 64] >> (i % 64)) & 1) == 0 {
+                continue;
+            }
             let r = (p[i] | q[i]) & rem;
-            if r.is_power_of_two() {
-                score[r.trailing_zeros() as usize] += 1;
+            let cnt = r.count_ones();
+            if cnt == 1 {
+                score[r.trailing_zeros() as usize] += 1024;
+            } else if cnt == 2 {
+                let mut u = r;
+                while u != 0 {
+                    score[u.trailing_zeros() as usize] += 16;
+                    u &= u - 1;
+                }
+            } else if cnt == 3 {
+                let mut u = r;
+                while u != 0 {
+                    score[u.trailing_zeros() as usize] += 1;
+                    u &= u - 1;
+                }
             }
         }
         let j = (0..x.len())
@@ -5014,16 +5182,13 @@ fn lift_one<const T: usize, const F: usize>(
         true
     }
 
-    let mut pool = [0u64; F];
-    pool[..free.words.len()].copy_from_slice(&free.words);
-    let init_need = p.iter().zip(q).any(|(&a, &b)| (a | b) == 0);
     let mut ticks = 0u64;
     dfs(
         ft,
         m,
         x,
-        &order[..x.len()],
-        [!0u64; T],
+        &order[..n_rows],
+        init_miss,
         pool,
         0,
         init_need,
@@ -5162,22 +5327,58 @@ fn lift_two<const T: usize, const F: usize>(
     p: &[u32],
     q: &[u32],
     uncov: &mut Vec<usize>,
+    sym_idx: Option<usize>,
     deadline: Option<Instant>,
     timed_out: &AtomicBool,
     cb: &mut impl FnMut(&[u32]) -> bool,
 ) -> bool {
+    let mut rem = (1u32 << x.len()) - 1;
+    let mut init_miss = [!0u64; T];
+    let mut n_rows = x.len();
+    if let Some(si) = sym_idx {
+        let sbit = 1u32 << si;
+        rem ^= sbit;
+        n_rows -= 1;
+        for i in 0..p.len() {
+            if (q[i] & sbit) != 0 {
+                init_miss[i / 64] &= !(1u64 << (i % 64));
+            } else if (p[i] & sbit) != 0 && ((p[i] | q[i]) & rem) == 0 {
+                uncov.push(i);
+                init_miss[i / 64] &= !(1u64 << (i % 64));
+            }
+        }
+        if uncov.len() > 2 * ft.max_odd_cov {
+            return true;
+        }
+    }
+
     let mut order = [LiftOneRow {
         last: [0u64; T],
         cov: [[0u64; T]; 2],
         bit: 0,
     }; MAX_N];
-    let mut rem = (1u32 << x.len()) - 1;
-    for row in &mut order[..x.len()] {
-        let mut score = [0u16; MAX_N];
+    for row in &mut order[..n_rows] {
+        let mut score = [0u32; MAX_N];
         for i in 0..p.len() {
+            if ((init_miss[i / 64] >> (i % 64)) & 1) == 0 {
+                continue;
+            }
             let r = (p[i] | q[i]) & rem;
-            if r.is_power_of_two() {
-                score[r.trailing_zeros() as usize] += 1;
+            let cnt = r.count_ones();
+            if cnt == 1 {
+                score[r.trailing_zeros() as usize] += 1024;
+            } else if cnt == 2 {
+                let mut u = r;
+                while u != 0 {
+                    score[u.trailing_zeros() as usize] += 16;
+                    u &= u - 1;
+                }
+            } else if cnt == 3 {
+                let mut u = r;
+                while u != 0 {
+                    score[u.trailing_zeros() as usize] += 1;
+                    u &= u - 1;
+                }
             }
         }
         let j = (0..x.len())
@@ -5278,8 +5479,8 @@ fn lift_two<const T: usize, const F: usize>(
         ft,
         m,
         x,
-        &order[..x.len()],
-        [!0u64; T],
+        &order[..n_rows],
+        init_miss,
         uncov,
         0,
         &mut ticks,
@@ -5369,20 +5570,29 @@ fn lift_partial_node(
         None
     };
 
+    // u = 1 + m unit-orbit symmetry (valid for even m, i.e., e >= 2):
+    // multiplying Z by u = 1 + m (mod 2m) fixes all even residues and flips every odd
+    // residue v <-> m - v, so fixing the first odd coordinate of x to bit 0 halves the tree.
+    let sym_idx = if e >= 2 {
+        x.iter().position(|&v| (v & 1) == 1)
+    } else {
+        None
+    };
+
     if f == 2 {
         if n_times <= 128 && ft.cands.len() <= 256 {
             return lift_two::<2, 4>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
             );
         }
         if n_times <= 256 && ft.cands.len() <= 512 {
             return lift_two::<4, 8>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
             );
         }
         if n_times <= 512 && ft.cands.len() <= 1024 {
             return lift_two::<8, 16>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
             );
         }
     }
@@ -5390,17 +5600,17 @@ fn lift_partial_node(
     if let Some(pool) = &init_free {
         if n_times <= 128 && pool.words.len() <= 4 {
             return lift_one::<2, 4>(
-                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
             );
         }
         if n_times <= 256 && pool.words.len() <= 8 {
             return lift_one::<4, 8>(
-                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
             );
         }
         if n_times <= 512 && pool.words.len() <= 16 {
             return lift_one::<8, 16>(
-                ft, m, x, &t_pos, &t_neg, pool, deadline, timed_out, on_node,
+                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
             );
         }
     }
@@ -5644,6 +5854,7 @@ fn lift_partial_node(
         ok2
     }
 
+    let init_assigned = sym_idx.map_or(0u32, |si| 1u32 << si);
     dfs_lift(
         s,
         f,
@@ -5653,7 +5864,7 @@ fn lift_partial_node(
         &t_pos,
         &t_neg,
         &active_times,
-        0,
+        init_assigned,
         0,
         &mut init_uncov,
         init_free.as_ref(),
@@ -7029,89 +7240,129 @@ mod gpu_b5 {
         let mut flush_phase2_ms = 0.0f64;
         let mut batches = 0u32;
 
-        while !queue.is_empty()
-            && !found_survivor.load(Ordering::Relaxed)
-            && !timed_out.load(Ordering::Relaxed)
-        {
-            if let Some(dl) = deadline {
-                if Instant::now() >= dl {
-                    timed_out.store(true, Ordering::Relaxed);
-                    break;
+        // Overlap Phase 1 GPU batches with Phase 2 CPU tree lifting via a bounded channel:
+        // once `tree_roots` reaches `TREE_GPU_PIPE_CHUNK`, ship the chunk to a background
+        // Phase 2 consumer so the GPU immediately launches the next batch while CPU lifts.
+        const TREE_GPU_PIPE_CHUNK: usize = 8_192;
+        let mut gpu_err: Option<String> = None;
+        let (bg_tight, bg_surv) = thread::scope(|sc| {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<NodeKey>>(2);
+            let bg_threads = threads.saturating_sub(1).max(1);
+            let bg_handle = sc.spawn(move || {
+                let mut local_tight = false;
+                let mut local_surv: Option<Vec<u32>> = None;
+                while let Ok(chunk) = rx.recv() {
+                    if found_survivor.load(Ordering::Relaxed)
+                        || timed_out.load(Ordering::Relaxed)
+                    {
+                        break;
+                    }
+                    let mut tmp_levels = Vec::new();
+                    let (out, surv) = run_tree_half_with_ctx(
+                        tree_ctx,
+                        chunk,
+                        bg_threads,
+                        deadline,
+                        timed_out,
+                        found_survivor,
+                        &mut tmp_levels,
+                    );
+                    match out {
+                        LiftOutcome::TightOnly => local_tight = true,
+                        LiftOutcome::NonTightSurvivor => {
+                            if local_surv.is_none() {
+                                local_surv = surv;
+                            }
+                        }
+                        LiftOutcome::Closed | LiftOutcome::TimedOut => {}
+                    }
                 }
-            }
-            // Queue-size-adaptive step budget:
-            // - While queue < 4096 (both startup fan-out and tail stragglers), use smaller budgets
-            //   so heavy subtrees split across all GPU SIMD-groups instead of straggling.
-            // - On fully saturated NW=8 batches (p in [257..511], queue >= batch_items), raise
-            //   budget to 1024 (unless overridden via LR_HYBRID_GPU_BUDGET) to amortize spills.
-            let mut batch_params = base_params;
-            if queue.len() < 1024 {
-                batch_params.step_budget = 64.min(default_step_budget);
-            } else if queue.len() < 2048 {
-                batch_params.step_budget = 128.min(default_step_budget);
-            } else if queue.len() < 4096 {
-                batch_params.step_budget = 256.min(default_step_budget);
-            } else if !budget_overridden && lt.nw == 8 && queue.len() >= default_batch_items {
-                batch_params.step_budget = 1024;
-            }
+                (local_tight, local_surv)
+            });
 
-            let take = queue.len().min(default_batch_items);
-            // Pop from the back (LIFO) to keep work-item queue bounded in memory
-            let start = queue.len() - take;
-            let batch: Vec<HybridWorkItem> = queue.drain(start..).collect();
-            next_queue.clear();
-
-            ctx.run_batch_zero_drop(
-                batch_params,
-                &batch,
-                tbl,
-                cfg,
-                threads,
-                deadline,
-                timed_out,
-                found_survivor,
-                &mut agg_stats,
-                &mut total_gpu_ms,
-                &mut total_lift_closed,
-                &mut total_lift_e1,
-                &mut total_lift_e2,
-                &mut total_lift_e3,
-                &mut total_lift_e4,
-                &mut total_fallback,
-                &mut saw_tight,
-                &mut example_survivor,
-                &mut tree_roots,
-                &mut next_queue,
-            )?;
-            queue.append(&mut next_queue);
-            if tree_roots.len() >= TREE_GPU_FLUSH_CAP
+            while !queue.is_empty()
                 && !found_survivor.load(Ordering::Relaxed)
                 && !timed_out.load(Ordering::Relaxed)
             {
-                let t_fl = Instant::now();
-                let chunk = std::mem::take(&mut tree_roots);
-                let mut tmp_levels = Vec::new();
-                let (out, surv) = run_tree_half_with_ctx(
-                    tree_ctx,
-                    chunk,
+                if let Some(dl) = deadline {
+                    if Instant::now() >= dl {
+                        timed_out.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+                // Queue-size-adaptive step budget:
+                // - While queue < 4096 (both startup fan-out and tail stragglers), use smaller budgets
+                //   so heavy subtrees split across all GPU SIMD-groups instead of straggling.
+                // - On fully saturated NW=8 batches (p in [257..511], queue >= batch_items), raise
+                //   budget to 1024 (unless overridden via LR_HYBRID_GPU_BUDGET) to amortize spills.
+                let mut batch_params = base_params;
+                if queue.len() < 1024 {
+                    batch_params.step_budget = 64.min(default_step_budget);
+                } else if queue.len() < 2048 {
+                    batch_params.step_budget = 128.min(default_step_budget);
+                } else if queue.len() < 4096 {
+                    batch_params.step_budget = 256.min(default_step_budget);
+                } else if !budget_overridden && lt.nw == 8 && queue.len() >= default_batch_items {
+                    batch_params.step_budget = 1024;
+                }
+
+                let take = queue.len().min(default_batch_items);
+                // Pop from the back (LIFO) to keep work-item queue bounded in memory
+                let start = queue.len() - take;
+                let batch: Vec<HybridWorkItem> = queue.drain(start..).collect();
+                next_queue.clear();
+
+                if let Err(err) = ctx.run_batch_zero_drop(
+                    batch_params,
+                    &batch,
+                    tbl,
+                    cfg,
                     threads,
                     deadline,
                     timed_out,
                     found_survivor,
-                    &mut tmp_levels,
-                );
-                flush_phase2_ms += t_fl.elapsed().as_secs_f64() * 1000.0;
-                match out {
-                    LiftOutcome::TightOnly => saw_tight = true,
-                    LiftOutcome::NonTightSurvivor => {
-                        if example_survivor.is_none() {
-                            example_survivor = surv;
-                        }
-                    }
-                    LiftOutcome::Closed | LiftOutcome::TimedOut => {}
+                    &mut agg_stats,
+                    &mut total_gpu_ms,
+                    &mut total_lift_closed,
+                    &mut total_lift_e1,
+                    &mut total_lift_e2,
+                    &mut total_lift_e3,
+                    &mut total_lift_e4,
+                    &mut total_fallback,
+                    &mut saw_tight,
+                    &mut example_survivor,
+                    &mut tree_roots,
+                    &mut next_queue,
+                ) {
+                    gpu_err = Some(err);
+                    break;
                 }
+                queue.append(&mut next_queue);
+                if tree_roots.len() >= TREE_GPU_PIPE_CHUNK.min(TREE_GPU_FLUSH_CAP)
+                    && !found_survivor.load(Ordering::Relaxed)
+                    && !timed_out.load(Ordering::Relaxed)
+                {
+                    let chunk = std::mem::take(&mut tree_roots);
+                    let t_fl = Instant::now();
+                    let _ = tx.send(chunk);
+                    flush_phase2_ms += t_fl.elapsed().as_secs_f64() * 1000.0;
+                }
+                batches += 1;
             }
-            batches += 1;
+            drop(tx);
+            let t_join = Instant::now();
+            let res = bg_handle.join().unwrap();
+            flush_phase2_ms += t_join.elapsed().as_secs_f64() * 1000.0;
+            res
+        });
+        if let Some(err) = gpu_err {
+            return Err(err);
+        }
+        if bg_tight {
+            saw_tight = true;
+        }
+        if example_survivor.is_none() {
+            example_survivor = bg_surv;
         }
 
         if env::var("LR_GPU_DEBUG").is_ok() {
