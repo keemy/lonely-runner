@@ -340,7 +340,7 @@ pub struct PddLogCert {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Stage2RhoT3wPddRow {
-    pub gp: u64,
+    pub gp: u128,
     pub pdd: PddLogCert,
 }
 
@@ -355,7 +355,7 @@ pub struct Stage2LagrangeDmaxRow {
 
 #[derive(Clone, Debug)]
 pub struct Stage2LagrangePddRow {
-    pub gp: u64,
+    pub gp: u128,
     pub pdd: PddLogCert,
     pub lag_bound: BigRat,
     pub is_sharp: bool,
@@ -366,8 +366,8 @@ pub struct Stage2LagrangePddRow {
 
 #[derive(Clone, Debug)]
 pub struct Stage2LagrangePddBucket {
-    pub d_lo: u64,
-    pub d_hi: u64,
+    pub d_lo: u128,
+    pub d_hi: u128,
     pub b_lower: BigRat,
     pub pdd: PddLogCert,
     pub lag_bound: BigRat,
@@ -379,7 +379,7 @@ pub struct Stage2LagrangePddBucket {
 
 #[derive(Clone, Debug)]
 pub struct Stage2LagrangePddLadderRow {
-    pub g_top: u64,
+    pub g_top: u128,
     pub top_pdd: Option<PddLogCert>,
     pub buckets: Vec<Stage2LagrangePddBucket>,
 }
@@ -408,7 +408,7 @@ pub struct Stage2LagrangeTailLeDmaxRow {
 
 #[derive(Clone, Debug)]
 pub struct Stage2LagrangeTailLePddRow {
-    pub gp: u64,
+    pub gp: u128,
     pub pdd: PddLogCert,
     pub lam_hi: BigRat,
     pub lag_bound: BigRat,

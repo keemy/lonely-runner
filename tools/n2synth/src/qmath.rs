@@ -2593,7 +2593,7 @@ pub fn check_stage2_wcompl_eta(
     k: i32,
     j: u32,
     m_grid: u64,
-    d_cap: u64,
+    d_cap: u128,
     w_lo: &BigRat,
     w_hi: &BigRat,
     fj: &BigRat,
@@ -2606,7 +2606,7 @@ pub fn check_stage2_wcompl_eta(
     if !th2.is_nonneg() {
         return false;
     }
-    let d_big = BigUint::from_u64(d_cap);
+    let d_big = BigUint::from_u128(d_cap);
     let rho_hi = BigRat::from_big(false, d_big.mul(&d_big), BigUint::one()).mul(&th2);
     BigRat::from_i128((n - k) as i128, 2) < BigRat::one().sub(&rho_hi).mul(w_lo)
 }
@@ -2616,7 +2616,7 @@ pub fn check_stage2_rho_t3w_eta(
     k: i32,
     j: u32,
     m_grid: u64,
-    d_cap: u64,
+    d_cap: u128,
     w_hi: &BigRat,
     fj: &BigRat,
     eta_sq: &BigRat,
@@ -2628,7 +2628,7 @@ pub fn check_stage2_rho_t3w_eta(
     if !th2.is_nonneg() {
         return false;
     }
-    let d_big = BigUint::from_u64(d_cap);
+    let d_big = BigUint::from_u128(d_cap);
     let w_raw = BigRat::from_big(false, d_big.mul(&d_big), BigUint::one()).mul(&th2).mul(w_hi);
     let half = BigRat::half();
     let w_cap = if w_raw < half { w_raw } else { half };
@@ -2985,7 +2985,7 @@ pub fn check_rho_t3w_boost_eta(
     k: i32,
     j: u32,
     m_th2: u64,
-    d_cap: u64,
+    d_cap: u128,
     allow_edmonds: bool,
     w_hi: &BigRat,
     fj: &BigRat,
@@ -3000,7 +3000,7 @@ pub fn check_rho_t3w_boost_eta(
     if !th2.is_nonneg() {
         return false;
     }
-    let d_big = BigUint::from_u64(d_cap);
+    let d_big = BigUint::from_u128(d_cap);
     let x_max = BigRat::from_big(false, d_big.mul(&d_big), BigUint::one()).mul(&th2).mul(w_hi);
     let tangs = get_tangents();
     if let (Some(whq), Some(xmq), Some(fjq)) = (q_from_big(w_hi), q_from_big(&x_max), q_from_big(fj)) {

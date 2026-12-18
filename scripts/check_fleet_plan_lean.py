@@ -74,16 +74,16 @@ K_CONFIG: Dict[int, Dict[str, object]] = {
     21: {
         "n": 20,
         "D": 232792560,
-        "B_num": 17722,
-        "B_den": 25,  # 708.88
-        "B_float": 708.88,
+        "B_num": 2821,
+        "B_den": 4,  # 705.25
+        "B_float": 705.25,
         "module": "LonelyRunner.Sieve.StagedCellsN2Delta21",
         "ns": "LonelyRunner.StagedCellsN2Delta21",
         "thm": "lonelyRunnerPosInt_N2_20_of_primeCert",
-        "caps": "GenumCapsN2_K21_R5_199.genumCaps20_n2_r5_199",
+        "caps": "GenumCapsN2_K21_702.genumCaps20_n2_k21_702",
         "local_cherries": [],
-        "m_c": 709,
-        "k_c": 120,
+        "m_c": 706,
+        "k_c": 750,
         "c_c": 1,
         "d_c": 1000,
     },

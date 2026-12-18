@@ -56,7 +56,7 @@ pub fn pdd_loss_log(facs: &[(u64, u32)], k: usize) -> f64 {
     loss
 }
 
-pub fn smallest_valid_gp(k: usize, n_q: &BigUint, facs: &[(u64, u32)], b0: &BigRat) -> u64 {
+pub fn smallest_valid_gp(k: usize, n_q: &BigUint, facs: &[(u64, u32)], b0: &BigRat) -> u128 {
     let bonus = pdd_bonus_list(facs, k);
     let log_base = n_q.log_f64() + bonus.log_f64();
     let b0_f = b0.to_f64();
@@ -64,10 +64,10 @@ pub fn smallest_valid_gp(k: usize, n_q: &BigUint, facs: &[(u64, u32)], b0: &BigR
         return 2;
     }
     let ea = (b0_f + 0.02 - log_base) / ((k - 1) as f64);
-    if ea > 42.0 {
-        return u64::MAX;
+    if ea > 80.0 {
+        return u128::MAX;
     }
-    let mut gp = (ea.exp().ceil() as u64).max(2);
+    let mut gp = (ea.exp().ceil() as u128).max(2);
     while ((k - 1) as f64) * (gp as f64).ln() + log_base <= b0_f + 0.005 {
         gp += 1;
     }
@@ -157,7 +157,7 @@ pub struct Stage2Cache {
     pub mout_cert: FxHashMap<(usize, BigRat), LagrangeCert>,
     pub exp_div_pow: FxHashMap<(u32, BigRat, BigRat), (u32, BigRat)>,
     pub pow_ehi_elo: FxHashMap<u32, (BigUint, BigUint)>,
-    pub pdd_log: FxHashMap<(usize, u64, BigRat), Option<PddLogCert>>,
+    pub pdd_log: FxHashMap<(usize, u128, BigRat), Option<PddLogCert>>,
     pub best_c: FxHashMap<(usize, usize, usize, u64, u64, i32), f64>,
     pub best_e: FxHashMap<(usize, usize, usize, u64, u64, bool), f64>,
     pub boost_dmax: FxHashMap<(PoolMode, usize, usize, bool, BigRat, BigRat, BigRat), QuarticStage2WitnessBoost>,
@@ -211,14 +211,14 @@ impl Stage2Cache {
         k: usize,
         n_q: &BigUint,
         facs: &[(u64, u32)],
-        g_val: u64,
+        g_val: u128,
         b_thresh: &BigRat,
         cert: PddLogCert,
     ) -> bool {
         if k < 2 || g_val < 1 || cert.d_c < 1 {
             return false;
         }
-        let pdd_n = BigUint::from_u64(g_val)
+        let pdd_n = BigUint::from_u128(g_val)
             .pow((k - 1) as u32)
             .mul(n_q)
             .mul(&pdd_bonus_list(facs, k));
@@ -295,14 +295,14 @@ impl Stage2Cache {
         k: usize,
         n_q: &BigUint,
         facs: &[(u64, u32)],
-        g_val: u64,
+        g_val: u128,
         b0: &BigRat,
     ) -> Option<PddLogCert> {
         let key = (k, g_val, b0.clone());
         if let Some(&v) = self.pdd_log.get(&key) {
             return v;
         }
-        let pdd_n = BigUint::from_u64(g_val)
+        let pdd_n = BigUint::from_u128(g_val)
             .pow((k - 1) as u32)
             .mul(n_q)
             .mul(&pdd_bonus_list(facs, k));
@@ -460,17 +460,17 @@ pub fn fast_s2_check_jk_float(
         }
     }
     let log_neff = log_nq_f + log_d_base - pdd_losses[kk];
-    let g_p: u64 = if b_pdd_f <= log_neff {
+    let g_p: u128 = if b_pdd_f <= log_neff {
         2
     } else {
         let ea = (b_pdd_f + 0.03 - log_neff) / ((kk - 1) as f64);
-        if ea > 42.0 {
-            u64::MAX
+        if ea > 80.0 {
+            u128::MAX
         } else {
-            ((ea.exp().floor() as u64) + 1).max(2)
+            ((ea.exp().floor() as u128) + 1).max(2)
         }
     };
-    if g_p < u64::MAX && th2 > 0.0 {
+    if g_p < u128::MAX && th2 > 0.0 {
         let log_rho_p = 2.0 * ((g_p - 1).max(1) as f64).ln() + th2.ln();
         if log_rho_p < 0.0 {
             let rho_p = log_rho_p.exp();
@@ -490,13 +490,13 @@ pub fn fast_s2_check_jk_float(
         }
     }
     if allow_pdd_ladder && th2 > 0.0 {
-        let g_top = if has_dmax { g_p.min(d_max + 1) } else { g_p };
-        if g_top >= 3 && g_top < (u64::MAX / 2) {
+        let g_top: u128 = if has_dmax { g_p.min((d_max as u128) + 1) } else { g_p };
+        if g_top >= 3 && g_top < (u128::MAX / 2) {
             let log_th2 = th2.ln();
             let log_rho_top = 2.0 * ((g_top - 1) as f64).ln() + log_th2;
             if log_rho_top < -0.001 {
                 let rho_top = log_rho_top.exp();
-                let mut cur = 1u64;
+                let mut cur = 1u128;
                 for _ in 0..12 {
                     let b_lo_c = if cur == 1 {
                         b_lower_f
@@ -509,7 +509,7 @@ pub fn fast_s2_check_jk_float(
                         return true;
                     }
                     let (mut lo_l, mut hi_l) = ((cur as f64).ln(), ((g_top - 1) as f64).ln());
-                    let mut best_d = 0u64;
+                    let mut best_d = 0u128;
                     let rho_cur = (2.0 * lo_l + log_th2).exp();
                     if rho_cur < 0.999
                         && 0.5 * (cache.stage2_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho_cur) + (n as f64) * ll_cur_f)
@@ -518,7 +518,7 @@ pub fn fast_s2_check_jk_float(
                         best_d = cur;
                         for _ in 0..12 {
                             let mid_l = 0.5 * (lo_l + hi_l);
-                            let mid_d = (mid_l.exp() as u64).clamp(cur, g_top - 1);
+                            let mid_d = (mid_l.exp() as u128).clamp(cur, g_top - 1);
                             let rho_m = (2.0 * (mid_d as f64).ln() + log_th2).exp();
                             if rho_m < 0.999
                                 && 0.5 * (cache.stage2_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho_m) + (n as f64) * ll_cur_f)
@@ -579,14 +579,14 @@ pub fn fast_s2_check_jk_nolag_float(
         }
     }
     let log_neff = log_nq_f + log_d_base - pdd_losses[kk];
-    let g_p: u64 = if b_pdd_f <= log_neff {
+    let g_p: u128 = if b_pdd_f <= log_neff {
         2
     } else {
         let ea = (b_pdd_f + 0.03 - log_neff) / ((kk - 1) as f64);
-        if ea > 42.0 {
+        if ea > 80.0 {
             return false;
         }
-        ((ea.exp().floor() as u64) + 1).max(2)
+        ((ea.exp().floor() as u128) + 1).max(2)
     };
     if th2 > 0.0 {
         let log_rho_p = 2.0 * ((g_p - 1).max(1) as f64).ln() + th2.ln();
@@ -941,7 +941,7 @@ pub fn synthesize_stage2_dmax_eta_row(
     k: usize,
     r: usize,
     j: usize,
-    d_max: u64,
+    d_max: u128,
     w_lo: &BigRat,
     w_hi: &BigRat,
     fj: &BigRat,
@@ -952,7 +952,7 @@ pub fn synthesize_stage2_dmax_eta_row(
     cache: &mut Stage2Cache,
 ) -> Option<Stage2LagrangeDmaxRow> {
     let th2 = th2_quartic_w(m_grid, j as u32, w_hi, fj, eta_sq);
-    let d_big = BigUint::from_u64(d_max);
+    let d_big = BigUint::from_u128(d_max);
     let rho_hi = BigRat::from_big(false, d_big.mul(&d_big), BigUint::one()).mul(&th2);
     if rho_hi >= BigRat::one() {
         return None;
@@ -1047,7 +1047,7 @@ pub fn synthesize_stage2_witness_ign(
     // 1. wComplDmax
     if has_dmax {
         for &m_th2 in &[16u64, 64, 256] {
-            if check_stage2_wcompl_eta(n as i32, k as i32, j as u32, m_th2, d_max, w_lo, w_hi, fj, &eta_sq) {
+            if check_stage2_wcompl_eta(n as i32, k as i32, j as u32, m_th2, d_max as u128, w_lo, w_hi, fj, &eta_sq) {
                 return Some(QuarticStage2WitnessIgnition::WComplDmax { m_grid: m_th2 });
             }
         }
@@ -1055,7 +1055,7 @@ pub fn synthesize_stage2_witness_ign(
     // 2. rhoT3wDmax
     if has_dmax {
         for &m_th2 in &[16u64, 64, 256] {
-            if check_stage2_rho_t3w_eta(n as i32, k as i32, j as u32, m_th2, d_max, w_hi, fj, &eta_sq) {
+            if check_stage2_rho_t3w_eta(n as i32, k as i32, j as u32, m_th2, d_max as u128, w_hi, fj, &eta_sq) {
                 return Some(QuarticStage2WitnessIgnition::RhoT3wDmax { m_grid: m_th2 });
             }
         }
@@ -1067,7 +1067,7 @@ pub fn synthesize_stage2_witness_ign(
     let fj_div_j_pow = (fj.to_f64() / (j as f64)).powi(j as i32);
     let eta_sq_f = eta_sq.to_f64();
     let th2_approx = q_prod_cap_w_quartic_f(256, w_hi_f, j) * fj_div_j_pow / eta_sq_f;
-    let gp_feasible = gp < u64::MAX
+    let gp_feasible = gp < u128::MAX
         && th2_approx > 0.0
         && (2.0 * ((gp - 1).max(1) as f64).ln() + th2_approx.ln() < 0.05);
 
@@ -1121,7 +1121,7 @@ pub fn synthesize_stage2_witness_ign(
                 continue;
             }
             if let Some(row) = synthesize_stage2_dmax_eta_row(
-                n, k, r, j, d_max, w_lo, w_hi, fj, &eta_sq, &lam_exact, b_lower, m_th2, cache,
+                n, k, r, j, d_max as u128, w_lo, w_hi, fj, &eta_sq, &lam_exact, b_lower, m_th2, cache,
             ) {
                 return Some(QuarticStage2WitnessIgnition::Dmax { m_grid: m_th2, row });
             }
@@ -1164,9 +1164,9 @@ pub fn synthesize_stage2_witness_ign(
     }
 
     // 7. PddLadder
-    let g_top = if has_dmax { gp.min(d_max + 1) } else { gp };
-    if allow_pdd_ladder && g_top >= 3 && g_top < (u64::MAX / 2) {
-        let use_dmax_top = has_dmax && g_top == d_max + 1;
+    let g_top: u128 = if has_dmax { gp.min((d_max as u128) + 1) } else { gp };
+    if allow_pdd_ladder && g_top >= 3 && g_top < (u128::MAX / 2) {
+        let use_dmax_top = has_dmax && g_top == (d_max as u128) + 1;
         let top_pdd = if use_dmax_top {
             None
         } else {
@@ -1181,14 +1181,14 @@ pub fn synthesize_stage2_witness_ign(
                     continue;
                 }
                 let th2 = th2_quartic_w(m_th2, j as u32, w_hi, fj, &eta_sq);
-                let gm1_big = BigUint::from_u64(g_top - 1);
+                let gm1_big = BigUint::from_u128(g_top - 1);
                 if BigRat::from_big(false, gm1_big.mul(&gm1_big), BigUint::one()).mul(&th2) >= BigRat::one() {
                     continue;
                 }
                 let log_th2_f = th2_f.ln();
                 let rho_top_f = (2.0 * ((g_top - 1) as f64).ln() + log_th2_f).exp();
                 let mut buckets = Vec::new();
-                let mut cur = 1u64;
+                let mut cur = 1u128;
                 let mut ok_lad = true;
                 while cur < g_top && buckets.len() < 12 {
                     let (b_lo_q, pdd_b) = if cur == 1 {
@@ -1210,7 +1210,7 @@ pub fn synthesize_stage2_witness_ign(
                         g_top - 1
                     } else {
                         let (mut lo_l, mut hi_l) = ((cur as f64).ln(), ((g_top - 1) as f64).ln());
-                        let mut de = 0u64;
+                        let mut de = 0u128;
                         let rho_cur = (2.0 * lo_l + log_th2_f).exp();
                         if rho_cur < 0.999
                             && 0.5 * (cache.stage2_lagrange_log_f(n, k, r, w_lo_f, w_hi_f, rho_cur) + (n as f64) * lam_log_f)
@@ -1219,7 +1219,7 @@ pub fn synthesize_stage2_witness_ign(
                             de = cur;
                             for _ in 0..18 {
                                 let mid_l = 0.5 * (lo_l + hi_l);
-                                let mid_d = (mid_l.exp() as u64).clamp(cur, g_top - 1);
+                                let mid_d = (mid_l.exp() as u128).clamp(cur, g_top - 1);
                                 let rho_m = (2.0 * (mid_d as f64).ln() + log_th2_f).exp();
                                 if rho_m < 0.999
                                     && 0.5 * (cache.stage2_lagrange_log_f(n, k, r, w_lo_f, w_hi_f, rho_m) + (n as f64) * lam_log_f)
@@ -1238,10 +1238,10 @@ pub fn synthesize_stage2_witness_ign(
                         ok_lad = false;
                         break;
                     }
-                    let mut best_d: Option<(u64, Stage2LagrangeDmaxRow)> = None;
+                    let mut best_d: Option<(u128, Stage2LagrangeDmaxRow)> = None;
                     for &mult in &[1.0_f64, 0.96, 0.90, 0.80] {
                         let d_try = if d_est > cur {
-                            (((d_est as f64) * mult) as u64).max(cur)
+                            (((d_est as f64) * mult) as u128).max(cur)
                         } else {
                             cur
                         };
@@ -1365,7 +1365,7 @@ pub fn synthesize_stage2_witness_boost(
             for cuts in &cands[..3] {
                 for &m_th2 in &[16u64, 64, 256] {
                     if check_rho_t3w_boost_eta(
-                        n as i32, k as i32, j as u32, m_th2, d_max, allow_ed, w_hi, fj, &eta_sq, cuts,
+                        n as i32, k as i32, j as u32, m_th2, d_max as u128, allow_ed, w_hi, fj, &eta_sq, cuts,
                     ) {
                         let res = QuarticStage2WitnessBoost::RhoT3wBoostDmax {
                             m_grid: m_th2,
@@ -1380,7 +1380,7 @@ pub fn synthesize_stage2_witness_boost(
     }
 
     let gp = smallest_valid_gp(k, n_q, facs, b0);
-    if gp >= 2 && gp < u64::MAX {
+    if gp >= 2 && gp < u128::MAX {
         let x_max_gp_f = ((gp - 1) as f64) * ((gp - 1) as f64) * th2_f * w_hi_f * 0.995;
         if t3w_boost_f(n as i32, k as i32, allow_ed, w_hi_f, x_max_gp_f, fj_f * 0.999, &[0.05, 0.2]) {
             for cuts in &cands[..3] {
@@ -1480,9 +1480,9 @@ pub fn synthesize_stage2_tail_ge(
             }
         }
         let gp = smallest_valid_gp(k, n_q, facs, b0);
-        if gp >= 2 && gp < u64::MAX {
+        if gp >= 2 && gp < u128::MAX {
             let d_cap = gp - 1;
-            let db = BigUint::from_u64(d_cap);
+            let db = BigUint::from_u128(d_cap);
             let rho_hi = BigRat::from_big(false, db.mul(&db), BigUint::one()).mul(&th2);
             if &rho_hi.mul(w_hi) < w_cut {
                 if let Some(pdd) = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0) {
@@ -1526,11 +1526,11 @@ pub fn synthesize_stage2_tail_le_lagrange(
         return None;
     }
 
-    let try_dcap = |d_cap: u64, cache: &mut Stage2Cache| -> Option<Stage2LagrangeTailLeDmaxRow> {
+    let try_dcap = |d_cap: u128, cache: &mut Stage2Cache| -> Option<Stage2LagrangeTailLeDmaxRow> {
         if d_cap == 0 {
             return None;
         }
-        let db = BigUint::from_u64(d_cap);
+        let db = BigUint::from_u128(d_cap);
         let rho_hi = BigRat::from_big(false, db.mul(&db), BigUint::one()).mul(&th2);
         if rho_hi >= BigRat::one() {
             return None;
@@ -1738,12 +1738,12 @@ pub fn synthesize_stage2_tail_le_lagrange(
 
     let e_idx = n - k;
     if e_idx < subset_dmax.len() {
-        if let Some(row) = try_dcap(subset_dmax[e_idx], cache) {
+        if let Some(row) = try_dcap(subset_dmax[e_idx] as u128, cache) {
             return Some(QuarticStage2WitnessN2::TailLeLagrangeDmax { m_grid, row });
         }
     }
     let gp = smallest_valid_gp(k, n_q, facs, b0);
-    if gp >= 2 && gp < u64::MAX {
+    if gp >= 2 && gp < u128::MAX {
         if let Some(row) = try_dcap(gp - 1, cache) {
             if let Some(pdd) = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0) {
                 return Some(QuarticStage2WitnessN2::TailLeLagrangePdd {
@@ -1857,7 +1857,7 @@ pub fn synthesize_stage2_witness_n2(
             if e_idx < subset_dmax.len() {
                 let d_max = subset_dmax[e_idx];
                 for &m_th2 in &[16u64, 64, 256] {
-                    if check_stage2_wcompl_eta(n as i32, k as i32, j as u32, m_th2, d_max, w_lo, w_hi, fj, &eta_sq) {
+                    if check_stage2_wcompl_eta(n as i32, k as i32, j as u32, m_th2, d_max as u128, w_lo, w_hi, fj, &eta_sq) {
                         let res = QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::WComplDmax { m_grid: m_th2 });
                         store_cache(&res, cache);
                         return Some(res);
@@ -1865,7 +1865,7 @@ pub fn synthesize_stage2_witness_n2(
                 }
             }
             let gp = smallest_valid_gp(k, n_q, facs, b0);
-            if gp >= 2 && gp < u64::MAX {
+            if gp >= 2 && gp < u128::MAX {
                 for &m_th2 in &[16u64, 64, 256] {
                     if check_stage2_wcompl_eta(n as i32, k as i32, j as u32, m_th2, gp - 1, w_lo, w_hi, fj, &eta_sq) {
                         if let Some(pdd_c) = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0) {
@@ -1885,7 +1885,7 @@ pub fn synthesize_stage2_witness_n2(
                 if e_idx < subset_dmax.len() {
                     for &m_th2 in &[16u64, 64, 256] {
                         if let Some(row_dm) = synthesize_stage2_dmax_eta_row(
-                            n, k, r, j, subset_dmax[e_idx], w_lo, w_hi, fj, &eta_sq, &lam_hi, b_lower, m_th2, cache,
+                            n, k, r, j, subset_dmax[e_idx] as u128, w_lo, w_hi, fj, &eta_sq, &lam_hi, b_lower, m_th2, cache,
                         ) {
                             let res = QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::Dmax { m_grid: m_th2, row: row_dm });
                             store_cache(&res, cache);
@@ -1893,7 +1893,7 @@ pub fn synthesize_stage2_witness_n2(
                         }
                     }
                 }
-                if gp >= 2 && gp < u64::MAX {
+                if gp >= 2 && gp < u128::MAX {
                     for &m_th2 in &[16u64, 64, 256] {
                         if let Some(row_pd) = synthesize_stage2_dmax_eta_row(
                             n, k, r, j, gp - 1, w_lo, w_hi, fj, &eta_sq, &lam_hi, b_lower, m_th2, cache,

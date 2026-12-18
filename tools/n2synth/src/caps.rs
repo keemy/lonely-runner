@@ -428,6 +428,28 @@ impl CapPreset {
             .strip_prefix("LonelyRunner.Sieve.")
             .unwrap_or(trimmed);
         match norm.to_ascii_uppercase().as_str() {
+            "K21_702" | "GENUMCAPSN2_K21_702" | "GENUMCAPS20_N2_K21_702" => {
+                let mut overrides: Vec<(usize, usize, u64)> =
+                    (9..=20).map(|a| (5, a, 199)).collect();
+                overrides.push((6, 7, 749));
+                overrides.push((6, 9, 8155));
+                overrides.push((6, 15, 21000));
+                overrides.push((6, 16, 21000));
+                overrides.push((6, 17, 23500));
+                overrides.push((6, 18, 23500));
+                overrides.push((6, 19, 25312));
+                overrides.push((6, 20, 25312));
+                Ok(CapPreset {
+                    name: "K21_702",
+                    k: 21,
+                    caps_mod: "GenumCapsN2_K21_702",
+                    caps_ident: "genumCaps20_n2_k21_702",
+                    v5_mod: "SpecConeV5R6K21",
+                    v5_def: "scCapConeV5K21_20Full",
+                    v5_sound: "scCapConeV5K21_20Full_sound",
+                    overrides,
+                })
+            }
             "K21_R5_199" | "GENUMCAPSN2_K21_R5_199" | "GENUMCAPS20_N2_R5_199" => {
                 let mut overrides: Vec<(usize, usize, u64)> =
                     (9..=20).map(|a| (5, a, 199)).collect();
@@ -508,7 +530,7 @@ impl CapPreset {
                 })
             }
             _ => Err(format!(
-                "Unknown cap preset '{}' (expected K19_532, K20_R5_199, K20_R5_329, K21_R5_329, or K21_R5_199)",
+                "Unknown cap preset '{}' (expected K19_532, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, or K21_R5_199)",
                 raw
             )),
         }
@@ -575,6 +597,25 @@ mod tests {
 
     #[test]
     fn cap_presets_k21_and_k20_r5_329() {
+        let p21_702 = CapPreset::from_name("K21_702").unwrap();
+        assert_eq!(p21_702.k, 21);
+        assert_eq!(p21_702.caps_mod, "GenumCapsN2_K21_702");
+        assert_eq!(p21_702.caps_ident, "genumCaps20_n2_k21_702");
+        assert_eq!(p21_702.v5_mod, "SpecConeV5R6K21");
+        assert_eq!(p21_702.v5_def, "scCapConeV5K21_20Full");
+        assert_eq!(p21_702.v5_sound, "scCapConeV5K21_20Full_sound");
+        assert_eq!(p21_702.overrides.len(), 20);
+        assert_eq!(p21_702.overrides[0], (5, 9, 199));
+        assert_eq!(p21_702.overrides[11], (5, 20, 199));
+        assert_eq!(p21_702.overrides[12], (6, 7, 749));
+        assert_eq!(p21_702.overrides[13], (6, 9, 8155));
+        assert_eq!(p21_702.overrides[14], (6, 15, 21000));
+        assert_eq!(p21_702.overrides[19], (6, 20, 25312));
+        assert_eq!(
+            CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K21_702").unwrap(),
+            p21_702
+        );
+
         let p21_199 = CapPreset::from_name("K21_R5_199").unwrap();
         assert_eq!(p21_199.k, 21);
         assert_eq!(p21_199.caps_mod, "GenumCapsN2_K21_R5_199");

@@ -26,7 +26,7 @@ use crate::types::{
     Stage2RhoT3wPddRow, WIntervalChainBoost, WIntervalChainN2, WRegionBoost, WRegionN2,
     WTailLayerN2,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -401,14 +401,14 @@ fn synthesize_round_steps_rational(
                     let mut w_found = None;
                     if has_d {
                         for &m_th2 in &[16u64, 64, 256] {
-                            if check_stage2_wcompl_eta(n as i32, kk as i32, j as u32, m_th2, dm, w_lo, w_hi, fj_try, &eta_sq) {
+                            if check_stage2_wcompl_eta(n as i32, kk as i32, j as u32, m_th2, dm as u128, w_lo, w_hi, fj_try, &eta_sq) {
                                 w_found = Some(QuarticStage2WitnessIgnition::WComplDmax { m_grid: m_th2 });
                                 break;
                             }
                         }
                         if w_found.is_none() {
                             for &m_th2 in &[16u64, 64, 256] {
-                                if check_stage2_rho_t3w_eta(n as i32, kk as i32, j as u32, m_th2, dm, w_hi, fj_try, &eta_sq) {
+                                if check_stage2_rho_t3w_eta(n as i32, kk as i32, j as u32, m_th2, dm as u128, w_hi, fj_try, &eta_sq) {
                                     w_found = Some(QuarticStage2WitnessIgnition::RhoT3wDmax { m_grid: m_th2 });
                                     break;
                                 }
@@ -420,7 +420,7 @@ fn synthesize_round_steps_rational(
                         let th2_a = q_prod_cap_w_quartic_f(256, w_hi_f, j)
                             * (fj_try.to_f64() / (j as f64)).powi(j as i32)
                             / eta_sq_f;
-                        if gp < u64::MAX
+                        if gp < u128::MAX
                             && th2_a > 0.0
                             && 2.0 * ((gp - 1).max(1) as f64).ln() + th2_a.ln() < 0.05
                         {
@@ -1331,7 +1331,7 @@ fn solve_interval_boost(
         let log_h_b = h_val.log_abs_f64();
         let qpc_by_j: Vec<f64> = (1..=m).map(|jj| q_prod_cap_w_quartic_f(256, w_hi_f, jj)).collect();
 
-        let screen_fj_boost_f = |jj: usize, k_max_b: usize, allow_ed_b: bool, eta_sq_f: f64, qpc_j: f64, fv: f64, b0_f: f64, blow_f: f64, ll_cur_f: f64, gp_f_map: &mut HashMap<usize, u64>, mpad: f64, s2_cache: &mut Stage2Cache| -> bool {
+        let screen_fj_boost_f = |jj: usize, k_max_b: usize, allow_ed_b: bool, eta_sq_f: f64, qpc_j: f64, fv: f64, b0_f: f64, blow_f: f64, ll_cur_f: f64, gp_f_map: &mut HashMap<usize, u128>, mpad: f64, s2_cache: &mut Stage2Cache| -> bool {
             let th2_f = qpc_j * (fv / (jj as f64)).powi(jj as i32) / eta_sq_f;
             let fv_pad = fv * 1.0005;
             for k_sz in 2..=k_max_b {
@@ -1349,16 +1349,16 @@ fn solve_interval_boost(
                     continue;
                 }
                 let e_idx = n - k_sz;
-                let mut d_eff = if e_idx < ctx.subset_dmax.len() { ctx.subset_dmax[e_idx] } else { 0 };
+                let mut d_eff: u128 = if e_idx < ctx.subset_dmax.len() { ctx.subset_dmax[e_idx] as u128 } else { 0 };
                 let gp_k = *gp_f_map.entry(k_sz).or_insert_with(|| {
                     let log_neff_k = log_nq_f + log_d_base - ctx.pdd_losses[k_sz];
                     let lg = (b0_f + 0.03 - log_neff_k) / ((k_sz - 1) as f64);
                     if b0_f <= log_neff_k {
-                        2
-                    } else if lg < 40.0 {
-                        (lg.exp() as u64) + 1
+                        2u128
+                    } else if lg < 80.0 {
+                        (lg.exp() as u128) + 1
                     } else {
-                        0
+                        0u128
                     }
                 });
                 if gp_k >= 2 && (d_eff == 0 || gp_k - 1 < d_eff) {
@@ -2502,6 +2502,14 @@ fn solve_interval_with_bisect_boost(
     Some(left)
 }
 
+type FailedIntervalKey = (
+    BigRat,
+    BigRat,
+    Option<(usize, BigRat)>,
+    Vec<(usize, BigRat)>,
+    bool,
+);
+
 #[allow(clippy::too_many_arguments)]
 fn solve_interval_with_bisect_n2(
     ctx: &RoundContext<'_>,
@@ -2513,17 +2521,28 @@ fn solve_interval_with_bisect_n2(
     max_depth: usize,
     rpp_sc: &mut RppSubCache,
     s2_cache: &mut Stage2Cache,
+    failed_memo: &mut HashSet<FailedIntervalKey>,
     ext: bool,
 ) -> Option<Vec<WIntervalChainN2>> {
-    if let Some(iv) = solve_interval_n2(ctx, w_lo, w_hi, tail_le_ctx, ge_list, rpp_sc, s2_cache, ext) {
-        return Some(vec![iv]);
+    let fail_key: FailedIntervalKey = (
+        w_lo.clone(),
+        w_hi.clone(),
+        tail_le_ctx.map(|(s, w)| (s, w.clone())),
+        ge_list.to_vec(),
+        ext,
+    );
+    if !failed_memo.contains(&fail_key) {
+        if let Some(iv) = solve_interval_n2(ctx, w_lo, w_hi, tail_le_ctx, ge_list, rpp_sc, s2_cache, ext) {
+            return Some(vec![iv]);
+        }
+        failed_memo.insert(fail_key);
     }
     if depth >= max_depth {
         return None;
     }
     let mid = w_lo.add(w_hi).div(&BigRat::from_int(2));
-    let mut left = solve_interval_with_bisect_n2(ctx, w_lo, &mid, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, ext)?;
-    let right = solve_interval_with_bisect_n2(ctx, &mid, w_hi, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, ext)?;
+    let mut left = solve_interval_with_bisect_n2(ctx, w_lo, &mid, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, failed_memo, ext)?;
+    let right = solve_interval_with_bisect_n2(ctx, &mid, w_hi, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, failed_memo, ext)?;
     left.extend(right);
     Some(left)
 }
@@ -2536,6 +2555,7 @@ pub fn solve_region_worker(
     let t_reg = Instant::now();
     let mut rpp_sc = RppSubCache::default();
     let mut s2_cache = Stage2Cache::default();
+    let mut failed_memo: HashSet<FailedIntervalKey> = HashSet::new();
 
     let mut try_region = |ext: bool, n2_md: usize| -> Option<SolvedRegion> {
         let tag = match (ext, n2_md) {
@@ -2562,7 +2582,7 @@ pub fn solve_region_worker(
         }
 
         // 1. Try uncut N2 region first
-        if let Some(ivs) = solve_interval_with_bisect_n2(ctx, reg_lo, reg_hi, None, &[], 0, 0, &mut rpp_sc, &mut s2_cache, ext) {
+        if let Some(ivs) = solve_interval_with_bisect_n2(ctx, reg_lo, reg_hi, None, &[], 0, 0, &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext) {
             eprintln!(
                 "    [reg {:.3}..{:.3}] ok{} layers=1 ivs={} dt={:.2}s",
                 reg_lo.to_f64(), reg_hi.to_f64(), tag, ivs.len(), t_reg.elapsed().as_secs_f64()
@@ -2583,6 +2603,7 @@ pub fn solve_region_worker(
         let p1e5 = BigRat::from_i128(1, 100_000);
         let try_cascade = |rpp_sc: &mut RppSubCache,
                            s2_cache: &mut Stage2Cache,
+                           failed_memo: &mut HashSet<FailedIntervalKey>,
                            cuts_to_try: &[(usize, BigRat)]|
          -> Option<SolvedRegion> {
             let mut layers: Vec<WTailLayerN2> = Vec::new();
@@ -2593,7 +2614,7 @@ pub fn solve_region_worker(
                     continue;
                 }
                 let le_ivs = match solve_interval_with_bisect_n2(
-                    ctx, reg_lo, &eff_hi, Some((*s_t, w_cut)), &ge_accum, 0, n2_md, rpp_sc, s2_cache, ext,
+                    ctx, reg_lo, &eff_hi, Some((*s_t, w_cut)), &ge_accum, 0, n2_md, rpp_sc, s2_cache, failed_memo, ext,
                 ) {
                     Some(v) => v,
                     None => continue,
@@ -2607,7 +2628,7 @@ pub fn solve_region_worker(
                 ge_accum.insert(0, (*s_t, w_cut.clone()));
                 if *s_t <= 3 || w_cut >= &p1e5 || c_idx + 1 == cuts_to_try.len() {
                     if let Some(term_ivs) = solve_interval_with_bisect_n2(
-                        ctx, reg_lo, reg_hi, None, &ge_accum, 0, n2_md, rpp_sc, s2_cache, ext,
+                        ctx, reg_lo, reg_hi, None, &ge_accum, 0, n2_md, rpp_sc, s2_cache, failed_memo, ext,
                     ) {
                         layers.push(WTailLayerN2 {
                             s_cut: 0,
@@ -2631,20 +2652,20 @@ pub fn solve_region_worker(
         };
 
         if !ctx.opts.stage1_ge.is_empty() {
-            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &ctx.opts.stage1_ge) {
+            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &ctx.opts.stage1_ge) {
                 return Some(res);
             }
         }
         if reg_lo <= &BigRat::from_i128(3, 2) {
             let mut cuts = low_w_s2_cascade();
             cuts.extend(ctx.opts.stage1_ge.iter().cloned());
-            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &cuts) {
+            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &cuts) {
                 return Some(res);
             }
         }
 
         // 3. Last resort: 1-level uncut bisect
-        if let Some(ivs2) = solve_interval_with_bisect_n2(ctx, reg_lo, reg_hi, None, &[], 0, 1, &mut rpp_sc, &mut s2_cache, ext) {
+        if let Some(ivs2) = solve_interval_with_bisect_n2(ctx, reg_lo, reg_hi, None, &[], 0, 1, &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext) {
             eprintln!(
                 "    [reg {:.3}..{:.3}] ok{} layers=1 ivs={} dt={:.2}s",
                 reg_lo.to_f64(), reg_hi.to_f64(), tag, ivs2.len(), t_reg.elapsed().as_secs_f64()

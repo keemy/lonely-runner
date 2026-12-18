@@ -774,7 +774,10 @@ impl BigUint {
             // Both u and v have 2 limbs -> exact u128 division
             let u128v = (u[0] as u128) | ((u[1] as u128) << 64);
             let v128v = (v[0] as u128) | ((v[1] as u128) << 64);
-            return (Self::from_u128(u128v / v128v), Self::from_u128(u128v % v128v));
+            return (
+                Self::from_u128(u128v / v128v),
+                Self::from_u128(u128v % v128v),
+            );
         }
         knuth_div_rem(u, v)
     }
@@ -1152,7 +1155,11 @@ impl fmt::Display for BigRat {
 impl Ord for BigRat {
     fn cmp(&self, other: &Self) -> Ordering {
         if self.neg != other.neg {
-            return if self.neg { Ordering::Less } else { Ordering::Greater };
+            return if self.neg {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
         }
         if self.is_zero() {
             return if other.is_zero() {
@@ -1444,12 +1451,18 @@ impl BigRat {
         let (n1, d2) = if g1.is_one() {
             (None, None)
         } else {
-            (Some(self.num.div_rem(&g1).0), Some(other_den.div_rem(&g1).0))
+            (
+                Some(self.num.div_rem(&g1).0),
+                Some(other_den.div_rem(&g1).0),
+            )
         };
         let (n2, d1) = if g2.is_one() {
             (None, None)
         } else {
-            (Some(other_num.div_rem(&g2).0), Some(self.den.div_rem(&g2).0))
+            (
+                Some(other_num.div_rem(&g2).0),
+                Some(self.den.div_rem(&g2).0),
+            )
         };
         let n1_ref = n1.as_ref().unwrap_or(&self.num);
         let n2_ref = n2.as_ref().unwrap_or(other_num);
@@ -1650,9 +1663,17 @@ impl BigRat {
                 self.num.to_dec_string()
             }
         } else if self.neg {
-            format!("(-{} / {})", self.num.to_dec_string(), self.den.to_dec_string())
+            format!(
+                "(-{} / {})",
+                self.num.to_dec_string(),
+                self.den.to_dec_string()
+            )
         } else {
-            format!("({} / {})", self.num.to_dec_string(), self.den.to_dec_string())
+            format!(
+                "({} / {})",
+                self.num.to_dec_string(),
+                self.den.to_dec_string()
+            )
         }
     }
 
@@ -1755,11 +1776,7 @@ impl BigRat {
 fn signed_add(n1: bool, a: &BigUint, n2: bool, b: &BigUint) -> (bool, BigUint) {
     if n1 == n2 {
         let s = a.add(b);
-        if s.is_zero() {
-            (false, s)
-        } else {
-            (n1, s)
-        }
+        if s.is_zero() { (false, s) } else { (n1, s) }
     } else {
         match a.cmp_val(b) {
             Ordering::Equal => (false, BigUint::zero()),
@@ -1918,8 +1935,16 @@ fn mul_slices(a: &[u64], b: &[u64], out: &mut [u64]) {
         return;
     }
     let split = a.len().max(b.len()) / 2;
-    let (a0, a1) = if a.len() > split { (&a[..split], &a[split..]) } else { (a, &[][..]) };
-    let (b0, b1) = if b.len() > split { (&b[..split], &b[split..]) } else { (b, &[][..]) };
+    let (a0, a1) = if a.len() > split {
+        (&a[..split], &a[split..])
+    } else {
+        (a, &[][..])
+    };
+    let (b0, b1) = if b.len() > split {
+        (&b[..split], &b[split..])
+    } else {
+        (b, &[][..])
+    };
 
     let mut z0 = vec![0u64; a0.len() + b0.len()];
     mul_slices(a0, b0, &mut z0);
@@ -1976,7 +2001,9 @@ mod tests {
     }
 
     fn lcg(state: &mut u64) -> u64 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         *state
     }
 
@@ -2093,10 +2120,7 @@ mod tests {
         let s = BigRat::simplest_in_interval(&lo, &hi);
         assert!(lo <= s && s <= hi);
         assert_eq!(s, BigRat::from_i128(355, 113));
-        assert_eq!(
-            factorial_big(22).to_dec_string(),
-            "1124000727777607680000"
-        );
+        assert_eq!(factorial_big(22).to_dec_string(), "1124000727777607680000");
 
         // Test Knuth BigRat add/sub/mul/div/sq/cmp across signs and shared denominators
         let r1 = BigRat::from_i128(7, 12);

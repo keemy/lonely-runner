@@ -81,7 +81,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
-         \x20 --cap-preset <name>            Cap preset (K19_532, K20_R5_199, K20_R5_329, K21_R5_329, K21_R5_199)\n\
+         \x20 --cap-preset <name>            Cap preset (K19_532, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, K21_R5_199)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -962,5 +962,18 @@ mod tests {
         assert_eq!(ov19[9], (5, 18, 549));
         assert_eq!(ov19[10], (6, 9, 10499));
         assert!(resolve_caps_config(&mut cfg19, Some("K20_R5_329"), None, None, &[]).is_err());
+
+        let mut cfg21_702 = KConfig::for_k(21).unwrap();
+        let (m21_702, id21_702, ov21_702) =
+            resolve_caps_config(&mut cfg21_702, Some("K21_702"), None, None, &[]).unwrap();
+        assert_eq!(m21_702, "GenumCapsN2_K21_702");
+        assert_eq!(id21_702, "genumCaps20_n2_k21_702");
+        assert_eq!(cfg21_702.v5_mod, "SpecConeV5R6K21");
+        assert_eq!(cfg21_702.v5_def, "scCapConeV5K21_20Full");
+        assert_eq!(cfg21_702.v5_sound, "scCapConeV5K21_20Full_sound");
+        assert_eq!(ov21_702.len(), 20);
+        assert_eq!(ov21_702[12], (6, 7, 749));
+        assert_eq!(ov21_702[13], (6, 9, 8155));
+        assert_eq!(ov21_702[19], (6, 20, 25312));
     }
 }

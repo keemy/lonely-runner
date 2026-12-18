@@ -45,6 +45,26 @@ fn write_u64(out: &mut Vec<u8>, mut v: u64) {
 }
 
 #[inline]
+fn write_u128(out: &mut Vec<u8>, mut v: u128) {
+    if v == 0 {
+        out.push(b'0');
+        out.push(b' ');
+        return;
+    }
+    let mut buf = [0u8; 24];
+    let mut n = 0usize;
+    while v > 0 {
+        buf[n] = (v & 63) as u8 + 48;
+        v >>= 6;
+        n += 1;
+    }
+    for i in (0..n).rev() {
+        out.push(buf[i]);
+    }
+    out.push(b' ');
+}
+
+#[inline]
 fn write_usize(out: &mut Vec<u8>, v: usize) {
     write_u64(out, v as u64);
 }
@@ -222,7 +242,7 @@ fn enc_pdd_cert(p: PddLogCert, out: &mut Vec<u8>) {
 }
 
 fn enc_rho_t3w_pdd_row(r: &Stage2RhoT3wPddRow, out: &mut Vec<u8>) {
-    write_u64(out, r.gp);
+    write_u128(out, r.gp);
     enc_pdd_cert(r.pdd, out);
 }
 
@@ -505,7 +525,7 @@ fn enc_lagrange_dmax_row(tbl: &mut ShardTables, row: &Stage2LagrangeDmaxRow, out
 }
 
 fn enc_lagrange_pdd_row(tbl: &mut ShardTables, row: &Stage2LagrangePddRow, out: &mut Vec<u8>) {
-    write_u64(out, row.gp);
+    write_u128(out, row.gp);
     enc_pdd_cert(row.pdd, out);
     write_rat(out, &row.lag_bound);
     write_bool(out, row.is_sharp);
@@ -519,8 +539,8 @@ fn enc_lagrange_pdd_row(tbl: &mut ShardTables, row: &Stage2LagrangePddRow, out: 
 }
 
 fn enc_lagrange_pdd_bucket(tbl: &mut ShardTables, b: &Stage2LagrangePddBucket, out: &mut Vec<u8>) {
-    write_u64(out, b.d_lo);
-    write_u64(out, b.d_hi);
+    write_u128(out, b.d_lo);
+    write_u128(out, b.d_hi);
     write_rat(out, &b.b_lower);
     enc_pdd_cert(b.pdd, out);
     write_rat(out, &b.lag_bound);
@@ -535,7 +555,7 @@ fn enc_lagrange_pdd_bucket(tbl: &mut ShardTables, b: &Stage2LagrangePddBucket, o
 }
 
 fn enc_lagrange_pdd_ladder_row(tbl: &mut ShardTables, r: &Stage2LagrangePddLadderRow, out: &mut Vec<u8>) {
-    write_u64(out, r.g_top);
+    write_u128(out, r.g_top);
     match r.top_pdd {
         None => write_usize(out, 0),
         Some(p) => {
@@ -576,7 +596,7 @@ fn enc_tail_le_dmax_row(tbl: &mut ShardTables, r: &Stage2LagrangeTailLeDmaxRow, 
 }
 
 fn enc_tail_le_pdd_row(tbl: &mut ShardTables, r: &Stage2LagrangeTailLePddRow, out: &mut Vec<u8>) {
-    write_u64(out, r.gp);
+    write_u128(out, r.gp);
     enc_pdd_cert(r.pdd, out);
     write_rat(out, &r.lam_hi);
     write_rat(out, &r.lag_bound);
