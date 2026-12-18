@@ -2593,7 +2593,6 @@ pub fn synthesize_rpp_n2_sjm2_wf_row(
             Some(v) => v,
             None => continue,
         };
-        let wff_s = tail_ge_list_wf_floor(ge_list, s);
         let kr = (
             j,
             s,
@@ -2603,7 +2602,7 @@ pub fn synthesize_rpp_n2_sjm2_wf_row(
             r_t3w_sq_cap.cloned(),
             w_lo.clone(),
             w_hi.clone(),
-            wff_s,
+            ge_list.to_vec(),
         );
         let r2_res = if let Some(v) = sc.r2.get(&kr) {
             v.clone()
@@ -2630,11 +2629,11 @@ pub struct RppSubCache {
     pub s_row: FxHashMap<(usize, usize, BigRat, BigRat, BigRat, BigRat), Option<(ColoopRow, usize)>>,
     pub s1: FxHashMap<(usize, BigRat, Vec<BigRat>, BigRat, BigRat, BigRat, BigRat), Option<RppN2WfPair>>,
     pub s2: FxHashMap<
-        (usize, BigRat, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, BigRat),
+        (usize, BigRat, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
         Option<(RppN2WfPair, usize, Vec<RppN2Rank2Entry>, BigRat)>,
     >,
     pub r2: FxHashMap<
-        (usize, usize, usize, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, BigRat),
+        (usize, usize, usize, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
         Option<(Vec<RppN2Rank2Entry>, BigRat)>,
     >,
 }
@@ -2752,8 +2751,7 @@ pub fn synthesize_rpp_n2_entry(
                 let mut s2_row: Option<(RppN2WfPair, usize, Vec<RppN2Rank2Entry>)> = None;
                 let mut max_rt = BigRat::zero();
                 if ok_mid && use_s2 {
-                    let wff2 = tail_ge_list_wf_floor(ge_list, j - 2);
-                    let k2 = (j, rq.clone(), pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), wff2);
+                    let k2 = (j, rq.clone(), pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), ge_list.to_vec());
                     let res2 = if let Some(v) = sc.s2.get(&k2) {
                         v.clone()
                     } else {
@@ -2795,7 +2793,7 @@ pub fn synthesize_rpp_n2_entry(
                     };
                     if let Some(sk) = sk_opt {
                         s0_sk = sk;
-                        let kr0 = (j, 0usize, sk, pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), BigRat::zero());
+                        let kr0 = (j, 0usize, sk, pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), ge_list.to_vec());
                         let r0_opt = if let Some(v) = sc.r2.get(&kr0) {
                             v.clone()
                         } else {
@@ -2856,7 +2854,7 @@ pub fn synthesize_rpp_n2_entry(
                             res_s
                         };
                         if let Some((row_ab, sk_s)) = sr_opt {
-                            let krs = (j, s_v, sk_s, pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), wff);
+                            let krs = (j, s_v, sk_s, pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), ge_list.to_vec());
                             let rs_opt = if let Some(v) = sc.r2.get(&krs) {
                                 v.clone()
                             } else {
@@ -2988,6 +2986,43 @@ pub fn check_rpp_n2_entry_fj_bound(ent: &QuarticRppN2Entry, fj: &BigRat, prev_fs
                 }
             }
             true
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rpp_subcache_r2_keys_on_full_ge_list() {
+        let w_lo = BigRat::one();
+        let w_hi = BigRat::from_i128(41, 40);
+        let prev_fs = vec![BigRat::from_i128(1, 2000)];
+        let ge1 = vec![(3usize, BigRat::from_i128(1, 200))];
+        let ge2 = vec![(6usize, BigRat::from_i128(1, 1000))];
+        let mut sc = RppSubCache::default();
+
+        let _ = synthesize_rpp_n2_entry(20, 2, 0, &w_lo, &w_hi, &ge1, &prev_fs, Some(18), 10, &mut sc);
+        let (_, ent2) =
+            synthesize_rpp_n2_entry(20, 2, 0, &w_lo, &w_hi, &ge2, &prev_fs, Some(18), 10, &mut sc);
+
+        if let QuarticRppN2Entry::AnisoFull { s0_rank2, .. } = ent2 {
+            let expected_lo_b = BigRat::from_i128(1, 1000);
+            for r2 in &s0_rank2 {
+                if r2.k_g == 18 {
+                    assert!(
+                        !r2.cells_b.is_empty(),
+                        "expected non-empty cells_b for k_g=18"
+                    );
+                    assert!(
+                        r2.cells_b[0].w_lo <= expected_lo_b,
+                        "stale cache hit: cells_b[0].w_lo={} > lo_b={}",
+                        r2.cells_b[0].w_lo,
+                        expected_lo_b
+                    );
+                }
+            }
         }
     }
 }

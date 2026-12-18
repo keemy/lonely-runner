@@ -961,7 +961,7 @@ pub fn emit_full_qcert1_suite(
     let base_lean = format!(
         r#"import LonelyRunner.Sieve.QuarticN2Kernel
 import LonelyRunner.Sieve.QuarticStage0Boost
-import LonelyRunner.Sieve.RelationCapsSpecConeV5
+import LonelyRunner.Sieve.{v5_mod}
 import LonelyRunner.Sieve.{caps_mod}
 
 namespace LonelyRunner.{mod_prefix}
@@ -1000,6 +1000,7 @@ end LonelyRunner.{mod_prefix}
         mod_prefix = mod_prefix,
         extra_open = extra_open,
         n = n,
+        v5_mod = cfg.v5_mod,
         v5_def = cfg.v5_def,
         v5_sound = cfg.v5_sound,
         b_target = b_target.to_lean_str(),
@@ -1410,7 +1411,7 @@ pub fn emit_single_region_test(
     let lean = format!(
         r#"import LonelyRunner.Sieve.QuarticN2Kernel
 import LonelyRunner.Sieve.QuarticStage0Boost
-import LonelyRunner.Sieve.RelationCapsSpecConeV5
+import LonelyRunner.Sieve.{v5_mod}
 import LonelyRunner.Sieve.{caps_mod}
 import LonelyRunner.Sieve.QuarticCertCodec
 
@@ -1448,6 +1449,7 @@ theorem test_region_valid :
         caps_mod = caps_mod,
         caps_ident = caps_ident,
         extra_open = extra_open,
+        v5_mod = cfg.v5_mod,
         v5_def = cfg.v5_def,
         nq_floor = nq_floor.to_dec_string(),
         facs_s = facs_s,

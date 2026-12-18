@@ -81,7 +81,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
-         \x20 --cap-preset <name>            Cap preset (K21_R5_329, K20_R5_329)\n\
+         \x20 --cap-preset <name>            Cap preset (K21_R5_199, K21_R5_329, K20_R5_329)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -466,7 +466,7 @@ fn normalize_caps_mod(raw: String) -> String {
 }
 
 fn resolve_caps_config(
-    cfg: &KConfig,
+    cfg: &mut KConfig,
     cap_preset: Option<&str>,
     cli_caps_mod: Option<String>,
     cli_caps_ident: Option<String>,
@@ -487,6 +487,9 @@ fn resolve_caps_config(
                 p.name, p.k, cfg.k
             ));
         }
+        cfg.v5_mod = p.v5_mod.to_string();
+        cfg.v5_def = p.v5_def.to_string();
+        cfg.v5_sound = p.v5_sound.to_string();
         overrides.extend_from_slice(&p.overrides);
         let m = cli_caps_mod
             .map(normalize_caps_mod)
@@ -544,14 +547,14 @@ fn default_schedule(cfg: &KConfig, b_target: &BigRat) -> Vec<RoundSpec> {
 fn run() -> Result<(), String> {
     let t_total = Instant::now();
     let cli = parse_args()?;
-    let cfg = KConfig::for_k(cli.k)?;
+    let mut cfg = KConfig::for_k(cli.k)?;
     let b_target = cli
         .b_target
         .clone()
         .unwrap_or_else(|| cfg.default_b_target.clone());
     let cli_overrides = parse_cap_overrides(&cli.cap_override)?;
     let (caps_mod, caps_ident, overrides) = resolve_caps_config(
-        &cfg,
+        &mut cfg,
         cli.cap_preset.as_deref(),
         cli.caps_mod.clone(),
         cli.caps_ident.clone(),
@@ -895,18 +898,23 @@ mod tests {
 
     #[test]
     fn resolve_caps_config_supports_r5_329_presets_and_mod_inference() {
-        let cfg21 = KConfig::for_k(21).unwrap();
+        let mut cfg21 = KConfig::for_k(21).unwrap();
         let (m21, id21, ov21) =
-            resolve_caps_config(&cfg21, Some("K21_R5_329"), None, None, &[]).unwrap();
+            resolve_caps_config(&mut cfg21, Some("K21_R5_329"), None, None, &[]).unwrap();
         assert_eq!(m21, "GenumCapsN2_K21_R5_329");
         assert_eq!(id21, "genumCaps20_n2_r5_329");
-        assert_eq!(ov21.len(), 11);
+        assert_eq!(cfg21.v5_mod, "SpecConeV5R6Hi");
+        assert_eq!(cfg21.v5_def, "scCapConeV5Hi_20Full");
+        assert_eq!(cfg21.v5_sound, "scCapConeV5Hi_20Full_sound");
+        assert_eq!(ov21.len(), 13);
         assert_eq!(ov21[0], (5, 10, 329));
         assert_eq!(ov21[10], (5, 20, 329));
+        assert_eq!(ov21[11], (6, 19, 30000));
+        assert_eq!(ov21[12], (6, 20, 30000));
 
-        let cfg20 = KConfig::for_k(20).unwrap();
+        let mut cfg20 = KConfig::for_k(20).unwrap();
         let (m20, id20, ov20) = resolve_caps_config(
-            &cfg20,
+            &mut cfg20,
             None,
             Some("LonelyRunner.Sieve.GenumCapsN2_K20_R5_329".into()),
             None,
@@ -915,11 +923,16 @@ mod tests {
         .unwrap();
         assert_eq!(m20, "GenumCapsN2_K20_R5_329");
         assert_eq!(id20, "genumCaps19_n2_r5_329");
-        assert_eq!(ov20.len(), 12);
+        assert_eq!(cfg20.v5_mod, "SpecConeV5R6Hi");
+        assert_eq!(cfg20.v5_def, "scCapConeV5Hi_19Full");
+        assert_eq!(cfg20.v5_sound, "scCapConeV5Hi_19Full_sound");
+        assert_eq!(ov20.len(), 14);
         assert_eq!(ov20[0], (5, 9, 329));
         assert_eq!(ov20[10], (5, 19, 329));
-        assert_eq!(ov20[11], (6, 10, 12000));
+        assert_eq!(ov20[11], (6, 18, 35000));
+        assert_eq!(ov20[12], (6, 19, 35000));
+        assert_eq!(ov20[13], (6, 10, 12000));
 
-        assert!(resolve_caps_config(&cfg20, Some("K21_R5_329"), None, None, &[]).is_err());
+        assert!(resolve_caps_config(&mut cfg20, Some("K21_R5_329"), None, None, &[]).is_err());
     }
 }
