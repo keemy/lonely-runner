@@ -81,7 +81,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
-         \x20 --cap-preset <name>            Cap preset (K21_R5_199, K21_R5_329, K20_R5_329)\n\
+         \x20 --cap-preset <name>            Cap preset (K19_532, K20_R5_199, K20_R5_329, K21_R5_329, K21_R5_199)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -934,5 +934,33 @@ mod tests {
         assert_eq!(ov20[13], (6, 10, 12000));
 
         assert!(resolve_caps_config(&mut cfg20, Some("K21_R5_329"), None, None, &[]).is_err());
+
+        let mut cfg20_199 = KConfig::for_k(20).unwrap();
+        let (m20_199, id20_199, ov20_199) =
+            resolve_caps_config(&mut cfg20_199, Some("K20_R5_199"), None, None, &[]).unwrap();
+        assert_eq!(m20_199, "GenumCapsN2_K20_R5_199");
+        assert_eq!(id20_199, "genumCaps19_n2_r5_199");
+        assert_eq!(cfg20_199.v5_mod, "SpecConeV5R6Hi");
+        assert_eq!(cfg20_199.v5_def, "scCapConeV5Hi_19Full");
+        assert_eq!(cfg20_199.v5_sound, "scCapConeV5Hi_19Full_sound");
+        assert_eq!(ov20_199.len(), 14);
+        assert_eq!(ov20_199[0], (5, 8, 199));
+        assert_eq!(ov20_199[11], (5, 19, 199));
+        assert_eq!(ov20_199[12], (6, 18, 35000));
+        assert_eq!(ov20_199[13], (6, 19, 35000));
+
+        let mut cfg19 = KConfig::for_k(19).unwrap();
+        let (m19, id19, ov19) =
+            resolve_caps_config(&mut cfg19, Some("K19_532"), None, None, &[]).unwrap();
+        assert_eq!(m19, "GenumCapsN2_K19_532");
+        assert_eq!(id19, "genumCaps18_n2_532");
+        assert_eq!(cfg19.v5_mod, "RelationCapsSpecConeV5");
+        assert_eq!(cfg19.v5_def, "scCapConeV5_18Full");
+        assert_eq!(cfg19.v5_sound, "scCapConeV5_18Full_sound");
+        assert_eq!(ov19.len(), 11);
+        assert_eq!(ov19[0], (5, 9, 549));
+        assert_eq!(ov19[9], (5, 18, 549));
+        assert_eq!(ov19[10], (6, 9, 10499));
+        assert!(resolve_caps_config(&mut cfg19, Some("K20_R5_329"), None, None, &[]).is_err());
     }
 }
