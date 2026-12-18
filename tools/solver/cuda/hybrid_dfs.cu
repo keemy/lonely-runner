@@ -793,8 +793,8 @@ struct HybridFrame {
     uint32_t cov2[NW];
     uint32_t cand[NW];
     uint32_t sib_slack;
-    uint16_t sib_drop[8];
-    uint8_t  sib_v[8];
+    uint16_t sib_drop[12];
+    uint8_t  sib_v[12];
     uint16_t depth;
     uint16_t branch_t;
     uint8_t  sib_len;
@@ -1027,12 +1027,14 @@ __device__ __noinline__ void cu_hybrid_rem2_warp(
 
             uint32_t ax[NW];
             uint32_t u2[NW];
-            uint32_t u2_any = 0u;
+            uint32_t u2_cnt = 0u;
+            #pragma unroll
             for (uint32_t ww = 0u; ww < NW; ww++) {
                 ax[ww] = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, last_w, tail_mask);
                 u2[ww] = sg.uncov[ww] & ~ax[ww];
-                u2_any |= u2[ww];
+                u2_cnt += cu_popc(u2[ww]);
             }
+            if (u2_cnt > env->P.max_cov_deg) continue;
 
             uint32_t cp_loc[NW];
             uint32_t cp_cnt = 0u;
@@ -1062,7 +1064,7 @@ __device__ __noinline__ void cu_hybrid_rem2_warp(
             }
             if (cu_warp_any(lane < n_multi && cp_cnt == 0u)) continue;
 
-            if (u2_any == 0u) {
+            if (u2_cnt == 0u) {
                 if (lane == 0u) {
                     cu_emit_leaf_lane(
                         env, sg.chosen_log, d, 1u, xi, 0u, sg.o5_id, &sg.st, sg.size_hist);
@@ -1446,10 +1448,12 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 uint32_t my_ncand = 0u;
 
                 for (uint32_t w = 0u; w < NW; w++) {
+                    uint32_t cw = fr.cand[w];
+                    if (cw == 0u) continue;
                     uint32_t xi = (w << 5) + lane;
                     bool keep = false;
                     uint32_t g = 0u;
-                    if (xi < P.m && ((fr.cand[w] >> lane) & 1u) != 0u) {
+                    if (xi < P.m && ((cw >> lane) & 1u) != 0u) {
                         uint32_t ax[NW];
                         for (uint32_t ww = 0u; ww < NW; ww++) {
                             ax[ww] = cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask);
@@ -1620,14 +1624,14 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
                     }
 
-                    uint32_t max_rounds = (rem >= 6u) ? 20u : ((rem >= 4u) ? 14u : 10u);
+                    uint32_t max_rounds = (rem >= 6u) ? 40u : ((rem >= 4u) ? 18u : 10u);
                     uint32_t wg_status = 0u;
                     uint32_t cur_total_w = total_w;
                     uint32_t alive_cnt = n_cand;
                     bool any_del_total = false;
                     uint32_t best_rel_gap = 0xFFFFFFFFu;
                     uint32_t stall_cnt = 0u;
-                    uint32_t max_stall = (rem >= 5u) ? 3u : 2u;
+                    uint32_t max_stall = (rem >= 6u) ? 5u : ((rem >= 4u) ? 3u : 2u);
                     uint32_t last_avail = alive_w;
                     uint32_t last_top_w_sum = 0u;
                     uint32_t last_top0_g = 0u;
@@ -1691,6 +1695,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         if (cur_total_w > top_rm1) {
                             uint32_t min_need = cur_total_w - top_rm1;
                             uint32_t round_del = 0u;
+                            #pragma unroll
                             for (uint32_t w = 0u; w < NW; w++) {
                                 bool kill = (((alive_w >> w) & 1u) != 0u)
                                             && ((uint32_t)my_g[w] < min_need);
@@ -1713,7 +1718,9 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
 
                         uint32_t gap = top_w_sum - cur_total_w;
-                        uint32_t rel_gap = (cur_total_w > 0u) ? ((gap << 10) / cur_total_w) : 1024u;
+                        uint32_t rel_gap = (cur_total_w > 0u)
+                            ? (uint32_t)((float)(gap << 10) * __frcp_rn((float)cur_total_w))
+                            : 1024u;
                         if (any_del) {
                             best_rel_gap = rel_gap;
                             stall_cnt = 0u;
@@ -1737,11 +1744,13 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         uint32_t missed_cnt = cu_warp_sum(cu_popc(missed_lane));
                         if (missed_cnt == 0u) break;
 
-                        uint32_t raw_delta = (gap * 3u) / (2u * missed_cnt) + 1u;
+                        float step_f = (stall_cnt == 0u) ? 1.5f
+                            : ((stall_cnt == 1u) ? 1.0f : ((stall_cnt == 2u) ? 0.5f : 0.25f));
+                        uint32_t raw_delta = (uint32_t)((float)gap * step_f * __frcp_rn((float)missed_cnt)) + 1u;
                         uint32_t max_hit = (missed_cnt < P.max_cov_deg) ? missed_cnt : P.max_cov_deg;
                         if (max_hit == 0u) max_hit = 1u;
-                        uint32_t headroom = (65000u > top0_g) ? (65000u - top0_g) : 0u;
-                        uint32_t max_safe = headroom / max_hit;
+                        uint32_t headroom = (64000u > top0_g) ? (64000u - top0_g) : 0u;
+                        uint32_t max_safe = (uint32_t)((float)headroom * __frcp_rn((float)max_hit));
                         if (max_safe == 0u) break;
                         uint32_t delta = raw_delta;
                         if (delta > max_safe) delta = max_safe;
@@ -1763,20 +1772,36 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                     }
                                 }
                             }
-                        } else {
+                        } else if constexpr (NW <= 5u) {
                             uint32_t m_arr[NW];
                             #pragma unroll
                             for (uint32_t ww = 0u; ww < NW; ww++) m_arr[ww] = __shfl_sync(0xFFFFFFFFu, missed_lane, ww);
+                            #pragma unroll
                             for (uint32_t w = 0u; w < NW; w++) {
                                 if (((alive_w >> w) & 1u) != 0u) {
                                     uint32_t xi = (w << 5) + lane;
                                     uint32_t hits = 0u;
+                                    #pragma unroll
                                     for (uint32_t ww = 0u; ww < NW; ww++) {
                                         if (m_arr[ww] != 0u) {
                                             hits += cu_popc(m_arr[ww] & cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask));
                                         }
                                     }
                                     my_g[w] = (uint16_t)((uint32_t)my_g[w] + delta * hits);
+                                }
+                            }
+                        } else {
+                            #pragma unroll 1
+                            for (uint32_t ww = 0u; ww < NW; ww++) {
+                                uint32_t mw = __shfl_sync(0xFFFFFFFFu, missed_lane, ww);
+                                if (mw == 0u) continue;
+                                #pragma unroll
+                                for (uint32_t w = 0u; w < NW; w++) {
+                                    if (((alive_w >> w) & 1u) != 0u) {
+                                        uint32_t xi = (w << 5) + lane;
+                                        uint32_t hits = cu_popc(mw & cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask));
+                                        my_g[w] = (uint16_t)((uint32_t)my_g[w] + delta * hits);
+                                    }
                                 }
                             }
                         }
@@ -1805,13 +1830,14 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         if (best_deg == 1u) { goto do_unit_prop; }
                     }
 
-                    // Cache sorted siblings + O(1) sibling (B) drop bounds when best_deg <= 8
+                    // Cache sorted siblings + O(1) sibling (B) drop bounds when best_deg <= 12
                     // and dual slack is tight enough for sibling drop to fire.
                     uint32_t init_slack = (last_top_w_sum >= cur_total_w) ? (last_top_w_sum - cur_total_w) : 0u;
-                    if (best_deg >= 2u && best_deg <= 8u && init_slack < (last_top0_g << 1)) {
+                    if (best_deg >= 2u && best_deg <= 12u && init_slack < (last_top0_g << 1)) {
                         uint32_t my_gn = 0u;
                         uint32_t rem_avail = last_avail & alive_w;
                         if (rem_avail != 0u) {
+                            #pragma unroll
                             for (uint32_t w = 0u; w < NW; w++) {
                                 if (((rem_avail >> w) & 1u) != 0u) {
                                     uint32_t gv = (uint32_t)my_g[w];
@@ -1821,6 +1847,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
                         uint32_t g_next = cu_warp_max(my_gn);
                         uint32_t sib_cnt = 0u;
+                        #pragma unroll
                         for (uint32_t w = 0u; w < NW; w++) {
                             uint32_t tc = cu_hankel_word_tight<NW>(sm_hankel, best_t, w, P.last_w, P.tail_mask) & fr.cand[w];
                             bool is_cov = ((tc >> lane) & 1u) != 0u;
@@ -1829,7 +1856,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             if (cnt > 0u) {
                                 if (is_cov) {
                                     uint32_t sl = sib_cnt + cu_popc(cm & ((1u << lane) - 1u));
-                                    if (sl < 8u) {
+                                    if (sl < 12u) {
                                         uint32_t gv = (uint32_t)my_g[w];
                                         uint32_t encoded_d;
                                         if (gv >= g_next) {
@@ -1848,7 +1875,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                 __syncwarp();
                             }
                         }
-                        if (lane == 0u && sib_cnt > 0u && sib_cnt <= 8u) {
+                        if (lane == 0u && sib_cnt > 0u && sib_cnt <= 12u) {
                             for (uint32_t a = 1u; a < sib_cnt; a++) {
                                 uint16_t kk = sg.u.w_u16[a];
                                 uint8_t  kv = fr.sib_v[a];
@@ -1868,7 +1895,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             fr.sib_pos = 0u;
                             fr.sib_slack = (last_top_w_sum >= cur_total_w) ? (last_top_w_sum - cur_total_w) : 0u;
                         }
-                        sib_cached = (sib_cnt > 0u && sib_cnt <= 8u);
+                        sib_cached = (sib_cnt > 0u && sib_cnt <= 12u);
                         __syncwarp();
                     }
                 }
