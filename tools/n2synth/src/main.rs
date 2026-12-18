@@ -66,6 +66,7 @@ struct CliArgs {
     threads: usize,
     cache_dir: Option<PathBuf>,
     d512: bool,
+    d_pp: Vec<u64>,
     single_region: Option<SingleRegionSpec>,
     out_dir: Option<PathBuf>,
     repo_root: PathBuf,
@@ -91,6 +92,7 @@ fn print_usage() {
          \x20 --threads <N>                  Worker threads (default: 12)\n\
          \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
          \x20 --d512                         Upgrade D_base to 7,449,361,920 (2^9 factor) for k>=19\n\
+         \x20 --d-pp <csv>                   Upgrade D_base with prime powers from {{512,361,529,243,625,343,729,841}}\n\
          \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
          \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
          \x20 --repo-root <dir>              Repository root (default: .)"
@@ -192,6 +194,74 @@ fn parse_region_split(s: &str) -> Result<RegionSplitSpec, String> {
     })
 }
 
+fn parse_d_pp(s: &str) -> Result<Vec<u64>, String> {
+    let mut out = Vec::new();
+    for tok in s.split(',') {
+        let tok = tok.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        let v: u64 = tok
+            .parse()
+            .map_err(|_| format!("invalid --d-pp token '{}'", tok))?;
+        match v {
+            512 | 361 | 529 | 243 | 625 | 343 | 729 | 841 => out.push(v),
+            _ => {
+                return Err(format!(
+                    "unsupported prime power {} in --d-pp (expected subset of {{512,361,529,243,625,343,729,841}})",
+                    v
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn d_pp_to_factor(pp: u64) -> Result<(u64, u32), String> {
+    match pp {
+        512 => Ok((2, 9)),
+        243 => Ok((3, 5)),
+        729 => Ok((3, 6)),
+        625 => Ok((5, 4)),
+        343 => Ok((7, 3)),
+        361 => Ok((19, 2)),
+        529 => Ok((23, 2)),
+        841 => Ok((29, 2)),
+        _ => Err(format!("unsupported prime power {}", pp)),
+    }
+}
+
+fn apply_d_pp(cfg: &mut KConfig, pps: &[u64]) -> Result<(), String> {
+    if pps.is_empty() {
+        return Ok(());
+    }
+    if cfg.k < 19 {
+        return Err(format!("--d-pp requires k >= 19 (got k={})", cfg.k));
+    }
+    let mut facs = cfg.facs.clone();
+    for &pp in pps {
+        let (p, exp) = d_pp_to_factor(pp)?;
+        if let Some(entry) = facs.iter_mut().find(|(fp, _)| *fp == p) {
+            entry.1 = entry.1.max(exp);
+        } else {
+            facs.push((p, exp));
+        }
+    }
+    facs.sort_by_key(|&(p, _)| p);
+    let mut d: u64 = 1;
+    for &(p, exp) in &facs {
+        let p_pow = p
+            .checked_pow(exp)
+            .ok_or_else(|| format!("prime power {}^{} overflowed u64", p, exp))?;
+        d = d
+            .checked_mul(p_pow)
+            .ok_or_else(|| format!("D_base overflowed u64 when applying --d-pp {:?}", pps))?;
+    }
+    cfg.d_base = d;
+    cfg.facs = facs;
+    Ok(())
+}
+
 fn parse_single_region(s: &str) -> Result<SingleRegionSpec, String> {
     let parts: Vec<&str> = s.split(':').collect();
     if parts.len() != 6 {
@@ -257,6 +327,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut threads: usize = 12;
     let mut cache_dir: Option<PathBuf> = None;
     let mut d512 = false;
+    let mut d_pp: Vec<u64> = Vec::new();
     let mut single_region: Option<SingleRegionSpec> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut repo_root = PathBuf::from(".");
@@ -335,6 +406,10 @@ fn parse_args() -> Result<CliArgs, String> {
             "--d512" => {
                 d512 = true;
             }
+            "--d-pp" => {
+                let v = next_val(&mut i, "--d-pp")?;
+                d_pp.extend(parse_d_pp(&v)?);
+            }
             "--single-region" => {
                 let v = next_val(&mut i, "--single-region")?;
                 single_region = Some(parse_single_region(&v)?);
@@ -369,6 +444,7 @@ fn parse_args() -> Result<CliArgs, String> {
         threads,
         cache_dir,
         d512,
+        d_pp,
         single_region,
         out_dir,
         repo_root,
@@ -562,6 +638,9 @@ fn run() -> Result<(), String> {
         cfg.d_base = 7_449_361_920;
         cfg.facs[0] = (2, 9);
     }
+    if !cli.d_pp.is_empty() {
+        apply_d_pp(&mut cfg, &cli.d_pp)?;
+    }
     let b_target = cli
         .b_target
         .clone()
@@ -595,11 +674,12 @@ fn run() -> Result<(), String> {
         .collect();
 
     eprintln!(
-        "[lr-n2-synth] k={} n={} B_target={} ({:.3}) caps={}.{} active_cells={} threads={} steps={} sig={}",
+        "[lr-n2-synth] k={} n={} B_target={} ({:.3}) D={} caps={}.{} active_cells={} threads={} steps={} sig={}",
         cfg.k,
         cfg.n,
         b_target,
         b_target.to_f64(),
+        cfg.d_base,
         caps_mod,
         caps_ident,
         active_cells.len(),
@@ -1001,5 +1081,45 @@ mod tests {
         assert_eq!(ov21_702[12], (6, 7, 749));
         assert_eq!(ov21_702[13], (6, 9, 8155));
         assert_eq!(ov21_702[19], (6, 20, 25312));
+    }
+
+    #[test]
+    fn parse_and_apply_d_pp_updates_d_base_and_facs_cleanly() {
+        assert_eq!(parse_d_pp("512, 243, 625").unwrap(), vec![512, 243, 625]);
+        assert_eq!(parse_d_pp("").unwrap(), Vec::<u64>::new());
+        assert!(parse_d_pp("128").is_err());
+        assert!(parse_d_pp("abc").is_err());
+
+        // Empty --d-pp preserves D_0 exactly.
+        let mut cfg0 = KConfig::for_k(19).unwrap();
+        apply_d_pp(&mut cfg0, &[]).unwrap();
+        assert_eq!(cfg0.d_base, 232_792_560);
+        assert_eq!(cfg0.facs[0], (2, 4));
+
+        // --d-pp 512 matches --d512 exactly.
+        let mut cfg512 = KConfig::for_k(19).unwrap();
+        apply_d_pp(&mut cfg512, &[512]).unwrap();
+        assert_eq!(cfg512.d_base, 7_449_361_920);
+        assert_eq!(
+            cfg512.facs,
+            vec![(2, 9), (3, 2), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1)]
+        );
+
+        // Multi-PP with new primes (529=23^2, 841=29^2) and overlapping base-3 powers (243, 729).
+        let mut cfg_mix = KConfig::for_k(21).unwrap();
+        apply_d_pp(&mut cfg_mix, &[512, 243, 729, 529]).unwrap();
+        assert_eq!(cfg_mix.d_base, 232_792_560u64 * 32 * 81 * 529);
+        assert_eq!(
+            cfg_mix.facs,
+            vec![(2, 9), (3, 6), (5, 1), (7, 1), (11, 1), (13, 1), (17, 1), (19, 1), (23, 2)]
+        );
+
+        // k=18 rejected.
+        let mut cfg18 = KConfig::for_k(18).unwrap();
+        assert!(apply_d_pp(&mut cfg18, &[512]).is_err());
+
+        // Overflowing combination returns Err cleanly instead of panicking.
+        let mut cfg_ovf = KConfig::for_k(21).unwrap();
+        assert!(apply_d_pp(&mut cfg_ovf, &[512, 729, 625, 343, 361, 529, 841]).is_err());
     }
 }
