@@ -54,23 +54,39 @@ theorem k19_planned_endpoint
   StagedCellsN2Delta19.lonelyRunnerPosInt_N2_18_of_primeCert
     hprev hgen k19_planned_cert rfl le_rfl k19_planned_cert_ok hD hq
 
-/-! ## k = 20 planned pure-prime set (`103` primes, `p_max = 719`, `B = 614.95`, retires `739` purely WITHOUT `529 = 23^2`!) -/
+/-! ## k = 20 planned sets (`B = 611.50`): `103p` via `529 = 23^2` (`p_max = 709`, retires `719`!) + pure-prime `103p` (`p_max = 719`, no `529`) -/
 
-def k20_planned_primes : List ℕ := [29, 31, 37, 59, 73, 79, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 709, 719]
+def k20_planned_primes : List ℕ := [23, 29, 31, 37, 59, 73, 79, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 709]
 def k20_planned_cert : W17QuarticPrimeCert :=
-  ⟨232792560, (12299 / 20), k20_planned_primes, 615, 50, 1, 1000, 1179996207001624400150114969560625352389219650461186743654898347099380417696864854411543079522604587102130601185726327524046855635512541719185710892794481639464384140929946739964146576585485551666015028403309938226054003969281474717218587248417011506708033018500522480⟩
+  ⟨232792560, (1223 / 2), k20_planned_primes, 612, 500, 1, 1000, 37746749319940697084078782058267570382408973519620716417333326819590750496561740822622379456216836583239226463521148168363112210871750291434313422161714989857692399501236126591342658221788828495574889642943155186647068277181465811538285822967442649032384922705858160⟩
 
 theorem k20_planned_cert_ok : k20_planned_cert.check = true := by native_decide
 
 theorem k20_planned_endpoint
     (hprev : ∀ m < 19, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
-    (hgen : GenumCaps.HasRelationCellCaps 19 GenumCapsN2_K20_R5_199.genumCaps19_n2_r5_199)
+    (hgen : GenumCaps.HasRelationCellCaps 19 GenumCapsN2_K20_611.genumCaps19_n2_k20_611)
     (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → 232792560 ∣ speedProd v)
     (hq : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v →
       ∀ q ∈ k20_planned_primes.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
   StagedCellsN2Delta20.lonelyRunnerPosInt_N2_19_of_primeCert
     hprev hgen k20_planned_cert rfl le_rfl k20_planned_cert_ok hD hq
+
+def k20_pure_primes : List ℕ := [29, 31, 37, 59, 73, 79, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 709, 719]
+def k20_pure_cert : W17QuarticPrimeCert :=
+  ⟨232792560, (12299 / 20), k20_pure_primes, 615, 50, 1, 1000, 1179996207001624400150114969560625352389219650461186743654898347099380417696864854411543079522604587102130601185726327524046855635512541719185710892794481639464384140929946739964146576585485551666015028403309938226054003969281474717218587248417011506708033018500522480⟩
+
+theorem k20_pure_cert_ok : k20_pure_cert.check = true := by native_decide
+
+theorem k20_pure_endpoint
+    (hprev : ∀ m < 19, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 19 GenumCapsN2_K20_611.genumCaps19_n2_k20_611)
+    (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → 232792560 ∣ speedProd v)
+    (hq : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v →
+      ∀ q ∈ k20_pure_primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
+  StagedCellsN2Delta20.lonelyRunnerPosInt_N2_19_of_primeCert
+    hprev hgen k20_pure_cert rfl (by norm_num [StagedCellsN2Delta20.B_target_n2_19, StagedCellsN2Delta20_611.B_target_n2_19, k20_pure_cert]) k20_pure_cert_ok hD hq
 
 /-! ## k = 21 planned set (`B = 705.25`) + `23 * 29 = 667` semiprime disjunction (retires `829`, `p_max = 827`, both branches verified!) -/
 

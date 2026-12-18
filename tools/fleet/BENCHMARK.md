@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 532.90 / 614.95 / 705.25`** + `lr_hybrid` 8 Stacked Algo+CUDA Waves (`f9a00fb`, deployed live on all 5 GPU PCs) + `lr-solver` `d449c94` `S1` (`1.448×` `sm_120` on `k = 20 nw12`) + `k = 19` Live on 5-PC Fleet)*
+**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 532.90 / 611.50 / 705.25`** + `lr_hybrid` 13 Stacked Algo+CUDA Waves (`9559b6a`, saturated optimum deployed live on all 5 GPU PCs) + `lr-solver` `d449c94` `S1` (`1.448×` `sm_120` on `k = 20 nw12`) + `k = 19` Live on 5-PC Fleet)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
@@ -8,7 +8,7 @@
 - **Sailbox CPU-Only Burst Fleet** ([`tools/fleet/sail_runner.py`](sail_runner.py), [`SAILBOX_FLEET.md`](SAILBOX_FLEET.md)): Ephemeral `--no-network` `N × 8`-vCPU Linux `x86_64` (`x86-64-v3`) Sailboxes for `lr_tree_pure` cherries (`14 × 8v ≈ 1.0×` 3-PC `57T` CPU, `~$0.017/used vCPU-hr`, zero persistent volumes).
 - **Coordinator / Auditor:** Apple M5 Max (18 cores, 40-core Metal GPU), running [`tools/fleet/server.py`](server.py) ([`fleet.db`](fleet.db)).
 
-**Deployed Production Binaries (`lr-solver-fast.exe` `d449c94` `S1`, `lr_hybrid.exe` `f9a00fb` Wave 8, `lr_tree_pure.exe` `a8093aa`, zero `-D` flags, untouched `build.rs`):**
+**Deployed Production Binaries (`lr-solver-fast.exe` `d449c94` `S1`, `lr_hybrid.exe` `9559b6a` Wave 13, `lr_tree_pure.exe` `a8093aa`, zero `-D` flags, untouched `build.rs`):**
 - **`lr-solver-fast.exe` (`d449c94` `S1` on top of `41e198c` Campaign F Wave F2 + `b038fb1` divisible-prime CEGAR SAT lifter, `x86-64-v3`):**
   - `d449c94` `S1` (`LR_C3_NW12_REM8` scoped to `n <= 18`): **`1.448×` real `sm_120` wall-clock speedup** on heavy `k = 20 p = 739` (`nw12`, `11.02s → 7.61s`, `15.4×` fewer GPU items, `2.60×` fewer GPU nodes, `0` regressions across `k = 18..21`, `100%` GPU parity).
   - `cafe-1..4` (`sm_120`): isolated 8-prime **`9.556s` wall_sum** (**`1.190×` wall_sum / `1.191×` wall_gm** vs `7f7e327` `11.374s`; **`3.37×` cumulative** vs `c8cc88d`; `0 B` spills, `32w/SM` `nw14`, `30w/SM` `nw16`).
@@ -17,10 +17,10 @@
   - Local Metal (`Apple M5 Max`, `6T`): **`28.637s`** (`7f7e327`, `1.105×` wall / `1.254×` GPU vs `ded5d4b`; `~1.84×` wall / `~2.71×` GPU cumulative vs `c8cc88d`).
   - Verified: `100/100` local + `94/94` CUDA unit tests PASS, `0` warnings; bit-exact 128-bit `l1_hash` `--parity` across `sm_120`, `sm_86`, and Metal.
 - **`lr_tree_pure.exe` (`fb3e42c` coupled-`WShift` + `a8093aa` `--e1-shard` level-2 sub-sharding with 128-bit `e1_hash` parity):** deployed across fleet PCs + Sailbox `x86-64-v3` cache (`0` bad survivors across all closed Band-1/2 cherries).
-- **`lr_hybrid.exe --gpu` (`f9a00fb`: 8 stacked algo + CUDA waves on top of Round 6 + `41e198c` F2, `sm_120` / `sm_86`, deployed live on all 5 GPU PCs):**
+- **`lr_hybrid.exe --gpu` (`9559b6a`: 13 stacked algo + CUDA waves on top of Round 6 + `41e198c` F2, `sm_120` / `sm_86`, saturated optimum deployed live on all 5 GPU PCs):**
   - Waves 1–3 (`7dd7d98`): **`8.10×–13.57×` Phase 2**, streaming Phase 1 + spill cutting `k = 19 p = 199` RSS `54.2 GB → 142.7 MB`, bit-parallel transposed SAT + `sync_channel(2)` pipelining (`1.21×–1.97×` GPU E2E), tight `nw5`/`nw7` kernels (`1.395×` GPU Phase 1).
   - Waves 4–6 (`42437bc`, `74f2bd2`, `3740f0f`): specialized `nw3`/`nw6`, `cu_hybrid_rem1_warp`, Kernel 2 `56r / 0B` spills (`1.07×–1.28×` lift), `nw3` `64r/32w/SM`, `filt[NW]` elim, sparse `wgain` + `missed` update, incremental `best_c` → pushing crossover **`p* > 293`** on both `k = 19` and `k = 20`.
-  - Waves 7–8 (`e221b24`, `f9a00fb`): sibling `(B)` inclusion-penalty pruning (`sib=12`), `rem`-adaptive 4-level Polyak-damped `do_wgain` (`40/18/10` rounds), zero-div `__frcp_rn`, lane-sharded regs, `rem2` O4/O5 + early-out → **`1.41×–1.47×` (Wave 7) × `1.09×–1.33×` (Wave 8, `1.23×` agg)** additional GPU speedup (`-64.6%` `cover_nodes` on `20 293`, `115/115` local + `20/20` CUDA PASS).
+  - Waves 7–13 (`e221b24` → `9559b6a`): sibling `(B)` inclusion-penalty pruning (`sib=12`), two-sided Lagrangian dual ascent + max-normalized 8-bit `warm_w` (`rem >= 5` guard), fused `w_u16 + my_g` + direct `sm_hankel`, block-shared stats/hist + `rem2_pend_x` union + occupancy-optimal WPB (`32/30/27/24/21` activeW/SM) + `REDUX.SYNC.AND` in `rem1`/`rem2` → **`2.58×` GPU DFS over Wave 6** (`20 293`: `14.23s → 5.52s`, `332.5M → 59.4M` nodes `-82.1%`; `20 331`: `56.3M → 7.47M` nodes `-86.7%`; `115/115` local + `20/20` CUDA PASS; Wave 14 confirmed `sm_120` saturation).
 
 ---
 
@@ -80,14 +80,14 @@ All v2 proof bundles (`k = 12..17`) are audited with scalar `--ref-cpu` bit-exac
 
 ## 3. High-`k` Track `G` ETAs (`k = 17..21`, Wave N2 `StagedCellsN2Delta` + Campaign F2 `41e198c` + Live Closed Cherries)
 
-Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 532.90 / 614.95 / 705.25`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **`d449c94` `lr-solver` (`S1` `1.448×` `k = 20 nw12`)** + **`f9a00fb` `lr_hybrid` (8 stacked algo+CUDA waves)**. Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
+Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 532.90 / 611.50 / 705.25`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **`d449c94` `lr-solver` (`S1` `1.448×` `k = 20 nw12`)** + **`9559b6a` `lr_hybrid` (13 stacked algo+CUDA waves)**. Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
 
 | `k` (`n`) | Active `log B` (`Δ` vs W15 / W17) | `+PP` / `+Cherry` (Closed) | Dominant `nw` (Safe / Hyb) | Prior `W15+4095d41` 3-PC (Safe / Hyb) | **Safe `p ≥ 211` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **Hybrid `p ≥ 127/131` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **5-PC Boost vs `W15+4095`** (Safe / Hyb) |
 |---:|---:|---|---|---:|---|---|---:|
 | **17** (`16`) | **`421.02`** (`-12.23` / `W17`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.3h`** / `~3.8h` (`64p+5c, 607`) | **`~40m`** / `~1.2h` (`67p+5c, 523`, `p ≥ 131`) | **`4.84×`** / **`5.05×`** |
 | **18** (`17`) | **`466.50`** (`-30.26` / `-16.80`) | `+17.40` (`289,512,529,625`) / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~19.4h`** / `~33.1h` (`69p+5c, 647`) | **`~6.3h`** / `~10.8h` (`72p+5c, 593`, `p ≥ 131`) | **`5.83×`** / **`7.20×`** |
-| **19** (`18`) | **`532.90`** (`-39.61` / `-27.88`) | — / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** (ref @ `542`) | **`-9.10` nats vs `542` (`90p`, `p_max = 661`, retires `{613, 683}`) + Wave 8 `lr_hybrid`** | **`>8.2×`** |
-| **20** (`19`) | **`614.95`** (`-43.48` / `-29.65`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-13.05` nats vs `628` (`103p`, `p_max = 719`, retires `739` purely without `529`, `Q₀ = 457`) + `S1` `1.448×` `nw12` + Wave 8 `lr_hybrid`** | **`>11×`** |
+| **19** (`18`) | **`532.90`** (`-39.61` / `-27.88`) | — / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** (ref @ `542`) | **`-9.10` nats vs `542` (`90p`, `p_max = 661`, retires `{613, 683}`) + Wave 13 `lr_hybrid`** | **`>8.2×`** |
+| **20** (`19`) | **`611.50`** (`-46.93` / `-33.10`) | `+3.14` (`529`) / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-16.50` nats vs `628` (`103p`, `p_max = 709`, retires `719` via `529`, `Q₀ = 457`) + `S1` `1.448×` `nw12` + Wave 13 `lr_hybrid`** | **`>11×`** |
 | **21** (`20`) | **`705.25`** (`-46.38` / `-32.85`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-19.75` nats vs `725` (`115p + 667`, `p_max = 827`, retires `829` via `667`, `Q₀ = 457`)** | **`>9×`** |
 
 *Notes:*
