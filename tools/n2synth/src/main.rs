@@ -65,6 +65,7 @@ struct CliArgs {
     region_splits: Vec<RegionSplitSpec>,
     threads: usize,
     cache_dir: Option<PathBuf>,
+    d512: bool,
     single_region: Option<SingleRegionSpec>,
     out_dir: Option<PathBuf>,
     repo_root: PathBuf,
@@ -81,7 +82,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
-         \x20 --cap-preset <name>            Cap preset (K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, K21_R5_199)\n\
+         \x20 --cap-preset <name>            Cap preset (K19_529, K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, K21_R5_199)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -89,6 +90,7 @@ fn print_usage() {
          \x20 --region-split <B:idx:w0,...>  Targeted W-subdivision (repeatable)\n\
          \x20 --threads <N>                  Worker threads (default: 12)\n\
          \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
+         \x20 --d512                         Upgrade D_base to 7,449,361,920 (2^9 factor) for k>=19\n\
          \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
          \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
          \x20 --repo-root <dir>              Repository root (default: .)"
@@ -254,6 +256,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut region_splits: Vec<RegionSplitSpec> = Vec::new();
     let mut threads: usize = 12;
     let mut cache_dir: Option<PathBuf> = None;
+    let mut d512 = false;
     let mut single_region: Option<SingleRegionSpec> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut repo_root = PathBuf::from(".");
@@ -329,6 +332,9 @@ fn parse_args() -> Result<CliArgs, String> {
             "--cache-dir" => {
                 cache_dir = Some(PathBuf::from(next_val(&mut i, "--cache-dir")?));
             }
+            "--d512" => {
+                d512 = true;
+            }
             "--single-region" => {
                 let v = next_val(&mut i, "--single-region")?;
                 single_region = Some(parse_single_region(&v)?);
@@ -362,6 +368,7 @@ fn parse_args() -> Result<CliArgs, String> {
         region_splits,
         threads,
         cache_dir,
+        d512,
         single_region,
         out_dir,
         repo_root,
@@ -548,6 +555,13 @@ fn run() -> Result<(), String> {
     let t_total = Instant::now();
     let cli = parse_args()?;
     let mut cfg = KConfig::for_k(cli.k)?;
+    if cli.d512 {
+        if cfg.k < 19 {
+            return Err(format!("--d512 requires k >= 19 (got k={})", cfg.k));
+        }
+        cfg.d_base = 7_449_361_920;
+        cfg.facs[0] = (2, 9);
+    }
     let b_target = cli
         .b_target
         .clone()

@@ -41,3 +41,29 @@ Comprehensive closeout of the overnight native-Swarm campaign executing **Round 
 |---|---|---|
 | **Wave 1 (`d449c94`, `S1` — WINNER)** | `tools/solver/src/solver.rs:1485`: scoped `LR_C3_NW12_REM8` to `n <= 18` so heavy `k = 20` (`n = 19`) `nw12` primes offload cleanly at `rem = 9` instead of over-splitting on CPU to `rem = 8`. | **`1.448×` real `sm_120` wall-clock speedup** on heavy `k = 20 p = 739` (`11.02s → 7.61s`; `15.4×` fewer GPU items `23.15M → 1.50M`; `2.60×` fewer GPU nodes `123.19M → 47.47M`; `0` regressions on `k = 18..21`; `100%` `k = 12 p = 151` GPU parity). Deployed to all 5 GPU PCs (`sm_120` + `sm_86`). |
 | **Wave 1 & 2 NO-GOs (cleanly reverted)** | Tested `H3+H7`, `H8/H4`, `H9`, `S2`, `S3`, `W2-A` (`gpu_rem=10`), `W2-B` (CPU prefix `rem>=10` dualinh/preprune/rounds), and `W2-C` (`rem=6..9` wgain rounds/early-stop/slack-gated lookahead) on `sm_120`. | All `≤ 1.006×` or regressions; `95–98%` of `cover_dfs_fastlog` nodes sit at `rem = 6..9` where `R = 9` + `P19(35, 3)` is a tight Pareto optimum. |
+
+---
+
+## 4. Continued Multi-Wave Hill-Climb Closeout (Waves 4–14 `lr_hybrid` & Final `k = 19..21` Analytic Bounds)
+
+### 4a. Final Analytic Bounds (`k = 19..21` — All 100% Lean-Compiled, `0` `sorryAx`, `PlannedCerts` PASS)
+
+| `k` (`n`) | Final Bound | Prime Retirement & Active Floor | Lean Modules & Verification |
+|---:|---|---|---|
+| **19** (`18`) | **`532.90`** (`5329/10`, `-3.00` vs `535.90`) + **`D_512 = 7,449,361,920`** | **Retires `p = 661`** via already-closed `512 = 2⁹` (`532.9228 > 532.90`, **`89p`, `p_max = 659`**); pure `D = 232.8M` `90p, p_max = 661` retained. | `StagedCellsN2Delta19_532` (`108` ch) + `StagedCellsN2Delta19_532_d512` (`133` ch, `1,334.4 MB`) + `GenumCapsN2_K19_529` (`(5,8..18) <= 329`, `(6,9) <= 8366` `22.40B` leaves) + `SpecConeV5R6K19` (`(6,15) <= 32058`, `(6,17) <= 48318`) + `PlannedCerts.k19_d512_endpoint` (`0` `sorryAx`). |
+| **20** (`19`) | **`611.50`** (`1223/2`, **`-6.59` nats** vs `618.09`, `-3.45` vs `614.95`) | **Retires `p = 719`** via `529 = 23²` (**`103p`, `p_max = 709`**, `log = 611.513`); pure-prime `k20_pure_cert` (`103p`, `p_max = 719`) also verified. | `StagedCellsN2Delta20_611` (`179` ch, `1,660.2 MB`) + pure-kernel `GenumCapsN2_K20_611` (`(5,8..19) <= 199`, `(6,9) <= 7560` `27.09B` leaves) + `SpecConeV5R6K20` (`(6,15..19) <= 24000..28500`) + `PlannedCerts.k20_planned_endpoint` (`0` `sorryAx`). |
+| **21** (`20`) | **`705.25`** (`2821/4`, **`-3.63` nats** vs `708.88`) | **Retires `p = 829`** via `667 = 23 × 29` (**`115p + 667`, `p_max = 827`**, `log = 705.296`); pure-prime `k21_708_cert` (`116p`, `p_max = 829`) retained. | `StagedCellsN2Delta21_705` (`122` ch, `1,122.5 MB`) + pure-kernel `GenumCapsN2_K21_702` (`(6,7) <= 749`, `(6,9) <= 8155` `15.46B` leaves) + `SpecConeV5R6K21` (`(6,15..20) <= 21000..25312`) + `PlannedCerts.k21_branch{23,29}_endpoint` (`0` `sorryAx`). |
+
+### 4b. `lr_hybrid` CUDA Waves 4–14 (Deployed Live on All 5 GPU PCs, Saturation Proven at Wave 13)
+
+| Wave / Commit | Key Changes | Measured `sm_120` Gain |
+|---|---|---|
+| **Waves 4–6 (`42437bc`, `74f2bd2`, `3740f0f`)** | Specialized `nw3`/`nw6`, `cu_hybrid_rem1_warp`, Kernel 2 `56r / 0B` spills, `nw3` `64r/32w/SM`, `filt` elim, sparse `wgain` + `missed`, incremental `best_c`. | `1.07×–1.28×` lift; crossover **`p* > 293`** on `k = 19` & `k = 20`. |
+| **Wave 7 (`e221b24`)** | Sibling `(B)` inclusion-penalty pruning, `rem`-adaptive `wgain`, lane-sharded regs, `rem2` O4/O5. | **`1.41×–1.47×` GPU**, `-41%..-53%` nodes. |
+| **Wave 8 (`f9a00fb`)** | 4-level Polyak damping, zero-div `__frcp_rn`, `sib = 12`, `rem2` early-out. | **`1.09×–1.33×` GPU** (`1.23×` agg), `-33.8%` nodes. |
+| **Wave 9 (`6d1c67c`)** | Two-sided Lagrangian dual ascent in `do_wgain` (`last_g = 0u` soundness fix verified). | **`1.12×–1.22×` GPU**, `-31.8%` nodes. |
+| **Wave 10 (`8b52275`)** | Fused `w_u16 + my_g`, direct `sm_hankel` LDS, `rem2` `2 * max_cov_deg`. | **`1.043×` agg GPU** (`11/12` pairs). |
+| **Wave 11 (`7c7cdc0`)** | Per-warp 8-bit `warm_w` + compact 4B `HybridFrame` header. | **`1.051×` med GPU**, `-16.8%..-31.3%` nodes. |
+| **Wave 12 (`c846d6a`)** | Max-normalized `warm_w` (`rem >= 5` guard), in-place `rem2` `fr.cand/cov`, early-break `wgain`. | **`1.049×` med / `1.041×` mean GPU** (`4/4` shards). |
+| **Wave 13 (`9559b6a`) — DEPLOYED** | Block-shared `HybridSmStats`/`sm_size_hist`, `rem2_pend_x` union, occupancy-optimal WPB (`32/30/27/24/21` activeW/SM on `sm_120` & `sm_86`), `REDUX.SYNC.AND` in `rem1`/`rem2`. | **`1.0764×` med / `1.0734×` mean GPU** (`12/12` pairs won; `2.58×` over Wave 6 on `20 293`: `14.23s → 5.52s`, `-82.1%` nodes; `-86.7%` nodes on `20 331`). Deployed live to all 5 GPU PCs. |
+| **Wave 14 (retired)** | Tested 7 clean hypotheses up to 100% regfile ceiling (`32w/SM nw5`, `30w/SM nw6`). | `1.004×` mean — cleanly proved `sm_120` ALU + SMEM saturation at Wave 13 (`9559b6a`). |

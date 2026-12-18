@@ -534,6 +534,23 @@ impl CapPreset {
                     overrides,
                 })
             }
+            "K19_529" | "GENUMCAPSN2_K19_529" | "GENUMCAPS18_N2_529" => {
+                let mut overrides: Vec<(usize, usize, u64)> =
+                    (8..=18).map(|a| (5, a, 329)).collect();
+                overrides.push((6, 9, 8366));
+                overrides.push((6, 15, 32058));
+                overrides.push((6, 17, 48318));
+                Ok(CapPreset {
+                    name: "K19_529",
+                    k: 19,
+                    caps_mod: "GenumCapsN2_K19_529",
+                    caps_ident: "genumCaps18_n2_529",
+                    v5_mod: "SpecConeV5R6K19",
+                    v5_def: "scCapConeV5K19_18Full",
+                    v5_sound: "scCapConeV5K19_18Full_sound",
+                    overrides,
+                })
+            }
             "K19_532" | "K19_R5_549" | "GENUMCAPSN2_K19_532" | "GENUMCAPS18_N2_532" => {
                 let mut overrides: Vec<(usize, usize, u64)> =
                     (9..=18).map(|a| (5, a, 549)).collect();
@@ -550,7 +567,7 @@ impl CapPreset {
                 })
             }
             _ => Err(format!(
-                "Unknown cap preset '{}' (expected K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, or K21_R5_199)",
+                "Unknown cap preset '{}' (expected K19_529, K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, or K21_R5_199)",
                 raw
             )),
         }
@@ -735,6 +752,24 @@ mod tests {
         assert_eq!(
             CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K19_532").unwrap(),
             p19
+        );
+
+        let p19_529 = CapPreset::from_name("K19_529").unwrap();
+        assert_eq!(p19_529.k, 19);
+        assert_eq!(p19_529.caps_mod, "GenumCapsN2_K19_529");
+        assert_eq!(p19_529.caps_ident, "genumCaps18_n2_529");
+        assert_eq!(p19_529.v5_mod, "SpecConeV5R6K19");
+        assert_eq!(p19_529.v5_def, "scCapConeV5K19_18Full");
+        assert_eq!(p19_529.v5_sound, "scCapConeV5K19_18Full_sound");
+        assert_eq!(p19_529.overrides.len(), 14);
+        assert_eq!(p19_529.overrides[0], (5, 8, 329));
+        assert_eq!(p19_529.overrides[10], (5, 18, 329));
+        assert_eq!(p19_529.overrides[11], (6, 9, 8366));
+        assert_eq!(p19_529.overrides[12], (6, 15, 32058));
+        assert_eq!(p19_529.overrides[13], (6, 17, 48318));
+        assert_eq!(
+            CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K19_529").unwrap(),
+            p19_529
         );
     }
 }

@@ -54,6 +54,24 @@ theorem k19_planned_endpoint
   StagedCellsN2Delta19.lonelyRunnerPosInt_N2_18_of_primeCert
     hprev hgen k19_planned_cert rfl le_rfl k19_planned_cert_ok hD hq
 
+/-! ## k = 19 planned `D_512` set (`89` primes, `p_max = 659` — retires `p = 661` via already-closed `512 = 2^9`, `B = 532.90`, `D = 7449361920`) -/
+
+def k19_d512_primes : List ℕ := [31, 37, 53, 71, 73, 127, 131, 137, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 617, 619, 641, 643, 659]
+def k19_d512_cert : W17QuarticPrimeCert :=
+  ⟨7449361920, (5329 / 10), k19_d512_primes, 533, 100, 1, 1000, 2789016347217051969255777567324684466704862561838955533717143724495743236625910764541626341487857661246109559252823266513237194285462245413409305385390993065571106902572980450687155128595135081946443459527072934844246474695197012480⟩
+
+theorem k19_d512_cert_ok : k19_d512_cert.check = true := by native_decide
+
+theorem k19_d512_endpoint
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 18 GenumCapsN2_K19_529.genumCaps18_n2_529)
+    (hD : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v → 7449361920 ∣ speedProd v)
+    (hq : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v →
+      ∀ q ∈ k19_d512_primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 18 ((1 : ℝ) / (18 + 1)) :=
+  StagedCellsN2Delta19.lonelyRunnerPosInt_N2_18_of_primeCert_d512
+    hprev hgen k19_d512_cert rfl le_rfl k19_d512_cert_ok hD hq
+
 /-! ## k = 20 planned sets (`B = 611.50`): `103p` via `529 = 23^2` (`p_max = 709`, retires `719`!) + pure-prime `103p` (`p_max = 719`, no `529`) -/
 
 def k20_planned_primes : List ℕ := [23, 29, 31, 37, 59, 73, 79, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 709]

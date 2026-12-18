@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 532.90 / 611.50 / 705.25`** + `lr_hybrid` 13 Stacked Algo+CUDA Waves (`9559b6a`, saturated optimum deployed live on all 5 GPU PCs) + `lr-solver` `d449c94` `S1` (`1.448×` `sm_120` on `k = 20 nw12`) + `k = 19` Live on 5-PC Fleet)*
+**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 532.90 (+D_512, p_max = 659, retires 661) / 611.50 / 705.25`** + `lr_hybrid` 13 Stacked Algo+CUDA Waves (`9559b6a`, saturated optimum deployed live on all 5 GPU PCs) + `lr-solver` `d449c94` `S1` (`1.448×` `sm_120` on `k = 20 nw12`) + `k = 19` Live on 5-PC Fleet)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
