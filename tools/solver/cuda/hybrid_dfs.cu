@@ -1099,6 +1099,16 @@ __device__ __noinline__ void cu_hybrid_rem2_warp(
             }
             if (v_any == 0u) continue;
 
+            if (sg.o5_id != 0xFFFFu || ((uint32_t)sg.rho < env->P.num_rho && sg.sigma != 0xFFFFu)) {
+                if (lane == 0u) sg.chosen_log[d] = (uint8_t)xi;
+                __syncwarp();
+                if (cu_o4_o5_cut_warp<NW>(
+                        sg.chosen_log, d + 1u, sg.rho, sg.sigma, sg.o5_id, m, env->P.num_rho,
+                        env->rank1_log, env->rank2_log, sg.u.rem2.c_priv[0], lane)) {
+                    continue;
+                }
+            }
+
             uint32_t cp_mask = cu_ballot32(lane <= n_multi && cp_cnt >= 2u);
             uint32_t n_cp = cu_popc(cp_mask);
             if (lane <= n_multi && cp_cnt >= 2u) {
@@ -1271,14 +1281,25 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     if (fr.sib_len > 0u) {
                         if (fr.sib_pos < fr.sib_len) {
                             uint32_t pos = fr.sib_pos;
-                            found_xi = (uint32_t)fr.sib_v[pos];
-                            uint32_t drop_s = (uint32_t)fr.sib_drop[pos];
-                            fr.cand[found_xi >> 5] &= ~(1u << (found_xi & 31u));
-                            if (drop_s > fr.sib_slack) {
-                                fr.sib_pos = fr.sib_len;
+                            uint32_t raw_d = (uint32_t)fr.sib_drop[pos];
+                            if ((raw_d & 0x8000u) != 0u) {
+                                uint32_t inc_pen = raw_d & 0x7FFFu;
+                                if (inc_pen > fr.sib_slack) {
+                                    fr.sib_pos = fr.sib_len;
+                                } else {
+                                    found_xi = (uint32_t)fr.sib_v[pos];
+                                    fr.cand[found_xi >> 5] &= ~(1u << (found_xi & 31u));
+                                    fr.sib_pos = (uint8_t)(pos + 1u);
+                                }
                             } else {
-                                fr.sib_slack -= drop_s;
-                                fr.sib_pos = (uint8_t)(pos + 1u);
+                                found_xi = (uint32_t)fr.sib_v[pos];
+                                fr.cand[found_xi >> 5] &= ~(1u << (found_xi & 31u));
+                                if (raw_d > fr.sib_slack) {
+                                    fr.sib_pos = fr.sib_len;
+                                } else {
+                                    fr.sib_slack -= raw_d;
+                                    fr.sib_pos = (uint8_t)(pos + 1u);
+                                }
                             }
                         }
                     } else {
@@ -1599,13 +1620,14 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
                     }
 
-                    uint32_t max_rounds = 8u;
+                    uint32_t max_rounds = (rem >= 6u) ? 20u : ((rem >= 4u) ? 14u : 10u);
                     uint32_t wg_status = 0u;
                     uint32_t cur_total_w = total_w;
                     uint32_t alive_cnt = n_cand;
                     bool any_del_total = false;
                     uint32_t best_rel_gap = 0xFFFFFFFFu;
                     uint32_t stall_cnt = 0u;
+                    uint32_t max_stall = (rem >= 5u) ? 3u : 2u;
                     uint32_t last_avail = alive_w;
                     uint32_t last_top_w_sum = 0u;
                     uint32_t last_top0_g = 0u;
@@ -1616,10 +1638,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         uint32_t top0_g = 0u;
                         uint32_t last_g = 0u;
                         bool need_cov = (rnd + 1u < max_rounds);
-                        uint32_t top_cov[NW];
-                        if (need_cov) {
-                            for (uint32_t ww = 0u; ww < NW; ww++) top_cov[ww] = 0u;
-                        }
+                        uint32_t top_cov_lane = 0u;
 
                         uint32_t best_c = 0u;
                         if (avail != 0u) {
@@ -1657,10 +1676,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                 top_w_sum = 0u;
                                 break;
                             }
-                            if (need_cov) {
-                                for (uint32_t ww = 0u; ww < NW; ww++) {
-                                    top_cov[ww] |= cu_hankel_word_tight<NW>(sm_hankel, win_xi, ww, P.last_w, P.tail_mask);
-                                }
+                            if (need_cov && lane < NW) {
+                                top_cov_lane |= cu_hankel_word_tight<NW>(sm_hankel, win_xi, lane, P.last_w, P.tail_mask);
                             }
                         }
 
@@ -1702,26 +1719,22 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             stall_cnt = 0u;
                         } else if (rnd == 0u) {
                             best_rel_gap = rel_gap;
-                            if (gap * 3u > cur_total_w) break;
-                            if (gap * 7u > cur_total_w && max_rounds > 3u) max_rounds = 3u;
+                            if (gap > cur_total_w) break;
+                            if (gap * 3u > cur_total_w && max_rounds > 8u) max_rounds = 8u;
                         } else {
-                            if (rel_gap + 8u < best_rel_gap) {
+                            if (rel_gap + 4u < best_rel_gap) {
                                 best_rel_gap = rel_gap;
                                 stall_cnt = 0u;
                             } else {
                                 if (rel_gap < best_rel_gap) best_rel_gap = rel_gap;
                                 stall_cnt += 1u;
                             }
-                            if (stall_cnt >= 2u) break;
+                            if (stall_cnt >= max_stall) break;
                         }
                         if (rnd + 1u >= max_rounds) break;
 
-                        uint32_t missed[NW];
-                        uint32_t missed_cnt = 0u;
-                        for (uint32_t ww = 0u; ww < NW; ww++) {
-                            missed[ww] = sg.uncov[ww] & ~top_cov[ww];
-                            missed_cnt += cu_popc(missed[ww]);
-                        }
+                        uint32_t missed_lane = (lane < NW) ? (sg.uncov[lane] & ~top_cov_lane) : 0u;
+                        uint32_t missed_cnt = cu_warp_sum(cu_popc(missed_lane));
                         if (missed_cnt == 0u) break;
 
                         uint32_t raw_delta = (gap * 3u) / (2u * missed_cnt) + 1u;
@@ -1738,7 +1751,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         if (missed_cnt <= NW) {
                             #pragma unroll 1
                             for (uint32_t uw = 0u; uw < NW; uw++) {
-                                uint32_t um = missed[uw];
+                                uint32_t um = __shfl_sync(0xFFFFFFFFu, missed_lane, uw);
                                 while (um != 0u) {
                                     uint32_t b = cu_ctz(um);
                                     um &= um - 1u;
@@ -1751,12 +1764,17 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                 }
                             }
                         } else {
+                            uint32_t m_arr[NW];
+                            #pragma unroll
+                            for (uint32_t ww = 0u; ww < NW; ww++) m_arr[ww] = __shfl_sync(0xFFFFFFFFu, missed_lane, ww);
                             for (uint32_t w = 0u; w < NW; w++) {
                                 if (((alive_w >> w) & 1u) != 0u) {
                                     uint32_t xi = (w << 5) + lane;
                                     uint32_t hits = 0u;
                                     for (uint32_t ww = 0u; ww < NW; ww++) {
-                                        hits += cu_popc(missed[ww] & cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask));
+                                        if (m_arr[ww] != 0u) {
+                                            hits += cu_popc(m_arr[ww] & cu_hankel_word_tight<NW>(sm_hankel, xi, ww, P.last_w, P.tail_mask));
+                                        }
                                     }
                                     my_g[w] = (uint16_t)((uint32_t)my_g[w] + delta * hits);
                                 }
@@ -1813,9 +1831,16 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                     uint32_t sl = sib_cnt + cu_popc(cm & ((1u << lane) - 1u));
                                     if (sl < 8u) {
                                         uint32_t gv = (uint32_t)my_g[w];
-                                        uint32_t drop_s = (gv > g_next) ? (gv - g_next) : 0u;
+                                        uint32_t encoded_d;
+                                        if (gv >= g_next) {
+                                            uint32_t d_ex = gv - g_next;
+                                            encoded_d = (d_ex > 0x7FFFu) ? 0x7FFFu : d_ex;
+                                        } else {
+                                            uint32_t d_in = g_next - gv;
+                                            encoded_d = 0x8000u | ((d_in > 0x7FFFu) ? 0x7FFFu : d_in);
+                                        }
                                         fr.sib_v[sl] = (uint8_t)((w << 5) + lane);
-                                        fr.sib_drop[sl] = (uint16_t)drop_s;
+                                        fr.sib_drop[sl] = (uint16_t)encoded_d;
                                         sg.u.w_u16[sl] = (uint16_t)gv;
                                     }
                                 }
