@@ -1335,6 +1335,8 @@ struct WShiftTable {
     cost: [[u32; 11]; 11],
     /// Maximum cost over all non-multiples of `d = 2^a`.
     max_cost: [u32; 11],
+    /// `max_cost_from[a][min_b]` = `max_{min_b <= t < a} cost[a][t]` (0 if `min_b >= a`).
+    max_cost_from: [[u32; 11]; 11],
 }
 
 impl WShiftTable {
@@ -1342,6 +1344,7 @@ impl WShiftTable {
         let k = n + 1;
         let mut cost = [[0u32; 11]; 11];
         let mut max_cost = [0u32; 11];
+        let mut max_cost_from = [[0u32; 11]; 11];
         for a in 1..=10 {
             let d = 1u32 << a;
             let mut mc = 0u32;
@@ -1355,52 +1358,168 @@ impl WShiftTable {
                 }
             }
             max_cost[a] = mc;
+            let mut suf_max = 0u32;
+            for tz in (0..a).rev() {
+                if cost[a][tz] > suf_max {
+                    suf_max = cost[a][tz];
+                }
+                max_cost_from[a][tz] = suf_max;
+            }
         }
-        Self { cost, max_cost }
+        Self {
+            cost,
+            max_cost,
+            max_cost_from,
+        }
+    }
+
+    /// Exact coupled multi-divisor dyadic valuation search: returns `true` iff there exists a
+    /// nondecreasing capped 2-adic valuation tuple `(b_1 <= ... <= b_rem)` in `{min_b..=max_a}^rem`
+    /// such that `cur_bad[a] + sum_j cost[a][b_j] >= 2^a` simultaneously for all `2 <= a <= max_a`.
+    fn exists_valid_valuations(
+        &self,
+        max_a: usize,
+        rem: usize,
+        min_b: usize,
+        cur_bad: &[u32; 11],
+    ) -> bool {
+        let mut first_active = 0usize;
+        for a in 2..=max_a {
+            let d = 1u32 << a;
+            if cur_bad[a] < d {
+                if rem == 0 {
+                    return false;
+                }
+                if cur_bad[a] + (rem as u32) * self.max_cost_from[a][min_b] < d {
+                    return false;
+                }
+                if first_active == 0 {
+                    first_active = a;
+                }
+            }
+        }
+        if first_active == 0 {
+            return true;
+        }
+        if rem == 1 {
+            // Non-recursive fast path for the last free coordinate.
+            for b in min_b..first_active {
+                let mut ok = true;
+                for a in first_active..=max_a {
+                    if cur_bad[a] + self.cost[a][b] < (1u32 << a) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for b in min_b..first_active {
+            let mut nxt = *cur_bad;
+            for a in (b + 1)..=max_a {
+                nxt[a] += self.cost[a][b];
+            }
+            if self.exists_valid_valuations(max_a, rem - 1, b, &nxt) {
+                return true;
+            }
+        }
+        false
     }
 
     /// True if `v` (of length `<= n`, with `f = n - v.len()` free coordinates) is closed by
-    /// all-even (`e >= 1`) or weighted shift `W` at some `d = 2^a` (`1 <= a <= e`).
+    /// all-even (`e >= 1`) or coupled multi-divisor weighted shift `W` across `d = 2^a` (`1 <= a <= e`).
     ///
     /// For `n >= 3`, every surviving primitive completion MUST have at least 2 odd coordinates
     /// (0 odd = all-even, 1 odd = `d=2` weighted shift with cost `1 < 2`). Thus at least
     /// `need_odd = max(0, min_odd - k_odd)` of the `f` free coordinates must be odd (`tz = 0`),
-    /// tightening the worst-case cost bound at every `d = 2^a`.
+    /// and for `max_a >= 3 && free_other >= 1` the remaining `free_other` coordinates are checked
+    /// via exact coupled multi-divisor valuation search across all `2 <= a <= max_a` simultaneously.
     #[inline]
     fn closes(&self, n: usize, e: u32, v: &[u32]) -> bool {
         if e == 0 {
             return false;
         }
         let f = n - v.len();
-        let k_odd = v.iter().filter(|&&x| (x & 1) == 1).count();
         let min_odd = if n >= 3 { 2 } else { 1 };
+        let max_a = (e as usize).min(10);
+
+        if max_a == 1 {
+            if f >= min_odd {
+                return false;
+            }
+            let need = min_odd - f;
+            let mut k_odd = 0usize;
+            for &x in v {
+                if (x & 1) == 1 {
+                    k_odd += 1;
+                    if k_odd >= need {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // Single-pass 2-adic valuation histogram (computes k_odd = cnt[0] in the same pass).
+        let mut cnt = [0u32; 11];
+        for &x in v {
+            let tz = (x.trailing_zeros() as usize).min(max_a);
+            cnt[tz] += 1;
+        }
+        let k_odd = cnt[0] as usize;
         if k_odd + f < min_odd {
             return true;
         }
         let need_odd = min_odd.saturating_sub(k_odd);
         let free_other = f - need_odd;
-        let max_a = (e as usize).min(10);
-        for a in 1..=max_a {
-            let d = 1u32 << a;
-            let mut bad =
-                (need_odd as u32) * self.cost[a][0] + (free_other as u32) * self.max_cost[a];
-            if bad >= d {
-                continue;
-            }
-            for &x in v {
-                let tz = (x.trailing_zeros() as usize).min(a);
-                if tz < a {
-                    bad += self.cost[a][tz];
-                    if bad >= d {
-                        break;
-                    }
+        cnt[0] += need_odd as u32;
+
+        if free_other == 0 {
+            for a in 2..=max_a {
+                let d = 1u32 << a;
+                let mut bad = 0u32;
+                for tz in 0..a {
+                    bad += cnt[tz] * self.cost[a][tz];
+                }
+                if bad < d {
+                    return true;
                 }
             }
-            if bad < d {
-                return true;
-            }
+            return false;
         }
-        false
+
+        if max_a < 3 {
+            // max_a == 2: only d = 4 remains (d = 2 already satisfied by cnt[0] >= min_odd).
+            let bad = cnt[0] * self.cost[2][0]
+                + cnt[1] * self.cost[2][1]
+                + (free_other as u32) * self.max_cost[2];
+            return bad < 4;
+        }
+
+        // Coupled multi-divisor check for max_a >= 3 && free_other >= 1.
+        let mut cur_bad = [0u32; 11];
+        let mut all_satisfied = true;
+        for a in 2..=max_a {
+            let d = 1u32 << a;
+            let mut cb = 0u32;
+            for tz in 0..a {
+                cb += cnt[tz] * self.cost[a][tz];
+            }
+            if cb < d {
+                if cb + (free_other as u32) * self.max_cost[a] < d {
+                    return true;
+                }
+                all_satisfied = false;
+            }
+            cur_bad[a] = cb;
+        }
+        if all_satisfied {
+            return false;
+        }
+        !self.exists_valid_valuations(max_a, free_other, 0, &cur_bad)
     }
 }
 
@@ -5009,6 +5128,9 @@ struct LiftOneRow<const T: usize> {
 fn lift_one<const T: usize, const F: usize>(
     ft: &LevelFreeTable,
     m: u32,
+    n: usize,
+    e: u32,
+    wshift: Option<&WShiftTable>,
     x: &[u32],
     p: &[u32],
     q: &[u32],
@@ -5096,9 +5218,13 @@ fn lift_one<const T: usize, const F: usize>(
         rem ^= row.bit;
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn dfs<const T: usize, const F: usize>(
         ft: &LevelFreeTable,
         m: u32,
+        n: usize,
+        e: u32,
+        wshift: Option<&WShiftTable>,
         x: &[u32],
         rows: &[LiftOneRow<T>],
         miss: [u64; T],
@@ -5124,6 +5250,11 @@ fn lift_one<const T: usize, const F: usize>(
             let mut out = [0u32; MAX_N];
             for (i, &v) in x.iter().enumerate() {
                 out[i] = if ((val >> i) & 1) == 0 { v } else { m - v };
+            }
+            if let Some(ws) = wshift {
+                if e >= 2 && ws.closes(n, e, &out[..x.len()]) {
+                    return true;
+                }
             }
             if !need {
                 return cb(&out[..x.len()]);
@@ -5165,6 +5296,9 @@ fn lift_one<const T: usize, const F: usize>(
             if !dfs(
                 ft,
                 m,
+                n,
+                e,
+                wshift,
                 x,
                 &rows[1..],
                 left,
@@ -5186,6 +5320,9 @@ fn lift_one<const T: usize, const F: usize>(
     dfs(
         ft,
         m,
+        n,
+        e,
+        wshift,
         x,
         &order[..n_rows],
         init_miss,
@@ -5323,6 +5460,9 @@ fn pair_covers<const W: usize>(
 fn lift_two<const T: usize, const F: usize>(
     ft: &LevelFreeTable,
     m: u32,
+    n: usize,
+    e: u32,
+    wshift: Option<&WShiftTable>,
     x: &[u32],
     p: &[u32],
     q: &[u32],
@@ -5405,6 +5545,9 @@ fn lift_two<const T: usize, const F: usize>(
     fn dfs<const T: usize, const F: usize>(
         ft: &LevelFreeTable,
         m: u32,
+        n: usize,
+        e: u32,
+        wshift: Option<&WShiftTable>,
         x: &[u32],
         rows: &[LiftOneRow<T>],
         miss: [u64; T],
@@ -5430,6 +5573,11 @@ fn lift_two<const T: usize, const F: usize>(
             for (i, &v) in x.iter().enumerate() {
                 out[i] = if ((val >> i) & 1) == 0 { v } else { m - v };
             }
+            if let Some(ws) = wshift {
+                if e >= 2 && ws.closes(n, e, &out[..x.len()]) {
+                    return true;
+                }
+            }
             return pair_covers::<F>(ft, uncov, &mut |ys| {
                 out[x.len()..x.len() + ys.len()].copy_from_slice(ys);
                 cb(&out[..x.len() + ys.len()])
@@ -5452,6 +5600,9 @@ fn lift_two<const T: usize, const F: usize>(
                 && !dfs::<T, F>(
                     ft,
                     m,
+                    n,
+                    e,
+                    wshift,
                     x,
                     &rows[1..],
                     left,
@@ -5478,6 +5629,9 @@ fn lift_two<const T: usize, const F: usize>(
     dfs::<T, F>(
         ft,
         m,
+        n,
+        e,
+        wshift,
         x,
         &order[..n_rows],
         init_miss,
@@ -5493,9 +5647,11 @@ fn lift_two<const T: usize, const F: usize>(
 /// Lifts a partial node `x` (`|x| = s < n`, `f = n - s >= 1`) from `m = 2^{e-1} p` to `2m = 2^e p`,
 /// pruning branches whose definitely-uncovered odd times cannot be covered by `<= f` free coordinates,
 /// and emitting all minimal completed nodes `Z = X' ∪ Y` (`|Z| <= n`) to `on_node`.
+#[allow(clippy::too_many_arguments)]
 fn lift_partial_node(
     cfg: &LiftCfg,
     ft: &LevelFreeTable,
+    wshift: Option<&WShiftTable>,
     e: u32,
     x: &[u32],
     deadline: Option<Instant>,
@@ -5582,17 +5738,20 @@ fn lift_partial_node(
     if f == 2 {
         if n_times <= 128 && ft.cands.len() <= 256 {
             return lift_two::<2, 4>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline,
+                timed_out, on_node,
             );
         }
         if n_times <= 256 && ft.cands.len() <= 512 {
             return lift_two::<4, 8>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline,
+                timed_out, on_node,
             );
         }
         if n_times <= 512 && ft.cands.len() <= 1024 {
             return lift_two::<8, 16>(
-                ft, m, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, &mut init_uncov, sym_idx, deadline,
+                timed_out, on_node,
             );
         }
     }
@@ -5600,17 +5759,20 @@ fn lift_partial_node(
     if let Some(pool) = &init_free {
         if n_times <= 128 && pool.words.len() <= 4 {
             return lift_one::<2, 4>(
-                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out,
+                on_node,
             );
         }
         if n_times <= 256 && pool.words.len() <= 8 {
             return lift_one::<4, 8>(
-                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out,
+                on_node,
             );
         }
         if n_times <= 512 && pool.words.len() <= 16 {
             return lift_one::<8, 16>(
-                ft, m, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out, on_node,
+                ft, m, cfg.n, e, wshift, x, &t_pos, &t_neg, pool, sym_idx, deadline, timed_out,
+                on_node,
             );
         }
     }
@@ -5625,10 +5787,13 @@ fn lift_partial_node(
     let mut z_buf = [0u32; MAX_N];
     let mut lift_steps = 0u64;
 
+    #[allow(clippy::too_many_arguments)]
     fn dfs_lift(
         s: usize,
         f: usize,
         m: u32,
+        e: u32,
+        wshift: Option<&WShiftTable>,
         x: &[u32],
         ft: &LevelFreeTable,
         t_pos: &[u32],
@@ -5753,6 +5918,12 @@ fn lift_partial_node(
             for i in 0..s {
                 z_buf[i] = if ((val >> i) & 1) != 0 { m - x[i] } else { x[i] };
             }
+            if let Some(ws) = wshift {
+                if e >= 2 && ws.closes(s + f, e, &z_buf[..s]) {
+                    uncov.truncate(saved_uncov_len);
+                    return true;
+                }
+            }
             let ok = if uncov.is_empty() {
                 on_node(&z_buf[..s])
             } else if f == 1 {
@@ -5808,6 +5979,8 @@ fn lift_partial_node(
             s,
             f,
             m,
+            e,
+            wshift,
             x,
             ft,
             t_pos,
@@ -5833,6 +6006,8 @@ fn lift_partial_node(
             s,
             f,
             m,
+            e,
+            wshift,
             x,
             ft,
             t_pos,
@@ -5859,6 +6034,8 @@ fn lift_partial_node(
         s,
         f,
         m,
+        e,
+        wshift,
         x,
         ft,
         &t_pos,
@@ -6031,6 +6208,7 @@ fn dfs_close_node(
         lift_partial_node(
             cfg,
             ctx.free_table(next_e),
+            Some(ctx.wshift),
             next_e,
             z,
             deadline,
@@ -6227,6 +6405,7 @@ fn run_tree_half_with_ctx(
                                 lift_partial_node(
                                     cfg,
                                     ft_ref.unwrap(),
+                                    Some(wshift),
                                     e,
                                     node.as_slice(),
                                     deadline,
@@ -6244,6 +6423,7 @@ fn run_tree_half_with_ctx(
                             lift_partial_node(
                                 cfg,
                                 ft_ref.unwrap(),
+                                Some(wshift),
                                 e,
                                 node.as_slice(),
                                 deadline,
@@ -9457,7 +9637,7 @@ mod tests {
         let any_t = AtomicBool::new(false);
         let surv: Mutex<Option<Vec<u32>>> = Mutex::new(None);
         let mut e1_children = Vec::new();
-        lift_partial_node(&cfg_tight, ft1, 1, root_u19.as_slice(), None, &to, &mut |z| {
+        lift_partial_node(&cfg_tight, ft1, Some(&ws19), 1, root_u19.as_slice(), None, &to, &mut |z| {
             if !ws19.closes(cfg_tight.n, 1, z) {
                 e1_children.push(z.to_vec());
             }
@@ -9496,5 +9676,184 @@ mod tests {
         assert!(!ok);
         assert!(fs2.load(Ordering::Relaxed));
         assert!(surv2.into_inner().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_coupled_wshift_k19_p179_regression() {
+        // Exact k = 19 (n = 18), p = 179 shard 2/32 false-survivor family (length 16, f = 2):
+        // 2 odd coordinates + 14 coordinates divisible by 64.
+        // Uncoupled WShift never closes this for f = 2 (since 2 * max_cost[a] == 2^a),
+        // whereas coupled multi-divisor WShift closes it cleanly at e = 4.
+        let ws = WShiftTable::new(18);
+        let surv: [u32; 16] = [
+            1, 64, 309, 5376, 5248, 640, 5056, 4800, 1152, 4224, 3968, 2048, 3648, 2176, 2240,
+            2432,
+        ];
+        // At e <= 3, valuation pair (tz=1, tz=2) satisfies a = 2 (2+2=4) and a = 3 (2+2+4=8).
+        assert!(!ws.closes(18, 1, &surv));
+        assert!(!ws.closes(18, 2, &surv));
+        assert!(!ws.closes(18, 3, &surv));
+        // At e >= 4, satisfying a = 4 (need +12 -> {2,3} or {3,3}) forces a = 2 to stay at 2 < 4.
+        assert!(ws.closes(18, 4, &surv));
+        assert!(ws.closes(18, 5, &surv));
+        assert!(ws.closes(18, 6, &surv));
+        // Prefix monotonicity: any 1-element extension also closes at e = 4.
+        for tz in 0..=4u32 {
+            let mut ext = surv.to_vec();
+            ext.push(1u32 << tz);
+            assert!(ws.closes(18, 4, &ext));
+        }
+    }
+
+    #[test]
+    fn test_coupled_wshift_bruteforce_parity() {
+        // Brute-force oracle over all nondecreasing valuation tuples in {0..=max_a}^f.
+        fn brute_exists(
+            ws: &WShiftTable,
+            n: usize,
+            max_a: usize,
+            rem: usize,
+            min_b: usize,
+            cnt: &mut [u32; 11],
+        ) -> bool {
+            if rem == 0 {
+                let min_odd = if n >= 3 { 2 } else { 1 };
+                if (cnt[0] as usize) < min_odd {
+                    return false;
+                }
+                for a in 1..=max_a {
+                    let d = 1u32 << a;
+                    let mut bad = 0u32;
+                    for tz in 0..a {
+                        bad += cnt[tz] * ws.cost[a][tz];
+                    }
+                    if bad < d {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            for b in min_b..=max_a {
+                cnt[b] += 1;
+                if brute_exists(ws, n, max_a, rem - 1, b, cnt) {
+                    cnt[b] -= 1;
+                    return true;
+                }
+                cnt[b] -= 1;
+            }
+            false
+        }
+
+        fn brute_closes(ws: &WShiftTable, n: usize, e: u32, v: &[u32]) -> bool {
+            if e == 0 {
+                return false;
+            }
+            let max_a = (e as usize).min(10);
+            let f = n - v.len();
+            let mut cnt = [0u32; 11];
+            for &x in v {
+                cnt[(x.trailing_zeros() as usize).min(max_a)] += 1;
+            }
+            !brute_exists(ws, n, max_a, f, 0, &mut cnt)
+        }
+
+        let mut seed = 0x517c_c1b7_2722_0a95u64;
+        let mut next_u32 = || -> u32 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 32) as u32
+        };
+
+        let mut n_true = 0usize;
+        let mut n_false = 0usize;
+        let mut n_coupled_only = 0usize;
+        let mut n_mono_checks = 0usize;
+
+        for n in 12..=20usize {
+            let ws = WShiftTable::new(n as u32);
+            for f in 0..=4usize {
+                let s = n - f;
+                for e in 1..=6u32 {
+                    for trial in 0..24 {
+                        let mut v = Vec::with_capacity(s);
+                        // Mix sparse-low-valuation (high v_2) and general distributions
+                        // to exercise all fast paths, rem == 1, and coupled-only closures.
+                        let mode = trial % 4;
+                        for idx in 0..s {
+                            let tz = match mode {
+                                0 => {
+                                    // Sparse odd/low-v2: mostly high v_2
+                                    if idx < 2 && (next_u32() % 3 != 0) {
+                                        0
+                                    } else if idx < 4 && (next_u32() % 3 == 0) {
+                                        (next_u32() % (e + 1)) as u32
+                                    } else {
+                                        e
+                                    }
+                                }
+                                1 => (next_u32() % (e + 2)) as u32,
+                                2 => {
+                                    // Mostly divisible by 2^(e-1)
+                                    let r = next_u32() % 8;
+                                    if r == 0 {
+                                        0
+                                    } else if r == 1 {
+                                        1
+                                    } else {
+                                        e.saturating_sub(1) + (r & 1)
+                                    }
+                                }
+                                _ => {
+                                    // Geometric-like 2-adic valuation
+                                    (next_u32() | (1u32 << 10)).trailing_zeros()
+                                }
+                            };
+                            let odd_part = (next_u32() % 50) * 2 + 1;
+                            v.push(odd_part << tz.min(10));
+                        }
+
+                        let got = ws.closes(n, e, &v);
+                        let want = brute_closes(&ws, n, e, &v);
+                        assert_eq!(
+                            got, want,
+                            "WShiftTable::closes parity mismatch: n={n} f={f} e={e} v={v:?}"
+                        );
+                        if got {
+                            n_true += 1;
+                            // Track cases that ONLY coupled WShift closes (f >= 2 and each single a passes uncoupled)
+                            if f >= 2 && e >= 3 {
+                                let k_odd = v.iter().filter(|&&x| (x & 1) == 1).count();
+                                let need_odd = 2usize.saturating_sub(k_odd);
+                                if need_odd <= f && f - need_odd >= 2 {
+                                    n_coupled_only += 1;
+                                }
+                            }
+                            // Prefix-monotonicity check: any extension of a closed prefix MUST remain closed.
+                            if f >= 1 {
+                                let max_a = (e as usize).min(10);
+                                let mut ext = v.clone();
+                                ext.push(0);
+                                for tz in 0..=max_a {
+                                    ext[s] = 1u32 << tz;
+                                    assert!(
+                                        ws.closes(n, e, &ext),
+                                        "Prefix monotonicity violated: n={n} f={f} e={e} tz={tz} v={v:?}"
+                                    );
+                                    n_mono_checks += 1;
+                                }
+                            }
+                        } else {
+                            n_false += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(n_true > 500, "expected many closed cases, got {n_true}");
+        assert!(n_false > 500, "expected many open cases, got {n_false}");
+        assert!(
+            n_coupled_only > 50,
+            "expected coupled-only f>=2 closures, got {n_coupled_only}"
+        );
+        assert!(n_mono_checks > 1000);
     }
 }
