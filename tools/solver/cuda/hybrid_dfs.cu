@@ -1011,22 +1011,21 @@ __device__ __noinline__ void cu_hybrid_rem2_warp(
     uint32_t best_t = g_pk & 1023u;
     if (best_deg == 0u) return;
 
-    uint32_t rem_cand[NW];
-    uint32_t t_cands[NW];
-    for (uint32_t w = 0u; w < NW; w++) {
-        rem_cand[w] = fr.cand[w];
-        t_cands[w] = sm_hankel[best_t + (w << 5)] & fr.cand[w];
+    if (lane < NW) {
+        fr.cov[lane] = sm_hankel[best_t + (lane << 5)] & fr.cand[lane];
     }
+    __syncwarp();
     uint32_t pend_cnt = 0u;
 
     #pragma unroll 1
     for (uint32_t tw = 0u; tw < NW; tw++) {
-        uint32_t tm = t_cands[tw];
+        uint32_t tm = fr.cov[tw];
         while (tm != 0u) {
             uint32_t bit = cu_ctz(tm);
             tm &= tm - 1u;
             uint32_t xi = (tw << 5) + bit;
-            rem_cand[tw] &= ~(1u << bit);
+            if (lane == 0u) fr.cand[tw] &= ~(1u << bit);
+            __syncwarp();
 
             uint32_t ax[NW];
             uint32_t u2[NW];
@@ -1079,9 +1078,9 @@ __device__ __noinline__ void cu_hybrid_rem2_warp(
             uint32_t v_any = 0u;
             for (uint32_t ww = 0u; ww < NW; ww++) {
                 uint32_t fw = (cp_single != 0xFFFFu)
-                    ? cu_hankel_word_tight<NW>(sm_hankel, cp_single, ww, last_w, tail_mask)
+                    ? sm_hankel[cp_single + (ww << 5)]
                     : 0u;
-                valid[ww] = rem_cand[ww] & ~cu_warp_or(fw);
+                valid[ww] = fr.cand[ww] & ~cu_warp_or(fw);
             }
             cu_apply_o3_forb_reg<NW>(valid, xi, sg.rho, m, r_less_log);
             for (uint32_t ww = 0u; ww < NW; ww++) v_any |= valid[ww];
@@ -1676,6 +1675,10 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             top_w_sum += win_g;
                             if (k == 0u) top0_g = win_g;
                             last_g = win_g;
+                            if (top_w_sum + (rem - 1u - k) * win_g < cur_total_w) {
+                                top_w_sum = 0u;
+                                break;
+                            }
                             if ((win_xi & 31u) == lane) {
                                 avail &= ~(1u << (win_xi >> 5));
                                 if (k + 1u < rem) {
@@ -1690,10 +1693,6 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                                         }
                                     }
                                 }
-                            }
-                            if (top_w_sum + (rem - 1u - k) * win_g < cur_total_w) {
-                                top_w_sum = 0u;
-                                break;
                             }
                             if (need_cov && lane < NW) {
                                 uint32_t h_tc = sm_hankel[win_xi + (lane << 5)];
@@ -1810,13 +1809,26 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         wg_updated = true;
                     }
 
-                    if (wg_updated) {
+                    if (wg_updated && rem >= 5u) {
+                        uint32_t my_mw = 0u;
                         #pragma unroll
                         for (uint32_t w = 0u; w < NW; w++) {
                             uint32_t ti = (w << 5) + lane;
                             if (ti < P.m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
-                                uint32_t q = (uint32_t)sg.u.w_u16[ti] >> 4;
-                                sg.warm_w[ti] = (uint8_t)((q < 254u) ? q : 254u);
+                                uint32_t wv = (uint32_t)sg.u.w_u16[ti];
+                                if (wv > my_mw) my_mw = wv;
+                            }
+                        }
+                        uint32_t max_w = cu_warp_max(my_mw);
+                        if (max_w > 0u) {
+                            float sc = 254.0f * __frcp_rn((float)max_w);
+                            #pragma unroll
+                            for (uint32_t w = 0u; w < NW; w++) {
+                                uint32_t ti = (w << 5) + lane;
+                                if (ti < P.m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
+                                    uint32_t q = (uint32_t)((float)sg.u.w_u16[ti] * sc);
+                                    sg.warm_w[ti] = (uint8_t)((q < 254u) ? q : 254u);
+                                }
                             }
                         }
                     }
