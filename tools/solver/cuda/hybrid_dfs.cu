@@ -795,11 +795,10 @@ struct HybridFrame {
     uint32_t sib_slack;
     uint16_t sib_drop[12];
     uint8_t  sib_v[12];
-    uint16_t depth;
-    uint16_t branch_t;
+    uint8_t  depth;
+    uint8_t  branch_t;
     uint8_t  sib_len;
     uint8_t  sib_pos;
-    uint16_t _pad_f;
 };
 
 template<uint32_t NW>
@@ -826,6 +825,7 @@ struct HybridDfsScratch {
         uint32_t gain_hist[64];
     } u;
     uint32_t size_hist[25];
+    uint8_t  warm_w[NW * 32];
     HybridSmStats st;
 };
 
@@ -853,7 +853,7 @@ __device__ __noinline__ void cu_hybrid_spill_stack(
         uint32_t tail_mask = env->P.tail_mask;
         uint32_t max_overflow = env->P.max_overflow;
         for (int32_t f = 0; f <= sp; f++) {
-            uint16_t bt = sg.stack[f].branch_t;
+            uint16_t bt = (sg.stack[f].branch_t == 0xFFu) ? 0xFFFFu : (uint16_t)sg.stack[f].branch_t;
             if (bt != 0xFFFFu && sg.stack[f].sib_len > 0u && sg.stack[f].sib_pos >= sg.stack[f].sib_len) {
                 continue;
             }
@@ -1243,8 +1243,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 sg.stack[0].cov2[w] = it.cov2[w];
                 sg.stack[0].cand[w] = it.cand[w];
             }
-            sg.stack[0].depth = it.depth;
-            sg.stack[0].branch_t = it.branch_t;
+            sg.stack[0].depth = (uint8_t)it.depth;
+            sg.stack[0].branch_t = (it.branch_t == 0xFFFFu) ? 0xFFu : (uint8_t)it.branch_t;
             sg.stack[0].sib_len = 0u;
             sg.stack[0].sib_pos = 0u;
             sg.stack[0].sib_slack = 0xFFFFFFFFu;
@@ -1253,6 +1253,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
             sg.o5_id = it.o5_id;
             for (uint32_t i = 0u; i < it.depth; i++) sg.chosen_log[i] = it.chosen_log[i];
         }
+        #pragma unroll
+        for (uint32_t w = 0u; w < NW; w++) sg.warm_w[(w << 5) + lane] = 255u;
         __syncwarp();
 
         int32_t sp = 0;
@@ -1280,7 +1282,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
 
             HybridFrame<NW> &fr = sg.stack[sp];
 
-            if (fr.branch_t != 0xFFFFu) {
+            if (fr.branch_t != 0xFFu) {
                 uint32_t found_xi = 0xFFFFu;
                 if (lane == 0u) {
                     if (fr.sib_len > 0u) {
@@ -1342,8 +1344,8 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         ch.cand[w] = fr.cand[w];
                     }
                     cu_apply_o3_forb_log<NW>(ch.cand, found_xi, sg.rho, P.m, r_less_log);
-                    ch.depth = (uint16_t)nd;
-                    ch.branch_t = 0xFFFFu;
+                    ch.depth = (uint8_t)nd;
+                    ch.branch_t = 0xFFu;
                     ch.sib_len = 0u;
                     ch.sib_pos = 0u;
                     ch.sib_slack = 0xFFFFFFFFu;
@@ -1527,6 +1529,12 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         if (pk < best_pk) best_pk = pk;
                         if (do_wgain && deg > 0u) {
                             uint16_t wt = inv_deg_u16[(deg <= 256u) ? deg : 256u];
+                            uint8_t ww = sg.warm_w[ti];
+                            if (ww != 255u) {
+                                uint32_t wv = ((uint32_t)ww << 3) + (wt >> 3);
+                                uint32_t wc = (uint32_t)inv_deg_u16[1];
+                                wt = (uint16_t)((wv < wc) ? wv : wc);
+                            }
                             sg.u.w_u16[ti] = wt;
                             my_tw += (uint32_t)wt;
                         }
@@ -1588,7 +1596,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
                         fr.cand[fxi >> 5] &= ~(1u << (fxi & 31u));
                         cu_apply_o3_forb_log<NW>(fr.cand, fxi, sg.rho, P.m, r_less_log);
-                        fr.depth = (uint16_t)nd;
+                        fr.depth = (uint8_t)nd;
                     }
                     __syncwarp();
                     cu_apply_o4_o5_forb_warp<NW>(
@@ -1638,6 +1646,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                     uint32_t last_avail = alive_w;
                     uint32_t last_top_w_sum = 0u;
                     uint32_t last_top0_g = 0u;
+                    bool wg_updated = false;
 
                     for (uint32_t rnd = 0u; rnd < max_rounds; rnd++) {
                         uint32_t avail = alive_w;
@@ -1669,13 +1678,15 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                             last_g = win_g;
                             if ((win_xi & 31u) == lane) {
                                 avail &= ~(1u << (win_xi >> 5));
-                                best_c = 0u;
-                                if (avail != 0u) {
-                                    #pragma unroll
-                                    for (uint32_t w = 0u; w < NW; w++) {
-                                        if (((avail >> w) & 1u) != 0u) {
-                                            uint32_t pk = ((uint32_t)my_g[w] << 9) | ((w << 5) + lane);
-                                            if (pk > best_c) best_c = pk;
+                                if (k + 1u < rem) {
+                                    best_c = 0u;
+                                    if (avail != 0u) {
+                                        #pragma unroll
+                                        for (uint32_t w = 0u; w < NW; w++) {
+                                            if (((avail >> w) & 1u) != 0u) {
+                                                uint32_t pk = ((uint32_t)my_g[w] << 9) | ((w << 5) + lane);
+                                                if (pk > best_c) best_c = pk;
+                                            }
                                         }
                                     }
                                 }
@@ -1796,6 +1807,18 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                         }
                         if (missed_cnt == 0u && dec_cnt == 0u) break;
                         cur_total_w = cur_total_w + delta * missed_cnt - delta * dec_cnt;
+                        wg_updated = true;
+                    }
+
+                    if (wg_updated) {
+                        #pragma unroll
+                        for (uint32_t w = 0u; w < NW; w++) {
+                            uint32_t ti = (w << 5) + lane;
+                            if (ti < P.m && ((sg.uncov[w] >> lane) & 1u) != 0u) {
+                                uint32_t q = (uint32_t)sg.u.w_u16[ti] >> 4;
+                                sg.warm_w[ti] = (uint8_t)((q < 254u) ? q : 254u);
+                            }
+                        }
                     }
 
                     __syncwarp();
@@ -1892,7 +1915,7 @@ __device__ inline void cu_hybrid_cov2_dfs_impl(
                 }
 
                 if (lane == 0u) {
-                    fr.branch_t = (uint16_t)best_t;
+                    fr.branch_t = (uint8_t)best_t;
                     if (!sib_cached) {
                         fr.sib_len = 0u;
                         fr.sib_pos = 0u;
