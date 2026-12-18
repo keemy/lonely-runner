@@ -36,17 +36,17 @@ theorem k18_live_endpoint
   StagedCellsN2Delta18.lonelyRunnerPosInt_N2_17_of_primeCert
     hprev hgen k18_live_cert rfl le_rfl k18_live_cert_ok hD hq
 
-/-! ## k = 19 planned swapped-tail set (`90` primes, `p_max = 661`, `B = 535.90`, `D = 232792560`, retires BOTH `613` & `683`!) -/
+/-! ## k = 19 planned swapped-tail set (`90` primes, `p_max = 661`, `B = 532.90`, `D = 232792560`, `-3.00` nats below `535.90`) -/
 
 def k19_planned_primes : List ℕ := [31, 37, 53, 71, 73, 127, 131, 137, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 617, 619, 641, 643, 659, 661]
 def k19_planned_cert : W17QuarticPrimeCert :=
-  ⟨232792560, (5359 / 10), k19_planned_primes, 536, 100, 1, 1000, 57610618922202229739939655375050513515372317292985925243344750059115196231553969230062969116358559815114950583316130598914055794459079506820735964366982700510703176956273127434506548125043259036456222710856100310376466242922663289040⟩
+  ⟨232792560, (5329 / 10), k19_planned_primes, 533, 100, 1, 1000, 57610618922202229739939655375050513515372317292985925243344750059115196231553969230062969116358559815114950583316130598914055794459079506820735964366982700510703176956273127434506548125043259036456222710856100310376466242922663289040⟩
 
 theorem k19_planned_cert_ok : k19_planned_cert.check = true := by native_decide
 
 theorem k19_planned_endpoint
     (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
-    (hgen : GenumCaps.HasRelationCellCaps 18 GenumCapsN2_K19_R5_729.genumCaps18_n2_r5_729)
+    (hgen : GenumCaps.HasRelationCellCaps 18 GenumCapsN2_K19_532.genumCaps18_n2_532)
     (hD : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v → 232792560 ∣ speedProd v)
     (hq : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v →
       ∀ q ∈ k19_planned_primes.toFinset, q ∣ speedProd v) :

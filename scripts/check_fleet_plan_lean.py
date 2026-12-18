@@ -42,15 +42,15 @@ K_CONFIG: Dict[int, Dict[str, object]] = {
     19: {
         "n": 18,
         "D": 232792560,
-        "B_num": 5359,
-        "B_den": 10,  # 535.90
-        "B_float": 535.90,
+        "B_num": 5329,
+        "B_den": 10,  # 532.90
+        "B_float": 532.90,
         "module": "LonelyRunner.Sieve.StagedCellsN2Delta19",
         "ns": "LonelyRunner.StagedCellsN2Delta19",
         "thm": "lonelyRunnerPosInt_N2_18_of_primeCert",
-        "caps": "GenumCapsN2_K19_R5_729.genumCaps18_n2_r5_729",
+        "caps": "GenumCapsN2_K19_532.genumCaps18_n2_532",
         "local_cherries": [31, 37],
-        "m_c": 536,
+        "m_c": 533,
         "k_c": 100,
         "c_c": 1,
         "d_c": 1000,
