@@ -1,0 +1,24 @@
+FAIL 21_860:800:1:0:0:10-old
+  [dbg boost] FAIL group r=5 a=8 d=539 s_max=12 n_grp=4 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=20 B=800/1 (bPrior=Some(860/1))
+PASS 21_860:800:1:0:0:10-cap
+    [reg 2.550..3.100] boost ok (ext) ivs=1 dt=24.52s
+[single-region] DONE solve=24.547s total=24.570s cert_bytes=1207913
+FAIL 21_860:800:1:0:0:11-old
+  [dbg boost] FAIL group r=5 a=8 d=539 s_max=12 n_grp=4 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=20 B=800/1 (bPrior=Some(860/1))
+PASS 21_860:800:1:0:0:11-cap
+    [reg 3.100..3.800] boost ok (ext) ivs=2 dt=24.14s
+[single-region] DONE solve=24.160s total=24.192s cert_bytes=2081727
+FAIL 20_775:745:1:0:0:10-old
+  [dbg boost] FAIL group r=5 a=8 d=589 s_max=11 n_grp=4 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 20_775:745:1:0:0:10-cap
+  [dbg boost] FAIL group r=5 a=8 d=574 s_max=11 n_grp=3 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 20_775:745:1:0:0:11-old
+  [dbg boost] FAIL group r=5 a=8 d=589 s_max=11 n_grp=4 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 20_775:745:1:0:0:11-cap
+  [dbg boost] FAIL group r=5 a=8 d=574 s_max=11 n_grp=3 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))

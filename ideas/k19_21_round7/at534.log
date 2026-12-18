@@ -1,0 +1,6 @@
+PASS 19-549 10
+[single-region] reg[10]=[51/20, 31/10] (2.5500..3.1000) b_prior=Some(655/1) b_scen=6179/10 b_round=618/1 is_boost=true is_fine=false is_final=false
+[single-region] DONE solve=1.049s total=1.067s cert_bytes=243508
+PASS 19-549 11
+  [dbg boost] FAIL group r=5 a=8 d=549 s_max=10 n_grp=2 w=[31/10,19/5]
+[single-region] DONE solve=1.737s total=1.751s cert_bytes=379664

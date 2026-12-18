@@ -1,0 +1,16 @@
+      {
+        "r": 5,
+        "a": 16,
+        "g_min": 330,
+        "profiles_count": 27,
+        "leaves": 37914348,
+        "admitted_bases": 0,
+        "distinct_lattices": 0,
+        "num_orbits": 0,
+        "maxg_pre_thmk": 0,
+        "maxg": 329,
+        "thmk_refuted_all": false,
+        "timing_s": 7.8619,
+        "sha256": "5aec8611de6bea6bd173c7b3f07b51b1e6300589c86aed95571c69b0c36f570f",
+        "surviving_orbits": []
+      }

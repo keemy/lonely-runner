@@ -1,0 +1,6 @@
+PASS 19-549 10
+    [reg 2.550..3.100] ok (ext+quarter) ivs=13 dt=76.36s
+[single-region] DONE solve=76.422s total=76.476s cert_bytes=3901718
+FAIL 19-549 11
+  [dbg boost] FAIL group r=5 a=8 d=549 s_max=10 n_grp=2 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))

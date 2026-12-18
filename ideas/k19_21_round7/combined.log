@@ -1,0 +1,16 @@
+running 17 tests
+test forbidden_pair_tail ... forbidden cases=480 children=43588
+test pair_ab ... cases=3000 infeasible=2214 tally=[10, 5760, 339648]
+test tests::test_canonical_orbit_invariance ... ok
+test tests::test_dyadic_doubling_thresholds_and_u19_negative_control ... ok
+test tests::test_k12_primes_close ... ok
+test tests::test_k12_to_k17_concrete_q_schedules ... ok
+test tests::test_k13_and_k14_strict_parity ... ok
+test tests::test_k18_to_k21_tight_orbit_and_q0_parity ... ok
+test tests::test_k19_k20_concrete_q_and_k21_defaults ... ok
+test tests::test_round6_phase2_optimizations_parity ... ok
+test tests::test_tight_orbit_mod_q ... ok
+test tests::test_u19_base_orbit_and_census_closure ... ok
+test tests::test_units_only_mask512_mask640_smoke ... ok
+test tests::test_wshift_and_all_even ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s

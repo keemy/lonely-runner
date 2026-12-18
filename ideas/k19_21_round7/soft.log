@@ -1,0 +1,9 @@
+PASS 20_775:745:1:0:0:10
+[single-region] reg[10]=[51/20, 31/10] (2.5500..3.1000) b_prior=Some(775/1) b_scen=7449/10 b_round=745/1 is_boost=true is_fine=false is_final=false
+[single-region] DONE solve=5.786s total=5.798s cert_bytes=259348
+PASS 20_775:745:1:0:0:11
+[single-region] reg[11]=[31/10, 19/5] (3.1000..3.8000) b_prior=Some(775/1) b_scen=7449/10 b_round=745/1 is_boost=true is_fine=false is_final=false
+[single-region] DONE solve=0.544s total=0.556s cert_bytes=159657
+PASS 20_619:618.09:0:1:1:11
+    [reg 0.975..1.000] ok layers=3 dt=23.77s
+[single-region] DONE solve=23.837s total=23.898s cert_bytes=4751455

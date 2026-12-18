@@ -1,0 +1,15 @@
+cell (5, 8) n=18 gmin=240: profiles=12, leaves=42773709, admitted_bases=1008, distinct_lattices=607, orbits=13, maxg=645, time=7.107s
+  orbit #1: count=205, g=248, profile=[3, 3, 3, 3, 7]
+  orbit #2: count=36, g=254, profile=[3, 3, 3, 3, 5]
+  orbit #3: count=72, g=296, profile=[3, 3, 3, 3, 7]
+  orbit #4: count=72, g=312, profile=[3, 3, 3, 3, 7]
+  orbit #5: count=34, g=322, profile=[3, 3, 5, 5, 5]
+  orbit #6: count=36, g=331, profile=[3, 3, 3, 3, 7]
+  orbit #7: count=36, g=334, profile=[3, 3, 3, 3, 7]
+  orbit #8: count=18, g=355, profile=[3, 3, 3, 3, 7]
+  orbit #9: count=18, g=385, profile=[3, 3, 3, 3, 7]
+  orbit #10: count=18, g=418, profile=[3, 3, 5, 5, 5]
+  orbit #11: count=32, g=591, profile=[3, 3, 5, 5, 5]
+  orbit #12: count=18, g=642, profile=[3, 3, 5, 5, 7]
+  orbit #13: count=12, g=645, profile=[3, 3, 5, 5, 5]
+MAXG_PRE=645 MAXG_FINAL=645 THMK_OK=0 THMK_FAIL=0

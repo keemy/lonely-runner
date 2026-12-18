@@ -1,0 +1,12 @@
+FAIL 530:529.45:0:1:1:11
+  [dbg n2] FAIL group r=5 a=9 d=368 s_max=9 n_grp=1 dt=0.12s
+ERROR: Failed to close region [39/40, 1/1] at n=18 B=10589/20 (bPrior=Some(530/1))
+FAIL 530:529.45:0:1:1:12
+  [dbg n2] FAIL group r=5 a=9 d=368 s_max=9 n_grp=1 dt=0.08s
+ERROR: Failed to close region [1/1, 41/40] at n=18 B=10589/20 (bPrior=Some(530/1))
+PASS 655:618:1:0:0:9
+    [reg 2.100..2.550] boost ok (ext) ivs=1 dt=13.65s
+[single-region] DONE solve=13.654s total=13.672s cert_bytes=656685
+PASS 655:618:1:0:0:12
+    [reg 3.800..4.650] boost ok (ext) ivs=1 dt=7.14s
+[single-region] DONE solve=7.148s total=7.164s cert_bytes=506264

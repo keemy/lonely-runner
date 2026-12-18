@@ -1,0 +1,14 @@
+FAIL 312-10
+   7 actual r=5 a=8 d=312 max_rds=14
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 312-11
+   7 actual r=5 a=8 d=312 max_rds=14
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 199-10
+   7 actual r=5 a=8 d=312 max_rds=6
+   7 actual r=5 a=9 d=312 max_rds=14
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 199-11
+   7 actual r=5 a=8 d=312 max_rds=6
+   7 actual r=5 a=9 d=312 max_rds=14
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))

@@ -1,0 +1,12 @@
+FAIL 19_655:618:0:0:0:10
+  [dbg n2] FAIL group r=5 a=8 d=792 s_max=10 n_grp=5 dt=0.33s
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 20_775:745:0:0:0:10
+  [dbg n2] FAIL group r=5 a=8 d=329 s_max=11 n_grp=2 dt=0.56s
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 19_655:618:0:0:0:11
+  [dbg n2] FAIL group r=5 a=8 d=792 s_max=10 n_grp=5 dt=0.33s
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 20_775:745:0:0:0:11
+  [dbg n2] FAIL group r=5 a=8 d=329 s_max=11 n_grp=2 dt=0.52s
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))

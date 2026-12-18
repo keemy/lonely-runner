@@ -1,0 +1,24 @@
+FAIL 20-199 10
+  [dbg boost] FAIL group r=6 a=7 d=53510 s_max=12 n_grp=11 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 20-199 11
+  [dbg boost] FAIL group r=6 a=7 d=53510 s_max=12 n_grp=11 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 19-549 10
+  [dbg boost] FAIL group r=5 a=8 d=549 s_max=10 n_grp=2 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 19-549 11
+  [dbg boost] FAIL group r=5 a=8 d=549 s_max=10 n_grp=2 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 19-449 10
+  [dbg boost] FAIL group r=5 a=8 d=449 s_max=10 n_grp=2 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 19-449 11
+  [dbg boost] FAIL group r=5 a=8 d=449 s_max=10 n_grp=2 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 19-349 10
+  [dbg boost] FAIL group r=5 a=8 d=418 s_max=10 n_grp=1 w=[43/16,871/320]
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 19-349 11
+  [dbg boost] FAIL group r=5 a=8 d=418 s_max=10 n_grp=1 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))

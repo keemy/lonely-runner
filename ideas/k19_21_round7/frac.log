@@ -1,0 +1,6 @@
+FAIL 529.55:529.45:0:1:1:11
+  [dbg n2] FAIL group r=5 a=8 d=349 s_max=10 n_grp=1 dt=0.04s
+ERROR: Failed to close region [39/40, 1/1] at n=18 B=10589/20 (bPrior=Some(10591/20))
+FAIL 529.55:529.45:0:1:1:12
+  [dbg n2] FAIL group r=5 a=8 d=349 s_max=10 n_grp=1 dt=0.04s
+ERROR: Failed to close region [1/1, 41/40] at n=18 B=10589/20 (bPrior=Some(10591/20))

@@ -1,6 +1,6 @@
 # Cluster Benchmark & High-`k` Time Estimate Table (`k = 12..21`)
 
-**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 535.90 / 621.50 / 715.50`** + Pure-Kernel `DyadicDoublingTwoStep` + Round 6 `lr_hybrid` Phase 2 (`5.33×` speedup) + `SatLift-CostBox` + `CosetShape-WShift` + `--units-only` + `k = 19` Live on 5-PC Fleet)*
+**Updated:** 2026-12-18 *(End-to-End `k ≤ 18` Proved `EighteenRunnersN2` + `proof_bundles/k18/` + Wave N2 `StagedCellsN2Delta{18..21}` **`466.50 / 535.90 / 618.09 / 708.88`** + `lr_hybrid` 3 Stacked Algo+CUDA Waves (`7dd7d98`: `8.10×–13.57×` Phase 2, `1.21×–1.97×` GPU E2E, `1.395×` GPU Phase 1) + `lr-solver` `d449c94` `S1` (`1.448×` `sm_120` on `k = 20 nw12`) + `k = 19` Live on 5-PC Fleet)*
 
 **Cluster Hardware — Expanded 5-PC GPU Fleet (`--util-pct 95` = 19T/node, `~4.73×–4.82×` single RTX 5060 Ti; 3-PC reference `cafe-1..2` + `office-1` = `~2.73×–2.82×`):**
 - **`cafe-1`, `cafe-2`, `cafe-3`, `cafe-4`** (4 nodes): Intel Core Ultra 7 265K (19T @ 95%) + **RTX 5060 Ti (16 GB, `sm_120`)** (`1.00×` each; `4.00×` combined).
@@ -8,15 +8,19 @@
 - **Sailbox CPU-Only Burst Fleet** ([`tools/fleet/sail_runner.py`](sail_runner.py), [`SAILBOX_FLEET.md`](SAILBOX_FLEET.md)): Ephemeral `--no-network` `N × 8`-vCPU Linux `x86_64` (`x86-64-v3`) Sailboxes for `lr_tree_pure` cherries (`14 × 8v ≈ 1.0×` 3-PC `57T` CPU, `~$0.017/used vCPU-hr`, zero persistent volumes).
 - **Coordinator / Auditor:** Apple M5 Max (18 cores, 40-core Metal GPU), running [`tools/fleet/server.py`](server.py) ([`fleet.db`](fleet.db)).
 
-**Deployed Production Binaries (`HEAD = 41e198c` / `b038fb1` / `a8093aa`, zero `-D` flags, untouched `build.rs`):**
-- **`lr-solver-fast.exe` (`41e198c` Campaign F Wave F2 + `b038fb1` divisible-prime CEGAR SAT lifter, `x86-64-v3`):**
+**Deployed Production Binaries (`lr-solver-fast.exe` `d449c94` `S1`, `lr_hybrid.exe` `7dd7d98`, `lr_tree_pure.exe` `a8093aa`, zero `-D` flags, untouched `build.rs`):**
+- **`lr-solver-fast.exe` (`d449c94` `S1` on top of `41e198c` Campaign F Wave F2 + `b038fb1` divisible-prime CEGAR SAT lifter, `x86-64-v3`):**
+  - `d449c94` `S1` (`LR_C3_NW12_REM8` scoped to `n <= 18`): **`1.448×` real `sm_120` wall-clock speedup** on heavy `k = 20 p = 739` (`nw12`, `11.02s → 7.61s`, `15.4×` fewer GPU items, `2.60×` fewer GPU nodes, `0` regressions across `k = 18..21`, `100%` GPU parity).
   - `cafe-1..4` (`sm_120`): isolated 8-prime **`9.556s` wall_sum** (**`1.190×` wall_sum / `1.191×` wall_gm** vs `7f7e327` `11.374s`; **`3.37×` cumulative** vs `c8cc88d`; `0 B` spills, `32w/SM` `nw14`, `30w/SM` `nw16`).
   - `office-1` (`sm_86`): isolated 8-prime **`13.246s` wall_sum** (**`1.177×` wall_sum / `1.158×` wall_gm** vs `7f7e327` `15.591s`; **`3.07×` cumulative** vs `c8cc88d`; `0 B` spills all `nw12`–`16`).
   - `b038fb1` divisible-prime CEGAR SAT lifter (`c ∣ q_old`, `c ∈ {3, 5, 7}`, exact Hensel stabilizer): `>30×` compute cut closing `k = 18 p = 625` (`512/512` `EMPTY`, `8.22h` 1-GPU sum).
   - Local Metal (`Apple M5 Max`, `6T`): **`28.637s`** (`7f7e327`, `1.105×` wall / `1.254×` GPU vs `ded5d4b`; `~1.84×` wall / `~2.71×` GPU cumulative vs `c8cc88d`).
   - Verified: `100/100` local + `94/94` CUDA unit tests PASS, `0` warnings; bit-exact 128-bit `l1_hash` `--parity` across `sm_120`, `sm_86`, and Metal.
 - **`lr_tree_pure.exe` (`fb3e42c` coupled-`WShift` + `a8093aa` `--e1-shard` level-2 sub-sharding with 128-bit `e1_hash` parity):** deployed across fleet PCs + Sailbox `x86-64-v3` cache (`0` bad survivors across all closed Band-1/2 cherries).
-- **`lr_hybrid.exe --gpu` (`41e198c` F2 microarch pass + Round 5 `#1+#4` `DyadicDoublingTwoStep` + Round 6 `#1–#3` Phase 2 tree-lifting, `sm_120` / `sm_86`):** Two-kernel GPU `cov2` + streaming census-lift with `REDUX` warp ops (`20.55 M/s` `sm_120` [`1.163×`] / `19.27 M/s` `sm_86` [`1.460×`] on `k=18 p=257 nw8`, `100.000%` GPU Kernel-2 closure) + `5.33×` Phase 2 tree-lifting speedup (`OddTimeColumns` + exact `two_ok` + `lift_one`).
+- **`lr_hybrid.exe --gpu` (`7dd7d98`: 3 stacked overnight algo + CUDA waves on top of Round 6 + `41e198c` F2, `sm_120` / `sm_86`):**
+  - Wave 1 (`bfa7f8a`, Round 7 `#2/#5/#6` + OOM fix): **`8.10×–13.57×` Phase 2** (`pair_covers_idx`, recursive `f = 2` pair tail, transposed `lift_two`), plus streaming Phase 1 + spill cutting `k = 19 p = 199` RSS from `54.2 GB → 142.7 MB`.
+  - Wave 2 (`d797514`): bit-parallel transposed SAT (`run_bits::<4/8/16>`), exact `u = 1 + m` unit-orbit symmetry breaking at `e ≥ 2`, `sync_channel(2)` GPU/CPU pipelining → **`1.21×–1.97×` GPU E2E** (`k = 20 p = 239` exposed Phase 2 cut to `62.4 ms` / `9.99 s`).
+  - Wave 3 (`7dd7d98`): tight `nw5` (`28w/SM`) & `nw7` (`24w/SM`) CUDA kernels + SMEM `o45`/stats offload + `min_mask` early-exit → **`1.395×` net GPU Phase 1** (`1.410×–1.687×` on `p = 263..317`, `20/20` CUDA tests + `9/9` shard parity PASS).
 
 ---
 
@@ -76,15 +80,15 @@ All v2 proof bundles (`k = 12..17`) are audited with scalar `--ref-cpu` bit-exac
 
 ## 3. High-`k` Track `G` ETAs (`k = 17..21`, Wave N2 `StagedCellsN2Delta` + Campaign F2 `41e198c` + Live Closed Cherries)
 
-Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 535.90 / 621.50 / 715.50`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **Campaign F Wave F2** (`41e198c`, `1.188×` 5-PC / `1.186×` 3-PC speedup over `7f7e327`) + Round 6 `lr_hybrid` Phase 2 (`5.33×`). Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
+Strictly **Track `G` ONLY (`k ≥ 13`)**, combining pure-kernel `StagedCellsW17Sound17` (`k = 17`) and **Wave N2 `StagedCellsN2Delta{18..21}`** (**`466.50 / 535.90 / 618.09 / 708.88`**), live closed cherries (`k = 20` `6` cherries = `+23.15` nats), and deployed **`d449c94` `lr-solver` (`S1` `1.448×` `k = 20 nw12`)** + **`7dd7d98` `lr_hybrid` (3 stacked algo+CUDA waves)**. Every prime set is verified by `PlannedCerts.lean` / `lr-wbounds pick-primes`. Both **5-PC expanded fleet** (`cafe-1..4` + `office-1`) and **3-PC reference** (`cafe-1..2` + `office-1`) are shown at `@ 95%`.
 
 | `k` (`n`) | Active `log B` (`Δ` vs W15 / W17) | `+PP` / `+Cherry` (Closed) | Dominant `nw` (Safe / Hyb) | Prior `W15+4095d41` 3-PC (Safe / Hyb) | **Safe `p ≥ 211` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **Hybrid `p ≥ 127/131` (`#p, p_max`) — 5-PC / 3-PC (`@ 95%`)** | **5-PC Boost vs `W15+4095`** (Safe / Hyb) |
 |---:|---:|---|---|---:|---|---|---:|
 | **17** (`16`) | **`421.02`** (`-12.23` / `W17`) | `+6.30` / `+18.93` (`29,31,47,59,67`) | `nw10` / `nw8` | `~11.0h` / `~3.4h` | **`~2.3h`** / `~3.8h` (`64p+5c, 607`) | **`~40m`** / `~1.2h` (`67p+5c, 523`, `p ≥ 131`) | **`4.84×`** / **`5.05×`** |
 | **18** (`17`) | **`466.50`** (`-30.26` / `-16.80`) | `+17.40` (`289,512,529,625`) / `+19.24` (`29,31,53,67,71`) | `nw10`–`12` / `nw10` | `~4.7d` / `~1.9d` | **`~19.4h`** / `~33.1h` (`69p+5c, 647`) | **`~6.3h`** / `~10.8h` (`72p+5c, 593`, `p ≥ 131`) | **`5.83×`** / **`7.20×`** |
 | **19** (`18`) | **`535.90`** (`-36.61` / `-24.88`) | — / `+19.57` (`31,37,53,71,73`) | `nw12` / `nw10`–`12` | `~50d` / `~18.5d` | **`~6.1d`** (ref @ `542`) | **`-6.10` nats (`90p`, `p_max = 661`, retires `{613, 683}`) + `5.33×` Phase 2** | **`>8.2×`** |
-| **20** (`19`) | **`621.50`** (`-36.93` / `-23.10`) | opt. / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-6.50` nats vs `628` (`104p`, retires `757` without `529`, `Q₀ = 457`)** | **`>7.5×`** |
-| **21** (`20`) | **`715.50`** (`-36.13` / `-22.60`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-9.50` nats vs `725` (`117p`, retires `859` without `667`, `Q₀ = 457`)** | **`>6.5×`** |
+| **20** (`19`) | **`618.09`** (`-40.34` / `-26.51`) | `+3.14` (`529`) / **`+23.15`** (`29,31,37,59,73,79`) | `nw12`–`14` / `nw12` | `~2.4y` / `~10.5 mo` | **`~4.3 mo`** (ref @ `628`) | **`-9.91` nats vs `628` (`104p`, `p_max = 719`, swaps `739 → 23` via `529`, `Q₀ = 457`) + `S1` `1.448×` `nw12`** | **`>11×`** |
+| **21** (`20`) | **`708.88`** (`-42.75` / `-29.22`) | opt. / `+10.76` (`31,37,41`) | `nw14` / `nw12`–`14` | `~19.1y` / `~7.0y` | **`~3.51y`** (ref @ `725`) | **`-16.12` nats vs `725` (`116p`, `p_max = 829`, retires `839` without `667`, `Q₀ = 457`)** | **`>9×`** |
 
 *Notes:*
 - *Both ETA columns are 100% **Track `G`** (`StagedCellsW17Sound17` + `StagedCellsN2Delta{18..21}`) floor-prime compute ETAs; **`Safe p ≥ 211`** is kept strictly as a consistent benchmarking reference, while **`Hybrid p ≥ 127/131`** is the production target.*

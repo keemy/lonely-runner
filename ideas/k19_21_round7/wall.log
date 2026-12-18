@@ -1,0 +1,56 @@
+FAIL 535-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 535-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+PASS 535-699-10
+[single-region] DONE solve=13.207s total=13.227s cert_bytes=949877
+PASS 535-699-11
+[single-region] DONE solve=9.380s total=9.400s cert_bytes=798935
+FAIL 534-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 534-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 534-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 534-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 533-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 533-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 533-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 533-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 532-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 532-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 532-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 532-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 531-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 531-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 531-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 531-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 530-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 530-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 530-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 530-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 529.45-stock-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 529.45-stock-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 529.45-699-10
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 529.45-699-11
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))

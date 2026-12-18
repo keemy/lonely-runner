@@ -1,0 +1,16 @@
+      {
+        "r": 5,
+        "a": 9,
+        "g_min": 200,
+        "profiles_count": 18,
+        "leaves": 200639726,
+        "admitted_bases": 336,
+        "distinct_lattices": 288,
+        "num_orbits": 2,
+        "maxg_pre_thmk": 312,
+        "maxg": 312,
+        "thmk_refuted_all": false,
+        "timing_s": 27.6751,
+        "sha256": "6911f936b1b461aa923cc83d353ceb4b78ebcb31f9977875d9753ac1ceb06151",
+        "surviving_orbits": [{"g_sat": 200, "profile": [3, 3, 3, 3, 5], "count_in_orbit": 144, "sample_basis": [[1, 1, 1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 1, 1, 0, 0, 0, 0], [0, 0, 0, 1, -1, 1, 0, 0, 0], [0, 1, 0, 0, -1, -1, 0, 0, 0], [0, 1, 0, 0, 0, 1, 1, 1, 1]], "ker_basis": [[0, 0, 0, 0, 0, 0, 1, -1, 0], [0, 0, 0, 0, 0, 0, 1, 0, -1], [2, -1, -1, -1, -1, 0, 1, 0, 0], [1, 1, -2, -1, 0, 1, -1, -1, 0]], "thmk_error": "deep Putinar requires d_ker in 1..=2, got 4"}, {"g_sat": 312, "profile": [3, 3, 3, 3, 7], "count_in_orbit": 144, "sample_basis": [[1, 1, 1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 1, 1, 0, 0, 0, 0], [0, 0, 0, 1, -1, 1, 0, 0, 0], [0, 1, 0, 0, -1, -1, 0, 0, 0], [0, 1, -1, 0, 1, 1, 1, 1, 1]], "ker_basis": [[0, 0, 0, 0, 0, 0, 1, -1, 0], [0, 0, 0, 0, 0, 0, 1, 0, -1], [2, -1, -1, -1, -1, 0, 1, 0, 0], [1, 1, -2, -1, 0, 1, -1, -2, -1]], "thmk_error": "deep Putinar requires d_ker in 1..=2, got 4"}]
+      }

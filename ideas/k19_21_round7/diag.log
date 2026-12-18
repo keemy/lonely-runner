@@ -1,0 +1,26 @@
+FAIL 20_775:745:1:0:0:10
+  [dbg boost] FAIL group r=5 a=8 d=329 s_max=11 n_grp=2 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 19_655:618:1:0:0:10
+  [dbg boost] FAIL group r=5 a=8 d=792 s_max=10 n_grp=5 w=[51/20,827/320]
+ERROR: Failed to close region [51/20, 31/10] at n=18 B=618/1 (bPrior=Some(655/1))
+FAIL 20_775:745:1:0:0:11
+  [dbg boost] FAIL group r=5 a=8 d=329 s_max=11 n_grp=2 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=19 B=745/1 (bPrior=Some(775/1))
+FAIL 19_655:618:1:0:0:11
+  [dbg boost] FAIL group r=5 a=8 d=792 s_max=10 n_grp=5 w=[31/10,503/160]
+ERROR: Failed to close region [31/10, 19/5] at n=18 B=618/1 (bPrior=Some(655/1))
+19_655:618:1:0:0:10.log
+   7 actual r=5 a=17 d=792 max_rds=6
+   7 actual r=5 a=18 d=792 max_rds=14
+   7 actual r=5 a=8 d=792 max_rds=6
+19_655:618:1:0:0:11.log
+   7 actual r=5 a=17 d=792 max_rds=6
+   7 actual r=5 a=18 d=792 max_rds=14
+   7 actual r=5 a=8 d=792 max_rds=6
+20_775:745:1:0:0:10.log
+   7 actual r=5 a=8 d=329 max_rds=6
+   7 actual r=5 a=9 d=329 max_rds=14
+20_775:745:1:0:0:11.log
+   7 actual r=5 a=8 d=329 max_rds=6
+   7 actual r=5 a=9 d=329 max_rds=14

@@ -1,0 +1,6 @@
+PASS 19-549 10
+    [reg 2.550..3.100] boost ok (ext) ivs=2 dt=7.90s
+[single-region] DONE solve=7.908s total=7.924s cert_bytes=506271
+PASS 19-549 11
+    [reg 3.100..3.800] boost ok (ext) ivs=2 dt=6.83s
+[single-region] DONE solve=6.838s total=6.853s cert_bytes=442410

@@ -1,0 +1,6 @@
+PASS 20_615:614.95:0:1:1:11
+    [reg 0.975..1.000] ok layers=4 dt=28.09s
+[single-region] DONE solve=28.189s total=28.271s cert_bytes=7532225
+PASS 21_709:708.88:0:1:1:11
+    [reg 0.975..1.000] ok layers=8 dt=92.43s
+[single-region] DONE solve=92.632s total=92.700s cert_bytes=6949652

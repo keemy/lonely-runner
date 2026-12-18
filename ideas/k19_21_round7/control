@@ -1,0 +1,25 @@
+0
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=19.00ms cover_nodes=26149 cap_prunes=1720 lift_prunes=384539 l1_covers=9932 l1_hash=c7b711af5fbcef92d1b203c1103ee3b9 lifts=4907 (fast=4789 full=19 gcd=12413 few_ext=0) threads=1
+WGAINSTATS prunes=1023 dels=137284
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 4, 5, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+16
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=18.95ms cover_nodes=25977 cap_prunes=1727 lift_prunes=384957 l1_covers=9932 l1_hash=c7b711af5fbcef92d1b203c1103ee3b9 lifts=4890 (fast=4772 full=19 gcd=12370 few_ext=0) threads=1
+WGAINSTATS prunes=1034 dels=136998
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 4, 5, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+34
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=18.22ms cover_nodes=26697 cap_prunes=1716 lift_prunes=384781 l1_covers=9932 l1_hash=c7b711af5fbcef92d1b203c1103ee3b9 lifts=5114 (fast=4996 full=19 gcd=12426 few_ext=0) threads=1
+WGAINSTATS prunes=1032 dels=137799
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 4, 2, 5]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+37
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=19.03ms cover_nodes=25067 cap_prunes=1697 lift_prunes=384730 l1_covers=9932 l1_hash=c7b711af5fbcef92d1b203c1103ee3b9 lifts=4915 (fast=4797 full=19 gcd=12369 few_ext=0) threads=1
+WGAINSTATS prunes=1006 dels=131901
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 5, 4, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
+39
+SURVIVOR n=11 (k=12) p=151 steps=[2,2] ell=4 ell_fix=1 mode=I_ext time=19.57ms cover_nodes=26829 cap_prunes=1746 lift_prunes=384605 l1_covers=9932 l1_hash=c7b711af5fbcef92d1b203c1103ee3b9 lifts=5013 (fast=4895 full=19 gcd=12439 few_ext=0) threads=1
+WGAINSTATS prunes=1036 dels=139629
+  example survivor (mod 604): [1, 11, 10, 9, 8, 7, 6, 3, 5, 4, 2]
+  total survivors collected: 2 (tight_only=true, non_tight=0, tight_lift_only=true, non_tight_lift=0)
