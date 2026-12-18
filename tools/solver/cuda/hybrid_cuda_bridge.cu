@@ -137,7 +137,11 @@ extern "C" void *lr_hybrid_gpu_init(
     ctx->device_id = dev_id;
     size_t m_eff = exp_tbl_len;
     if (m_eff == 0u) m_eff = (size_t)nw * 32u;
-    if (m_eff <= 128u) {
+    if (m_eff <= 96u) {
+        ctx->nw = 3u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW3;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW3;
+    } else if (m_eff <= 128u) {
         ctx->nw = 4u;
         ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW4;
         ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW4;
@@ -145,6 +149,10 @@ extern "C" void *lr_hybrid_gpu_init(
         ctx->nw = 5u;
         ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW5;
         ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW5;
+    } else if (m_eff <= 192u) {
+        ctx->nw = 6u;
+        ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW6;
+        ctx->lift_warps_per_blk = CU_LIFT_WARPS_NW6;
     } else if (m_eff <= 224u) {
         ctx->nw = 7u;
         ctx->dfs_warps_per_blk = CU_DFS_WARPS_NW7;
@@ -160,6 +168,10 @@ extern "C" void *lr_hybrid_gpu_init(
     const void *dfs_fn = nullptr;
     const void *lift_fn = nullptr;
     switch (ctx->nw) {
+        case 3u:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw3;
+            lift_fn = (const void *)hybrid_census_lift_nw3;
+            break;
         case 4u:
             dfs_fn = (const void *)hybrid_cov2_dfs_nw4;
             lift_fn = (const void *)hybrid_census_lift_nw4;
@@ -167,6 +179,10 @@ extern "C" void *lr_hybrid_gpu_init(
         case 5u:
             dfs_fn = (const void *)hybrid_cov2_dfs_nw5;
             lift_fn = (const void *)hybrid_census_lift_nw5;
+            break;
+        case 6u:
+            dfs_fn = (const void *)hybrid_cov2_dfs_nw6;
+            lift_fn = (const void *)hybrid_census_lift_nw6;
             break;
         case 7u:
             dfs_fn = (const void *)hybrid_cov2_dfs_nw7;
@@ -441,7 +457,17 @@ extern "C" int lr_hybrid_gpu_run_batch(
     uint32_t lift_blks = (ctx->max_lift_warps + ctx->lift_warps_per_blk - 1u) / ctx->lift_warps_per_blk;
     if (lift_blks == 0u) lift_blks = 1u;
 
-    if (ctx->nw == 4u) {
+    if (ctx->nw == 3u) {
+        hybrid_cov2_dfs_nw3<<<dfs_blks, ctx->dfs_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_hankel_win, ctx->d_exp_tbl, ctx->d_r_less_log, ctx->d_root_rank_log,
+            ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
+            ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
+            ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
+        hybrid_census_lift_nw3<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
+            ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
+    } else if (ctx->nw == 4u) {
         hybrid_cov2_dfs_nw4<<<dfs_blks, ctx->dfs_warps_per_blk * 32u, 0, ctx->stream>>>(
             *params, ctx->d_hankel_win, ctx->d_exp_tbl, ctx->d_r_less_log, ctx->d_root_rank_log,
             ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
@@ -459,6 +485,16 @@ extern "C" int lr_hybrid_gpu_run_batch(
             ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
         if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
         hybrid_census_lift_nw5<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
+            ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
+    } else if (ctx->nw == 6u) {
+        hybrid_cov2_dfs_nw6<<<dfs_blks, ctx->dfs_warps_per_blk * 32u, 0, ctx->stream>>>(
+            *params, ctx->d_hankel_win, ctx->d_exp_tbl, ctx->d_r_less_log, ctx->d_root_rank_log,
+            ctx->d_rank1_log, ctx->d_s_less_log, ctx->d_rank2_log, ctx->d_t_less_log,
+            ctx->d_inv_deg, ctx->d_items, ctx->d_ctrl, ctx->d_census, ctx->d_tree,
+            ctx->d_fallback, ctx->d_ov, ctx->d_sg_stats);
+        if (ctx->debug) cudaEventRecord(ctx->ev_mid, ctx->stream);
+        hybrid_census_lift_nw6<<<lift_blks, ctx->lift_warps_per_blk * 32u, 0, ctx->stream>>>(
             *params, ctx->d_exp_tbl, ctx->d_e1_cov0_log, ctx->d_e1_cov1_log, ctx->d_wshift_cost,
             ctx->d_census, ctx->d_ctrl, ctx->d_fallback);
     } else if (ctx->nw == 7u) {
