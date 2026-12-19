@@ -5,10 +5,11 @@ use crate::bigint::{BigRat, BigUint};
 use crate::caps::{max_odd_le, pareto_dedup_cells};
 use crate::hw_rpp::{
     build_stage_row, build_stage_row_mode, check_rpp_n2_entry_fj_bound,
-    check_rpp_n3_entry_fj_bound, compute_best_hw_all_ranks_cached, compute_rpp_per_s_f,
-    eta_for_mode, eval_pooling_log_plast, eval_pooling_log_plast_mode, stage0_fj_q,
-    synthesize_rpp_level_tang_bounded, synthesize_rpp_n2_entry, synthesize_rpp_n3_entry,
-    RppSubCache, HKZ3_SCALE,
+    check_rpp_n3_deep_entry_fj_bound, check_rpp_n3_entry_fj_bound,
+    compute_best_hw_all_ranks_cached, compute_rpp_per_s_f, eta_for_mode,
+    eval_pooling_log_plast, eval_pooling_log_plast_mode, stage0_fj_q,
+    synthesize_rpp_level_tang_bounded, synthesize_rpp_n2_entry, synthesize_rpp_n3_deep_entry,
+    synthesize_rpp_n3_entry, RppSubCache, HKZ3_SCALE,
 };
 use crate::qmath::{
     check_stage2_rho_t3w_eta, check_stage2_wcompl_eta, check_t3w_fj_closed,
@@ -23,11 +24,12 @@ use crate::types::{
     CalcEntry, PoolMode, PrimeCert, QuarticCellChainBoostCert, QuarticCellChainN2Cert,
     QuarticCellChainN3Cert, QuarticLadderRoundBoost, QuarticLadderRoundN2, QuarticLadderRoundN3,
     QuarticLevelAdvanceBoost, QuarticLevelAdvanceN2, QuarticLevelAdvanceN3,
-    QuarticRppEntryIgnition, QuarticRppN2Entry, QuarticRppN3Entry, QuarticStage2WitnessBoost,
-    QuarticStage2WitnessFused, QuarticStage2WitnessIgnition, QuarticStage2WitnessN2,
-    QuarticStageRow, QuarticStageStepBoost, QuarticStageStepN2, QuarticStageStepN3, RatLogCert,
-    SolvedRegion, Stage2RhoT3wPddRow, SynthMode, WIntervalChainBoost, WIntervalChainN2,
-    WIntervalChainN3, WRegionBoost, WRegionN2, WRegionN3, WTailLayerN2, WTailLayerN3,
+    QuarticRppEntryIgnition, QuarticRppN2Entry, QuarticRppN3DeepEntry, QuarticRppN3Entry,
+    QuarticStage2WitnessBoost, QuarticStage2WitnessFused, QuarticStage2WitnessIgnition,
+    QuarticStage2WitnessN2, QuarticStageRow, QuarticStageStepBoost, QuarticStageStepN2,
+    QuarticStageStepN3, RatLogCert, SolvedRegion, Stage2RhoT3wPddRow, SynthMode,
+    WIntervalChainBoost, WIntervalChainN2, WIntervalChainN3, WIntervalChainN3Deep, WRegionBoost,
+    WRegionN2, WRegionN3, WRegionN3Deep, WTailLayerN2, WTailLayerN3, WTailLayerN3Deep,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
@@ -2583,6 +2585,9 @@ pub fn solve_region_worker(
     if ctx.opts.mode == SynthMode::N3 {
         return solve_region_worker_n3(ctx, reg_lo, reg_hi);
     }
+    if ctx.opts.mode == SynthMode::N3Deep {
+        return solve_region_worker_n3_deep(ctx, reg_lo, reg_hi);
+    }
     let t_reg = Instant::now();
     let mut rpp_sc = RppSubCache::default();
     let mut s2_cache = Stage2Cache::default();
@@ -4075,6 +4080,1033 @@ fn solve_region_worker_n3(
     }
     Err(format!(
         "Failed to close N3 region [{}, {}] at n={} B={} (bPrior={:?})",
+        reg_lo, reg_hi, ctx.n, ctx.b_round, ctx.b_prior
+    ))
+}
+
+// ============================================================================
+// 2c. Wave N3-W2 Deep Solver (`QuarticN3DeepKernel` — fast-path-first fallback to tag 3 `.anisoN3Deep`)
+// ============================================================================
+
+#[allow(clippy::too_many_arguments)]
+fn solve_interval_n3_deep(
+    ctx: &RoundContext<'_>,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    tail_le_ctx: Option<(usize, &BigRat)>,
+    ge_list: &[(usize, BigRat)],
+    rpp_sc: &mut RppSubCache,
+    s2_cache: &mut Stage2Cache,
+    extended_budget: bool,
+) -> Option<WIntervalChainN3Deep> {
+    let n = ctx.n;
+    let r_hi = ctx.r_hi;
+    let mut rank_set: BTreeSet<usize> = ctx.active_cells.iter().map(|&(r, _, _)| r).collect();
+    rank_set.insert(r_hi);
+    let ranks: Vec<usize> = rank_set.into_iter().collect();
+    let hw_table = compute_best_hw_all_ranks_cached(n, &ranks, w_lo, w_hi, ctx.calc_table, tail_le_ctx, rpp_sc);
+    let hw_idx_by_r: HashMap<usize, usize> = hw_table.iter().enumerate().map(|(i, e)| (e.r, i)).collect();
+
+    let dedup = pareto_dedup_cells(n, ctx.active_cells);
+    let ov_d = max_odd_le(n).pow(r_hi as u32);
+    let ov_spec = (r_hi, n, ov_d, n - 1 - r_hi);
+
+    let mut rpp_table: Vec<QuarticRppN3DeepEntry> = Vec::new();
+    let mut rpp_fj_table: Vec<BigRat> = Vec::new();
+    let mut ign_rpp_cache: HashMap<(usize, usize), (BigRat, usize)> = HashMap::new();
+    let mut aniso_n3_cache: HashMap<(usize, usize, Option<i32>, Vec<BigRat>), (BigRat, usize)> = HashMap::new();
+    let mut aniso_deep_cache: HashMap<(usize, usize, Option<i32>, Vec<BigRat>), (BigRat, usize)> = HashMap::new();
+
+    let (s_cut_head, wf_cut_head) = ge_list
+        .first()
+        .map(|(a, b)| (*a, b.clone()))
+        .unwrap_or((0, BigRat::zero()));
+    let half = BigRat::half();
+    let five = BigRat::from_int(5);
+    let four = BigRat::from_int(4);
+
+    let mut get_ign_rpp = |j: usize,
+                           s_max: usize,
+                           rpp_table: &mut Vec<QuarticRppN3DeepEntry>,
+                           rpp_fj_table: &mut Vec<BigRat>,
+                           rpp_sc: &mut RppSubCache|
+     -> (BigRat, usize) {
+        let s_cap = (j - 1).min(s_max);
+        let key = (j, s_cap);
+        if let Some(v) = ign_rpp_cache.get(&key) {
+            return v.clone();
+        }
+        let r_den = if w_lo >= &half && w_hi <= &five && j <= 3 { 100_000 } else { 10_000 };
+        let sc_key = (j, s_cap, w_lo.clone(), w_hi.clone(), s_cut_head, wf_cut_head.clone(), r_den);
+        let (r_rad, rows) = if let Some(v) = rpp_sc.ign_b.get(&sc_key) {
+            v.clone()
+        } else {
+            let v = synthesize_rpp_level_tang_bounded(n, j, s_cap, s_cut_head, w_lo, w_hi, &wf_cut_head, r_den);
+            rpp_sc.ign_b.insert(sc_key, v.clone());
+            v
+        };
+        let ent_smax = if s_cap == j - 1 { n } else { s_cap };
+        let idx = rpp_table.len();
+        let fj = four.mul(&r_rad.sq());
+        rpp_table.push(QuarticRppN3DeepEntry::N3(QuarticRppN3Entry::Ign(
+            QuarticRppEntryIgnition {
+                j,
+                s_max: ent_smax,
+                r_rad: r_rad.clone(),
+                rows,
+            },
+        )));
+        rpp_fj_table.push(fj);
+        ign_rpp_cache.insert(key, (r_rad.clone(), idx));
+        (r_rad, idx)
+    };
+
+    let mut get_rpp_entry = |use_deep: bool,
+                             j: usize,
+                             s_max: usize,
+                             prev_fs: &[BigRat],
+                             k_t3w_req: Option<i32>,
+                             rpp_table: &mut Vec<QuarticRppN3DeepEntry>,
+                             rpp_fj_table: &mut Vec<BigRat>,
+                             rpp_sc: &mut RppSubCache|
+     -> (BigRat, usize) {
+        let pf_floor: Vec<BigRat> = prev_fs
+            .iter()
+            .take(j.saturating_sub(1))
+            .map(|x| x.floor_sig(ctx.opts.prefix_sig))
+            .collect();
+        let key = (j, s_max, k_t3w_req, pf_floor.clone());
+        if !use_deep {
+            if let Some(v) = aniso_n3_cache.get(&key) {
+                return v.clone();
+            }
+            let (fj, ent) = synthesize_rpp_n3_entry(
+                n, j, s_max, w_lo, w_hi, ge_list, &pf_floor, k_t3w_req, ctx.opts.rpp_steps, rpp_sc,
+            );
+            let idx = rpp_table.len();
+            rpp_table.push(QuarticRppN3DeepEntry::N3(ent));
+            rpp_fj_table.push(fj.clone());
+            aniso_n3_cache.insert(key, (fj.clone(), idx));
+            (fj, idx)
+        } else {
+            if let Some(v) = aniso_deep_cache.get(&key) {
+                return v.clone();
+            }
+            let (fj, ent) = synthesize_rpp_n3_deep_entry(
+                n, j, s_max, w_lo, w_hi, ge_list, &pf_floor, k_t3w_req, ctx.opts.rpp_steps, rpp_sc,
+            );
+            let idx = rpp_table.len();
+            rpp_table.push(ent);
+            rpp_fj_table.push(fj.clone());
+            aniso_deep_cache.insert(key, (fj.clone(), idx));
+            (fj, idx)
+        }
+    };
+
+    let max_j = n - 1 - *ranks.iter().min().unwrap();
+    let rps_f = compute_rpp_per_s_f(n, max_j, w_lo.to_f64(), w_hi.to_f64(), s_cut_head, wf_cut_head.to_f64());
+
+    let est_b_s1_ign = |r: usize, s_max: usize, d_cell: u64| -> f64 {
+        let m_rk = n - 1 - r;
+        let fcap_f: Vec<f64> = (1..=m_rk)
+            .map(|j| {
+                let lim = (j - 1).min(s_max);
+                let mr = rps_f[j][..=lim].iter().cloned().fold(f64::INFINITY, f64::min);
+                4.0 * mr * mr
+            })
+            .collect();
+        let lp = eval_pooling_log_plast_mode(&fcap_f, true, true);
+        let h_val = &hw_table[hw_idx_by_r[&r]].h_val;
+        0.5 * (n as f64) * ((d_cell as f64).ln() - h_val.log_abs_f64() - lp)
+    };
+
+    let mut solve_cell_n3_deep = |r: usize,
+                                  a: usize,
+                                  d_cell: u64,
+                                  s_max: usize,
+                                  max_rounds: usize,
+                                  rpp_table: &mut Vec<QuarticRppN3DeepEntry>,
+                                  rpp_fj_table: &mut Vec<BigRat>,
+                                  rpp_sc: &mut RppSubCache,
+                                  s2_cache: &mut Stage2Cache|
+     -> Option<QuarticCellChainN3Cert> {
+        let m = n - 1 - r;
+        let hw_idx = hw_idx_by_r[&r];
+        let h_val = hw_table[hw_idx].h_val.clone();
+        let mut r_rad_ign = vec![BigRat::zero(); m + 1];
+        let mut rpp_idx_ign = vec![0usize; m + 1];
+        for j in 1..=m {
+            let (rr, ridx) = get_ign_rpp(j, s_max, rpp_table, rpp_fj_table, rpp_sc);
+            r_rad_ign[j] = rr;
+            rpp_idx_ign[j] = ridx;
+        }
+
+        // 1. Fast .ign primary path (tags 0)
+        if est_b_s1_ign(r, s_max, d_cell) <= ctx.b_scen.to_f64() + 0.15 {
+            if tail_le_ctx.is_none() && ge_list.is_empty() {
+                if let Some(c_ign) = synthesize_cell_chain_ign(
+                    n, r, s_max, d_cell, hw_idx, &h_val, w_lo, w_hi, &r_rad_ign, &rpp_idx_ign,
+                    ctx.b_scen, ctx.b_round, ctx.n_q, ctx.d_base, ctx.facs, ctx.pdd_losses,
+                    max_rounds, ctx.b_prior, ctx.subset_dmax, s2_cache,
+                ) {
+                    return Some(wrap_ign_cell_to_n3(c_ign));
+                }
+            }
+            let mode_order = if !ctx.is_final {
+                [PoolMode::Vor2D, PoolMode::Hkz3]
+            } else {
+                [PoolMode::Hkz3, PoolMode::Vor2D]
+            };
+            for mode_try in mode_order {
+                if let Some(c_n3) = synthesize_cell_chain_n3_ign(
+                    mode_try,
+                    n,
+                    r,
+                    a,
+                    s_max,
+                    d_cell,
+                    hw_idx,
+                    &h_val,
+                    w_lo,
+                    w_hi,
+                    &r_rad_ign,
+                    &rpp_idx_ign,
+                    ctx.b_prior,
+                    ctx.b_scen,
+                    ctx.b_round,
+                    ctx.n_q,
+                    ctx.d_base,
+                    ctx.facs,
+                    ctx.pdd_losses,
+                    ctx.subset_dmax,
+                    tail_le_ctx,
+                    ge_list,
+                    max_rounds.max(if !ctx.is_final { 12 } else { 4 }),
+                    extended_budget,
+                    s2_cache,
+                ) {
+                    return Some(c_n3);
+                }
+            }
+        }
+
+        if !ctx.is_final && !extended_budget {
+            return None;
+        }
+
+        // 2. Fast-path-first: try QCert3 tags 0..2 (.anisoN3) FIRST; only fall back to tag 3
+        // (.anisoN3Deep) if tags 0..2 do NOT close this cell!
+        let x_val = BigRat::from_int((4 * n * n) as i128)
+            .mul(&BigRat::from_int(d_cell as i128))
+            .div(&h_val)
+            .ceil_sig(7);
+        let fs0: Vec<BigRat> = (1..=m).map(|j| stage0_fj_q(n, j)).collect();
+        let mode = PoolMode::Hkz3;
+        let st0 = build_stage_row_mode(mode, n, r, d_cell, &x_val, &fs0, None, true)?;
+        let b_cur_init = ctx.b_prior.map_or(st0.b_stage.clone(), |bp| bp.clone().min(st0.b_stage.clone()));
+        if &st0.b_stage <= ctx.b_scen {
+            return Some(QuarticCellChainN3Cert {
+                mode,
+                r,
+                a,
+                d_cell,
+                s_max,
+                hw_idx,
+                init_stage: st0,
+                rounds: Vec::new(),
+                steps: Vec::new(),
+            });
+        }
+        let fcap_ign: Vec<BigRat> = (1..=m).map(|j| four.mul(&r_rad_ign[j].sq())).collect();
+        let st_ign_top = build_stage_row_mode(mode, n, r, d_cell, &x_val, &fcap_ign, None, true);
+        let f0_f: Vec<f64> = fs0.iter().map(|v| v.to_f64()).collect();
+        let fcap_ign_f: Vec<f64> = fcap_ign.iter().map(|v| v.to_f64()).collect();
+        let log_nq_f = ctx.n_q.log_f64();
+        let log_d_base = (ctx.d_base as f64).ln();
+
+        let mut run_one_round = |use_deep: bool,
+                                 b_cur_in: &BigRat,
+                                 b_goal_in: &BigRat,
+                                 b_low_in: &BigRat,
+                                 rpp_table: &mut Vec<QuarticRppN3DeepEntry>,
+                                 rpp_fj_table: &mut Vec<BigRat>,
+                                 rpp_sc: &mut RppSubCache,
+                                 s2_cache: &mut Stage2Cache|
+         -> (Vec<QuarticStageStepN3>, QuarticStageRow, bool) {
+            let mut curr = st0.clone();
+            let mut steps: Vec<QuarticStageStepN3> = Vec::new();
+
+            // Phase 2A: Warm-start with .ign steps when no tail_le_ctx / ge_list
+            if tail_le_ctx.is_none() && ge_list.is_empty() {
+                if let Some(ref st_top) = st_ign_top {
+                    if st_top.b_stage < st0.b_stage.sub(&BigRat::one()) {
+                        let (_, ba_nolad) = float_ign_round_closes(
+                            mode, n, r, s_max, d_cell, &h_val, w_lo, w_hi, &f0_f, &fcap_ign_f,
+                            b_cur_in.to_f64(), b_low_in.to_f64(), log_nq_f, log_d_base,
+                            ctx.pdd_losses, ctx.subset_dmax, 0.02, false, s2_cache,
+                        );
+                        let (_, ba_lad) = float_ign_round_closes(
+                            mode, n, r, s_max, d_cell, &h_val, w_lo, w_hi, &f0_f, &fcap_ign_f,
+                            b_cur_in.to_f64(), b_low_in.to_f64(), log_nq_f, log_d_base,
+                            ctx.pdd_losses, ctx.subset_dmax, 0.02, true, s2_cache,
+                        );
+                        let mut ign_steps = None;
+                        for add_q in [BigRat::half(), BigRat::from_int(4), BigRat::from_int(12), BigRat::from_int(30)] {
+                            let b_ign_goal = b_goal_in.clone().max(st_top.b_stage.add(&add_q));
+                            if b_ign_goal >= st0.b_stage {
+                                continue;
+                            }
+                            let pl_chosen = if ba_nolad <= b_ign_goal.to_f64() + 0.05 {
+                                false
+                            } else if ba_lad <= b_ign_goal.to_f64() + 0.05 {
+                                true
+                            } else {
+                                continue;
+                            };
+                            ign_steps = synthesize_round_steps_rational(
+                                mode, n, r, d_cell, s_max, &x_val, w_lo, w_hi, &st0, &fcap_ign,
+                                &rpp_idx_ign, b_cur_in, &b_ign_goal, b_low_in, ctx.n_q, ctx.d_base,
+                                ctx.facs, ctx.pdd_losses, pl_chosen, ctx.subset_dmax, s2_cache,
+                            );
+                            if ign_steps.is_some() {
+                                break;
+                            }
+                        }
+                        if let Some(ists) = ign_steps {
+                            let wrapped = wrap_ign_steps_to_n3(ists);
+                            if let Some(last) = wrapped.last() {
+                                curr = last.next.clone();
+                            }
+                            steps.extend(wrapped);
+                            if &curr.b_stage <= b_goal_in {
+                                return (steps, curr, true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 2B: .anisoN3 (fast path) or .anisoN3Deep (deep fallback) HKZ-3 lift steps
+            let n3_step_iters = if extended_budget {
+                if steps.is_empty() { 24 } else { 12 }
+            } else if steps.is_empty() {
+                14
+            } else {
+                6
+            };
+            let n3_stall_thresh = if extended_budget { 0.003 } else { 0.01 };
+
+            for _ in 0..n3_step_iters {
+                let p_prev = curr.row.ps_nat[m - 1].clone();
+                let b0 = b_cur_in.clone().min(curr.b_stage.clone());
+                let prev_fs_t = curr.row.fs.clone();
+                let mut next_fs = curr.row.fs.clone();
+                let mut advances = Vec::new();
+                let mut progressed = false;
+
+                for j_idx in 0..m {
+                    let j = j_idx + 1;
+                    let f_prev = &curr.row.fs[j_idx];
+                    let k_max = if s_max < j { n - j - 1 } else { n - j };
+                    let mut k_req: Option<i32> = None;
+                    let mut chosen_f = None;
+                    let mut chosen_s2 = None;
+                    let mut chosen_rpp_idx = 0usize;
+
+                    for _k_try in 0..4 {
+                        let (f_cand, rpp_idx) =
+                            get_rpp_entry(use_deep, j, s_max, &prev_fs_t, k_req, rpp_table, rpp_fj_table, rpp_sc);
+                        if &f_cand <= f_prev {
+                            break;
+                        }
+                        let r_t3w_sq = match &rpp_table[rpp_idx] {
+                            QuarticRppN3DeepEntry::AnisoN3Deep { r_t3w_sq, .. } => r_t3w_sq.clone(),
+                            QuarticRppN3DeepEntry::N3(QuarticRppN3Entry::AnisoN3 { r_t3w_sq, .. }) => r_t3w_sq.clone(),
+                            QuarticRppN3DeepEntry::N3(QuarticRppN3Entry::N2(
+                                QuarticRppN2Entry::AnisoFull { r_t3w_sq, .. },
+                            )) => r_t3w_sq.clone(),
+                            _ => BigRat::zero(),
+                        };
+
+                        let try_fj = |f_val: &BigRat,
+                                      rpp_table: &[QuarticRppN3DeepEntry],
+                                      s2_cache: &mut Stage2Cache|
+                         -> (Option<Vec<(usize, QuarticStage2WitnessFused)>>, Option<usize>, usize) {
+                            let (use_rpp_idx, rt_sq_use, is_ign_rpp) = if f_val <= &fcap_ign[j_idx] {
+                                (rpp_idx_ign[j], BigRat::zero(), true)
+                            } else {
+                                if !check_rpp_n3_deep_entry_fj_bound(&rpp_table[rpp_idx], f_val, &prev_fs_t) {
+                                    return (None, None, rpp_idx);
+                                }
+                                (
+                                    rpp_idx,
+                                    r_t3w_sq.clone(),
+                                    matches!(
+                                        rpp_table[rpp_idx],
+                                        QuarticRppN3DeepEntry::N3(QuarticRppN3Entry::Ign(_))
+                                    ),
+                                )
+                            };
+                            let eff_fj = f_val.clone().max(four.mul(&rt_sq_use));
+                            let allow_rho = &eff_fj <= f_val;
+                            let mut s2_certs = Vec::new();
+                            for k_sz in (2..=k_max).rev() {
+                                if check_t3w_fj_closed(n as i32, k_sz as i32, &eff_fj) {
+                                    continue;
+                                }
+                                match synthesize_stage2_witness_n3(
+                                    mode, n, k_sz, r, m, j, d_cell, &p_prev, w_lo, w_hi, f_val, &b0,
+                                    b_low_in, ctx.n_q, ctx.facs, tail_le_ctx, ge_list, ctx.subset_dmax,
+                                    is_ign_rpp, allow_rho, s2_cache,
+                                ) {
+                                    Some(wc) => s2_certs.push((k_sz, wc)),
+                                    None => return (None, Some(k_sz), use_rpp_idx),
+                                }
+                            }
+                            s2_certs.reverse();
+                            (Some(s2_certs), None, use_rpp_idx)
+                        };
+
+                        let f_full = BigRat::from_i128((f_cand.to_f64() * 1_000_000.0).floor() as i128, 1_000_000);
+                        if &f_full <= f_prev {
+                            break;
+                        }
+                        let (s2_res, k_fail, use_idx) = try_fj(&f_full, rpp_table, s2_cache);
+                        if let Some(s2) = s2_res {
+                            chosen_f = Some(f_full);
+                            chosen_s2 = Some(s2);
+                            chosen_rpp_idx = use_idx;
+                            break;
+                        }
+                        if let Some(kf) = k_fail {
+                            if check_t3w_fj_closed(n as i32, kf as i32, &f_full) {
+                                if k_req.is_none()
+                                    && !check_t3w_fj_closed(n as i32, 2, &f_full.clone().max(four.mul(&r_t3w_sq)))
+                                {
+                                    k_req = Some(2);
+                                    continue;
+                                }
+                                if k_req.map_or(true, |kr| kr < 0 || (kf as i32) > kr) {
+                                    k_req = Some(kf as i32);
+                                    continue;
+                                }
+                            } else if four.mul(&r_t3w_sq) > f_full && k_req != Some(-1) {
+                                k_req = Some(-1);
+                                continue;
+                            }
+                        }
+                        let f_ign_q = BigRat::from_i128((fcap_ign[j_idx].to_f64() * 1_000_000.0).floor() as i128, 1_000_000);
+                        if f_prev < &f_ign_q && f_ign_q < f_full {
+                            let (s2_ign, _, use_ign) = try_fj(&f_ign_q, rpp_table, s2_cache);
+                            if let Some(s2) = s2_ign {
+                                chosen_f = Some(f_ign_q);
+                                chosen_s2 = Some(s2);
+                                chosen_rpp_idx = use_ign;
+                                break;
+                            }
+                        }
+                        let lo_f = f_prev.to_f64();
+                        let hi_f = f_full.to_f64();
+                        for &alpha in &[0.75_f64, 0.50, 0.25, 0.12, 0.05] {
+                            let cand_f = if lo_f > 0.0 {
+                                lo_f.powf(1.0 - alpha) * hi_f.powf(alpha)
+                            } else {
+                                lo_f + alpha * (hi_f - lo_f)
+                            };
+                            let cand_q = BigRat::from_i128((cand_f * 1_000_000.0).floor() as i128, 1_000_000);
+                            if &cand_q <= f_prev || cand_q >= f_full {
+                                continue;
+                            }
+                            let (s2_mid, _, use_mid) = try_fj(&cand_q, rpp_table, s2_cache);
+                            if let Some(s2) = s2_mid {
+                                chosen_f = Some(cand_q);
+                                chosen_s2 = Some(s2);
+                                chosen_rpp_idx = use_mid;
+                                break;
+                            }
+                        }
+                        if chosen_f.is_none() && f_prev < &f_ign_q {
+                            let hi_ign_f = f_ign_q.to_f64();
+                            for &alpha in &[0.75_f64, 0.50, 0.25, 0.12, 0.05] {
+                                let cand_f = if lo_f > 0.0 {
+                                    lo_f.powf(1.0 - alpha) * hi_ign_f.powf(alpha)
+                                } else {
+                                    lo_f + alpha * (hi_ign_f - lo_f)
+                                };
+                                let cand_q = BigRat::from_i128((cand_f * 1_000_000.0).floor() as i128, 1_000_000);
+                                if &cand_q <= f_prev || cand_q >= f_ign_q {
+                                    continue;
+                                }
+                                let (s2_mid, _, use_mid) = try_fj(&cand_q, rpp_table, s2_cache);
+                                if let Some(s2) = s2_mid {
+                                    chosen_f = Some(cand_q);
+                                    chosen_s2 = Some(s2);
+                                    chosen_rpp_idx = use_mid;
+                                    break;
+                                }
+                            }
+                        }
+                        break;
+                    }
+
+                    if let (Some(cf), Some(cs2)) = (chosen_f, chosen_s2) {
+                        next_fs[j_idx] = cf;
+                        advances.push(QuarticLevelAdvanceN3 {
+                            j_idx,
+                            rpp_idx: chosen_rpp_idx,
+                            s2_certs: cs2,
+                        });
+                        progressed = true;
+                    }
+                }
+
+                if !progressed {
+                    break;
+                }
+                let st_next = match build_stage_row_mode(mode, n, r, d_cell, &x_val, &next_fs, Some(b_goal_in), true) {
+                    Some(s) => s,
+                    None => break,
+                };
+                steps.push(QuarticStageStepN3 {
+                    next: st_next.clone(),
+                    advances,
+                });
+                let prev_b = curr.b_stage.clone();
+                curr = st_next;
+                if &curr.b_stage <= b_goal_in {
+                    return (steps, curr, true);
+                }
+                if prev_b.sub(&curr.b_stage).to_f64() < n3_stall_thresh {
+                    break;
+                }
+            }
+            (steps, curr, false)
+        };
+
+        let mut last_reached_final = st0.b_stage.clone();
+        // Fast path first: `use_deep = false` (QCert3 tags 0..2), then `use_deep = true` (tag 3 .anisoN3Deep)
+        for use_deep in [false, true] {
+            let mut b_cur = b_cur_init.clone();
+            let (d_steps, d_curr, d_ok) = run_one_round(
+                use_deep, &b_cur, ctx.b_scen, ctx.b_round, rpp_table, rpp_fj_table, rpp_sc, s2_cache,
+            );
+            if d_ok {
+                return Some(QuarticCellChainN3Cert {
+                    mode,
+                    r,
+                    a,
+                    d_cell,
+                    s_max,
+                    hw_idx,
+                    init_stage: st0,
+                    rounds: Vec::new(),
+                    steps: d_steps,
+                });
+            }
+            let mut last_reached = d_curr.b_stage;
+
+            let mut rounds: Vec<QuarticLadderRoundN3> = Vec::new();
+            if let Some(ref st_top) = st_ign_top {
+                if tail_le_ctx.is_none() && ge_list.is_empty() && st_top.b_stage < b_cur.sub(&BigRat::from_i128(3, 2)) {
+                    let mut cur_bp = b_cur.clone();
+                    for _ in 0..10 {
+                        let (_, ba_v) = float_ign_round_closes(
+                            mode, n, r, s_max, d_cell, &h_val, w_lo, w_hi, &f0_f, &fcap_ign_f,
+                            cur_bp.to_f64(), cur_bp.to_f64() - 10.0, log_nq_f, log_d_base,
+                            ctx.pdd_losses, ctx.subset_dmax, 0.02, true, s2_cache,
+                        );
+                        let b_mid_f = (ba_v + 0.15).max(ctx.b_scen.to_f64() + 0.05);
+                        if b_mid_f >= cur_bp.to_f64() - 0.15 {
+                            break;
+                        }
+                        let b_mid = BigRat::from_f64_ceil(b_mid_f, 10);
+                        let mut ps = synthesize_round_steps_rational(
+                            mode, n, r, d_cell, s_max, &x_val, w_lo, w_hi, &st0, &fcap_ign,
+                            &rpp_idx_ign, &cur_bp, &b_mid, &b_mid, ctx.n_q, ctx.d_base,
+                            ctx.facs, ctx.pdd_losses, false, ctx.subset_dmax, s2_cache,
+                        );
+                        if ps.is_none() {
+                            ps = synthesize_round_steps_rational(
+                                mode, n, r, d_cell, s_max, &x_val, w_lo, w_hi, &st0, &fcap_ign,
+                                &rpp_idx_ign, &cur_bp, &b_mid, &b_mid, ctx.n_q, ctx.d_base,
+                                ctx.facs, ctx.pdd_losses, true, ctx.subset_dmax, s2_cache,
+                            );
+                        }
+                        let ps = match ps {
+                            Some(v) => v,
+                            None => break,
+                        };
+                        let b_act = b_mid.clone();
+                        rounds.push(QuarticLadderRoundN3 {
+                            b_mid: b_act.clone(),
+                            steps: wrap_ign_steps_to_n3(ps),
+                        });
+                        cur_bp = cur_bp.min(b_act);
+                        if cur_bp <= st_top.b_stage.add(&BigRat::half()) {
+                            break;
+                        }
+                    }
+                    if !rounds.is_empty() {
+                        b_cur = cur_bp;
+                        let (f_steps, f_curr, f_ok) = run_one_round(
+                            use_deep, &b_cur, ctx.b_scen, ctx.b_round, rpp_table, rpp_fj_table, rpp_sc, s2_cache,
+                        );
+                        if f_ok {
+                            return Some(QuarticCellChainN3Cert {
+                                mode,
+                                r,
+                                a,
+                                d_cell,
+                                s_max,
+                                hw_idx,
+                                init_stage: st0,
+                                rounds,
+                                steps: f_steps,
+                            });
+                        }
+                        last_reached = f_curr.b_stage;
+                    }
+                }
+            }
+
+            let max_aniso_rounds = if extended_budget { 8 } else { 4 };
+            for _ in 0..max_aniso_rounds {
+                if last_reached >= b_cur.sub(&BigRat::from_i128(1, 20)) {
+                    break;
+                }
+                let b_mid = BigRat::from_f64_ceil(last_reached.to_f64() + 0.05, 10).max(ctx.b_scen.clone());
+                if b_mid >= b_cur {
+                    break;
+                }
+                let (m_steps, _m_curr, m_ok) = run_one_round(
+                    use_deep, &b_cur, &b_mid, &b_mid, rpp_table, rpp_fj_table, rpp_sc, s2_cache,
+                );
+                if !m_ok {
+                    break;
+                }
+                rounds.push(QuarticLadderRoundN3 {
+                    b_mid: b_mid.clone(),
+                    steps: m_steps,
+                });
+                b_cur = b_cur.min(b_mid);
+                let (f_steps, f_curr, f_ok) = run_one_round(
+                    use_deep, &b_cur, ctx.b_scen, ctx.b_round, rpp_table, rpp_fj_table, rpp_sc, s2_cache,
+                );
+                if f_ok {
+                    return Some(QuarticCellChainN3Cert {
+                        mode,
+                        r,
+                        a,
+                        d_cell,
+                        s_max,
+                        hw_idx,
+                        init_stage: st0,
+                        rounds,
+                        steps: f_steps,
+                    });
+                }
+                last_reached = f_curr.b_stage;
+            }
+            last_reached_final = last_reached;
+        }
+
+        if std::env::var("LR_SYNTH_DEBUG").is_ok() {
+            eprintln!(
+                "    [dbg n3-deep cell] r={} a={} d={} s_max={} w=[{:.3},{:.3}] tl={:?} ge={} last_reached={:.3} goal={:.3}",
+                r, a, d_cell, s_max, w_lo.to_f64(), w_hi.to_f64(),
+                tail_le_ctx.map(|(s, w)| (s, w.to_f64())), ge_list.len(),
+                last_reached_final.to_f64(), ctx.b_scen.to_f64()
+            );
+        }
+        None
+    };
+
+    // Greedy same-rank Pareto cell merging (wide first, fallback to 1.35/spread-2 then singletons)
+    let mut by_r: BTreeMap<usize, Vec<(usize, u64)>> = BTreeMap::new();
+    for (r, sm, dc) in dedup {
+        by_r.entry(r).or_default().push((sm, dc));
+    }
+    let b_limit = ctx.b_scen.to_f64() - 0.35;
+    let mut grouped_specs: Vec<(usize, usize, u64, Vec<(usize, u64)>)> = Vec::new();
+    for (r, mut pts) in by_r {
+        pts.sort_by_key(|x| x.0);
+        for (sm_m, dc_m, grp) in group_same_rank_cells(
+            &pts,
+            WIDE_MERGE_CAP_RATIO,
+            WIDE_MERGE_SM_SPREAD,
+            b_limit,
+            |sm, dc| est_b_s1_ign(r, sm, dc),
+        ) {
+            grouped_specs.push((r, sm_m, dc_m, grp));
+        }
+    }
+    grouped_specs.sort_by_key(|g| (if g.0 == 5 || g.0 == 6 { 0usize } else { 1 }, g.0, std::cmp::Reverse(g.2)));
+
+    let dbg = std::env::var("LR_SYNTH_DEBUG").is_ok() || std::env::var("N2_DEBUG").is_ok();
+    let mut cells_out = Vec::new();
+    for (r, sm_m, dc_m, grp) in grouped_specs {
+        let t_c = Instant::now();
+        let ok = solve_merged_group_with_fallback(
+            sm_m,
+            dc_m,
+            &grp,
+            b_limit,
+            0,
+            |sm, dc| est_b_s1_ign(r, sm, dc),
+            |sm, dc, max_rds| {
+                solve_cell_n3_deep(
+                    r,
+                    n - sm,
+                    dc,
+                    sm,
+                    max_rds,
+                    &mut rpp_table,
+                    &mut rpp_fj_table,
+                    rpp_sc,
+                    s2_cache,
+                )
+            },
+            |c| c.rounds.len(),
+            &mut cells_out,
+        );
+        if ok {
+            if dbg {
+                eprintln!(
+                    "  [dbg n3-deep] OK group r={} a={} d={} s_max={} n_grp={} dt={:.2}s",
+                    r,
+                    n - sm_m,
+                    dc_m,
+                    sm_m,
+                    grp.len(),
+                    t_c.elapsed().as_secs_f64()
+                );
+            }
+        } else {
+            if dbg {
+                eprintln!(
+                    "  [dbg n3-deep] FAIL group r={} a={} d={} s_max={} n_grp={} dt={:.2}s",
+                    r,
+                    n - sm_m,
+                    dc_m,
+                    sm_m,
+                    grp.len(),
+                    t_c.elapsed().as_secs_f64()
+                );
+            }
+            return None;
+        }
+    }
+    let mut ov_cell = match solve_cell_n3_deep(
+        ov_spec.0,
+        ov_spec.1,
+        ov_spec.2,
+        ov_spec.3,
+        14,
+        &mut rpp_table,
+        &mut rpp_fj_table,
+        rpp_sc,
+        s2_cache,
+    ) {
+        Some(c) => c,
+        None => {
+            if dbg {
+                eprintln!(
+                    "  [dbg n3-deep] FAIL ov_cell r={} a={} d={} s_max={}",
+                    ov_spec.0, ov_spec.1, ov_spec.2, ov_spec.3
+                );
+            }
+            return None;
+        }
+    };
+
+    // Prune unused rpp_table entries & remap
+    let mut used = BTreeSet::new();
+    for c in cells_out.iter().chain(std::iter::once(&ov_cell)) {
+        for rd in &c.rounds {
+            for st in &rd.steps {
+                for adv in &st.advances {
+                    used.insert(adv.rpp_idx);
+                }
+            }
+        }
+        for st in &c.steps {
+            for adv in &st.advances {
+                used.insert(adv.rpp_idx);
+            }
+        }
+    }
+    let sorted_used: Vec<usize> = used.into_iter().collect();
+    let remap: HashMap<usize, usize> = sorted_used.iter().enumerate().map(|(ni, &oi)| (oi, ni)).collect();
+    let pruned_rpp: Vec<QuarticRppN3DeepEntry> = sorted_used.iter().map(|&i| rpp_table[i].clone()).collect();
+    for c in cells_out.iter_mut().chain(std::iter::once(&mut ov_cell)) {
+        for rd in &mut c.rounds {
+            for st in &mut rd.steps {
+                for adv in &mut st.advances {
+                    adv.rpp_idx = remap[&adv.rpp_idx];
+                }
+            }
+        }
+        for st in &mut c.steps {
+            for adv in &mut st.advances {
+                adv.rpp_idx = remap[&adv.rpp_idx];
+            }
+        }
+    }
+
+    Some(WIntervalChainN3Deep {
+        lo: w_lo.clone(),
+        hi: w_hi.clone(),
+        hw_table,
+        rpp_table: pruned_rpp,
+        cells: cells_out,
+        overflow_cell: ov_cell,
+    })
+}
+
+fn count_deep_entries_in_layers(layers: &[WTailLayerN3Deep]) -> usize {
+    layers
+        .iter()
+        .flat_map(|l| l.chains.iter())
+        .flat_map(|iv| iv.rpp_table.iter())
+        .filter(|e| matches!(e, QuarticRppN3DeepEntry::AnisoN3Deep { .. }))
+        .count()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_interval_with_bisect_n3_deep(
+    ctx: &RoundContext<'_>,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    tail_le_ctx: Option<(usize, &BigRat)>,
+    ge_list: &[(usize, BigRat)],
+    depth: usize,
+    max_depth: usize,
+    rpp_sc: &mut RppSubCache,
+    s2_cache: &mut Stage2Cache,
+    failed_memo: &mut HashSet<FailedIntervalKey>,
+    extended_budget: bool,
+) -> Option<Vec<WIntervalChainN3Deep>> {
+    let fkey: FailedIntervalKey = (
+        w_lo.clone(),
+        w_hi.clone(),
+        tail_le_ctx.map(|(s, w)| (s, w.clone())),
+        ge_list.to_vec(),
+        extended_budget,
+    );
+    if !failed_memo.contains(&fkey) {
+        if let Some(iv) = solve_interval_n3_deep(ctx, w_lo, w_hi, tail_le_ctx, ge_list, rpp_sc, s2_cache, extended_budget) {
+            return Some(vec![iv]);
+        }
+        failed_memo.insert(fkey);
+    }
+    if depth >= max_depth {
+        return None;
+    }
+    let mid = w_lo.add(w_hi).div(&BigRat::from_int(2));
+    let mut left = solve_interval_with_bisect_n3_deep(
+        ctx, w_lo, &mid, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, failed_memo, extended_budget,
+    )?;
+    let right = solve_interval_with_bisect_n3_deep(
+        ctx, &mid, w_hi, tail_le_ctx, ge_list, depth + 1, max_depth, rpp_sc, s2_cache, failed_memo, extended_budget,
+    )?;
+    left.extend(right);
+    Some(left)
+}
+
+fn solve_region_worker_n3_deep(
+    ctx: &RoundContext<'_>,
+    reg_lo: &BigRat,
+    reg_hi: &BigRat,
+) -> Result<SolvedRegion, String> {
+    let t_reg = Instant::now();
+    let mut rpp_sc = RppSubCache::default();
+    let mut s2_cache = Stage2Cache::default();
+    let mut failed_memo: HashSet<FailedIntervalKey> = HashSet::new();
+
+    let mut try_region = |ext: bool, md: usize| -> Option<SolvedRegion> {
+        let tag = match (ext, md) {
+            (false, _) => "",
+            (true, 0) => " (ext)",
+            (true, 1) => " (ext+md1)",
+            (true, _) => " (ext+md2)",
+        };
+
+        // 1. Try uncut Wave N3-W2 region first
+        let uncut_md = if !ctx.is_final { md.max(1) } else { 0 };
+        if let Some(ivs) = solve_interval_with_bisect_n3_deep(
+            ctx, reg_lo, reg_hi, None, &[], 0, uncut_md, &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext,
+        ) {
+            let layers = vec![WTailLayerN3Deep {
+                s_cut: 0,
+                w_cut: BigRat::zero(),
+                close_tail_le: false,
+                chains: ivs,
+            }];
+            let n_deep = count_deep_entries_in_layers(&layers);
+            eprintln!(
+                "    [reg {:.3}..{:.3}] n3-deep ok{} layers=1 ivs={} deep={} dt={:.2}s",
+                reg_lo.to_f64(),
+                reg_hi.to_f64(),
+                tag,
+                layers[0].chains.len(),
+                n_deep,
+                t_reg.elapsed().as_secs_f64()
+            );
+            return Some(SolvedRegion::N3Deep(WRegionN3Deep {
+                lo: reg_lo.clone(),
+                hi: reg_hi.clone(),
+                layers,
+            }));
+        }
+
+        // 2. Bottom-up telescoping WTailLayerN3Deep cascade
+        let p1e5 = BigRat::from_i128(1, 100_000);
+        let try_cascade = |rpp_sc: &mut RppSubCache,
+                           s2_cache: &mut Stage2Cache,
+                           failed_memo: &mut HashSet<FailedIntervalKey>,
+                           cuts_to_try: &[(usize, BigRat)]|
+         -> Option<SolvedRegion> {
+            // Fast necessary-condition pre-check for multi-layer cascades: if the terminal
+            // layer fails even with ALL applicable `ge` cuts active, no prefix can close.
+            let mut ge_full: Vec<(usize, BigRat)> = Vec::new();
+            for (s_t, w_cut) in cuts_to_try {
+                let eff_hi = reg_hi.clone().min(BigRat::from_i128(*s_t as i128, 2).add(w_cut));
+                if &eff_hi >= reg_lo {
+                    ge_full.insert(0, (*s_t, w_cut.clone()));
+                }
+            }
+            if ge_full.is_empty() {
+                return None;
+            }
+            if ge_full.len() >= 2
+                && solve_interval_with_bisect_n3_deep(
+                    ctx, reg_lo, reg_hi, None, &ge_full, 0, md, rpp_sc, s2_cache, failed_memo, ext,
+                )
+                .is_none()
+            {
+                return None;
+            }
+            let mut layers: Vec<WTailLayerN3Deep> = Vec::new();
+            let mut ge_accum: Vec<(usize, BigRat)> = Vec::new();
+            for (c_idx, (s_t, w_cut)) in cuts_to_try.iter().enumerate() {
+                let eff_hi = reg_hi.clone().min(BigRat::from_i128(*s_t as i128, 2).add(w_cut));
+                if &eff_hi < reg_lo {
+                    continue;
+                }
+                let le_ivs = match solve_interval_with_bisect_n3_deep(
+                    ctx, reg_lo, &eff_hi, Some((*s_t, w_cut)), &ge_accum, 0, md, rpp_sc, s2_cache, failed_memo, ext,
+                ) {
+                    Some(v) => v,
+                    None => continue,
+                };
+                layers.push(WTailLayerN3Deep {
+                    s_cut: *s_t,
+                    w_cut: w_cut.clone(),
+                    close_tail_le: true,
+                    chains: le_ivs,
+                });
+                ge_accum.insert(0, (*s_t, w_cut.clone()));
+                if *s_t <= 3 || w_cut >= &p1e5 || c_idx + 1 == cuts_to_try.len() {
+                    if let Some(term_ivs) = solve_interval_with_bisect_n3_deep(
+                        ctx, reg_lo, reg_hi, None, &ge_accum, 0, md, rpp_sc, s2_cache, failed_memo, ext,
+                    ) {
+                        layers.push(WTailLayerN3Deep {
+                            s_cut: 0,
+                            w_cut: BigRat::zero(),
+                            close_tail_le: false,
+                            chains: term_ivs,
+                        });
+                        let n_deep = count_deep_entries_in_layers(&layers);
+                        eprintln!(
+                            "    [reg {:.3}..{:.3}] n3-deep ok{} layers={} deep={} dt={:.2}s",
+                            reg_lo.to_f64(),
+                            reg_hi.to_f64(),
+                            tag,
+                            layers.len(),
+                            n_deep,
+                            t_reg.elapsed().as_secs_f64()
+                        );
+                        return Some(SolvedRegion::N3Deep(WRegionN3Deep {
+                            lo: reg_lo.clone(),
+                            hi: reg_hi.clone(),
+                            layers,
+                        }));
+                    }
+                }
+            }
+            None
+        };
+
+        if !ctx.opts.stage1_ge.is_empty() {
+            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &ctx.opts.stage1_ge) {
+                return Some(res);
+            }
+        }
+        if reg_lo <= &BigRat::from_i128(21, 10) {
+            let mut cuts = low_w_s2_cascade();
+            cuts.extend(ctx.opts.stage1_ge.iter().cloned());
+            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &cuts) {
+                return Some(res);
+            }
+            if reg_lo <= &BigRat::from_i128(3, 2) {
+                let mut dense_cuts = low_w_s2_cascade_dense();
+                dense_cuts.extend(ctx.opts.stage1_ge.iter().cloned());
+                if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &dense_cuts) {
+                    return Some(res);
+                }
+            }
+        }
+
+        // 3. Last resort: uncut bisect
+        if let Some(ivs2) = solve_interval_with_bisect_n3_deep(
+            ctx, reg_lo, reg_hi, None, &[], 0, md.max(1), &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext,
+        ) {
+            let layers = vec![WTailLayerN3Deep {
+                s_cut: 0,
+                w_cut: BigRat::zero(),
+                close_tail_le: false,
+                chains: ivs2,
+            }];
+            let n_deep = count_deep_entries_in_layers(&layers);
+            eprintln!(
+                "    [reg {:.3}..{:.3}] n3-deep ok{} layers=1 ivs={} deep={} dt={:.2}s",
+                reg_lo.to_f64(),
+                reg_hi.to_f64(),
+                tag,
+                layers[0].chains.len(),
+                n_deep,
+                t_reg.elapsed().as_secs_f64()
+            );
+            return Some(SolvedRegion::N3Deep(WRegionN3Deep {
+                lo: reg_lo.clone(),
+                hi: reg_hi.clone(),
+                layers,
+            }));
+        }
+        None
+    };
+
+    if let Some(res) = try_region(false, 0) {
+        return Ok(res);
+    }
+    eprintln!(
+        "    [reg {:.3}..{:.3}] n3-deep default failed (final={}, B={:.2}); retrying extended budget",
+        reg_lo.to_f64(),
+        reg_hi.to_f64(),
+        ctx.is_final,
+        ctx.b_round.to_f64()
+    );
+    if let Some(res) = try_region(true, 0) {
+        return Ok(res);
+    }
+    if let Some(res) = try_region(true, 1) {
+        return Ok(res);
+    }
+    if let Some(res) = try_region(true, 2) {
+        return Ok(res);
+    }
+    Err(format!(
+        "Failed to close N3-Deep region [{}, {}] at n={} B={} (bPrior={:?})",
         reg_lo, reg_hi, ctx.n, ctx.b_round, ctx.b_prior
     ))
 }

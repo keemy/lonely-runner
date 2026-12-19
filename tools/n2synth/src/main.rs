@@ -13,7 +13,8 @@ mod types;
 use crate::bigint::BigRat;
 use crate::caps::{build_n2_caps, parse_cap_overrides, CapPreset, KConfig};
 use crate::codec::{
-    emit_full_qcert1_suite, emit_full_qcert3_suite, emit_single_region_test, SolvedRound,
+    emit_full_qcert1_suite, emit_full_qcert3_deep_suite, emit_full_qcert3_suite,
+    emit_single_region_test, SolvedRound,
 };
 use crate::hw_rpp::synthesize_calc_table_for_n;
 use crate::solver::{
@@ -96,7 +97,7 @@ fn print_usage() {
          \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
          \x20 --d512                         Upgrade D_base to 7,449,361,920 (2^9 factor) for k>=19\n\
          \x20 --d-pp <csv>                   Upgrade D_base with prime powers from {{512,361,529,243,625,343,729,841}}\n\
-         \x20 --mode <n2|n3>                 Kernel/codec mode: n2 (QCert1, default) or n3 (QCert3 Wave N3)\n\
+         \x20 --mode <n2|n3|n3-deep>         Kernel/codec mode: n2 (QCert1, default), n3 (QCert3), or n3-deep (QCert3Deep Wave N3-W2)\n\
          \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
          \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
          \x20 --repo-root <dir>              Repository root (default: .)"
@@ -420,7 +421,13 @@ fn parse_args() -> Result<CliArgs, String> {
                 mode = match v.trim().to_ascii_lowercase().as_str() {
                     "n2" | "qcert1" => SynthMode::N2,
                     "n3" | "qcert3" => SynthMode::N3,
-                    other => return Err(format!("invalid --mode '{}' (expected n2 or n3)", other)),
+                    "n3-deep" | "n3deep" | "qcert3deep" => SynthMode::N3Deep,
+                    other => {
+                        return Err(format!(
+                            "invalid --mode '{}' (expected n2, n3, or n3-deep)",
+                            other
+                        ))
+                    }
                 };
             }
             "--single-region" => {
@@ -954,8 +961,8 @@ fn run() -> Result<(), String> {
     }
 
     let out_sieve_dir: PathBuf = cli.out_dir.unwrap_or(sieve_dir_repo);
-    let (n_chunks, total_bytes) = if opts.mode == SynthMode::N3 {
-        emit_full_qcert3_suite(
+    let (n_chunks, total_bytes) = match opts.mode {
+        SynthMode::N3Deep => emit_full_qcert3_deep_suite(
             Path::new(&out_sieve_dir),
             &cfg,
             &caps_mod,
@@ -966,9 +973,20 @@ fn run() -> Result<(), String> {
             &nq_cert,
             &solved_rounds,
             &prime_certs,
-        )?
-    } else {
-        emit_full_qcert1_suite(
+        )?,
+        SynthMode::N3 => emit_full_qcert3_suite(
+            Path::new(&out_sieve_dir),
+            &cfg,
+            &caps_mod,
+            &caps_ident,
+            &cli.suffix,
+            &b_target,
+            &nq_floor,
+            &nq_cert,
+            &solved_rounds,
+            &prime_certs,
+        )?,
+        SynthMode::N2 => emit_full_qcert1_suite(
             Path::new(&out_sieve_dir),
             &cfg,
             &cli.suffix,
@@ -979,7 +997,7 @@ fn run() -> Result<(), String> {
             &nq_cert,
             &solved_rounds,
             &prime_certs,
-        )?
+        )?,
     };
     eprintln!(
         "\n[lr-n2-synth] COMPLETE: {} rounds, {} chunks, {:.2} MB total .cert, wall={:.2}s",

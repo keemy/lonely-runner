@@ -554,6 +554,7 @@ pub struct WRegionN2 {
 pub enum SynthMode {
     N2,
     N3,
+    N3Deep,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -756,10 +757,173 @@ pub struct WRegionN3 {
 }
 
 #[derive(Clone, Debug)]
+pub enum RppN3Rank2CellDeep {
+    Base(RppN2CellQ),
+    Sharp {
+        c: RppN2CellQ,
+        m1_drop: BigRat,
+        use_max_card: bool,
+    },
+}
+
+impl RppN3Rank2CellDeep {
+    pub fn cell(&self) -> &RppN2CellQ {
+        match self {
+            RppN3Rank2CellDeep::Base(c) | RppN3Rank2CellDeep::Sharp { c, .. } => c,
+        }
+    }
+    pub fn w_lo(&self) -> &BigRat {
+        &self.cell().w_lo
+    }
+    pub fn w_hi(&self) -> &BigRat {
+        &self.cell().w_hi
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RppN3Rank2EntryDeep {
+    pub k_g: usize,
+    pub cells_a: Vec<RppN3Rank2CellDeep>,
+    pub cells_b: Vec<RppN3Rank2CellDeep>,
+}
+
+#[derive(Clone, Debug)]
+pub enum RppN3Rank3CellDeep {
+    Base(RppN2CellQ),
+    Sharp {
+        c: RppN2CellQ,
+        m1_drop: BigRat,
+        use_max_card: bool,
+    },
+}
+
+impl RppN3Rank3CellDeep {
+    pub fn cell(&self) -> &RppN2CellQ {
+        match self {
+            RppN3Rank3CellDeep::Base(c) | RppN3Rank3CellDeep::Sharp { c, .. } => c,
+        }
+    }
+    pub fn w_lo(&self) -> &BigRat {
+        &self.cell().w_lo
+    }
+    pub fn w_hi(&self) -> &BigRat {
+        &self.cell().w_hi
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RppN3Rank3EntryDeep {
+    pub k_h: usize,
+    pub cells_a: Vec<RppN3Rank3CellDeep>,
+    pub cells_b: Vec<RppN3Rank3CellDeep>,
+}
+
+#[derive(Clone, Debug)]
+pub enum RppN3Sjm3WfCell {
+    Iso {
+        w_lo: BigRat,
+        w_hi: BigRat,
+        lam: BigRat,
+    },
+    Aniso3Sjm3(RppN2CellQ),
+}
+
+impl RppN3Sjm3WfCell {
+    pub fn w_lo(&self) -> &BigRat {
+        match self {
+            RppN3Sjm3WfCell::Iso { w_lo, .. } => w_lo,
+            RppN3Sjm3WfCell::Aniso3Sjm3(c) => &c.w_lo,
+        }
+    }
+    pub fn w_hi(&self) -> &BigRat {
+        match self {
+            RppN3Sjm3WfCell::Iso { w_hi, .. } => w_hi,
+            RppN3Sjm3WfCell::Aniso3Sjm3(c) => &c.w_hi,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RppN3DeepColoopRow {
+    pub cells_a: Vec<ColoopWfCell>,
+    pub cells_b: Vec<ColoopWfCell>,
+    pub s2_skip: usize,
+    pub s2_rank2: Vec<RppN3Rank2EntryDeep>,
+    pub s3_skip: usize,
+    pub s3_rank3: Vec<RppN3Rank3EntryDeep>,
+    pub rank3_first: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RppN3DeepSjm3Row {
+    pub cells_a: Vec<RppN3Sjm3WfCell>,
+    pub cells_b: Vec<RppN3Sjm3WfCell>,
+    pub s2_skip: usize,
+    pub s2_rank2: Vec<RppN3Rank2EntryDeep>,
+    pub s3_skip: usize,
+    pub s3_rank3: Vec<RppN3Rank3EntryDeep>,
+    pub rank3_first: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RppN3DeepSjm2Row {
+    pub cells_a: Vec<RppN3WfCell>,
+    pub cells_b: Vec<RppN3WfCell>,
+    pub s2_skip: usize,
+    pub s2_rank2: Vec<RppN3Rank2EntryDeep>,
+}
+
+#[derive(Clone, Debug)]
+pub enum QuarticRppN3DeepEntry {
+    N3(QuarticRppN3Entry),
+    AnisoN3Deep {
+        j: usize,
+        s_max: usize,
+        r_rad: BigRat,
+        r_t3w_sq: BigRat,
+        s0_skip2: usize,
+        s0_rank2: Vec<RppN3Rank2EntryDeep>,
+        s0_skip3: usize,
+        s0_rank3: Vec<RppN3Rank3EntryDeep>,
+        s0_rank3_first: bool,
+        coloop_rows: Vec<RppN3DeepColoopRow>,
+        sjm3_row: Option<RppN3DeepSjm3Row>,
+        sjm2_row: Option<RppN3DeepSjm2Row>,
+        sjm1_row: Option<RppN3WfPair>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct WIntervalChainN3Deep {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub hw_table: Vec<QuarticHWEntryIgnition>,
+    pub rpp_table: Vec<QuarticRppN3DeepEntry>,
+    pub cells: Vec<QuarticCellChainN3Cert>,
+    pub overflow_cell: QuarticCellChainN3Cert,
+}
+
+#[derive(Clone, Debug)]
+pub struct WTailLayerN3Deep {
+    pub s_cut: usize,
+    pub w_cut: BigRat,
+    pub close_tail_le: bool,
+    pub chains: Vec<WIntervalChainN3Deep>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WRegionN3Deep {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub layers: Vec<WTailLayerN3Deep>,
+}
+
+#[derive(Clone, Debug)]
 pub enum SolvedRegion {
     Boost(WRegionBoost),
     N2(WRegionN2),
     N3(WRegionN3),
+    N3Deep(WRegionN3Deep),
 }
 
 #[derive(Clone, Debug)]

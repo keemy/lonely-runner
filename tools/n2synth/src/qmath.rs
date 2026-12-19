@@ -3981,3 +3981,1575 @@ pub fn check_rho_t3w_boost_sharp_eta(
     let a_ok = x_max < half || check_t3w_boost_branch_a_sharp(n, k, allow_edmonds, w_hi, &x_max, fj, cuts_a);
     a_ok && check_t3w_boost_branch_b_range(n, k, allow_edmonds, w_hi, &BigRat::zero(), &x_max, fj, cuts_b)
 }
+
+// ============================================================================
+// 8. Wave N3-W2 Deep Rank-3 Checkers & Float Estimators (`Rank3DeepShiftN3`)
+// ============================================================================
+
+#[inline]
+pub fn max_non_sup_card_rank3(n: i32, j: i32, s: i32, k_star: i32, rho: i32) -> i32 {
+    if rho + 3 <= j - s {
+        (n + rho + 1 - j - k_star).max(0)
+    } else {
+        (n - s - k_star).max(0)
+    }
+}
+
+#[inline]
+pub fn max_non_sup_sdiff1_rank3(n: i32, j: i32, s: i32, k_star: i32, rho: i32) -> i32 {
+    if rho + 2 <= j - s {
+        (n + rho - j - k_star).max(0)
+    } else {
+        (n - s - k_star).max(0)
+    }
+}
+
+#[inline]
+pub fn max_non_sup_sdiff2_rank3(n: i32, j: i32, s: i32, k_star: i32, rho: i32) -> i32 {
+    if rho + 1 <= j - s {
+        (n + rho - j - 1 - k_star).max(0)
+    } else {
+        (n - s - k_star).max(0)
+    }
+}
+
+/// Fast `Q` inner check matching `Rank3DeepShiftN3.checkSharpRk1DropQ`.
+fn check_sharp_rk1_drop_q_inner(n: i32, max_c: i32, r1: Q, r_t3w_sq: Q, m1_drop: Q) -> Option<bool> {
+    let g = q_new(1, (n + 1) as i128)?;
+    let two_g = q_mul(q_int(2), g)?;
+    let r1_sq = q_sq(r1)?;
+    if !(r1.n >= 0
+        && r_t3w_sq.n > 0
+        && m1_drop.n >= 0
+        && q_le(m1_drop, q_one())?
+        && q_le(two_g, m1_drop)?
+        && q_le(q_mul(q_int(8), r1_sq)?, q_sq(q_sub(m1_drop, two_g)?)?)?)
+    {
+        return Some(false);
+    }
+    let four_r1_sq = q_mul(q_int(4), r1_sq)?;
+    for c in 2..=max_c {
+        let rhs = q_sub(q_new(1, (c + 1) as i128)?, g)?;
+        if rhs.n <= 0 || q_lt(q_sq(rhs)?, r_t3w_sq)? {
+            continue;
+        }
+        let two_cg = q_mul(q_int(2 * (c as i128)), g)?;
+        if !q_le(two_cg, m1_drop)? {
+            return Some(false);
+        }
+        let lhs = q_mul(q_mul(four_r1_sq, q_int(c as i128))?, q_sq(rhs)?)?;
+        let rhs_chk = q_mul(q_sq(q_sub(m1_drop, two_cg)?)?, r_t3w_sq)?;
+        if !q_le(lhs, rhs_chk)? {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// Exact rational checker matching `Rank3DeepShiftN3.checkSharpRk1DropQ`.
+pub fn check_sharp_rk1_drop(
+    n: i32,
+    max_c: i32,
+    r1: &BigRat,
+    r_t3w_sq: &BigRat,
+    m1_drop: &BigRat,
+) -> bool {
+    if let (Some(r1q), Some(rtq), Some(m1q)) = (q_from_big(r1), q_from_big(r_t3w_sq), q_from_big(m1_drop)) {
+        if let Some(res) = check_sharp_rk1_drop_q_inner(n, max_c, r1q, rtq, m1q) {
+            return res;
+        }
+    }
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let one = BigRat::one();
+    let two_g = BigRat::from_int(2).mul(&g);
+    let r1_sq = r1.sq();
+    if !(r1.is_nonneg()
+        && r_t3w_sq.is_pos()
+        && m1_drop.is_nonneg()
+        && m1_drop <= &one
+        && two_g <= *m1_drop
+        && BigRat::from_int(8).mul(&r1_sq) <= m1_drop.sub(&two_g).sq())
+    {
+        return false;
+    }
+    let four_r1_sq = BigRat::from_int(4).mul(&r1_sq);
+    for c in 2..=max_c {
+        let rhs = BigRat::from_i128(1, (c + 1) as i128).sub(&g);
+        let rhs_sq = rhs.sq();
+        if !rhs.is_pos() || rhs_sq < *r_t3w_sq {
+            continue;
+        }
+        let two_cg = BigRat::from_int(2 * (c as i128)).mul(&g);
+        if two_cg > *m1_drop {
+            return false;
+        }
+        let lhs = four_r1_sq.mul(&BigRat::from_int(c as i128)).mul(&rhs_sq);
+        let rhs_chk = m1_drop.sub(&two_cg).sq().mul(r_t3w_sq);
+        if lhs > rhs_chk {
+            return false;
+        }
+    }
+    true
+}
+
+/// Float upper bound on `m1Drop` matching `checkSharpRk1DropQ`.
+#[inline]
+pub fn sharp_rk1_inter_drop_f(r1: f64, r_t3w: f64, g: f64, max_c: i32) -> f64 {
+    let mut worst = (2.0 * g + 2.0 * r1 * std::f64::consts::SQRT_2).min(1.0);
+    if r_t3w <= 1e-12 {
+        return 1.0;
+    }
+    for c in 2..=max_c {
+        let rhs_t3w = 1.0 / ((c + 1) as f64) - g;
+        if rhs_t3w <= 0.0 || r_t3w > rhs_t3w + 1e-12 {
+            break;
+        }
+        let val = (2.0 * (c as f64) * g + 2.0 * (r1 / r_t3w) * (c as f64).sqrt() * rhs_t3w).min(1.0);
+        if val > worst {
+            worst = val;
+        }
+    }
+    worst
+}
+
+/// Compute a compact certified rational `m1_drop <= 1` passing `check_sharp_rk1_drop`.
+pub fn compute_sharp_m1_drop_q(
+    n: i32,
+    max_c: i32,
+    r1: &BigRat,
+    r_t3w_sq: &BigRat,
+) -> Option<BigRat> {
+    if !r1.is_nonneg() || !r_t3w_sq.is_pos() {
+        return None;
+    }
+    let g_f = 1.0 / ((n + 1) as f64);
+    let est = sharp_rk1_inter_drop_f(r1.to_f64(), r_t3w_sq.to_f64().sqrt(), g_f, max_c);
+    let one = BigRat::one();
+    let den: i128 = 1000;
+    let base_i = ((est * (den as f64)).ceil() as i128).clamp(1, den);
+    for delta in [0i128, 1, 2, 5, 10, 25] {
+        let num = (base_i + delta).min(den);
+        let cand = BigRat::from_i128(num, den);
+        if check_sharp_rk1_drop(n, max_c, r1, r_t3w_sq, &cand) {
+            return Some(cand);
+        }
+        if num == den {
+            break;
+        }
+    }
+    if check_sharp_rk1_drop(n, max_c, r1, r_t3w_sq, &one) {
+        Some(one)
+    } else {
+        None
+    }
+}
+
+/// Exact checker matching `Rank3FlatShiftN3.checkRppN3Sjm3Aniso3SkipQ`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_rpp_n3_sjm3_aniso3_skip(
+    n: i32,
+    j: i32,
+    s2_skip: i32,
+    s3_skip: i32,
+    w_hi: &BigRat,
+    case_a: bool,
+    w_lo: &BigRat,
+    w_hi_c: &BigRat,
+    lam: &BigRat,
+    alpha_sq: &BigRat,
+    r1: &BigRat,
+    r2: &BigRat,
+) -> bool {
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let s = j - 3;
+    let k_f = n - s;
+    let k_lim2 = (s2_skip - 1).max(0).min(n - j);
+    let k_lim3 = (s3_skip - 1).max(0).min((n - j + 1).min(k_f - 1));
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    let three = BigRat::from_int(3);
+    let four = BigRat::from_int(4);
+    let eight = BigRat::from_int(8);
+    let w_hi_cell = if case_a {
+        w_hi_c.clone().min(w_hi.clone())
+    } else {
+        w_hi_c.clone().min(w_hi.sub(&half))
+    };
+    let one_m_2g_sq = one.sub(&two.mul(&g)).sq();
+    let r1_sq = r1.sq();
+    let r2_sq = r2.sq();
+    if !(4 <= j
+        && j <= n - 2
+        && w_lo.is_pos()
+        && w_lo <= w_hi_c
+        && w_hi.is_pos()
+        && r1.is_nonneg()
+        && r2.is_nonneg()
+        && alpha_sq.is_pos()
+        && alpha_sq <= &one
+        && *lam == one
+        && r1_sq <= alpha_sq.mul(&r2_sq)
+        && eight.mul(&r2_sq).mul(&one.add(&half.div(w_lo))) <= one_m_2g_sq
+        && eight.mul(&r1_sq) <= one_m_2g_sq
+        && BigRat::from_int(2 * (k_lim2 as i128)).mul(&g) <= two
+        && BigRat::from_int(2 * (k_lim3 as i128)).mul(&g) <= three
+        && BigRat::from_int(2 * (k_f as i128)).mul(&g) <= four)
+    {
+        return false;
+    }
+    let wf_cap = BigRat::from_i128(k_f as i128, 2).min(w_hi_cell.clone());
+    let rhs_f = four.sub(&BigRat::from_int(2 * (k_f as i128)).mul(&g)).sq();
+    if !check_tang_edge(case_a, k_f, r1, &wf_cap, &three, &rhs_f) {
+        return false;
+    }
+    for k in 2..=k_lim2 {
+        let wk_cap = BigRat::from_i128(k as i128, 2).min(w_hi_cell.clone());
+        let rhs_k = two.sub(&BigRat::from_int(2 * (k as i128)).mul(&g)).sq();
+        if !check_tang_edge(case_a, k, r1, &wk_cap, &two, &rhs_k) {
+            return false;
+        }
+        if case_a && !check_tang_edge(false, k, r1, &wk_cap, &two, &rhs_k) {
+            return false;
+        }
+    }
+    for k in 3..=k_lim3 {
+        let wk_cap = BigRat::from_i128(k as i128, 2).min(w_hi_cell.clone());
+        let rhs_k = three.sub(&BigRat::from_int(2 * (k as i128)).mul(&g)).sq();
+        if !check_tang_edge(case_a, k, r1, &wk_cap, &three, &rhs_k) {
+            return false;
+        }
+        if case_a && !check_tang_edge(false, k, r1, &wk_cap, &three, &rhs_k) {
+            return false;
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_rpp_n2_cell_sharp_q_inner(
+    tangs: &[Tang],
+    n: i32,
+    j: i32,
+    s: i32,
+    k_g: i32,
+    s3_skip: i32,
+    w_hi: Q,
+    m1_drop: Q,
+    case_a: bool,
+    use_max_card: bool,
+    w_lo: Q,
+    w_hi_c: Q,
+    lam: Q,
+    a2: Q,
+    r1: Q,
+    r2: Q,
+) -> Option<bool> {
+    let g = q_new(1, (n + 1) as i128)?;
+    let half = q_half();
+    let w_g_hi = if case_a {
+        q_min(w_hi_c, q_min(q_new(k_g as i128, 2)?, w_hi)?)?
+    } else {
+        q_min(w_hi_c, q_min(q_new(k_g as i128, 2)?, q_sub(w_hi, half)?)?)?
+    };
+    let w_off_hi = if case_a {
+        q_max(q_zero(), q_sub(w_hi, q_max(half, w_lo)?)?)?
+    } else {
+        q_max(q_zero(), q_sub(w_hi, w_lo)?)?
+    };
+    let lam2 = q_sq(lam)?;
+    let h_off_single = if lam.n == 0 {
+        q_one()
+    } else {
+        q_add(q_one(), q_div(q_mul(lam2, half)?, w_lo)?)?
+    };
+    let oml2 = q_sq(q_sub(q_one(), lam)?)?;
+    let h_g_up = q_add(q_one(), q_mul(oml2, q_sub(q_one(), q_div(w_lo, w_hi)?)?)?)?;
+    let one_m_2g_sq = q_sq(q_sub(q_one(), q_mul(q_int(2), g)?)?)?;
+    let r1_sq = q_sq(r1)?;
+    let r2_sq = q_sq(r2)?;
+    let r_t3w_sq = q_mul(r2_sq, h_off_single)?;
+    let two_kg_g = q_mul(q_int(2 * (k_g as i128)), g)?;
+
+    if !(2 <= j - s
+        && j <= n - 2
+        && 2 <= k_g
+        && k_g <= n - j
+        && w_hi.n > 0
+        && w_lo.n >= 0
+        && q_le(w_lo, w_hi_c)?
+        && lam.n >= 0
+        && q_le(lam, q_one())?
+        && (lam.n == 0 || w_lo.n > 0)
+        && r1.n >= 0
+        && r2.n >= 0
+        && a2.n > 0
+        && q_le(a2, q_one())?
+        && q_le(r1_sq, q_mul(a2, r2_sq)?)?
+        && q_le(q_mul(q_int(8), r_t3w_sq)?, one_m_2g_sq)?
+        && q_le(q_mul(q_int(8), r1_sq)?, one_m_2g_sq)?
+        && h_g_up.n >= 0
+        && q_le(two_kg_g, q_int(2))?
+        && m1_drop.n >= 0
+        && q_le(m1_drop, q_one())?)
+    {
+        return Some(false);
+    }
+    if !check_sharp_rk1_drop_q_inner(n, k_g, r1, r_t3w_sq, m1_drop)? {
+        return Some(false);
+    }
+    let rhs_g = q_sq(q_sub(q_int(2), two_kg_g)?)?;
+    if !check_tang_edge_q_inner(tangs, case_a, k_g, r1, w_g_hi, h_g_up, rhs_g)? {
+        return Some(false);
+    }
+
+    let om_w_t = q_mul(
+        oml2,
+        q_max(q_zero(), q_sub(q_one(), q_div(q_max(half, w_lo)?, w_hi)?)?)?,
+    )?;
+    let om_w_f = q_mul(oml2, q_max(q_zero(), q_sub(q_one(), q_div(w_lo, w_hi)?)?)?)?;
+    let r2_4 = q_mul(q_int(4), r2_sq)?;
+    let r2_4_f = q_f64(r2_4);
+    let w_hi_m_half = q_sub(w_hi, half)?;
+    let lam2_div_wlo = if lam.n == 0 { q_zero() } else { q_div(lam2, w_lo)? };
+
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 3;
+        let max_a0 = if rho <= j - s {
+            (n + rho - j - 2 - k_g).max(0)
+        } else {
+            (n - s - k_g).max(0)
+        };
+        let max_a = if rho == 3 && rho <= j - s {
+            ((s3_skip - 1).max(0) - k_g).max(0).min(max_a0)
+        } else {
+            max_a0
+        };
+        for k_a in 1..=max_a {
+            let k_h = k_g + k_a;
+            let ka_h = q_half_mul(k_a);
+            let kh_h = q_half_mul(k_h);
+            let w_a = q_min(ka_h, w_off_hi)?;
+            let tl = if lam.n == 0 { q_zero() } else { q_mul(lam2_div_wlo, w_a)? };
+            let h_a = q_add(q_int(rho as i128), tl)?;
+            let wh_plus_ka = q_add(w_hi_c, ka_h)?;
+            let w_h_t = q_min(kh_h, q_min(wh_plus_ka, w_hi)?)?;
+            let w_h_f = q_min(kh_h, q_min(wh_plus_ka, w_hi_m_half)?)?;
+            let h_h_t = q_add(q_add(q_int((rho - 1) as i128), om_w_t)?, tl)?;
+            let h_h_f = q_add(q_add(q_int((rho - 1) as i128), om_w_f)?, tl)?;
+            let two_kh_g = q_mul(q_int(2 * (k_h as i128)), g)?;
+            let direct_ok = if q_le(two_kh_g, q_int(rho as i128))? {
+                let rhs_d = q_sq(q_sub(q_int(rho as i128), two_kh_g)?)?;
+                check_tang_edge_q_r4(tangs, true, k_h, r2_4, r2_4_f, w_h_t, h_h_t, rhs_d)?
+                    && (case_a || check_tang_edge_q_r4(tangs, false, k_h, r2_4, r2_4_f, w_h_f, h_h_f, rhs_d)?)
+            } else {
+                false
+            };
+            if direct_ok {
+                continue;
+            }
+            let two_ka_g = q_mul(q_int(2 * (k_a as i128)), g)?;
+            let split_ok = if q_le(two_ka_g, q_int((rho - 2) as i128))? {
+                let rhs_s = q_sq(q_sub(q_int((rho - 2) as i128), two_ka_g)?)?;
+                check_tang_edge_q_r4(tangs, !case_a, k_a, r2_4, r2_4_f, w_a, h_a, rhs_s)?
+                    && (case_a || check_tang_edge_q_r4(tangs, false, k_a, r2_4, r2_4_f, w_a, h_a, rhs_s)?)
+            } else {
+                false
+            };
+            if !split_ok {
+                return Some(false);
+            }
+        }
+    }
+
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_submod(n, j, s, k_g, rho);
+        let max_sd10 = max_non_sup_sdiff_card_submod(n, j, s, k_g, rho);
+        let max_disj = if rho == 2 && use_max_card {
+            k_g.min(max_disj0)
+        } else if rho == 3 {
+            (s3_skip - 1).max(0).min(max_disj0)
+        } else {
+            max_disj0
+        };
+        let max_sd1 = if rho == 2 && use_max_card {
+            (k_g - 1).max(0).min(max_sd10)
+        } else if rho == 3 {
+            (s3_skip - 2).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        let rho_q = q_int(rho as i128);
+        let rho_m_m1 = q_sub(rho_q, m1_drop)?;
+        for k_d in 1..=max_disj {
+            let w_d = q_min(q_half_mul(k_d), w_off_hi)?;
+            let h_d = if lam.n == 0 { rho_q } else { q_add(rho_q, q_mul(lam2_div_wlo, w_d)?)? };
+            let two_kd_g = q_mul(q_int(2 * (k_d as i128)), g)?;
+            if q_lt(rho_q, two_kd_g)? {
+                return Some(false);
+            }
+            let rhs = q_sq(q_sub(rho_q, two_kd_g)?)?;
+            if !check_tang_edge_q_r4(tangs, !case_a, k_d, r2_4, r2_4_f, w_d, h_d, rhs)? {
+                return Some(false);
+            }
+            if !case_a && !check_tang_edge_q_r4(tangs, false, k_d, r2_4, r2_4_f, w_d, h_d, rhs)? {
+                return Some(false);
+            }
+        }
+        for k_a in 1..=max_sd1 {
+            let w_a = q_min(q_half_mul(k_a), w_off_hi)?;
+            let h_a = if lam.n == 0 { rho_q } else { q_add(rho_q, q_mul(lam2_div_wlo, w_a)?)? };
+            let two_ka_g = q_mul(q_int(2 * (k_a as i128)), g)?;
+            if q_lt(rho_m_m1, two_ka_g)? {
+                return Some(false);
+            }
+            let rhs = q_sq(q_sub(rho_m_m1, two_ka_g)?)?;
+            if !check_tang_edge_q_r4(tangs, !case_a, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+            if !case_a && !check_tang_edge_q_r4(tangs, false, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+        }
+    }
+    Some(true)
+}
+
+/// Exact rational checker matching `Rank3DeepShiftN3.checkRppN2CellSharpQ`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_rpp_n2_cell_sharp(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_g: i32,
+    s3_skip: i32,
+    w_hi: &BigRat,
+    m1_drop: &BigRat,
+    case_a: bool,
+    use_max_card: bool,
+    w_lo: &BigRat,
+    w_hi_c: &BigRat,
+    lam: &BigRat,
+    a2: &BigRat,
+    r1: &BigRat,
+    r2: &BigRat,
+) -> bool {
+    let tangs = get_tangents();
+    if let (Some(whq), Some(m1q), Some(wlq), Some(whcq), Some(lq), Some(a2q), Some(r1q), Some(r2q)) = (
+        q_from_big(w_hi),
+        q_from_big(m1_drop),
+        q_from_big(w_lo),
+        q_from_big(w_hi_c),
+        q_from_big(lam),
+        q_from_big(a2),
+        q_from_big(r1),
+        q_from_big(r2),
+    ) {
+        if let Some(res) = check_rpp_n2_cell_sharp_q_inner(
+            tangs, n, j, s, k_g, s3_skip, whq, m1q, case_a, use_max_card, wlq, whcq, lq, a2q, r1q, r2q,
+        ) {
+            return res;
+        }
+    }
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let zero = BigRat::zero();
+    let w_g_hi = if case_a {
+        w_hi_c.clone().min(BigRat::from_i128(k_g as i128, 2).min(w_hi.clone()))
+    } else {
+        w_hi_c.clone().min(BigRat::from_i128(k_g as i128, 2).min(w_hi.sub(&half)))
+    };
+    let w_off_hi = if case_a {
+        zero.clone().max(w_hi.sub(&half.clone().max(w_lo.clone())))
+    } else {
+        zero.clone().max(w_hi.sub(w_lo))
+    };
+    let lam2 = lam.sq();
+    let h_off_single = if lam.is_zero() {
+        one.clone()
+    } else {
+        one.add(&lam2.mul(&half).div(w_lo))
+    };
+    let oml2 = one.sub(lam).sq();
+    let h_g_up = one.add(&oml2.mul(&one.sub(&w_lo.div(w_hi))));
+    let one_m_2g_sq = one.sub(&BigRat::from_int(2).mul(&g)).sq();
+    let r1_sq = r1.sq();
+    let r2_sq = r2.sq();
+    let r_t3w_sq = r2_sq.mul(&h_off_single);
+    let two_kg_g = BigRat::from_int(2 * (k_g as i128)).mul(&g);
+
+    if !(2 <= j - s
+        && j <= n - 2
+        && 2 <= k_g
+        && k_g <= n - j
+        && w_hi.is_pos()
+        && w_lo.is_nonneg()
+        && w_lo <= w_hi_c
+        && lam.is_nonneg()
+        && lam <= &one
+        && (lam.is_zero() || w_lo.is_pos())
+        && r1.is_nonneg()
+        && r2.is_nonneg()
+        && a2.is_pos()
+        && a2 <= &one
+        && r1_sq <= a2.mul(&r2_sq)
+        && BigRat::from_int(8).mul(&r_t3w_sq) <= one_m_2g_sq
+        && BigRat::from_int(8).mul(&r1_sq) <= one_m_2g_sq
+        && h_g_up.is_nonneg()
+        && two_kg_g <= BigRat::from_int(2)
+        && m1_drop.is_nonneg()
+        && m1_drop <= &one)
+    {
+        return false;
+    }
+    if !check_sharp_rk1_drop(n, k_g, r1, &r_t3w_sq, m1_drop) {
+        return false;
+    }
+    let rhs_g = BigRat::from_int(2).sub(&two_kg_g).sq();
+    if !check_tang_edge(case_a, k_g, r1, &w_g_hi, &h_g_up, &rhs_g) {
+        return false;
+    }
+    let om_w_t = oml2.mul(&zero.clone().max(one.sub(&half.clone().max(w_lo.clone()).div(w_hi))));
+    let om_w_f = oml2.mul(&zero.clone().max(one.sub(&w_lo.div(w_hi))));
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 3;
+        let max_a0 = if rho <= j - s {
+            (n + rho - j - 2 - k_g).max(0)
+        } else {
+            (n - s - k_g).max(0)
+        };
+        let max_a = if rho == 3 && rho <= j - s {
+            ((s3_skip - 1).max(0) - k_g).max(0).min(max_a0)
+        } else {
+            max_a0
+        };
+        for k_a in 1..=max_a {
+            let k_h = k_g + k_a;
+            let w_a = BigRat::from_i128(k_a as i128, 2).min(w_off_hi.clone());
+            let tl = if lam.is_zero() { zero.clone() } else { lam2.mul(&w_a).div(w_lo) };
+            let h_a = BigRat::from_int(rho as i128).add(&tl);
+            let w_h_t = BigRat::from_i128(k_h as i128, 2)
+                .min(w_hi_c.add(&BigRat::from_i128(k_a as i128, 2)).min(w_hi.clone()));
+            let w_h_f = BigRat::from_i128(k_h as i128, 2)
+                .min(w_hi_c.add(&BigRat::from_i128(k_a as i128, 2)).min(w_hi.sub(&half)));
+            let h_h_t = BigRat::from_int((rho - 1) as i128).add(&om_w_t).add(&tl);
+            let h_h_f = BigRat::from_int((rho - 1) as i128).add(&om_w_f).add(&tl);
+            let two_kh_g = BigRat::from_int(2 * (k_h as i128)).mul(&g);
+            let rho_b = BigRat::from_int(rho as i128);
+            let direct_ok = if two_kh_g <= rho_b {
+                let rhs_d = rho_b.sub(&two_kh_g).sq();
+                check_tang_edge(true, k_h, r2, &w_h_t, &h_h_t, &rhs_d)
+                    && (case_a || check_tang_edge(false, k_h, r2, &w_h_f, &h_h_f, &rhs_d))
+            } else {
+                false
+            };
+            if direct_ok {
+                continue;
+            }
+            let two_ka_g = BigRat::from_int(2 * (k_a as i128)).mul(&g);
+            let rm2 = BigRat::from_int((rho - 2) as i128);
+            let split_ok = if two_ka_g <= rm2 {
+                let rhs_s = rm2.sub(&two_ka_g).sq();
+                check_tang_edge(!case_a, k_a, r2, &w_a, &h_a, &rhs_s)
+                    && (case_a || check_tang_edge(false, k_a, r2, &w_a, &h_a, &rhs_s))
+            } else {
+                false
+            };
+            if !split_ok {
+                return false;
+            }
+        }
+    }
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_submod(n, j, s, k_g, rho);
+        let max_sd10 = max_non_sup_sdiff_card_submod(n, j, s, k_g, rho);
+        let max_disj = if rho == 2 && use_max_card {
+            k_g.min(max_disj0)
+        } else if rho == 3 {
+            (s3_skip - 1).max(0).min(max_disj0)
+        } else {
+            max_disj0
+        };
+        let max_sd1 = if rho == 2 && use_max_card {
+            (k_g - 1).max(0).min(max_sd10)
+        } else if rho == 3 {
+            (s3_skip - 2).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        let rho_b = BigRat::from_int(rho as i128);
+        let rho_m_m1 = rho_b.sub(m1_drop);
+        for k_d in 1..=max_disj {
+            let w_d = BigRat::from_i128(k_d as i128, 2).min(w_off_hi.clone());
+            let h_d = if lam.is_zero() {
+                rho_b.clone()
+            } else {
+                rho_b.add(&lam2.mul(&w_d).div(w_lo))
+            };
+            let two_kd_g = BigRat::from_int(2 * (k_d as i128)).mul(&g);
+            if rho_b < two_kd_g {
+                return false;
+            }
+            let rhs = rho_b.sub(&two_kd_g).sq();
+            if !check_tang_edge(!case_a, k_d, r2, &w_d, &h_d, &rhs)
+                || (!case_a && !check_tang_edge(false, k_d, r2, &w_d, &h_d, &rhs))
+            {
+                return false;
+            }
+        }
+        for k_a in 1..=max_sd1 {
+            let w_a = BigRat::from_i128(k_a as i128, 2).min(w_off_hi.clone());
+            let h_a = if lam.is_zero() {
+                rho_b.clone()
+            } else {
+                rho_b.add(&lam2.mul(&w_a).div(w_lo))
+            };
+            let two_ka_g = BigRat::from_int(2 * (k_a as i128)).mul(&g);
+            if rho_m_m1 < two_ka_g {
+                return false;
+            }
+            let rhs = rho_m_m1.sub(&two_ka_g).sq();
+            if !check_tang_edge(!case_a, k_a, r2, &w_a, &h_a, &rhs)
+                || (!case_a && !check_tang_edge(false, k_a, r2, &w_a, &h_a, &rhs))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_rpp_n3_rank3_cell_sharp_q_inner(
+    tangs: &[Tang],
+    n: i32,
+    j: i32,
+    s: i32,
+    k_h: i32,
+    skip2: i32,
+    w_hi: Q,
+    m1_drop: Q,
+    case_a: bool,
+    use_max_card: bool,
+    w_lo: Q,
+    w_hi_c: Q,
+    lam: Q,
+    a2: Q,
+    r1: Q,
+    r2: Q,
+) -> Option<bool> {
+    let g = q_new(1, (n + 1) as i128)?;
+    let half = q_half();
+    let w_h_hi = if case_a {
+        q_min(w_hi_c, q_min(q_new(k_h as i128, 2)?, w_hi)?)?
+    } else {
+        q_min(w_hi_c, q_min(q_new(k_h as i128, 2)?, q_sub(w_hi, half)?)?)?
+    };
+    let w_off_hi = if case_a {
+        q_max(q_zero(), q_sub(w_hi, q_max(half, w_lo)?)?)?
+    } else {
+        q_max(q_zero(), q_sub(w_hi, w_lo)?)?
+    };
+    let lam2 = q_sq(lam)?;
+    let h_off_single = if lam.n == 0 {
+        q_one()
+    } else {
+        q_add(q_one(), q_div(q_mul(lam2, half)?, w_lo)?)?
+    };
+    let oml2 = q_sq(q_sub(q_one(), lam)?)?;
+    let h_h_up = q_add(q_int(2), q_mul(oml2, q_sub(q_one(), q_div(w_lo, w_hi)?)?)?)?;
+    let k2_sub_max = (k_h - 1).max(0).min((skip2 - 1).max(0).min(n - j));
+    let one_m_2g_sq = q_sq(q_sub(q_one(), q_mul(q_int(2), g)?)?)?;
+    let r1_sq = q_sq(r1)?;
+    let r2_sq = q_sq(r2)?;
+    let r_t3w_sq = q_mul(r2_sq, h_off_single)?;
+    let two_kh_g = q_mul(q_int(2 * (k_h as i128)), g)?;
+    let two_k2_g = q_mul(q_int(2 * (k2_sub_max as i128)), g)?;
+
+    if !(3 <= j - s
+        && j <= n - 2
+        && 3 <= k_h
+        && k_h <= n - j + 1
+        && w_hi.n > 0
+        && w_lo.n >= 0
+        && q_le(w_lo, w_hi_c)?
+        && lam.n >= 0
+        && q_le(lam, q_one())?
+        && (lam.n == 0 || w_lo.n > 0)
+        && r1.n >= 0
+        && r2.n >= 0
+        && a2.n > 0
+        && q_le(a2, q_one())?
+        && q_le(r1_sq, q_mul(a2, r2_sq)?)?
+        && q_le(q_mul(q_int(8), r_t3w_sq)?, one_m_2g_sq)?
+        && q_le(q_mul(q_int(8), r1_sq)?, one_m_2g_sq)?
+        && h_h_up.n >= 0
+        && q_le(two_kh_g, q_int(3))?
+        && q_le(two_k2_g, q_int(2))?
+        && m1_drop.n >= 0
+        && q_le(m1_drop, q_one())?)
+    {
+        return Some(false);
+    }
+    if !check_sharp_rk1_drop_q_inner(n, k_h, r1, r_t3w_sq, m1_drop)? {
+        return Some(false);
+    }
+    let rhs_h = q_sq(q_sub(q_int(3), two_kh_g)?)?;
+    if !check_tang_edge_q_inner(tangs, case_a, k_h, r1, w_h_hi, h_h_up, rhs_h)? {
+        return Some(false);
+    }
+    let r1_4 = q_mul(q_int(4), r1_sq)?;
+    let r1_4_f = q_f64(r1_4);
+    for k2 in 2..=k2_sub_max {
+        let w2 = q_min(q_half_mul(k2), w_h_hi)?;
+        let rhs2 = q_sq(q_sub(q_int(2), q_mul(q_int(2 * (k2 as i128)), g)?)?)?;
+        if !check_tang_edge_q_r4(tangs, case_a, k2, r1_4, r1_4_f, w2, q_int(2), rhs2)? {
+            return Some(false);
+        }
+        if case_a && !check_tang_edge_q_r4(tangs, false, k2, r1_4, r1_4_f, w2, q_int(2), rhs2)? {
+            return Some(false);
+        }
+    }
+
+    let om_w_t = q_mul(
+        oml2,
+        q_max(q_zero(), q_sub(q_one(), q_div(q_max(half, w_lo)?, w_hi)?)?)?,
+    )?;
+    let om_w_f = q_mul(oml2, q_max(q_zero(), q_sub(q_one(), q_div(w_lo, w_hi)?)?)?)?;
+    let r2_4 = q_mul(q_int(4), r2_sq)?;
+    let r2_4_f = q_f64(r2_4);
+    let w_hi_m_half = q_sub(w_hi, half)?;
+    let lam2_div_wlo = if lam.n == 0 { q_zero() } else { q_div(lam2, w_lo)? };
+
+    for off in 0..(j - s - 2).max(0) {
+        let rho = off + 4;
+        let max_a = if rho <= j - s {
+            (n + rho - j - 2 - k_h).max(0)
+        } else {
+            (n - s - k_h).max(0)
+        };
+        for k_a in 1..=max_a {
+            let k_tot = k_h + k_a;
+            let ka_h = q_half_mul(k_a);
+            let kt_h = q_half_mul(k_tot);
+            let w_a = q_min(ka_h, w_off_hi)?;
+            let tl = if lam.n == 0 { q_zero() } else { q_mul(lam2_div_wlo, w_a)? };
+            let h_a = q_add(q_int(rho as i128), tl)?;
+            let wh_plus_ka = q_add(w_hi_c, ka_h)?;
+            let w_h_t = q_min(kt_h, q_min(wh_plus_ka, w_hi)?)?;
+            let w_h_f = q_min(kt_h, q_min(wh_plus_ka, w_hi_m_half)?)?;
+            let h_h_t = q_add(q_add(q_int((rho - 1) as i128), om_w_t)?, tl)?;
+            let h_h_f = q_add(q_add(q_int((rho - 1) as i128), om_w_f)?, tl)?;
+            let two_kt_g = q_mul(q_int(2 * (k_tot as i128)), g)?;
+            let direct_ok = if q_le(two_kt_g, q_int(rho as i128))? {
+                let rhs_d = q_sq(q_sub(q_int(rho as i128), two_kt_g)?)?;
+                check_tang_edge_q_r4(tangs, true, k_tot, r2_4, r2_4_f, w_h_t, h_h_t, rhs_d)?
+                    && (case_a || check_tang_edge_q_r4(tangs, false, k_tot, r2_4, r2_4_f, w_h_f, h_h_f, rhs_d)?)
+            } else {
+                false
+            };
+            if direct_ok {
+                continue;
+            }
+            let two_ka_g = q_mul(q_int(2 * (k_a as i128)), g)?;
+            let split_ok = if q_le(two_ka_g, q_int((rho - 3) as i128))? {
+                let rhs_s = q_sq(q_sub(q_int((rho - 3) as i128), two_ka_g)?)?;
+                check_tang_edge_q_r4(tangs, !case_a, k_a, r2_4, r2_4_f, w_a, h_a, rhs_s)?
+                    && (case_a || check_tang_edge_q_r4(tangs, false, k_a, r2_4, r2_4_f, w_a, h_a, rhs_s)?)
+            } else {
+                false
+            };
+            if !split_ok {
+                return Some(false);
+            }
+        }
+    }
+
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_rank3(n, j, s, k_h, rho);
+        let max_sd10 = max_non_sup_sdiff1_rank3(n, j, s, k_h, rho);
+        let max_sd20 = if rho <= 2 { 0 } else { max_non_sup_sdiff2_rank3(n, j, s, k_h, rho) };
+        let max_disj = if rho == 2 {
+            (skip2 - 1).max(0).min(max_disj0)
+        } else if rho == 3 && use_max_card {
+            k_h.min(max_disj0)
+        } else {
+            max_disj0
+        };
+        let max_sd1 = if rho == 2 {
+            (skip2 - 2).max(0).min(max_sd10)
+        } else if rho == 3 && use_max_card {
+            (k_h - 1).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        let max_sd2 = if rho == 3 && use_max_card {
+            (k_h - 2).max(0).min(max_sd20)
+        } else {
+            max_sd20
+        };
+        let rho_q = q_int(rho as i128);
+        let rho_m_m1 = q_sub(rho_q, m1_drop)?;
+        let rho_m_2 = q_int((rho - 2) as i128);
+        for k_d in 1..=max_disj {
+            let w_d = q_min(q_half_mul(k_d), w_off_hi)?;
+            let h_d = if lam.n == 0 { rho_q } else { q_add(rho_q, q_mul(lam2_div_wlo, w_d)?)? };
+            let two_kd_g = q_mul(q_int(2 * (k_d as i128)), g)?;
+            if q_lt(rho_q, two_kd_g)? {
+                return Some(false);
+            }
+            let rhs = q_sq(q_sub(rho_q, two_kd_g)?)?;
+            if !check_tang_edge_q_r4(tangs, !case_a, k_d, r2_4, r2_4_f, w_d, h_d, rhs)? {
+                return Some(false);
+            }
+            if !case_a && !check_tang_edge_q_r4(tangs, false, k_d, r2_4, r2_4_f, w_d, h_d, rhs)? {
+                return Some(false);
+            }
+        }
+        for k_a in 1..=max_sd1 {
+            let w_a = q_min(q_half_mul(k_a), w_off_hi)?;
+            let h_a = if lam.n == 0 { rho_q } else { q_add(rho_q, q_mul(lam2_div_wlo, w_a)?)? };
+            let two_ka_g = q_mul(q_int(2 * (k_a as i128)), g)?;
+            if q_lt(rho_m_m1, two_ka_g)? {
+                return Some(false);
+            }
+            let rhs = q_sq(q_sub(rho_m_m1, two_ka_g)?)?;
+            if !check_tang_edge_q_r4(tangs, !case_a, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+            if !case_a && !check_tang_edge_q_r4(tangs, false, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+        }
+        for k_a in 1..=max_sd2 {
+            let w_a = q_min(q_half_mul(k_a), w_off_hi)?;
+            let h_a = if lam.n == 0 { rho_q } else { q_add(rho_q, q_mul(lam2_div_wlo, w_a)?)? };
+            let two_ka_g = q_mul(q_int(2 * (k_a as i128)), g)?;
+            if q_lt(rho_m_2, two_ka_g)? {
+                return Some(false);
+            }
+            let rhs = q_sq(q_sub(rho_m_2, two_ka_g)?)?;
+            if !check_tang_edge_q_r4(tangs, !case_a, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+            if !case_a && !check_tang_edge_q_r4(tangs, false, k_a, r2_4, r2_4_f, w_a, h_a, rhs)? {
+                return Some(false);
+            }
+        }
+    }
+    Some(true)
+}
+
+/// Exact rational checker matching `Rank3DeepShiftN3.checkRppN3Rank3CellSharpQ`.
+/// (At `m1_drop = 1`, `use_max_card = false`, this is also identical to `checkRppN3Rank3CellQ && checkSharpRk1DropQ ... 1`.)
+#[allow(clippy::too_many_arguments)]
+pub fn check_rpp_n3_rank3_cell_sharp(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_h: i32,
+    skip2: i32,
+    w_hi: &BigRat,
+    m1_drop: &BigRat,
+    case_a: bool,
+    use_max_card: bool,
+    w_lo: &BigRat,
+    w_hi_c: &BigRat,
+    lam: &BigRat,
+    a2: &BigRat,
+    r1: &BigRat,
+    r2: &BigRat,
+) -> bool {
+    let tangs = get_tangents();
+    if let (Some(whq), Some(m1q), Some(wlq), Some(whcq), Some(lq), Some(a2q), Some(r1q), Some(r2q)) = (
+        q_from_big(w_hi),
+        q_from_big(m1_drop),
+        q_from_big(w_lo),
+        q_from_big(w_hi_c),
+        q_from_big(lam),
+        q_from_big(a2),
+        q_from_big(r1),
+        q_from_big(r2),
+    ) {
+        if let Some(res) = check_rpp_n3_rank3_cell_sharp_q_inner(
+            tangs, n, j, s, k_h, skip2, whq, m1q, case_a, use_max_card, wlq, whcq, lq, a2q, r1q, r2q,
+        ) {
+            return res;
+        }
+    }
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let zero = BigRat::zero();
+    let two = BigRat::from_int(2);
+    let three = BigRat::from_int(3);
+    let w_h_hi = if case_a {
+        w_hi_c.clone().min(BigRat::from_i128(k_h as i128, 2).min(w_hi.clone()))
+    } else {
+        w_hi_c.clone().min(BigRat::from_i128(k_h as i128, 2).min(w_hi.sub(&half)))
+    };
+    let w_off_hi = if case_a {
+        zero.clone().max(w_hi.sub(&half.clone().max(w_lo.clone())))
+    } else {
+        zero.clone().max(w_hi.sub(w_lo))
+    };
+    let lam2 = lam.sq();
+    let h_off_single = if lam.is_zero() {
+        one.clone()
+    } else {
+        one.add(&lam2.mul(&half).div(w_lo))
+    };
+    let oml2 = one.sub(lam).sq();
+    let h_h_up = two.add(&oml2.mul(&one.sub(&w_lo.div(w_hi))));
+    let k2_sub_max = (k_h - 1).max(0).min((skip2 - 1).max(0).min(n - j));
+    let one_m_2g_sq = one.sub(&two.mul(&g)).sq();
+    let r1_sq = r1.sq();
+    let r2_sq = r2.sq();
+    let r_t3w_sq = r2_sq.mul(&h_off_single);
+    let two_kh_g = BigRat::from_int(2 * (k_h as i128)).mul(&g);
+    let two_k2_g = BigRat::from_int(2 * (k2_sub_max as i128)).mul(&g);
+
+    if !(3 <= j - s
+        && j <= n - 2
+        && 3 <= k_h
+        && k_h <= n - j + 1
+        && w_hi.is_pos()
+        && w_lo.is_nonneg()
+        && w_lo <= w_hi_c
+        && lam.is_nonneg()
+        && lam <= &one
+        && (lam.is_zero() || w_lo.is_pos())
+        && r1.is_nonneg()
+        && r2.is_nonneg()
+        && a2.is_pos()
+        && a2 <= &one
+        && r1_sq <= a2.mul(&r2_sq)
+        && BigRat::from_int(8).mul(&r_t3w_sq) <= one_m_2g_sq
+        && BigRat::from_int(8).mul(&r1_sq) <= one_m_2g_sq
+        && h_h_up.is_nonneg()
+        && two_kh_g <= three
+        && two_k2_g <= two
+        && m1_drop.is_nonneg()
+        && m1_drop <= &one)
+    {
+        return false;
+    }
+    if !check_sharp_rk1_drop(n, k_h, r1, &r_t3w_sq, m1_drop) {
+        return false;
+    }
+    let rhs_h = three.sub(&two_kh_g).sq();
+    if !check_tang_edge(case_a, k_h, r1, &w_h_hi, &h_h_up, &rhs_h) {
+        return false;
+    }
+    for k2 in 2..=k2_sub_max {
+        let w2 = BigRat::from_i128(k2 as i128, 2).min(w_h_hi.clone());
+        let rhs2 = two.sub(&BigRat::from_int(2 * (k2 as i128)).mul(&g)).sq();
+        if !check_tang_edge(case_a, k2, r1, &w2, &two, &rhs2)
+            || (case_a && !check_tang_edge(false, k2, r1, &w2, &two, &rhs2))
+        {
+            return false;
+        }
+    }
+    let om_w_t = oml2.mul(&zero.clone().max(one.sub(&half.clone().max(w_lo.clone()).div(w_hi))));
+    let om_w_f = oml2.mul(&zero.clone().max(one.sub(&w_lo.div(w_hi))));
+    for off in 0..(j - s - 2).max(0) {
+        let rho = off + 4;
+        let max_a = if rho <= j - s {
+            (n + rho - j - 2 - k_h).max(0)
+        } else {
+            (n - s - k_h).max(0)
+        };
+        for k_a in 1..=max_a {
+            let k_tot = k_h + k_a;
+            let w_a = BigRat::from_i128(k_a as i128, 2).min(w_off_hi.clone());
+            let tl = if lam.is_zero() { zero.clone() } else { lam2.mul(&w_a).div(w_lo) };
+            let h_a = BigRat::from_int(rho as i128).add(&tl);
+            let w_h_t = BigRat::from_i128(k_tot as i128, 2)
+                .min(w_hi_c.add(&BigRat::from_i128(k_a as i128, 2)).min(w_hi.clone()));
+            let w_h_f = BigRat::from_i128(k_tot as i128, 2)
+                .min(w_hi_c.add(&BigRat::from_i128(k_a as i128, 2)).min(w_hi.sub(&half)));
+            let h_h_t = BigRat::from_int((rho - 1) as i128).add(&om_w_t).add(&tl);
+            let h_h_f = BigRat::from_int((rho - 1) as i128).add(&om_w_f).add(&tl);
+            let two_kt_g = BigRat::from_int(2 * (k_tot as i128)).mul(&g);
+            let rho_b = BigRat::from_int(rho as i128);
+            let direct_ok = if two_kt_g <= rho_b {
+                let rhs_d = rho_b.sub(&two_kt_g).sq();
+                check_tang_edge(true, k_tot, r2, &w_h_t, &h_h_t, &rhs_d)
+                    && (case_a || check_tang_edge(false, k_tot, r2, &w_h_f, &h_h_f, &rhs_d))
+            } else {
+                false
+            };
+            if direct_ok {
+                continue;
+            }
+            let two_ka_g = BigRat::from_int(2 * (k_a as i128)).mul(&g);
+            let rm3 = BigRat::from_int((rho - 3) as i128);
+            let split_ok = if two_ka_g <= rm3 {
+                let rhs_s = rm3.sub(&two_ka_g).sq();
+                check_tang_edge(!case_a, k_a, r2, &w_a, &h_a, &rhs_s)
+                    && (case_a || check_tang_edge(false, k_a, r2, &w_a, &h_a, &rhs_s))
+            } else {
+                false
+            };
+            if !split_ok {
+                return false;
+            }
+        }
+    }
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_rank3(n, j, s, k_h, rho);
+        let max_sd10 = max_non_sup_sdiff1_rank3(n, j, s, k_h, rho);
+        let max_sd20 = if rho <= 2 { 0 } else { max_non_sup_sdiff2_rank3(n, j, s, k_h, rho) };
+        let max_disj = if rho == 2 {
+            (skip2 - 1).max(0).min(max_disj0)
+        } else if rho == 3 && use_max_card {
+            k_h.min(max_disj0)
+        } else {
+            max_disj0
+        };
+        let max_sd1 = if rho == 2 {
+            (skip2 - 2).max(0).min(max_sd10)
+        } else if rho == 3 && use_max_card {
+            (k_h - 1).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        let max_sd2 = if rho == 3 && use_max_card {
+            (k_h - 2).max(0).min(max_sd20)
+        } else {
+            max_sd20
+        };
+        let rho_b = BigRat::from_int(rho as i128);
+        let rho_m_m1 = rho_b.sub(m1_drop);
+        let rho_m_2 = BigRat::from_int((rho - 2) as i128);
+        for k_d in 1..=max_disj {
+            let w_d = BigRat::from_i128(k_d as i128, 2).min(w_off_hi.clone());
+            let h_d = if lam.is_zero() {
+                rho_b.clone()
+            } else {
+                rho_b.add(&lam2.mul(&w_d).div(w_lo))
+            };
+            let two_kd_g = BigRat::from_int(2 * (k_d as i128)).mul(&g);
+            if rho_b < two_kd_g {
+                return false;
+            }
+            let rhs = rho_b.sub(&two_kd_g).sq();
+            if !check_tang_edge(!case_a, k_d, r2, &w_d, &h_d, &rhs)
+                || (!case_a && !check_tang_edge(false, k_d, r2, &w_d, &h_d, &rhs))
+            {
+                return false;
+            }
+        }
+        for k_a in 1..=max_sd1 {
+            let w_a = BigRat::from_i128(k_a as i128, 2).min(w_off_hi.clone());
+            let h_a = if lam.is_zero() {
+                rho_b.clone()
+            } else {
+                rho_b.add(&lam2.mul(&w_a).div(w_lo))
+            };
+            let two_ka_g = BigRat::from_int(2 * (k_a as i128)).mul(&g);
+            if rho_m_m1 < two_ka_g {
+                return false;
+            }
+            let rhs = rho_m_m1.sub(&two_ka_g).sq();
+            if !check_tang_edge(!case_a, k_a, r2, &w_a, &h_a, &rhs)
+                || (!case_a && !check_tang_edge(false, k_a, r2, &w_a, &h_a, &rhs))
+            {
+                return false;
+            }
+        }
+        for k_a in 1..=max_sd2 {
+            let w_a = BigRat::from_i128(k_a as i128, 2).min(w_off_hi.clone());
+            let h_a = if lam.is_zero() {
+                rho_b.clone()
+            } else {
+                rho_b.add(&lam2.mul(&w_a).div(w_lo))
+            };
+            let two_ka_g = BigRat::from_int(2 * (k_a as i128)).mul(&g);
+            if rho_m_2 < two_ka_g {
+                return false;
+            }
+            let rhs = rho_m_2.sub(&two_ka_g).sq();
+            if !check_tang_edge(!case_a, k_a, r2, &w_a, &h_a, &rhs)
+                || (!case_a && !check_tang_edge(false, k_a, r2, &w_a, &h_a, &rhs))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Optimize `(r1_est, r2_est, m1_drop_est, best_fj)` for `checkRppN2CellSharpQ` over `alpha_sq`
+/// (evaluating the exact `aniso1`/`aniso2` lift on each `alpha_sq` candidate).
+#[allow(clippy::too_many_arguments)]
+pub fn est_r2_r1_sharp_opt_f(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_g: i32,
+    s3_skip: i32,
+    w_hi_f: f64,
+    case_a: bool,
+    cl_f: f64,
+    ch_f: f64,
+    lam_f: f64,
+    use_max_card: bool,
+    r_t3w_sq_cap_f: Option<f64>,
+    prev_fs_f: &[f64],
+) -> (f64, f64, f64, f64) {
+    let g = 1.0 / ((n + 1) as f64);
+    if 2.0 * (k_g as f64) * g > 2.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let w_off_hi = if case_a {
+        (w_hi_f - cl_f.max(0.5)).max(0.0)
+    } else {
+        (w_hi_f - cl_f).max(0.0)
+    };
+    let h_off_s = if lam_f == 0.0 {
+        1.0
+    } else if cl_f <= 1e-12 {
+        return (0.0, 0.0, 1.0, 0.0);
+    } else {
+        1.0 + lam_f * lam_f * 0.5 / cl_f
+    };
+    let rsq_cap = (1.0 - 2.0 * g).powi(2) / 8.0;
+    let mut r2_sq_base = rsq_cap / h_off_s;
+    if let Some(cap) = r_t3w_sq_cap_f {
+        r2_sq_base = r2_sq_base.min(cap / h_off_s);
+    }
+    if r2_sq_base <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let om2 = (1.0 - lam_f) * (1.0 - lam_f);
+    let lam2 = lam_f * lam_f;
+
+    let w_g_hi = if case_a {
+        ch_f.min((k_g as f64) * 0.5).min(w_hi_f)
+    } else {
+        ch_f.min((k_g as f64) * 0.5).min(w_hi_f - 0.5)
+    };
+    let h_g_up = 1.0 + om2 * (1.0 - cl_f / w_hi_f);
+    if h_g_up <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let rhs_g = 2.0 - 2.0 * (k_g as f64) * g;
+    let q_g = q_tang_ub_f(case_a, k_g, w_g_hi);
+    let r1_sq_cap = rsq_cap.min((rhs_g * rhs_g) / (4.0 * q_g * h_g_up));
+    if r1_sq_cap <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+
+    // Supersets
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 3;
+        let max_a0 = if rho <= j - s {
+            (n + rho - j - 2 - k_g).max(0)
+        } else {
+            (n - s - k_g).max(0)
+        };
+        let max_a = if rho == 3 && rho <= j - s {
+            ((s3_skip - 1).max(0) - k_g).max(0).min(max_a0)
+        } else {
+            max_a0
+        };
+        for k_a in 1..=max_a {
+            let k_h = k_g + k_a;
+            let w_a = ((k_a as f64) * 0.5).min(w_off_hi);
+            let tl = if lam_f == 0.0 { 0.0 } else { lam2 * w_a / cl_f };
+            let h_a = (rho as f64) + tl;
+            let w_h_t = ((k_h as f64) * 0.5).min(ch_f + (k_a as f64) * 0.5).min(w_hi_f);
+            let w_h_f = ((k_h as f64) * 0.5).min(ch_f + (k_a as f64) * 0.5).min(w_hi_f - 0.5);
+            let h_h_t = ((rho - 1) as f64) + om2 * (1.0 - cl_f.max(0.5) / w_hi_f).max(0.0) + tl;
+            let h_h_f = ((rho - 1) as f64) + om2 * (1.0 - cl_f / w_hi_f).max(0.0) + tl;
+            let rhs_d = (rho as f64) - 2.0 * (k_h as f64) * g;
+            let r2_dir = if rhs_d > 0.0 {
+                let b1 = (rhs_d * rhs_d) / (4.0 * q_tang_ub_f(true, k_h, w_h_t) * h_h_t);
+                if case_a {
+                    b1
+                } else {
+                    b1.min((rhs_d * rhs_d) / (4.0 * q_tang_ub_f(false, k_h, w_h_f) * h_h_f))
+                }
+            } else {
+                0.0
+            };
+            let rhs_s = ((rho - 2) as f64) - 2.0 * (k_a as f64) * g;
+            let r2_spl = if rhs_s > 0.0 {
+                let b1 = (rhs_s * rhs_s) / (4.0 * q_tang_ub_f(!case_a, k_a, w_a) * h_a);
+                if case_a {
+                    b1
+                } else {
+                    b1.min((rhs_s * rhs_s) / (4.0 * q_tang_ub_f(false, k_a, w_a) * h_a))
+                }
+            } else {
+                0.0
+            };
+            r2_sq_base = r2_sq_base.min(r2_dir.max(r2_spl));
+        }
+    }
+    // Disjoint non-supersets
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_submod(n, j, s, k_g, rho);
+        let max_disj = if rho == 2 && use_max_card {
+            k_g.min(max_disj0)
+        } else if rho == 3 {
+            (s3_skip - 1).max(0).min(max_disj0)
+        } else {
+            max_disj0
+        };
+        for k_d in 1..=max_disj {
+            let w_d = ((k_d as f64) * 0.5).min(w_off_hi);
+            let h_d = (rho as f64) + if lam_f == 0.0 { 0.0 } else { lam2 * w_d / cl_f };
+            let rhs = (rho as f64) - 2.0 * (k_d as f64) * g;
+            if rhs <= 0.0 {
+                return (0.0, 0.0, 1.0, 0.0);
+            }
+            let b1 = (rhs * rhs) / (4.0 * q_tang_ub_f(!case_a, k_d, w_d) * h_d);
+            let b = if case_a {
+                b1
+            } else {
+                b1.min((rhs * rhs) / (4.0 * q_tang_ub_f(false, k_d, w_d) * h_d))
+            };
+            r2_sq_base = r2_sq_base.min(b);
+        }
+    }
+    if r2_sq_base <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+
+    let mut sd1_terms: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(16);
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_sd10 = max_non_sup_sdiff_card_submod(n, j, s, k_g, rho);
+        let max_sd1 = if rho == 2 && use_max_card {
+            (k_g - 1).max(0).min(max_sd10)
+        } else if rho == 3 {
+            (s3_skip - 2).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        for k_a in 1..=max_sd1 {
+            let w_a = ((k_a as f64) * 0.5).min(w_off_hi);
+            let h_a = (rho as f64) + if lam_f == 0.0 { 0.0 } else { lam2 * w_a / cl_f };
+            let q1 = q_tang_ub_f(!case_a, k_a, w_a);
+            let q_max = if case_a { q1 } else { q1.max(q_tang_ub_f(false, k_a, w_a)) };
+            sd1_terms.push((rho as f64, k_a as f64, h_a, q_max));
+        }
+    }
+
+    let a_bal = (r1_sq_cap / r2_sq_base).clamp(0.02, 1.0);
+    let a2_grid = [
+        1.0,
+        0.78,
+        0.60,
+        0.45,
+        0.32,
+        0.22,
+        0.14,
+        0.08,
+        0.04,
+        a_bal,
+        (0.7 * a_bal).max(0.02),
+    ];
+    let is_lam1 = (lam_f - 1.0).abs() < 1e-12;
+    let ju = j as usize;
+    let mut best = (0.0_f64, 0.0_f64, 1.0_f64, 0.0_f64);
+
+    for &a2_target in &a2_grid {
+        let mut r2_cur = r2_sq_base;
+        let mut m1_cur = 1.0_f64;
+        let mut ok = true;
+        for _ in 0..3 {
+            let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
+            let r1_use = r1_sq.sqrt();
+            let r_t3w = (r2_cur * h_off_s).sqrt();
+            m1_cur = sharp_rk1_inter_drop_f(r1_use, r_t3w, g, k_g);
+            let mut r2_next = r2_sq_base;
+            for &(rho_f, ka_f, h_a, q_max) in &sd1_terms {
+                let rhs = rho_f - m1_cur - 2.0 * ka_f * g;
+                if rhs <= 0.0 {
+                    ok = false;
+                    break;
+                }
+                let b = (rhs * rhs) / (4.0 * q_max * h_a);
+                if b < r2_next {
+                    r2_next = b;
+                }
+            }
+            if !ok || r2_next <= 0.0 {
+                ok = false;
+                break;
+            }
+            r2_cur = r2_next;
+        }
+        if !ok {
+            continue;
+        }
+        let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
+        let a2_act = (r1_sq / r2_cur).clamp(1e-9, 1.0);
+        let fj = if is_lam1 {
+            lift_aniso1_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+        } else {
+            lift_aniso2_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+        };
+        if fj > best.3 {
+            best = (r1_sq.sqrt(), r2_cur.sqrt(), m1_cur, fj);
+        }
+    }
+    best
+}
+
+/// Optimize `(r1_est, r2_est, m1_drop_est, best_fj)` for `checkRppN3Rank3CellSharpQ` over `alpha_sq`
+/// (evaluating the exact `aniso2`/`aniso3` lift on each `alpha_sq` candidate).
+#[allow(clippy::too_many_arguments)]
+pub fn est_r2_r1_rank3_opt_f(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_h: i32,
+    skip2: i32,
+    w_hi_f: f64,
+    case_a: bool,
+    cl_f: f64,
+    ch_f: f64,
+    lam_f: f64,
+    use_max_card: bool,
+    r_t3w_sq_cap_f: Option<f64>,
+    prev_fs_f: &[f64],
+) -> (f64, f64, f64, f64) {
+    let g = 1.0 / ((n + 1) as f64);
+    let k2_sub_max = (k_h - 1).max(0).min((skip2 - 1).max(0).min(n - j));
+    if 2.0 * (k_h as f64) * g > 3.0 || 2.0 * (k2_sub_max as f64) * g > 2.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let w_off_hi = if case_a {
+        (w_hi_f - cl_f.max(0.5)).max(0.0)
+    } else {
+        (w_hi_f - cl_f).max(0.0)
+    };
+    let h_off_s = if lam_f == 0.0 {
+        1.0
+    } else if cl_f <= 1e-12 {
+        return (0.0, 0.0, 1.0, 0.0);
+    } else {
+        1.0 + lam_f * lam_f * 0.5 / cl_f
+    };
+    let rsq_cap = (1.0 - 2.0 * g).powi(2) / 8.0;
+    let mut r2_sq_base = rsq_cap / h_off_s;
+    if let Some(cap) = r_t3w_sq_cap_f {
+        r2_sq_base = r2_sq_base.min(cap / h_off_s);
+    }
+    if r2_sq_base <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let om2 = (1.0 - lam_f) * (1.0 - lam_f);
+    let lam2 = lam_f * lam_f;
+
+    let w_h_hi = if case_a {
+        ch_f.min((k_h as f64) * 0.5).min(w_hi_f)
+    } else {
+        ch_f.min((k_h as f64) * 0.5).min(w_hi_f - 0.5)
+    };
+    let h_h_up = 2.0 + om2 * (1.0 - cl_f / w_hi_f);
+    if h_h_up <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+    let rhs_h = 3.0 - 2.0 * (k_h as f64) * g;
+    let mut r1_sq_cap = rsq_cap.min((rhs_h * rhs_h) / (4.0 * q_tang_ub_f(case_a, k_h, w_h_hi) * h_h_up));
+    for k2 in 2..=k2_sub_max {
+        let w2 = ((k2 as f64) * 0.5).min(w_h_hi);
+        let rhs2 = 2.0 - 2.0 * (k2 as f64) * g;
+        if rhs2 <= 0.0 {
+            return (0.0, 0.0, 1.0, 0.0);
+        }
+        r1_sq_cap = r1_sq_cap.min((rhs2 * rhs2) / (8.0 * q_tang_ub_f(case_a, k2, w2)));
+        if case_a {
+            r1_sq_cap = r1_sq_cap.min((rhs2 * rhs2) / (8.0 * q_tang_ub_f(false, k2, w2)));
+        }
+    }
+    if r1_sq_cap <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+
+    // Supersets
+    for off in 0..(j - s - 2).max(0) {
+        let rho = off + 4;
+        let max_a = if rho <= j - s {
+            (n + rho - j - 2 - k_h).max(0)
+        } else {
+            (n - s - k_h).max(0)
+        };
+        for k_a in 1..=max_a {
+            let k_tot = k_h + k_a;
+            let w_a = ((k_a as f64) * 0.5).min(w_off_hi);
+            let tl = if lam_f == 0.0 { 0.0 } else { lam2 * w_a / cl_f };
+            let h_a = (rho as f64) + tl;
+            let w_h_t = ((k_tot as f64) * 0.5).min(ch_f + (k_a as f64) * 0.5).min(w_hi_f);
+            let w_h_f = ((k_tot as f64) * 0.5).min(ch_f + (k_a as f64) * 0.5).min(w_hi_f - 0.5);
+            let h_h_t = ((rho - 1) as f64) + om2 * (1.0 - cl_f.max(0.5) / w_hi_f).max(0.0) + tl;
+            let h_h_f = ((rho - 1) as f64) + om2 * (1.0 - cl_f / w_hi_f).max(0.0) + tl;
+            let rhs_d = (rho as f64) - 2.0 * (k_tot as f64) * g;
+            let r2_dir = if rhs_d > 0.0 {
+                let b1 = (rhs_d * rhs_d) / (4.0 * q_tang_ub_f(true, k_tot, w_h_t) * h_h_t);
+                if case_a {
+                    b1
+                } else {
+                    b1.min((rhs_d * rhs_d) / (4.0 * q_tang_ub_f(false, k_tot, w_h_f) * h_h_f))
+                }
+            } else {
+                0.0
+            };
+            let rhs_s = ((rho - 3) as f64) - 2.0 * (k_a as f64) * g;
+            let r2_spl = if rhs_s > 0.0 {
+                let b1 = (rhs_s * rhs_s) / (4.0 * q_tang_ub_f(!case_a, k_a, w_a) * h_a);
+                if case_a {
+                    b1
+                } else {
+                    b1.min((rhs_s * rhs_s) / (4.0 * q_tang_ub_f(false, k_a, w_a) * h_a))
+                }
+            } else {
+                0.0
+            };
+            r2_sq_base = r2_sq_base.min(r2_dir.max(r2_spl));
+        }
+    }
+    // Disjoint + sd2 non-supersets
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_disj0 = max_non_sup_card_rank3(n, j, s, k_h, rho);
+        let max_sd20 = if rho <= 2 { 0 } else { max_non_sup_sdiff2_rank3(n, j, s, k_h, rho) };
+        let max_disj = if rho == 2 {
+            (skip2 - 1).max(0).min(max_disj0)
+        } else if rho == 3 && use_max_card {
+            k_h.min(max_disj0)
+        } else {
+            max_disj0
+        };
+        let max_sd2 = if rho == 3 && use_max_card {
+            (k_h - 2).max(0).min(max_sd20)
+        } else {
+            max_sd20
+        };
+        for k_d in 1..=max_disj {
+            let w_d = ((k_d as f64) * 0.5).min(w_off_hi);
+            let h_d = (rho as f64) + if lam_f == 0.0 { 0.0 } else { lam2 * w_d / cl_f };
+            let rhs = (rho as f64) - 2.0 * (k_d as f64) * g;
+            if rhs <= 0.0 {
+                return (0.0, 0.0, 1.0, 0.0);
+            }
+            let b1 = (rhs * rhs) / (4.0 * q_tang_ub_f(!case_a, k_d, w_d) * h_d);
+            let b = if case_a {
+                b1
+            } else {
+                b1.min((rhs * rhs) / (4.0 * q_tang_ub_f(false, k_d, w_d) * h_d))
+            };
+            r2_sq_base = r2_sq_base.min(b);
+        }
+        for k_a in 1..=max_sd2 {
+            let w_a = ((k_a as f64) * 0.5).min(w_off_hi);
+            let h_a = (rho as f64) + if lam_f == 0.0 { 0.0 } else { lam2 * w_a / cl_f };
+            let rhs = ((rho - 2) as f64) - 2.0 * (k_a as f64) * g;
+            if rhs <= 0.0 {
+                return (0.0, 0.0, 1.0, 0.0);
+            }
+            let b1 = (rhs * rhs) / (4.0 * q_tang_ub_f(!case_a, k_a, w_a) * h_a);
+            let b = if case_a {
+                b1
+            } else {
+                b1.min((rhs * rhs) / (4.0 * q_tang_ub_f(false, k_a, w_a) * h_a))
+            };
+            r2_sq_base = r2_sq_base.min(b);
+        }
+    }
+    if r2_sq_base <= 0.0 {
+        return (0.0, 0.0, 1.0, 0.0);
+    }
+
+    let mut sd1_terms: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(16);
+    for off in 0..(j - s - 1).max(0) {
+        let rho = off + 2;
+        let max_sd10 = max_non_sup_sdiff1_rank3(n, j, s, k_h, rho);
+        let max_sd1 = if rho == 2 {
+            (skip2 - 2).max(0).min(max_sd10)
+        } else if rho == 3 && use_max_card {
+            (k_h - 1).max(0).min(max_sd10)
+        } else {
+            max_sd10
+        };
+        for k_a in 1..=max_sd1 {
+            let w_a = ((k_a as f64) * 0.5).min(w_off_hi);
+            let h_a = (rho as f64) + if lam_f == 0.0 { 0.0 } else { lam2 * w_a / cl_f };
+            let q1 = q_tang_ub_f(!case_a, k_a, w_a);
+            let q_max = if case_a { q1 } else { q1.max(q_tang_ub_f(false, k_a, w_a)) };
+            sd1_terms.push((rho as f64, k_a as f64, h_a, q_max));
+        }
+    }
+
+    let a_bal = (r1_sq_cap / r2_sq_base).clamp(0.02, 1.0);
+    let a2_grid = [
+        1.0,
+        0.78,
+        0.60,
+        0.45,
+        0.32,
+        0.22,
+        0.14,
+        0.08,
+        0.04,
+        a_bal,
+        (0.7 * a_bal).max(0.02),
+    ];
+    let is_lam1 = (lam_f - 1.0).abs() < 1e-12;
+    let ju = j as usize;
+    let mut best = (0.0_f64, 0.0_f64, 1.0_f64, 0.0_f64);
+
+    for &a2_target in &a2_grid {
+        let mut r2_cur = r2_sq_base;
+        let mut m1_cur = 1.0_f64;
+        let mut ok = true;
+        for _ in 0..3 {
+            let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
+            let r1_use = r1_sq.sqrt();
+            let r_t3w = (r2_cur * h_off_s).sqrt();
+            m1_cur = sharp_rk1_inter_drop_f(r1_use, r_t3w, g, k_h);
+            let mut r2_next = r2_sq_base;
+            for &(rho_f, ka_f, h_a, q_max) in &sd1_terms {
+                let rhs = rho_f - m1_cur - 2.0 * ka_f * g;
+                if rhs <= 0.0 {
+                    ok = false;
+                    break;
+                }
+                let b = (rhs * rhs) / (4.0 * q_max * h_a);
+                if b < r2_next {
+                    r2_next = b;
+                }
+            }
+            if !ok || r2_next <= 0.0 {
+                ok = false;
+                break;
+            }
+            r2_cur = r2_next;
+        }
+        if !ok {
+            continue;
+        }
+        let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
+        let a2_act = (r1_sq / r2_cur).clamp(1e-9, 1.0);
+        let fj = if is_lam1 {
+            lift_aniso2_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+        } else {
+            lift_aniso3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+        };
+        if fj > best.3 {
+            best = (r1_sq.sqrt(), r2_cur.sqrt(), m1_cur, fj);
+        }
+    }
+    best
+}
