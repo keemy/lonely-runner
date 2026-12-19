@@ -2,7 +2,7 @@
 //! exact Wave N2 kernel checkers, quartic tangents, Taylor exp bounds, and float estimators.
 
 use crate::bigint::{gcd_u128, BigRat, BigUint};
-use crate::types::{CoupledD1CellQ, CoupledJ2CellQ, CoupledJ3D2CellQ};
+use crate::types::{ColoopWfCell, CoupledD1CellQ, CoupledJ2CellQ, CoupledJ3D2CellQ, RppN3Sjm3WfCell};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -898,6 +898,140 @@ pub fn check_rpp_s0_tang_skip(
     true
 }
 
+/// Wave N3-W3 dual `(s2_skip, s3_skip)` `s = 0` tangent checker (`Rank3DeepShiftN3W3.checkRppS0TangSkip3Q`).
+#[allow(clippy::too_many_arguments)]
+fn check_rpp_s0_tang_skip3_q_inner(
+    tangs: &[Tang],
+    n: i32,
+    j: i32,
+    g: Q,
+    r: Q,
+    w_lo: Q,
+    w_hi: Q,
+    s2_skip: i32,
+    s3_skip: i32,
+) -> Option<bool> {
+    if !(g.n >= 0 && r.n >= 0 && w_lo.n > 0 && q_le(w_lo, w_hi)?) {
+        return Some(false);
+    }
+    let two_n_g = q_mul(q_int(2 * (n as i128)), g)?;
+    if q_lt(q_int((j + 1) as i128), two_n_g)? {
+        return Some(false);
+    }
+    let rhs0 = q_sq(q_sub(q_int((j + 1) as i128), two_n_g)?)?;
+    if !check_tang_edge_q_inner(tangs, true, n, r, w_hi, q_int(j as i128), rhs0)? {
+        return Some(false);
+    }
+    let c_slope = q_div(q_one(), w_hi)?;
+    let half = q_half();
+    for rho in 2..=j {
+        let k_max = (n - 1).min(n + rho - (j + 2));
+        for k in 1..=k_max {
+            if (rho == 2 && k >= s2_skip) || (rho == 3 && k >= s3_skip) {
+                continue;
+            }
+            if k + j + 2 <= n + rho {
+                let wg_min = q_max(q_zero(), q_sub(w_lo, q_new((n - k) as i128, 2)?)?)?;
+                let wg_max = q_min(q_new(k as i128, 2)?, w_hi)?;
+                if q_lt(wg_max, wg_min)? {
+                    continue;
+                }
+                let two_k_g = q_mul(q_int(2 * (k as i128)), g)?;
+                let rho_q = q_int(rho as i128);
+                if q_lt(rho_q, two_k_g)? {
+                    return Some(false);
+                }
+                let rhs_sq = q_sq(q_sub(rho_q, two_k_g)?)?;
+                if !check_tang_quad_pair_q_inner(
+                    tangs, false, k, r, rho_q, c_slope, wg_min, q_min(wg_max, q_sub(w_hi, half)?)?, rhs_sq,
+                )? {
+                    return Some(false);
+                }
+                if !check_tang_quad_pair_q_inner(
+                    tangs, true, k, r, rho_q, c_slope, q_max(wg_min, half)?, wg_max, rhs_sq,
+                )? {
+                    return Some(false);
+                }
+            }
+        }
+    }
+    Some(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_rpp_s0_tang_skip3(
+    n: i32,
+    j: i32,
+    g: &BigRat,
+    r: &BigRat,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    s2_skip: i32,
+    s3_skip: i32,
+) -> bool {
+    let tangs = get_tangents();
+    if let (Some(gq), Some(rq), Some(wlq), Some(whq)) = (
+        q_from_big(g),
+        q_from_big(r),
+        q_from_big(w_lo),
+        q_from_big(w_hi),
+    ) {
+        if let Some(res) =
+            check_rpp_s0_tang_skip3_q_inner(tangs, n, j, gq, rq, wlq, whq, s2_skip, s3_skip)
+        {
+            return res;
+        }
+    }
+    // Exact BigRat fallback
+    if !(g.is_nonneg() && r.is_nonneg() && w_lo.is_pos() && w_lo <= w_hi) {
+        return false;
+    }
+    let two_n_g = BigRat::from_int(2 * (n as i128)).mul(g);
+    let jp1 = BigRat::from_int((j + 1) as i128);
+    if jp1 < two_n_g {
+        return false;
+    }
+    let rhs0 = jp1.sub(&two_n_g).sq();
+    if !check_tang_edge(true, n, r, w_hi, &BigRat::from_int(j as i128), &rhs0) {
+        return false;
+    }
+    let c_slope = w_hi.recip();
+    let half = BigRat::half();
+    for rho in 2..=j {
+        let k_max = (n - 1).min(n + rho - (j + 2));
+        for k in 1..=k_max {
+            if (rho == 2 && k >= s2_skip) || (rho == 3 && k >= s3_skip) {
+                continue;
+            }
+            if k + j + 2 <= n + rho {
+                let raw_min = w_lo.sub(&BigRat::from_i128((n - k) as i128, 2));
+                let wg_min = if raw_min.is_pos() { raw_min } else { BigRat::zero() };
+                let khalf = BigRat::from_i128(k as i128, 2);
+                let wg_max = if &khalf < w_hi { khalf } else { w_hi.clone() };
+                if wg_max < wg_min {
+                    continue;
+                }
+                let rho_b = BigRat::from_int(rho as i128);
+                let two_k_g = BigRat::from_int(2 * (k as i128)).mul(g);
+                if rho_b < two_k_g {
+                    return false;
+                }
+                let rhs_sq = rho_b.sub(&two_k_g).sq();
+                let w_hi_m = w_hi.sub(&half);
+                let hi1 = if wg_max < w_hi_m { wg_max.clone() } else { w_hi_m };
+                if !check_tang_quad_pair(false, k, r, &rho_b, &c_slope, &wg_min, &hi1, &rhs_sq) {
+                    return false;
+                }
+                let lo2 = if wg_min > half { wg_min } else { half.clone() };
+                if !check_tang_quad_pair(true, k, r, &rho_b, &c_slope, &lo2, &wg_max, &rhs_sq) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 fn coloop_alpha_q(lam: Q, wf_lo: Q, w_hi: Q) -> Option<Q> {
     if lam.n == 0 {
         return q_div(q_int(-1), w_hi);
@@ -1158,6 +1292,377 @@ pub fn check_coloop_lambda_tang_cell_skip(
         }
     }
     true
+}
+
+/// Wave N3-W3 dual `(s2_skip, s3_skip)` coloop-lambda cell checker (`Rank3DeepShiftN3W3.checkColoopLambdaTangCellSkip3Q`).
+#[allow(clippy::too_many_arguments)]
+fn check_coloop_lambda_tang_cell_skip3_q_inner(
+    tangs: &[Tang],
+    n: i32,
+    j: i32,
+    s: i32,
+    g: Q,
+    r: Q,
+    w_hi: Q,
+    s2_skip: i32,
+    s3_skip: i32,
+    case_a: bool,
+    wf_lo: Q,
+    wf_hi: Q,
+    lam: Q,
+) -> Option<bool> {
+    if !(wf_lo.n >= 0
+        && q_le(wf_lo, wf_hi)?
+        && wf_hi.n > 0
+        && lam.n >= 0
+        && q_le(lam, q_one())?
+        && (lam.n == 0 || wf_lo.n > 0))
+    {
+        return Some(false);
+    }
+    let k_f = n - s;
+    let half = q_half();
+    let w_cap = if case_a {
+        q_max(q_zero(), q_min(half, q_sub(w_hi, wf_lo)?)?)?
+    } else {
+        half
+    };
+    let alpha = coloop_alpha_q(lam, wf_lo, w_hi)?;
+    let col_rhs = q_sq(q_sub(half, g)?)?;
+    let r2 = q_sq(r)?;
+    if !case_a {
+        let lhs1 = q_mul(r2, q_int(2))?;
+        let fac = q_add(q_one(), q_mul(half, alpha)?)?;
+        let lhs2 = q_mul(lhs1, fac)?;
+        if !(q_le(lhs1, col_rhs)? && q_le(lhs2, col_rhs)?) {
+            return Some(false);
+        }
+    } else {
+        let mut ok_col = false;
+        let fac = q_add(q_one(), q_mul(w_cap, alpha)?)?;
+        for t in tangs {
+            let q_cap = q_min(q_int(2), q_add(t.a, q_mul(t.b, w_cap)?)?)?;
+            let rq = q_mul(r2, q_cap)?;
+            if q_le(rq, col_rhs)? && q_le(q_mul(rq, fac)?, col_rhs)? {
+                ok_col = true;
+                break;
+            }
+        }
+        if !ok_col {
+            return Some(false);
+        }
+    }
+    let oml = q_sub(q_one(), lam)?;
+    let oml2 = q_sq(oml)?;
+    let h_f = q_add(
+        q_int((j - s) as i128),
+        q_mul(oml2, q_max(q_zero(), q_sub(q_one(), q_div(wf_lo, w_hi)?)?)?)?,
+    )?;
+    let two_kf_g = q_mul(q_int(2 * (k_f as i128)), g)?;
+    let jms1 = q_int((j - s + 1) as i128);
+    if q_lt(jms1, two_kf_g)? {
+        return Some(false);
+    }
+    let rhs_f = q_sq(q_sub(jms1, two_kf_g)?)?;
+    if !check_tang_edge_q_inner(tangs, case_a, k_f, r, wf_hi, h_f, rhs_f)? {
+        return Some(false);
+    }
+    let c_slope = q_add(
+        q_div(q_sub(q_one(), oml2)?, wf_hi)?,
+        q_div(oml2, w_hi)?,
+    )?;
+    for rho in 2..=(j - s) {
+        let k_max = (k_f - 1).min(n + rho - (j + 2));
+        for k in 1..=k_max {
+            if (rho == 2 && k >= s2_skip) || (rho == 3 && k >= s3_skip) {
+                continue;
+            }
+            if k + j + 2 <= n + rho {
+                let wh_min = q_max(q_zero(), q_sub(wf_lo, q_new((k_f - k) as i128, 2)?)?)?;
+                let wh_max = q_min(q_new(k as i128, 2)?, wf_hi)?;
+                if q_lt(wh_max, wh_min)? {
+                    continue;
+                }
+                let two_k_g = q_mul(q_int(2 * (k as i128)), g)?;
+                let rho_q = q_int(rho as i128);
+                if q_lt(rho_q, two_k_g)? {
+                    return Some(false);
+                }
+                let rhs_sq = q_sq(q_sub(rho_q, two_k_g)?)?;
+                if !case_a {
+                    if !check_tang_quad_pair_q_inner(
+                        tangs, false, k, r, rho_q, c_slope, wh_min, wh_max, rhs_sq,
+                    )? {
+                        return Some(false);
+                    }
+                } else {
+                    if !check_tang_quad_pair_q_inner(
+                        tangs, false, k, r, rho_q, c_slope, wh_min, q_min(wh_max, q_sub(wf_hi, half)?)?, rhs_sq,
+                    )? {
+                        return Some(false);
+                    }
+                    if !check_tang_quad_pair_q_inner(
+                        tangs, true, k, r, rho_q, c_slope, q_max(wh_min, half)?, wh_max, rhs_sq,
+                    )? {
+                        return Some(false);
+                    }
+                }
+            }
+        }
+    }
+    Some(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_coloop_lambda_tang_cell_skip3(
+    n: i32,
+    j: i32,
+    s: i32,
+    g: &BigRat,
+    r: &BigRat,
+    w_hi: &BigRat,
+    s2_skip: i32,
+    s3_skip: i32,
+    case_a: bool,
+    wf_lo: &BigRat,
+    wf_hi: &BigRat,
+    lam: &BigRat,
+) -> bool {
+    let tangs = get_tangents();
+    if let (Some(gq), Some(rq), Some(whq), Some(wflq), Some(wfhq), Some(lq)) = (
+        q_from_big(g),
+        q_from_big(r),
+        q_from_big(w_hi),
+        q_from_big(wf_lo),
+        q_from_big(wf_hi),
+        q_from_big(lam),
+    ) {
+        if let Some(res) = check_coloop_lambda_tang_cell_skip3_q_inner(
+            tangs, n, j, s, gq, rq, whq, s2_skip, s3_skip, case_a, wflq, wfhq, lq,
+        ) {
+            return res;
+        }
+    }
+    // Exact BigRat fallback
+    let one = BigRat::one();
+    let half = BigRat::half();
+    if !(wf_lo.is_nonneg()
+        && wf_lo <= wf_hi
+        && wf_hi.is_pos()
+        && lam.is_nonneg()
+        && lam <= &one
+        && (lam.is_zero() || wf_lo.is_pos()))
+    {
+        return false;
+    }
+    let k_f = n - s;
+    let w_cap = if case_a {
+        let diff = w_hi.sub(wf_lo);
+        let mn = if diff < half { diff } else { half.clone() };
+        if mn.is_pos() { mn } else { BigRat::zero() }
+    } else {
+        half.clone()
+    };
+    let oml = one.sub(lam);
+    let oml2 = oml.sq();
+    let alpha = if lam.is_zero() {
+        BigRat::from_int(-1).div(w_hi)
+    } else {
+        lam.sq().div(wf_lo).sub(&oml2.div(w_hi))
+    };
+    let col_rhs = half.sub(g).sq();
+    let r2 = r.sq();
+    if !case_a {
+        let lhs1 = r2.mul(&BigRat::from_int(2));
+        let lhs2 = lhs1.mul(&one.add(&half.mul(&alpha)));
+        if !(lhs1 <= col_rhs && lhs2 <= col_rhs) {
+            return false;
+        }
+    } else {
+        let fac = one.add(&w_cap.mul(&alpha));
+        let two = BigRat::from_int(2);
+        let mut ok_col = false;
+        for t in tangs {
+            let lin = t.a_big.add(&t.b_big.mul(&w_cap));
+            let q_cap = if lin < two { lin } else { two.clone() };
+            let rq = r2.mul(&q_cap);
+            if rq <= col_rhs && rq.mul(&fac) <= col_rhs {
+                ok_col = true;
+                break;
+            }
+        }
+        if !ok_col {
+            return false;
+        }
+    }
+    let frac_rem = one.sub(&wf_lo.div(w_hi));
+    let frac_rem = if frac_rem.is_pos() { frac_rem } else { BigRat::zero() };
+    let h_f = BigRat::from_int((j - s) as i128).add(&oml2.mul(&frac_rem));
+    let two_kf_g = BigRat::from_int(2 * (k_f as i128)).mul(g);
+    let jms1 = BigRat::from_int((j - s + 1) as i128);
+    if jms1 < two_kf_g {
+        return false;
+    }
+    let rhs_f = jms1.sub(&two_kf_g).sq();
+    if !check_tang_edge(case_a, k_f, r, wf_hi, &h_f, &rhs_f) {
+        return false;
+    }
+    let c_slope = one.sub(&oml2).div(wf_hi).add(&oml2.div(w_hi));
+    for rho in 2..=(j - s) {
+        let k_max = (k_f - 1).min(n + rho - (j + 2));
+        for k in 1..=k_max {
+            if (rho == 2 && k >= s2_skip) || (rho == 3 && k >= s3_skip) {
+                continue;
+            }
+            if k + j + 2 <= n + rho {
+                let raw_min = wf_lo.sub(&BigRat::from_i128((k_f - k) as i128, 2));
+                let wh_min = if raw_min.is_pos() { raw_min } else { BigRat::zero() };
+                let khalf = BigRat::from_i128(k as i128, 2);
+                let wh_max = if &khalf < wf_hi { khalf } else { wf_hi.clone() };
+                if wh_max < wh_min {
+                    continue;
+                }
+                let rho_b = BigRat::from_int(rho as i128);
+                let two_k_g = BigRat::from_int(2 * (k as i128)).mul(g);
+                if rho_b < two_k_g {
+                    return false;
+                }
+                let rhs_sq = rho_b.sub(&two_k_g).sq();
+                if !case_a {
+                    if !check_tang_quad_pair(false, k, r, &rho_b, &c_slope, &wh_min, &wh_max, &rhs_sq) {
+                        return false;
+                    }
+                } else {
+                    let wf_m = wf_hi.sub(&half);
+                    let hi1 = if wh_max < wf_m { wh_max.clone() } else { wf_m };
+                    if !check_tang_quad_pair(false, k, r, &rho_b, &c_slope, &wh_min, &hi1, &rhs_sq) {
+                        return false;
+                    }
+                    let lo2 = if wh_min > half { wh_min } else { half.clone() };
+                    if !check_tang_quad_pair(true, k, r, &rho_b, &c_slope, &lo2, &wh_max, &rhs_sq) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Exact mirror of Lean `ColoopLambdaShift.checkCellsCoverQ`.
+pub fn check_cells_cover_coloop(lo: &BigRat, hi: &BigRat, cells: &[ColoopWfCell]) -> bool {
+    if hi < lo {
+        return true;
+    }
+    let mut cur = lo.clone();
+    for c in cells {
+        if c.wf_lo > cur {
+            return false;
+        }
+        if hi <= &c.wf_hi {
+            return true;
+        }
+        if c.wf_hi > cur {
+            cur = c.wf_hi.clone();
+        }
+    }
+    false
+}
+
+/// Exact mirror of Lean `Rank3DeepShiftN3W3.checkColoopLambdaTangRowSkip3Q`.
+#[allow(clippy::too_many_arguments, dead_code)]
+pub fn check_coloop_lambda_tang_row_skip3(
+    n: i32,
+    j: i32,
+    s: i32,
+    g: &BigRat,
+    r: &BigRat,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    wf_floor: &BigRat,
+    s2_skip: i32,
+    s3_skip: i32,
+    cells_a: &[ColoopWfCell],
+    cells_b: &[ColoopWfCell],
+) -> bool {
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    if !(1 <= s
+        && s < j
+        && j <= n - 2
+        && g.is_nonneg()
+        && two.mul(g) <= one
+        && r.is_nonneg()
+        && w_lo.is_pos()
+        && w_lo <= w_hi)
+    {
+        return false;
+    }
+    let k_f = n - s;
+    let s_half = BigRat::from_i128(s as i128, 2);
+    let kf_half = BigRat::from_i128(k_f as i128, 2);
+    let wf_min_a = half.clone().max(wf_floor.clone()).max(w_lo.sub(&s_half));
+    let wf_max_a = kf_half.clone().min(w_hi.clone());
+    let wf_min_b = BigRat::zero().max(wf_floor.clone()).max(w_lo.sub(&s_half));
+    let wf_max_b = kf_half.min(w_hi.sub(&half));
+    check_cells_cover_coloop(&wf_min_a, &wf_max_a, cells_a)
+        && cells_a.iter().all(|c| {
+            check_coloop_lambda_tang_cell_skip3(
+                n, j, s, g, r, w_hi, s2_skip, s3_skip, true, &c.wf_lo, &c.wf_hi, &c.lam,
+            )
+        })
+        && check_cells_cover_coloop(&wf_min_b, &wf_max_b, cells_b)
+        && cells_b.iter().all(|c| {
+            check_coloop_lambda_tang_cell_skip3(
+                n, j, s, g, r, w_hi, s2_skip, s3_skip, false, &c.wf_lo, &c.wf_hi, &c.lam,
+            )
+        })
+}
+
+/// Exact mirror of Lean `QuarticN3DeepKernelW3.checkRppN3Sjm3WfCellW3Q`.
+#[allow(clippy::too_many_arguments, dead_code)]
+pub fn check_rpp_n3_sjm3_wf_cell_w3(
+    n: i32,
+    j: i32,
+    s2_skip: i32,
+    s3_skip: i32,
+    g: &BigRat,
+    r_rad: &BigRat,
+    w_hi: &BigRat,
+    case_a: bool,
+    cell: &RppN3Sjm3WfCell,
+) -> bool {
+    match cell {
+        RppN3Sjm3WfCell::Iso { w_lo, w_hi: cw_hi, lam } => check_coloop_lambda_tang_cell_skip3(
+            n,
+            j,
+            j - 3,
+            g,
+            r_rad,
+            w_hi,
+            s2_skip,
+            s3_skip,
+            case_a,
+            w_lo,
+            cw_hi,
+            lam,
+        ),
+        RppN3Sjm3WfCell::Aniso3Sjm3(c) => check_rpp_n3_sjm3_aniso3_skip(
+            n,
+            j,
+            s2_skip,
+            s3_skip,
+            w_hi,
+            case_a,
+            &c.w_lo,
+            &c.w_hi,
+            &c.lam,
+            &c.alpha_sq,
+            &c.r1,
+            &c.r2,
+        ),
+    }
 }
 
 #[inline]

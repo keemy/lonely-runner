@@ -3,10 +3,12 @@
 
 use crate::bigint::{BigRat, BigUint};
 use crate::qmath::{
-    build_rat_log_cert_for_ratio, check_coloop_lambda_tang_cell_skip, check_exp_div_pow,
+    build_rat_log_cert_for_ratio, check_coloop_lambda_tang_cell_skip,
+    check_coloop_lambda_tang_cell_skip3, check_exp_div_pow,
     check_lift_coupled_d1_hkz3, check_lift_j2_hkz3_coupled, check_lift_j3_d2_coupled,
     check_rat_log_cert, check_rpp_n2_cell, check_rpp_n2_cell_sharp,
     check_rpp_n3_rank3_cell_sharp, check_rpp_n3_sjm3_aniso3_skip, check_rpp_s0_tang_skip,
+    check_rpp_s0_tang_skip3,
     check_tang_edge, compute_sharp_m1_drop_q, est_r2_r1_f, est_r2_r1_rank3_opt_f,
     est_r2_r1_sharp_opt_f,
     get_tangents, h_out_quartic_q, hi_quartic_q, jensen_alpha_quartic_q, jensen_beta_quartic_q,
@@ -18,7 +20,8 @@ use crate::types::{
     CalcCertKind, CalcEntry, CalcNegCert, CalcPosCert, CellRowHkz3, ColoopRow, ColoopWfCell,
     CoupledD1CellQ, CoupledJ2CellQ, CoupledJ3D2CellQ, FxHashMap, LagrangeCert, PoolMode,
     QuarticHWCert, QuarticHWCertIgnition, QuarticHWEntryIgnition, QuarticRppEntryIgnition,
-    QuarticRppN2Entry, QuarticRppN3DeepEntry, QuarticRppN3Entry, QuarticStageRow, RatLogCert,
+    QuarticRppN2Entry, QuarticRppN3DeepEntry, QuarticRppN3DeepW3Entry, QuarticRppN3Entry,
+    QuarticStageRow, RatLogCert,
     RppN2CellQ, RppN2Rank2Entry, RppN2WfCell, RppN2WfPair, RppN3DeepColoopRow, RppN3DeepSjm2Row,
     RppN3DeepSjm3Row, RppN3Rank2CellDeep, RppN3Rank2EntryDeep, RppN3Rank3CellDeep,
     RppN3Rank3EntryDeep, RppN3Sjm3WfCell, RppN3WfCell, RppN3WfPair,
@@ -2455,10 +2458,12 @@ pub fn synthesize_rpp_n2_sjm1_wf_row(
         let mut out = Vec::new();
         let p1 = BigRat::from_i128(1, 2000);
         let p2 = BigRat::from_i128(1, 40);
-        let mut stack = if lo_r.is_zero() && hi_r > &p2 {
+        let mut stack = if lo_r < &p1 && hi_r > &p2 {
             vec![(p2.clone(), hi_r.clone(), 0usize), (p1.clone(), p2, 0), (lo_r.clone(), p1, 0)]
-        } else if lo_r.is_zero() && hi_r > &p1 {
+        } else if lo_r < &p1 && hi_r > &p1 {
             vec![(p1.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p1, 0)]
+        } else if lo_r < &p2 && hi_r > &p2 {
+            vec![(p2.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p2, 0)]
         } else {
             vec![(lo_r.clone(), hi_r.clone(), 0usize)]
         };
@@ -2724,6 +2729,22 @@ pub struct RppSubCache {
     pub s3_deep: FxHashMap<
         (usize, BigRat, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
         Option<(RppN3DeepSjm3Row, BigRat)>,
+    >,
+    // Wave N3-W3 dual (s2_skip, s3_skip) caches
+    pub s0_w3: FxHashMap<(usize, BigRat, BigRat, BigRat), Option<(usize, usize)>>,
+    pub s_row_w3: FxHashMap<(usize, usize, BigRat, BigRat, BigRat, BigRat), Option<(ColoopRow, usize, usize)>>,
+    pub s3_w3: FxHashMap<
+        (usize, BigRat, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
+        Option<(RppN3DeepSjm3Row, BigRat)>,
+    >,
+    pub s1_w3: FxHashMap<(usize, BigRat, Vec<BigRat>, BigRat, BigRat, BigRat, BigRat), Option<RppN3WfPair>>,
+    pub s2_w3: FxHashMap<
+        (usize, BigRat, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
+        Option<(RppN3DeepSjm2Row, BigRat)>,
+    >,
+    pub r2_w3: FxHashMap<
+        (usize, usize, usize, usize, Vec<BigRat>, BigRat, Option<BigRat>, BigRat, BigRat, Vec<(usize, BigRat)>),
+        Option<(Vec<RppN3Rank2EntryDeep>, BigRat)>,
     >,
 }
 
@@ -3576,10 +3597,12 @@ pub fn synthesize_rpp_n3_sjm1_wf_row(
         let mut out = Vec::new();
         let p1 = BigRat::from_i128(1, 2000);
         let p2 = BigRat::from_i128(1, 40);
-        let mut stack = if lo_r.is_zero() && hi_r > &p2 {
+        let mut stack = if lo_r < &p1 && hi_r > &p2 {
             vec![(p2.clone(), hi_r.clone(), 0usize), (p1.clone(), p2, 0), (lo_r.clone(), p1, 0)]
-        } else if lo_r.is_zero() && hi_r > &p1 {
+        } else if lo_r < &p1 && hi_r > &p1 {
             vec![(p1.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p1, 0)]
+        } else if lo_r < &p2 && hi_r > &p2 {
+            vec![(p2.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p2, 0)]
         } else {
             vec![(lo_r.clone(), hi_r.clone(), 0usize)]
         };
@@ -5800,6 +5823,1616 @@ pub fn check_rpp_n3_deep_entry_fj_bound(ent: &QuarticRppN3DeepEntry, fj: &BigRat
     }
 }
 
+// ============================================================================
+// Wave N3-W3 Dual `(s2_skip, s3_skip)` R++ Synthesizer (`QuarticN3DeepKernelW3`)
+// ============================================================================
+
+/// Wave N3-W3 sharpened rank-2 deep flat cover with finer small-`W_G` knots (`1/2000, 1/200, 1/40, 1/10`)
+/// and extended `lam` grid, strictly additive to `--mode n3-w3`.
+#[allow(clippy::too_many_arguments)]
+fn synthesize_rpp_n3_rank2_deep_entries_w3(
+    n: usize,
+    j: usize,
+    s: usize,
+    s3_skip: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    skip_min_k: usize,
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+) -> Option<(Vec<RppN3Rank2EntryDeep>, BigRat)> {
+    if skip_min_k > n {
+        return Some((Vec::new(), BigRat::zero()));
+    }
+    if j < s + 2 {
+        return None;
+    }
+    if skip_min_k > n - j {
+        return Some((Vec::new(), BigRat::zero()));
+    }
+    let ni = n as i32;
+    let ji = j as i32;
+    let si = s as i32;
+    let s3i = s3_skip as i32;
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    let four = BigRat::from_int(4);
+    let one_m_2g_sq = one.sub(&two.mul(&g)).sq();
+    let r_den: i128 = 5000;
+    let k_lo = 2.max(skip_min_k);
+    let k_hi = n - j;
+    let mut entries = Vec::new();
+    let mut max_t3w_sq = BigRat::zero();
+    let w_hi_f = w_hi.to_f64();
+    let prev_fs_f: Vec<f64> = prev_fs.iter().map(|x| x.to_f64()).collect();
+    let fj_target_f = fj_target.to_f64();
+    let rt_cap_f = r_t3w_sq_cap.map(|x| x.to_f64());
+
+    let lam_cands_pos = [
+        BigRat::zero(),
+        BigRat::one(),
+        BigRat::from_i128(1, 2),
+        BigRat::from_i128(1, 4),
+        BigRat::from_i128(3, 4),
+        BigRat::from_i128(3, 8),
+        BigRat::from_i128(1, 8),
+        BigRat::from_i128(5, 8),
+        BigRat::from_i128(7, 8),
+    ];
+    let lam_cands_zero = [BigRat::zero()];
+    let knots = [
+        BigRat::from_i128(1, 2000),
+        BigRat::from_i128(1, 200),
+        BigRat::from_i128(1, 40),
+        BigRat::from_i128(1, 10),
+    ];
+
+    for k_g in k_lo..=k_hi {
+        let kgi = k_g as i32;
+        let nmk_h = BigRat::from_i128((n - k_g) as i128, 2);
+        let kg_h = BigRat::from_i128(k_g as i128, 2);
+        let lo_a = half.clone().max(w_lo.sub(&nmk_h));
+        let hi_a = kg_h.clone().min(w_hi.clone());
+        let lo_b = tail_ge_list_wf_floor(ge_list, n - k_g).max(w_lo.sub(&nmk_h));
+        let hi_b = kg_h.min(w_hi.sub(&half));
+
+        let make_cell = |case_a: bool, cl: &BigRat, ch: &BigRat| -> Option<RppN3Rank2CellDeep> {
+            let lams: &[BigRat] = if cl.is_pos() { &lam_cands_pos } else { &lam_cands_zero };
+            let cl_f = cl.to_f64();
+            let ch_f = ch.to_f64();
+            for lam in lams {
+                let lam_f = lam.to_f64();
+                let (r1_est, r2_est, _, lv_est) = est_r2_r1_sharp_opt_f(
+                    ni, ji, si, kgi, s3i, w_hi_f, case_a, cl_f, ch_f, lam_f, true, rt_cap_f,
+                    &prev_fs_f,
+                );
+                if r1_est <= 0.0 || r2_est <= 0.0 || lv_est < fj_target_f * 0.992 {
+                    continue;
+                }
+                let h_off_s = if lam.is_zero() {
+                    one.clone()
+                } else {
+                    one.add(&lam.sq().mul(&half).div(cl))
+                };
+                let mut r2_cap =
+                    ((one_m_2g_sq.to_f64() / (8.0 * h_off_s.to_f64())).sqrt() * (r_den as f64)).floor() as i128;
+                if let Some(cap) = r_t3w_sq_cap {
+                    let c_t3w = ((cap.to_f64() / h_off_s.to_f64()).sqrt() * (r_den as f64)).floor() as i128;
+                    r2_cap = r2_cap.min(c_t3w);
+                }
+                if r2_cap < 1 {
+                    continue;
+                }
+
+                let r2_est_i = r2_cap.min(((r2_est * (r_den as f64)).floor() as i128).max(1));
+                let r1_est_i = r2_est_i.min(((r1_est * (r_den as f64)).floor() as i128).max(1));
+
+                let try_pair = |r1_i: i128, r2_i: i128| -> Option<RppN3Rank2CellDeep> {
+                    if r1_i < 1 || r2_i < 1 || r1_i > r2_i {
+                        return None;
+                    }
+                    let r1q = BigRat::from_i128(r1_i, r_den);
+                    let r2q = BigRat::from_i128(r2_i, r_den);
+                    let r_t3w_sq = r2q.sq().mul(&h_off_s);
+                    if let Some(cap) = r_t3w_sq_cap {
+                        if &r_t3w_sq > cap {
+                            return None;
+                        }
+                    }
+                    let a2 = snap_alpha_sq(&r1q, &r2q);
+                    let c1 = four.mul(&r1q.sq());
+                    let lift_ok = if lam == &one {
+                        lift_aniso1_ge(j, &c1, &a2, prev_fs, fj_target)
+                    } else {
+                        lift_aniso2_ge(j, &c1, &a2, prev_fs, fj_target)
+                    };
+                    if !lift_ok {
+                        return None;
+                    }
+                    if s3_skip > n && check_rpp_n2_cell(ni, ji, si, kgi, w_hi, case_a, cl, ch, lam, &a2, &r1q, &r2q) {
+                        return Some(RppN3Rank2CellDeep::Base(RppN2CellQ {
+                            w_lo: cl.clone(),
+                            w_hi: ch.clone(),
+                            lam: lam.clone(),
+                            alpha_sq: a2,
+                            r1: r1q,
+                            r2: r2q,
+                        }));
+                    }
+                    let m1_drop = compute_sharp_m1_drop_q(ni, kgi, &r1q, &r_t3w_sq)?;
+                    if check_rpp_n2_cell_sharp(
+                        ni, ji, si, kgi, s3i, w_hi, &m1_drop, case_a, true, cl, ch, lam, &a2, &r1q, &r2q,
+                    ) {
+                        return Some(RppN3Rank2CellDeep::Sharp {
+                            c: RppN2CellQ {
+                                w_lo: cl.clone(),
+                                w_hi: ch.clone(),
+                                lam: lam.clone(),
+                                alpha_sq: a2,
+                                r1: r1q,
+                                r2: r2q,
+                            },
+                            m1_drop,
+                            use_max_card: true,
+                        });
+                    }
+                    None
+                };
+
+                for &dr2 in &[0i128, 1, 2, 5, 10] {
+                    let r2_i = (r2_est_i - dr2).max(1);
+                    for &dr1 in &[0i128, 1, 3] {
+                        let r1_i = (r1_est_i - dr1).min(r2_i).max(1);
+                        if let Some(cell) = try_pair(r1_i, r2_i) {
+                            return Some(cell);
+                        }
+                    }
+                    for &mult1 in &[95i128, 88, 80] {
+                        let r1_i = ((r1_est_i * mult1) / 100).min(r2_i).max(1);
+                        if let Some(cell) = try_pair(r1_i, r2_i) {
+                            return Some(cell);
+                        }
+                    }
+                }
+            }
+            None
+        };
+
+        let cover = |case_a: bool, lo_r: &BigRat, hi_r: &BigRat| -> Option<Vec<RppN3Rank2CellDeep>> {
+            if hi_r < lo_r {
+                return Some(Vec::new());
+            }
+            let mut out = Vec::new();
+            let mut pts = vec![lo_r.clone()];
+            for kp in &knots {
+                if kp > lo_r && kp < hi_r {
+                    pts.push(kp.clone());
+                }
+            }
+            pts.push(hi_r.clone());
+            let mut stack: Vec<(BigRat, BigRat, usize)> = pts
+                .windows(2)
+                .rev()
+                .map(|w| (w[0].clone(), w[1].clone(), 0usize))
+                .collect();
+            while let Some((cl, ch, depth)) = stack.pop() {
+                if let Some(c) = make_cell(case_a, &cl, &ch) {
+                    out.push(c);
+                    if out.len() > 28 {
+                        return None;
+                    }
+                    continue;
+                }
+                if depth >= 5 || out.len() + stack.len() >= 28 {
+                    return None;
+                }
+                let mid = cl.add(&ch).div(&two);
+                stack.push((mid.clone(), ch, depth + 1));
+                stack.push((cl, mid, depth + 1));
+            }
+            out.sort_by(|a, b| a.w_lo().cmp(b.w_lo()));
+            if check_cover_generic(lo_r, hi_r, &out, |c| c.w_lo(), |c| c.w_hi()) {
+                Some(out)
+            } else {
+                None
+            }
+        };
+
+        let ca = cover(true, &lo_a, &hi_a)?;
+        let cb = cover(false, &lo_b, &hi_b)?;
+        for cd in ca.iter().chain(cb.iter()) {
+            let c = cd.cell();
+            let h_os = if c.lam.is_zero() {
+                one.clone()
+            } else {
+                one.add(&c.lam.sq().mul(&half).div(&c.w_lo))
+            };
+            let v = c.r2.sq().mul(&h_os);
+            if v > max_t3w_sq {
+                max_t3w_sq = v;
+            }
+        }
+        entries.push(RppN3Rank2EntryDeep {
+            k_g,
+            cells_a: ca,
+            cells_b: cb,
+        });
+    }
+    Some((entries, max_t3w_sq))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn get_r2_w3_cached(
+    n: usize,
+    j: usize,
+    s: usize,
+    s3_skip: usize,
+    s2_skip: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+    sc: &mut RppSubCache,
+) -> Option<(Vec<RppN3Rank2EntryDeep>, BigRat)> {
+    if s2_skip > n || s2_skip > n - j {
+        return Some((Vec::new(), BigRat::zero()));
+    }
+    let key = (
+        j,
+        s,
+        s3_skip,
+        s2_skip,
+        prev_fs.to_vec(),
+        fj_target.clone(),
+        r_t3w_sq_cap.cloned(),
+        w_lo.clone(),
+        w_hi.clone(),
+        ge_list.to_vec(),
+    );
+    if let Some(v) = sc.r2_w3.get(&key) {
+        return v.clone();
+    }
+    let v = synthesize_rpp_n3_rank2_deep_entries_w3(
+        n, j, s, s3_skip, w_lo, w_hi, ge_list, prev_fs, s2_skip, fj_target, r_t3w_sq_cap,
+    );
+    sc.r2_w3.insert(key, v.clone());
+    v
+}
+
+#[allow(clippy::too_many_arguments)]
+fn synthesize_deep_flat_cascade_w3(
+    n: usize,
+    j: usize,
+    s: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    s2_skip: usize,
+    s3_skip: usize,
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+    sc: &mut RppSubCache,
+) -> Option<(Vec<RppN3Rank2EntryDeep>, Vec<RppN3Rank3EntryDeep>, bool, BigRat)> {
+    let need2 = s2_skip <= n - j;
+    let need3 = s3_skip <= n - j + 1;
+    if !need2 && !need3 {
+        return Some((Vec::new(), Vec::new(), false, BigRat::zero()));
+    }
+    if need2 && !need3 {
+        let (r2, rt2) = get_r2_w3_cached(n, j, s, n + 1, s2_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc)?;
+        return Some((r2, Vec::new(), false, rt2));
+    }
+    if !need2 && need3 {
+        let (r3, rt3) = get_r3_deep_cached(n, j, s, n + 1, s3_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc)?;
+        return Some((Vec::new(), r3, true, rt3));
+    }
+    if let Some((r3, rt3)) = get_r3_deep_cached(n, j, s, n + 1, s3_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc) {
+        if let Some((r2, rt2)) = get_r2_w3_cached(n, j, s, s3_skip, s2_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc) {
+            return Some((r2, r3, true, rt2.max(rt3)));
+        }
+    }
+    if let Some((r2, rt2)) = get_r2_w3_cached(n, j, s, n + 1, s2_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc) {
+        if let Some((r3, rt3)) = get_r3_deep_cached(n, j, s, s2_skip, s3_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc) {
+            return Some((r2, r3, false, rt2.max(rt3)));
+        }
+    }
+    None
+}
+
+/// Wave N3-W3 sharpened `s = j - 2` row synthesizer: finer small-`W_F` knots (`1/2000, 1/200, 1/40, 1/10`),
+/// finer `r1` grid, and `r2_w3` rank-2 cover.
+#[allow(clippy::too_many_arguments)]
+fn synthesize_rpp_n3_deep_sjm2_row_w3(
+    n: usize,
+    j: usize,
+    rq: &BigRat,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+    sc: &mut RppSubCache,
+) -> Option<(RppN3DeepSjm2Row, BigRat)> {
+    if j < 3 || j > n - 2 {
+        return None;
+    }
+    let ni = n as i32;
+    let ji = j as i32;
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    let four = BigRat::from_int(4);
+    let s = j - 2;
+    let k_f = n - s;
+    let k2_max = n - j;
+    let k2_min = k2_max.saturating_sub(6).max(3);
+    let wff = tail_ge_list_wf_floor(ge_list, s);
+    let sh = BigRat::from_i128(s as i128, 2);
+    let kfh = BigRat::from_i128(k_f as i128, 2);
+    let lo_a = half.clone().max(wff.clone()).max(w_lo.sub(&sh));
+    let hi_a = kfh.clone().min(w_hi.clone());
+    let lo_b = wff.max(w_lo.sub(&sh));
+    let hi_b = kfh.min(w_hi.sub(&half));
+    let r_den: i128 = 5000;
+    let one_m_2g_sq_f = one.sub(&two.mul(&g)).sq().to_f64();
+    let f1 = prev_fs.first().cloned().unwrap_or_else(BigRat::zero);
+    let lams_iso = [
+        BigRat::zero(),
+        BigRat::from_i128(1, 8),
+        BigRat::from_i128(1, 4),
+        BigRat::from_i128(3, 8),
+        BigRat::from_i128(1, 2),
+        BigRat::from_i128(3, 4),
+        BigRat::from_i128(7, 8),
+        BigRat::one(),
+    ];
+    let knots = [
+        BigRat::from_i128(1, 2000),
+        BigRat::from_i128(1, 200),
+        BigRat::from_i128(1, 40),
+        BigRat::from_i128(1, 10),
+    ];
+
+    let mut sk_cands = vec![n + 1];
+    if k2_min <= k2_max {
+        for sk in (k2_min..=k2_max).rev() {
+            sk_cands.push(sk);
+        }
+    }
+
+    for s2_skip in sk_cands {
+        let try_cell = |case_a: bool, cl: &BigRat, ch: &BigRat| -> Option<RppN3WfCell> {
+            for lv in &lams_iso {
+                if lv.is_pos() && !cl.is_pos() {
+                    continue;
+                }
+                if check_coloop_lambda_tang_cell_skip(ni, ji, s as i32, &g, rq, w_hi, s2_skip as i32, case_a, cl, ch, lv) {
+                    return Some(RppN3WfCell::Iso {
+                        w_lo: cl.clone(),
+                        w_hi: ch.clone(),
+                        lam: lv.clone(),
+                    });
+                }
+            }
+            let r1_cap_fj = ((fj_target.to_f64() / 4.0).max(0.0).sqrt() * (r_den as f64)).floor() as i128;
+            let r1_cap_bud = ((one_m_2g_sq_f / 8.0).sqrt() * (r_den as f64)).floor() as i128;
+            if cl.is_pos() {
+                let r2_max_i = ((one_m_2g_sq_f / (8.0 * (1.0 + 0.5 / cl.to_f64()))).sqrt() * (r_den as f64)).floor() as i128;
+                let hi1 = r1_cap_fj.min(r1_cap_bud).min(r2_max_i);
+                if hi1 >= 1 && r2_max_i >= 1 {
+                    let r2q = BigRat::from_i128(r2_max_i, r_den);
+                    let (mut lo1, mut hi1_cur, mut best1) = (1i128, hi1, 0i128);
+                    while lo1 <= hi1_cur {
+                        let m1 = (lo1 + hi1_cur) / 2;
+                        let r1q = BigRat::from_i128(m1, r_den);
+                        let c_tst = RppN2CellQ {
+                            w_lo: cl.clone(),
+                            w_hi: ch.clone(),
+                            lam: one.clone(),
+                            alpha_sq: one.clone(),
+                            r1: r1q,
+                            r2: r2q.clone(),
+                        };
+                        if check_rpp_n2_sjm2_aniso2_skip(ni, ji, s2_skip as i32, w_hi, case_a, &c_tst) {
+                            best1 = m1;
+                            lo1 = m1 + 1;
+                        } else {
+                            hi1_cur = m1 - 1;
+                        }
+                    }
+                    if best1 >= 1 {
+                        for &mult in &[100i128, 90, 80, 70, 60, 50] {
+                            let b1 = ((best1 * mult) / 100).max(1);
+                            let r1q = BigRat::from_i128(b1, r_den);
+                            let a2 = snap_alpha_sq(&r1q, &r2q);
+                            let c1 = four.mul(&r1q.sq());
+                            if &c1 <= fj_target {
+                                let c = RppN2CellQ {
+                                    w_lo: cl.clone(),
+                                    w_hi: ch.clone(),
+                                    lam: one.clone(),
+                                    alpha_sq: a2.clone(),
+                                    r1: r1q,
+                                    r2: r2q.clone(),
+                                };
+                                if check_rpp_n2_sjm2_aniso2_skip(ni, ji, s2_skip as i32, w_hi, case_a, &c) {
+                                    if lift_aniso2_ge(j, &c1, &a2, prev_fs, fj_target) {
+                                        return Some(RppN3WfCell::Aniso2(c));
+                                    }
+                                    if j == 3 {
+                                        if let Some(cells) = build_coupled_j3_d2_cells(&f1, &c1, &a2, fj_target) {
+                                            return Some(RppN3WfCell::Aniso2CoupledJ3 { c, cells });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let r2_max_i = r1_cap_bud;
+            let hi1 = r1_cap_fj.min(r1_cap_bud).min(r2_max_i);
+            if hi1 >= 1 && r2_max_i >= 1 {
+                let r2q = BigRat::from_i128(r2_max_i, r_den);
+                let (mut lo1, mut hi1_cur, mut best1) = (1i128, hi1, 0i128);
+                while lo1 <= hi1_cur {
+                    let m1 = (lo1 + hi1_cur) / 2;
+                    let r1q = BigRat::from_i128(m1, r_den);
+                    let c_tst = RppN2CellQ {
+                        w_lo: cl.clone(),
+                        w_hi: ch.clone(),
+                        lam: BigRat::zero(),
+                        alpha_sq: one.clone(),
+                        r1: r1q,
+                        r2: r2q.clone(),
+                    };
+                    if check_rpp_n3_sjm2_aniso3_skip(ni, ji, s2_skip as i32, w_hi, case_a, &c_tst) {
+                        best1 = m1;
+                        lo1 = m1 + 1;
+                    } else {
+                        hi1_cur = m1 - 1;
+                    }
+                }
+                if best1 >= 1 {
+                    for &mult in &[100i128, 90, 80, 70, 60] {
+                        let b1 = ((best1 * mult) / 100).max(1);
+                        let r1q = BigRat::from_i128(b1, r_den);
+                        let a2 = snap_alpha_sq(&r1q, &r2q);
+                        let c3 = four.mul(&r1q.sq());
+                        if &c3 <= fj_target && lift_aniso3_ge(j, &c3, &a2, prev_fs, fj_target) {
+                            let c = RppN2CellQ {
+                                w_lo: cl.clone(),
+                                w_hi: ch.clone(),
+                                lam: BigRat::zero(),
+                                alpha_sq: a2,
+                                r1: r1q,
+                                r2: r2q.clone(),
+                            };
+                            if check_rpp_n3_sjm2_aniso3_skip(ni, ji, s2_skip as i32, w_hi, case_a, &c) {
+                                return Some(RppN3WfCell::Aniso3(c));
+                            }
+                        }
+                    }
+                }
+            }
+            None
+        };
+
+        let cover = |case_a: bool, lo_r: &BigRat, hi_r: &BigRat| -> Option<Vec<RppN3WfCell>> {
+            if hi_r < lo_r {
+                return Some(Vec::new());
+            }
+            let mut out = Vec::new();
+            let mut pts = vec![lo_r.clone()];
+            for kp in &knots {
+                if kp > lo_r && kp < hi_r {
+                    pts.push(kp.clone());
+                }
+            }
+            pts.push(hi_r.clone());
+            let mut stack: Vec<(BigRat, BigRat, usize)> = pts
+                .windows(2)
+                .rev()
+                .map(|w| (w[0].clone(), w[1].clone(), 0usize))
+                .collect();
+            while let Some((cl, ch, depth)) = stack.pop() {
+                if let Some(cell) = try_cell(case_a, &cl, &ch) {
+                    out.push(cell);
+                    if out.len() > 24 {
+                        return None;
+                    }
+                    continue;
+                }
+                if depth >= 5 || out.len() + stack.len() >= 24 {
+                    return None;
+                }
+                let mid = cl.add(&ch).div(&two);
+                stack.push((mid.clone(), ch, depth + 1));
+                stack.push((cl, mid, depth + 1));
+            }
+            out.sort_by(|a, b| a.w_lo().cmp(b.w_lo()));
+            if check_rpp_n3_cover_wf(lo_r, hi_r, &out) {
+                Some(out)
+            } else {
+                None
+            }
+        };
+
+        let ca = match cover(true, &lo_a, &hi_a) {
+            Some(v) => v,
+            None => continue,
+        };
+        let cb = match cover(false, &lo_b, &hi_b) {
+            Some(v) => v,
+            None => continue,
+        };
+        if let Some((s2_r2, rt_s2)) = get_r2_w3_cached(
+            n, j, s, n + 1, s2_skip, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc,
+        ) {
+            return Some((
+                RppN3DeepSjm2Row {
+                    cells_a: ca,
+                    cells_b: cb,
+                    s2_skip,
+                    s2_rank2: s2_r2,
+                },
+                rt_s2,
+            ));
+        }
+    }
+    None
+}
+
+/// Dual-skip deep flat cascade for Wave N3-W3 `s = 0` and `1 <= s <= sDirectMax`:
+/// Guarantees returned `(s2_eff, r2, s3_eff, r3, r3_first, max_rt)` satisfies
+/// `s2_eff <= s2_req`, `s3_eff <= s3_req`, and `checkDeepFlatCascadeQ == true`.
+#[allow(clippy::too_many_arguments)]
+fn synthesize_deep_cascade_dual(
+    n: usize,
+    j: usize,
+    s: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    s2_req: usize,
+    s3_req: usize,
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+    sc: &mut RppSubCache,
+) -> Option<(usize, Vec<RppN3Rank2EntryDeep>, usize, Vec<RppN3Rank3EntryDeep>, bool, BigRat)> {
+    let s3_safe = if j >= s + 3 { s3_req } else { n + 1 };
+    if let Some((r2, r3, r3f, rt)) = synthesize_deep_flat_cascade_w3(
+        n, j, s, w_lo, w_hi, ge_list, prev_fs, s2_req, s3_safe, fj_target, r_t3w_sq_cap, sc,
+    ) {
+        return Some((s2_req, r2, s3_safe, r3, r3f, rt));
+    }
+    let k2_max = n - j;
+    let k2_min = k2_max.saturating_sub(6).max(2);
+    // If rank-2 is needed and j >= s + 3, try tightening s3_skip below s3_safe with rank3First = true.
+    if s2_req <= k2_max && j >= s + 3 {
+        let k3_max = (n - j + 1).min(n - s - 1);
+        let k3_min = k3_max.saturating_sub(6).max(3);
+        let s3_hi = s3_safe.saturating_sub(1).min(k3_max);
+        if k3_min <= s3_hi {
+            for s3_sk in (k3_min..=s3_hi).rev() {
+                if let Some((r3, rt3)) = get_r3_deep_cached(
+                    n, j, s, n + 1, s3_sk, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc,
+                ) {
+                    if let Some((r2, rt2)) = get_r2_w3_cached(
+                        n, j, s, s3_sk, s2_req, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc,
+                    ) {
+                        return Some((s2_req, r2, s3_sk, r3, true, rt2.max(rt3)));
+                    }
+                }
+            }
+        }
+    }
+    // Symmetrically, if rank-3 is needed and j >= s + 2, try tightening s2_skip below s2_req with rank3First = false.
+    if j >= s + 3 && s3_safe <= n - j + 1 && j >= s + 2 {
+        let s2_hi = s2_req.saturating_sub(1).min(k2_max);
+        if k2_min <= s2_hi {
+            for s2_sk in (k2_min..=s2_hi).rev() {
+                if let Some((r2, rt2)) = get_r2_w3_cached(
+                    n, j, s, n + 1, s2_sk, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc,
+                ) {
+                    if let Some((r3, rt3)) = get_r3_deep_cached(
+                        n, j, s, s2_sk, s3_safe, w_lo, w_hi, ge_list, prev_fs, fj_target, r_t3w_sq_cap, sc,
+                    ) {
+                        return Some((s2_sk, r2, s3_safe, r3, false, rt2.max(rt3)));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+fn synthesize_wf_partition_skip3_deep(
+    n: i32,
+    j: i32,
+    s: i32,
+    g: &BigRat,
+    r: &BigRat,
+    w_hi: &BigRat,
+    s2_skip: i32,
+    s3_skip: i32,
+    case_a: bool,
+    wf_min: &BigRat,
+    wf_max: &BigRat,
+    max_cells: usize,
+) -> Option<Vec<ColoopWfCell>> {
+    if wf_max < wf_min {
+        return Some(Vec::new());
+    }
+    let lams = [
+        BigRat::zero(),
+        BigRat::from_i128(1, 2),
+        BigRat::from_i128(3, 4),
+        BigRat::from_i128(7, 8),
+        BigRat::one(),
+        BigRat::from_i128(1, 4),
+        BigRat::from_i128(3, 8),
+    ];
+    let mut out = Vec::new();
+    let p1 = BigRat::from_i128(1, 2000);
+    let p2 = BigRat::from_i128(1, 40);
+    let mut stack = if wf_min < &p1 && wf_max > &p2 {
+        vec![(p2.clone(), wf_max.clone(), 0usize), (p1.clone(), p2, 0), (wf_min.clone(), p1, 0)]
+    } else if wf_min < &p1 && wf_max > &p1 {
+        vec![(p1.clone(), wf_max.clone(), 0usize), (wf_min.clone(), p1, 0)]
+    } else if wf_min < &p2 && wf_max > &p2 {
+        vec![(p2.clone(), wf_max.clone(), 0usize), (wf_min.clone(), p2, 0)]
+    } else {
+        vec![(wf_min.clone(), wf_max.clone(), 0usize)]
+    };
+    let two = BigRat::from_int(2);
+    while let Some((lo, hi, depth)) = stack.pop() {
+        let mut found = None;
+        for lv in &lams {
+            if lv.is_pos() && !lo.is_pos() {
+                continue;
+            }
+            if check_coloop_lambda_tang_cell_skip3(
+                n, j, s, g, r, w_hi, s2_skip, s3_skip, case_a, &lo, &hi, lv,
+            ) {
+                found = Some(lv.clone());
+                break;
+            }
+        }
+        if let Some(lv) = found {
+            out.push(ColoopWfCell { wf_lo: lo, wf_hi: hi, lam: lv });
+            if out.len() > max_cells {
+                return None;
+            }
+            continue;
+        }
+        if depth >= 5 || out.len() + stack.len() >= max_cells {
+            return None;
+        }
+        let mid = lo.add(&hi).div(&two);
+        stack.push((mid.clone(), hi, depth + 1));
+        stack.push((lo, mid, depth + 1));
+    }
+    out.sort_by(|a, b| a.wf_lo.cmp(&b.wf_lo));
+    if check_cover_generic(wf_min, wf_max, &out, |c| &c.wf_lo, |c| &c.wf_hi) {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn synthesize_rpp_n3_deep_sjm3_row_w3(
+    n: usize,
+    j: usize,
+    rq: &BigRat,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    fj_target: &BigRat,
+    r_t3w_sq_cap: Option<&BigRat>,
+    sc: &mut RppSubCache,
+) -> Option<(RppN3DeepSjm3Row, BigRat)> {
+    if j < 4 || j > n - 2 {
+        return None;
+    }
+    let ni = n as i32;
+    let ji = j as i32;
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    let four = BigRat::from_int(4);
+    let s = j - 3;
+    let k_f = n - s;
+    let k2_max = n - j;
+    let k2_min = k2_max.saturating_sub(6).max(3);
+    let k3_max = (n - j + 1).min(k_f - 1);
+    let k3_min = k3_max.saturating_sub(6).max(3);
+    let wff = tail_ge_list_wf_floor(ge_list, s);
+    let sh = BigRat::from_i128(s as i128, 2);
+    let kfh = BigRat::from_i128(k_f as i128, 2);
+    let lo_a = half.clone().max(wff.clone()).max(w_lo.sub(&sh));
+    let hi_a = kfh.clone().min(w_hi.clone());
+    let lo_b = wff.max(w_lo.sub(&sh));
+    let hi_b = kfh.min(w_hi.sub(&half));
+    let r_den: i128 = 5000;
+    let one_m_2g_sq_f = one.sub(&two.mul(&g)).sq().to_f64();
+    let lams_iso = [
+        BigRat::zero(),
+        BigRat::from_i128(1, 2),
+        BigRat::from_i128(3, 4),
+        BigRat::from_i128(7, 8),
+        BigRat::one(),
+        BigRat::from_i128(1, 4),
+        BigRat::from_i128(3, 8),
+    ];
+
+    let mut s2_cands = vec![n + 1];
+    if k2_min <= k2_max {
+        for sk in (k2_min..=k2_max).rev() {
+            s2_cands.push(sk);
+        }
+    }
+    let mut s3_cands = vec![n + 1];
+    if k3_min <= k3_max {
+        for sk in (k3_min..=k3_max).rev() {
+            s3_cands.push(sk);
+        }
+    }
+
+    for &s3_skip in &s3_cands {
+        for &s2_skip in &s2_cands {
+            let try_cell = |case_a: bool, cl: &BigRat, ch: &BigRat| -> Option<RppN3Sjm3WfCell> {
+                for lv in &lams_iso {
+                    if lv.is_pos() && !cl.is_pos() {
+                        continue;
+                    }
+                    if check_coloop_lambda_tang_cell_skip3(
+                        ni, ji, s as i32, &g, rq, w_hi, s2_skip as i32, s3_skip as i32, case_a, cl, ch, lv,
+                    ) {
+                        return Some(RppN3Sjm3WfCell::Iso {
+                            w_lo: cl.clone(),
+                            w_hi: ch.clone(),
+                            lam: lv.clone(),
+                        });
+                    }
+                }
+                if !cl.is_pos() {
+                    return None;
+                }
+                let r1_cap_fj = ((fj_target.to_f64() / 4.0).max(0.0).sqrt() * (r_den as f64)).floor() as i128;
+                let r1_cap_bud = ((one_m_2g_sq_f / 8.0).sqrt() * (r_den as f64)).floor() as i128;
+                let r2_max_i = ((one_m_2g_sq_f / (8.0 * (1.0 + 0.5 / cl.to_f64()))).sqrt() * (r_den as f64)).floor() as i128;
+                let hi1 = r1_cap_fj.min(r1_cap_bud).min(r2_max_i);
+                if hi1 < 1 || r2_max_i < 1 {
+                    return None;
+                }
+                let r2q = BigRat::from_i128(r2_max_i, r_den);
+                let (mut lo1, mut hi1_cur, mut best1) = (1i128, hi1, 0i128);
+                while lo1 <= hi1_cur {
+                    let m1 = (lo1 + hi1_cur) / 2;
+                    let r1q = BigRat::from_i128(m1, r_den);
+                    if check_rpp_n3_sjm3_aniso3_skip(
+                        ni, ji, s2_skip as i32, s3_skip as i32, w_hi, case_a, cl, ch, &one, &one, &r1q, &r2q,
+                    ) {
+                        best1 = m1;
+                        lo1 = m1 + 1;
+                    } else {
+                        hi1_cur = m1 - 1;
+                    }
+                }
+                if best1 >= 1 {
+                    let prev_fs_f: Vec<f64> = prev_fs.iter().map(|x| x.to_f64()).collect();
+                    let best1_f = (best1 as f64) / (r_den as f64);
+                    let r2_f = (r2_max_i as f64) / (r_den as f64);
+                    let r1_sq_m = best1_f * best1_f;
+                    let r2_sq_m = r2_f * r2_f;
+                    let mut cands_b1: Vec<i128> = Vec::with_capacity(12);
+                    for &a2_g in &[1.0_f64, 0.78, 0.60, 0.45, 0.32, 0.22, 0.14, 0.08, 0.04] {
+                        let r1_c = r1_sq_m.min(a2_g * r2_sq_m).sqrt();
+                        let b1 = ((r1_c * (r_den as f64)).floor() as i128).clamp(1, best1);
+                        let a2_act = ((b1 as f64) / (r2_max_i as f64)).powi(2).clamp(1e-9, 1.0);
+                        let c3_f = 4.0 * ((b1 as f64) / (r_den as f64)).powi(2);
+                        if lift_aniso3_f(j, c3_f, a2_act, &prev_fs_f) >= fj_target.to_f64() * 0.992
+                            && !cands_b1.contains(&b1)
+                        {
+                            cands_b1.push(b1);
+                        }
+                    }
+                    if cands_b1.is_empty() {
+                        cands_b1.push(best1);
+                    }
+                    for b1 in cands_b1 {
+                        let r1q = BigRat::from_i128(b1, r_den);
+                        let a2 = snap_alpha_sq(&r1q, &r2q);
+                        let c3 = four.mul(&r1q.sq());
+                        if &c3 <= fj_target
+                            && lift_aniso3_ge(j, &c3, &a2, prev_fs, fj_target)
+                            && check_rpp_n3_sjm3_aniso3_skip(
+                                ni, ji, s2_skip as i32, s3_skip as i32, w_hi, case_a, cl, ch, &one, &a2, &r1q, &r2q,
+                            )
+                        {
+                            return Some(RppN3Sjm3WfCell::Aniso3Sjm3(RppN2CellQ {
+                                w_lo: cl.clone(),
+                                w_hi: ch.clone(),
+                                lam: one.clone(),
+                                alpha_sq: a2,
+                                r1: r1q,
+                                r2: r2q.clone(),
+                            }));
+                        }
+                    }
+                }
+                None
+            };
+
+            let cover = |case_a: bool, lo_r: &BigRat, hi_r: &BigRat| -> Option<Vec<RppN3Sjm3WfCell>> {
+                if hi_r < lo_r {
+                    return Some(Vec::new());
+                }
+                let mut out = Vec::new();
+                let p1 = BigRat::from_i128(1, 2000);
+                let p2 = BigRat::from_i128(1, 40);
+                let mut stack = if lo_r < &p1 && hi_r > &p2 {
+                    vec![(p2.clone(), hi_r.clone(), 0usize), (p1.clone(), p2, 0), (lo_r.clone(), p1, 0)]
+                } else if lo_r < &p1 && hi_r > &p1 {
+                    vec![(p1.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p1, 0)]
+                } else if lo_r < &p2 && hi_r > &p2 {
+                    vec![(p2.clone(), hi_r.clone(), 0usize), (lo_r.clone(), p2, 0)]
+                } else {
+                    vec![(lo_r.clone(), hi_r.clone(), 0usize)]
+                };
+                while let Some((cl, ch, depth)) = stack.pop() {
+                    if let Some(cell) = try_cell(case_a, &cl, &ch) {
+                        out.push(cell);
+                        if out.len() > 20 {
+                            return None;
+                        }
+                        continue;
+                    }
+                    if depth >= 5 || out.len() + stack.len() >= 20 {
+                        return None;
+                    }
+                    let mid = cl.add(&ch).div(&two);
+                    stack.push((mid.clone(), ch, depth + 1));
+                    stack.push((cl, mid, depth + 1));
+                }
+                out.sort_by(|a, b| a.w_lo().cmp(b.w_lo()));
+                if check_cover_generic(lo_r, hi_r, &out, |c| c.w_lo(), |c| c.w_hi()) {
+                    Some(out)
+                } else {
+                    None
+                }
+            };
+
+            let ca = match cover(true, &lo_a, &hi_a) {
+                Some(v) => v,
+                None => continue,
+            };
+            let cb = match cover(false, &lo_b, &hi_b) {
+                Some(v) => v,
+                None => continue,
+            };
+            if let Some((s2_r2, s3_r3, r3_first, rt_cas)) = synthesize_deep_flat_cascade_w3(
+                n, j, s, w_lo, w_hi, ge_list, prev_fs, s2_skip, s3_skip, fj_target, r_t3w_sq_cap, sc,
+            ) {
+                return Some((
+                    RppN3DeepSjm3Row {
+                        cells_a: ca,
+                        cells_b: cb,
+                        s2_skip,
+                        s2_rank2: s2_r2,
+                        s3_skip,
+                        s3_rank3: s3_r3,
+                        rank3_first: r3_first,
+                    },
+                    rt_cas,
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// Wave N3-W3 sharpened `s = j - 1` row synthesizer: fixes small positive `lo_b` pre-splitting
+/// (`lo_r < 1/2000`, `1/40`, `1/10`) so clean `--ge` cuts (`s_t = 5, 6`) never regress `s = j - 1`,
+/// searches a finer `r1` grid, and allows `Aniso1Coupled` for all `j >= 3`.
+#[allow(clippy::too_many_arguments)]
+fn synthesize_rpp_n3_sjm1_wf_row_w3(
+    n: usize,
+    j: usize,
+    rq: &BigRat,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    fj_target: &BigRat,
+) -> Option<RppN3WfPair> {
+    if j < 2 || j > n - 2 {
+        return None;
+    }
+    let ni = n as i32;
+    let ji = j as i32;
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let one = BigRat::one();
+    let two = BigRat::from_int(2);
+    let four = BigRat::from_int(4);
+    let s = j - 1;
+    let k_f = n - s;
+    let wff = tail_ge_list_wf_floor(ge_list, s);
+    let sh = BigRat::from_i128(s as i128, 2);
+    let kfh = BigRat::from_i128(k_f as i128, 2);
+    let lo_a = half.clone().max(wff.clone()).max(w_lo.sub(&sh));
+    let hi_a = kfh.clone().min(w_hi.clone());
+    let lo_b = wff.max(w_lo.sub(&sh));
+    let hi_b = kfh.min(w_hi.sub(&half));
+    let r_den: i128 = 5000;
+    let one_m_2g_sq_f = one.sub(&two.mul(&g)).sq().to_f64();
+    let f1 = prev_fs.first().cloned().unwrap_or_else(BigRat::zero);
+    let lams_iso = [
+        BigRat::zero(),
+        BigRat::from_i128(1, 8),
+        BigRat::from_i128(1, 4),
+        BigRat::from_i128(3, 8),
+        BigRat::from_i128(1, 2),
+        BigRat::from_i128(3, 4),
+        BigRat::from_i128(7, 8),
+        BigRat::one(),
+    ];
+
+    let try_cell = |case_a: bool, cl: &BigRat, ch: &BigRat| -> Option<RppN3WfCell> {
+        for lv in &lams_iso {
+            if lv.is_pos() && !cl.is_pos() {
+                continue;
+            }
+            if check_coloop_lambda_tang_cell_skip(ni, ji, s as i32, &g, rq, w_hi, (n + 1) as i32, case_a, cl, ch, lv) {
+                return Some(RppN3WfCell::Iso {
+                    w_lo: cl.clone(),
+                    w_hi: ch.clone(),
+                    lam: lv.clone(),
+                });
+            }
+        }
+        let r1_cap_fj = ((fj_target.to_f64() / 4.0).max(0.0).sqrt() * (r_den as f64)).floor() as i128;
+        let r1_cap_bud = ((one_m_2g_sq_f / 8.0).sqrt() * (r_den as f64)).floor() as i128;
+
+        // 1. Try lam = 1, d_1 = 1 (aniso1, aniso1CoupledJ2, aniso1Coupled) when cl > 0
+        if cl.is_pos() {
+            let r2_max_i = ((one_m_2g_sq_f / (8.0 * (1.0 + 0.5 / cl.to_f64()))).sqrt() * (r_den as f64)).floor() as i128;
+            let hi1 = r1_cap_fj.min(r1_cap_bud).min(r2_max_i);
+            if hi1 >= 1 && r2_max_i >= 1 {
+                let r2q = BigRat::from_i128(r2_max_i, r_den);
+                let (mut lo1, mut hi1_cur, mut best1) = (1i128, hi1, 0i128);
+                while lo1 <= hi1_cur {
+                    let m1 = (lo1 + hi1_cur) / 2;
+                    let r1q = BigRat::from_i128(m1, r_den);
+                    let c_tst = RppN2CellQ {
+                        w_lo: cl.clone(),
+                        w_hi: ch.clone(),
+                        lam: one.clone(),
+                        alpha_sq: one.clone(),
+                        r1: r1q,
+                        r2: r2q.clone(),
+                    };
+                    if check_rpp_n2_sjm1_aniso1(ni, ji, w_hi, case_a, &c_tst) {
+                        best1 = m1;
+                        lo1 = m1 + 1;
+                    } else {
+                        hi1_cur = m1 - 1;
+                    }
+                }
+                if best1 >= 1 {
+                    for &mult in &[100i128, 90, 80, 70, 60, 50] {
+                        let b1 = ((best1 * mult) / 100).max(1);
+                        let r1q = BigRat::from_i128(b1, r_den);
+                        let a2 = snap_alpha_sq(&r1q, &r2q);
+                        let c1 = four.mul(&r1q.sq());
+                        if &c1 <= fj_target {
+                            let c = RppN2CellQ {
+                                w_lo: cl.clone(),
+                                w_hi: ch.clone(),
+                                lam: one.clone(),
+                                alpha_sq: a2.clone(),
+                                r1: r1q,
+                                r2: r2q.clone(),
+                            };
+                            if check_rpp_n2_sjm1_aniso1(ni, ji, w_hi, case_a, &c) {
+                                if lift_aniso1_ge(j, &c1, &a2, prev_fs, fj_target) {
+                                    return Some(RppN3WfCell::Aniso1(c));
+                                }
+                                if j == 2 {
+                                    if let Some(cells) = build_coupled_j2_cells(&f1, &c1, &a2, fj_target) {
+                                        return Some(RppN3WfCell::Aniso1CoupledJ2 {
+                                            c,
+                                            a1: BigRat::zero(),
+                                            b1: BigRat::zero(),
+                                            cells,
+                                        });
+                                    }
+                                } else if j <= 8 {
+                                    if let Some(cells) = build_coupled_d1_cells(j, &c1, &a2, fj_target, prev_fs) {
+                                        return Some(RppN3WfCell::Aniso1Coupled { c, cells });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Try lam = 0, d_1 = 2 (aniso2, aniso2CoupledJ3)
+        let r2_max_i = r1_cap_bud;
+        let hi1 = r1_cap_fj.min(r1_cap_bud).min(r2_max_i);
+        if hi1 >= 1 && r2_max_i >= 1 {
+            let r2q = BigRat::from_i128(r2_max_i, r_den);
+            let (mut lo1, mut hi1_cur, mut best1) = (1i128, hi1, 0i128);
+            while lo1 <= hi1_cur {
+                let m1 = (lo1 + hi1_cur) / 2;
+                let r1q = BigRat::from_i128(m1, r_den);
+                let c_tst = RppN2CellQ {
+                    w_lo: cl.clone(),
+                    w_hi: ch.clone(),
+                    lam: BigRat::zero(),
+                    alpha_sq: one.clone(),
+                    r1: r1q,
+                    r2: r2q.clone(),
+                };
+                if check_rpp_n2_sjm1_aniso2(ni, ji, w_hi, case_a, &c_tst) {
+                    best1 = m1;
+                    lo1 = m1 + 1;
+                } else {
+                    hi1_cur = m1 - 1;
+                }
+            }
+            if best1 >= 1 {
+                for &mult in &[100i128, 90, 80, 70, 60] {
+                    let b1 = ((best1 * mult) / 100).max(1);
+                    let r1q = BigRat::from_i128(b1, r_den);
+                    let a2 = snap_alpha_sq(&r1q, &r2q);
+                    let c1 = four.mul(&r1q.sq());
+                    if &c1 <= fj_target {
+                        let c = RppN2CellQ {
+                            w_lo: cl.clone(),
+                            w_hi: ch.clone(),
+                            lam: BigRat::zero(),
+                            alpha_sq: a2.clone(),
+                            r1: r1q,
+                            r2: r2q.clone(),
+                        };
+                        if check_rpp_n2_sjm1_aniso2(ni, ji, w_hi, case_a, &c) {
+                            if lift_aniso2_ge(j, &c1, &a2, prev_fs, fj_target) {
+                                return Some(RppN3WfCell::Aniso2(c));
+                            }
+                            if j == 3 {
+                                if let Some(cells) = build_coupled_j3_d2_cells(&f1, &c1, &a2, fj_target) {
+                                    return Some(RppN3WfCell::Aniso2CoupledJ3 { c, cells });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    let cover = |case_a: bool, lo_r: &BigRat, hi_r: &BigRat| -> Option<Vec<RppN3WfCell>> {
+        if hi_r < lo_r {
+            return Some(Vec::new());
+        }
+        let mut out = Vec::new();
+        let knots = [
+            BigRat::from_i128(1, 2000),
+            BigRat::from_i128(1, 200),
+            BigRat::from_i128(1, 40),
+            BigRat::from_i128(1, 10),
+        ];
+        let mut pts = vec![lo_r.clone()];
+        for kp in &knots {
+            if kp > lo_r && kp < hi_r {
+                pts.push(kp.clone());
+            }
+        }
+        pts.push(hi_r.clone());
+        let mut stack: Vec<(BigRat, BigRat, usize)> = pts
+            .windows(2)
+            .rev()
+            .map(|w| (w[0].clone(), w[1].clone(), 0usize))
+            .collect();
+        while let Some((cl, ch, depth)) = stack.pop() {
+            if let Some(cell) = try_cell(case_a, &cl, &ch) {
+                out.push(cell);
+                if out.len() > 24 {
+                    return None;
+                }
+                continue;
+            }
+            if depth >= 5 || out.len() + stack.len() >= 24 {
+                return None;
+            }
+            let mid = cl.add(&ch).div(&two);
+            stack.push((mid.clone(), ch, depth + 1));
+            stack.push((cl, mid, depth + 1));
+        }
+        out.sort_by(|a, b| a.w_lo().cmp(b.w_lo()));
+        if check_rpp_n3_cover_wf(lo_r, hi_r, &out) {
+            Some(out)
+        } else {
+            None
+        }
+    };
+
+    let ca = cover(true, &lo_a, &hi_a)?;
+    let cb = cover(false, &lo_b, &hi_b)?;
+    Some((ca, cb))
+}
+
+/// Upgrade an already-synthesized Wave N3-W2 `(base_fj, base_deep)` entry to Wave N3-W3 tag `4`
+/// (`.anisoN3DeepW3`) STRICTLY when dual `(s2Skip, s3Skip)` on `s = 0`, `1 <= s <= sDirectMax`,
+/// or `s = j - 3` `.iso` cells achieves a strictly larger `F_j > base_fj`.
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_rpp_n3_deep_w3_entry_from_base(
+    n: usize,
+    j: usize,
+    s_max: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    k_t3w_req: Option<i32>,
+    rpp_steps: usize,
+    base_fj: BigRat,
+    base_deep: QuarticRppN3DeepEntry,
+    sc: &mut RppSubCache,
+) -> (BigRat, QuarticRppN3DeepW3Entry) {
+    let mut best_fj = base_fj;
+    let mut best_ent = QuarticRppN3DeepW3Entry::Deep(base_deep);
+
+    // Allow j >= 2 so `sjm1_w3` knot-splitting benefits low levels cleanly;
+    // ρ = 3 skips remain disabled (s3_skip = n + 1) whenever j < s + 3.
+    if j < 2 {
+        return (best_fj, best_ent);
+    }
+
+    let ni = n as i32;
+    let ji = j as i32;
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let half = BigRat::half();
+    let two = BigRat::from_int(2);
+    let four = BigRat::from_int(4);
+    let col_rhs = half.sub(&g).sq();
+    let r_den: i128 = 5000;
+    let k2_max = n - j;
+    let k2_min = k2_max.saturating_sub(6).max(2);
+    let k3_max_s0 = (n - j + 1).min(n - 1);
+    let k3_min_s0 = k3_max_s0.saturating_sub(6).max(3);
+
+    let use_s1 = 2 <= j && j - 1 <= s_max;
+    let use_s2 = 3 <= j && j - 2 <= s_max;
+    let use_s3 = 4 <= j && j - 3 <= s_max;
+    let hi_s = s_max.min(j - 1);
+    let hi1 = if hi_s == j - 1 && use_s1 { hi_s - 1 } else { hi_s };
+    let hi2 = if hi1 == j - 2 && use_s2 { hi1 - 1 } else { hi1 };
+    let s_dir_f = if hi2 == j - 3 && use_s3 { hi2 - 1 } else { hi2 };
+
+    let lim_k_req = k_t3w_req
+        .filter(|&k| k > 0)
+        .map(|k| t3w_lim_for_k(n, k as usize));
+    let pf_vec = prev_fs.to_vec();
+
+    let fj_hi_f = (2.0 * col_rhs.to_f64()).min(best_fj.to_f64() * 2.5);
+    if fj_hi_f > best_fj.to_f64() * 1.005 {
+        let mut lo_f = best_fj.to_f64();
+        let mut hi_f = fj_hi_f;
+        for _ in 0..rpp_steps {
+            let mid_f = 0.5 * (lo_f + hi_f);
+            let mid_q = BigRat::from_i128((mid_f * 1_000_000.0).floor() as i128, 1_000_000);
+            if mid_q <= best_fj {
+                lo_f = mid_f;
+                continue;
+            }
+            let mut rq = BigRat::from_i128((0.5 * mid_q.to_f64().sqrt() * (r_den as f64)).ceil() as i128, r_den);
+            if four.mul(&rq.sq()) < mid_q {
+                rq = rq.add(&BigRat::from_i128(1, r_den));
+            }
+            if two.mul(&rq.sq()) > col_rhs {
+                hi_f = mid_f;
+                continue;
+            }
+            let rt_cap: Option<BigRat> = if k_t3w_req == Some(-1) {
+                Some(mid_q.mul(&BigRat::from_i128(999, 4000)))
+            } else if let Some(ref lk) = lim_k_req {
+                if &mid_q <= lk {
+                    Some(lk.mul(&BigRat::from_i128(999, 4000)))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let mut ok_mid = true;
+            let mut max_rt = BigRat::zero();
+
+            // 1. s = j - 1 (Wave N3-W3: fixed lo_r < p1/p2/p3 pre-split + extended Aniso1Coupled)
+            let mut s1_row: Option<RppN3WfPair> = None;
+            if use_s1 {
+                let wff1 = tail_ge_list_wf_floor(ge_list, j - 1);
+                let k1 = (j, rq.clone(), pf_vec.clone(), mid_q.clone(), w_lo.clone(), w_hi.clone(), wff1);
+                let res1 = if let Some(v) = sc.s1_w3.get(&k1) {
+                    v.clone()
+                } else {
+                    let v = synthesize_rpp_n3_sjm1_wf_row_w3(n, j, &rq, w_lo, w_hi, ge_list, prev_fs, &mid_q);
+                    sc.s1_w3.insert(k1, v.clone());
+                    v
+                };
+                if let Some(r1) = res1 {
+                    s1_row = Some(r1);
+                } else {
+                    ok_mid = false;
+                }
+            }
+
+            // 2. s = j - 2 (Wave N3-W3: finer knots + finer r1 grid + r2_w3)
+            let mut s2_row: Option<RppN3DeepSjm2Row> = None;
+            if ok_mid && use_s2 {
+                let k2 = (j, rq.clone(), pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), ge_list.to_vec());
+                let res2 = if let Some(v) = sc.s2_w3.get(&k2) {
+                    v.clone()
+                } else {
+                    let v = synthesize_rpp_n3_deep_sjm2_row_w3(
+                        n, j, &rq, w_lo, w_hi, ge_list, prev_fs, &mid_q, rt_cap.as_ref(), sc,
+                    );
+                    sc.s2_w3.insert(k2, v.clone());
+                    v
+                };
+                if let Some((row2, rt2)) = res2 {
+                    if rt2 > max_rt {
+                        max_rt = rt2;
+                    }
+                    s2_row = Some(row2);
+                } else {
+                    ok_mid = false;
+                }
+            }
+
+            // 3. s = j - 3 (Wave N3-W3: .iso cells also skip s3_skip!)
+            let mut s3_row: Option<RppN3DeepSjm3Row> = None;
+            if ok_mid && use_s3 {
+                let k3 = (j, rq.clone(), pf_vec.clone(), mid_q.clone(), rt_cap.clone(), w_lo.clone(), w_hi.clone(), ge_list.to_vec());
+                let res3 = if let Some(v) = sc.s3_w3.get(&k3) {
+                    v.clone()
+                } else {
+                    let v = synthesize_rpp_n3_deep_sjm3_row_w3(
+                        n, j, &rq, w_lo, w_hi, ge_list, prev_fs, &mid_q, rt_cap.as_ref(), sc,
+                    );
+                    sc.s3_w3.insert(k3, v.clone());
+                    v
+                };
+                if let Some((row3, rt3)) = res3 {
+                    if rt3 > max_rt {
+                        max_rt = rt3;
+                    }
+                    s3_row = Some(row3);
+                } else {
+                    ok_mid = false;
+                }
+            }
+
+            // 4. s = 0 (Wave N3-W3: checkRppS0TangSkip3Q dual (s2_skip, s3_skip)!)
+            let mut s0_sk2 = n + 1;
+            let mut s0_r2 = Vec::new();
+            let mut s0_sk3 = n + 1;
+            let mut s0_r3 = Vec::new();
+            let mut s0_r3_first = false;
+            if ok_mid {
+                let ck0 = (j, rq.clone(), w_lo.clone(), w_hi.clone());
+                let sk_opt = if let Some(&v) = sc.s0_w3.get(&ck0) {
+                    v
+                } else {
+                    let mut found = None;
+                    if j < 3 {
+                        if two.mul(&rq.sq()) <= col_rhs {
+                            for sk in (k2_min..=(k2_max + 1)).rev() {
+                                let sk_eff = if sk > k2_max { n + 1 } else { sk };
+                                if check_rpp_s0_tang_skip3(
+                                    ni, ji, &g, &rq, w_lo, w_hi, sk_eff as i32, (n + 1) as i32,
+                                ) {
+                                    found = Some((sk_eff, n + 1));
+                                    break;
+                                }
+                            }
+                        }
+                    } else if two.mul(&rq.sq()) <= col_rhs
+                        && check_rpp_s0_tang_skip3(
+                            ni, ji, &g, &rq, w_lo, w_hi, k2_min as i32, k3_min_s0 as i32,
+                        )
+                    {
+                        // ρ = 2 and ρ = 3 are 100% separable in checkRppS0TangSkip3Q:
+                        let mut s2_best = k2_min;
+                        for sk in (k2_min..=(k2_max + 1)).rev() {
+                            let sk_eff = if sk > k2_max { n + 1 } else { sk };
+                            if check_rpp_s0_tang_skip3(
+                                ni, ji, &g, &rq, w_lo, w_hi, sk_eff as i32, k3_min_s0 as i32,
+                            ) {
+                                s2_best = sk_eff;
+                                break;
+                            }
+                        }
+                        let mut s3_best = k3_min_s0;
+                        for sk in (k3_min_s0..=(k3_max_s0 + 1)).rev() {
+                            let sk_eff = if sk > k3_max_s0 { n + 1 } else { sk };
+                            if check_rpp_s0_tang_skip3(
+                                ni, ji, &g, &rq, w_lo, w_hi, s2_best as i32, sk_eff as i32,
+                            ) {
+                                s3_best = sk_eff;
+                                break;
+                            }
+                        }
+                        found = Some((s2_best, s3_best));
+                    }
+                    sc.s0_w3.insert(ck0, found);
+                    found
+                };
+                if let Some((sk2_req, sk3_req)) = sk_opt {
+                    if let Some((sk2_e, r2v, sk3_e, r3v, r3f, rt0)) = synthesize_deep_cascade_dual(
+                        n, j, 0, w_lo, w_hi, ge_list, prev_fs, sk2_req, sk3_req, &mid_q, rt_cap.as_ref(), sc,
+                    ) {
+                        if rt0 > max_rt {
+                            max_rt = rt0;
+                        }
+                        s0_sk2 = sk2_e;
+                        s0_r2 = r2v;
+                        s0_sk3 = sk3_e;
+                        s0_r3 = r3v;
+                        s0_r3_first = r3f;
+                    } else {
+                        ok_mid = false;
+                    }
+                } else {
+                    ok_mid = false;
+                }
+            }
+
+            // 5. 1 <= s <= s_dir_f (Wave N3-W3: checkColoopLambdaTangRowSkip3Q dual (s2_skip, s3_skip)!)
+            let mut c_rows_full = Vec::new();
+            if ok_mid {
+                for s_v in 1..=s_dir_f {
+                    let wff = tail_ge_list_wf_floor(ge_list, s_v);
+                    let cks = (j, s_v, rq.clone(), w_lo.clone(), w_hi.clone(), wff.clone());
+                    let sr_opt = if let Some(v) = sc.s_row_w3.get(&cks) {
+                        v.clone()
+                    } else {
+                        let kf = n - s_v;
+                        let svh = BigRat::from_i128(s_v as i128, 2);
+                        let kfh = BigRat::from_i128(kf as i128, 2);
+                        let lo_a = half.clone().max(wff.clone()).max(w_lo.sub(&svh));
+                        let hi_a = kfh.clone().min(w_hi.clone());
+                        let lo_b = wff.clone().max(w_lo.sub(&svh));
+                        let hi_b = kfh.min(w_hi.sub(&half));
+
+                        let try_row = |s2_sk: usize, s3_sk: usize| -> Option<ColoopRow> {
+                            let ca = synthesize_wf_partition_skip3_deep(
+                                ni, ji, s_v as i32, &g, &rq, w_hi, s2_sk as i32, s3_sk as i32, true, &lo_a, &hi_a, 24,
+                            )?;
+                            let cb = synthesize_wf_partition_skip3_deep(
+                                ni, ji, s_v as i32, &g, &rq, w_hi, s2_sk as i32, s3_sk as i32, false, &lo_b, &hi_b, 24,
+                            )?;
+                            Some((ca, cb))
+                        };
+
+                        let res_s = if let Some(row0) = try_row(n + 1, n + 1) {
+                            Some((row0, n + 1, n + 1))
+                        } else if j < s_v + 3 {
+                            // ρ = 3 never appears; only s2_skip applies (s3_skip MUST stay n + 1).
+                            let mut found = None;
+                            if j >= s_v + 2 && k2_min <= k2_max {
+                                for sk in (k2_min..=k2_max).rev() {
+                                    if let Some(row) = try_row(sk, n + 1) {
+                                        found = Some((row, sk, n + 1));
+                                        break;
+                                    }
+                                }
+                            }
+                            found
+                        } else {
+                            let k3_max_s = (n - j + 1).min(kf - 1);
+                            let k3_min_s = k3_max_s.saturating_sub(6).max(3);
+                            if let Some(row_min) = try_row(k2_min, k3_min_s) {
+                                // Maximize s2_skip first (at s3 = k3_min_s), then maximize s3_skip (at s2_best).
+                                let mut s2_best = k2_min;
+                                let mut row_best = row_min;
+                                for sk in ((k2_min + 1)..=(k2_max + 1)).rev() {
+                                    let sk_eff = if sk > k2_max { n + 1 } else { sk };
+                                    if let Some(row) = try_row(sk_eff, k3_min_s) {
+                                        s2_best = sk_eff;
+                                        row_best = row;
+                                        break;
+                                    }
+                                }
+                                let mut s3_best = k3_min_s;
+                                for sk in ((k3_min_s + 1)..=(k3_max_s + 1)).rev() {
+                                    let sk_eff = if sk > k3_max_s { n + 1 } else { sk };
+                                    if let Some(row) = try_row(s2_best, sk_eff) {
+                                        s3_best = sk_eff;
+                                        row_best = row;
+                                        break;
+                                    }
+                                }
+                                Some((row_best, s2_best, s3_best))
+                            } else {
+                                None
+                            }
+                        };
+                        sc.s_row_w3.insert(cks, res_s.clone());
+                        res_s
+                    };
+                    if let Some(((ca, cb), sk2_req, sk3_req)) = sr_opt {
+                        if let Some((sk2_e, r2_s, sk3_e, r3_s, r3f_s, rt_s)) = synthesize_deep_cascade_dual(
+                            n, j, s_v, w_lo, w_hi, ge_list, prev_fs, sk2_req, sk3_req, &mid_q, rt_cap.as_ref(), sc,
+                        ) {
+                            if rt_s > max_rt {
+                                max_rt = rt_s;
+                            }
+                            c_rows_full.push(RppN3DeepColoopRow {
+                                cells_a: ca,
+                                cells_b: cb,
+                                s2_skip: sk2_e,
+                                s2_rank2: r2_s,
+                                s3_skip: sk3_e,
+                                s3_rank3: r3_s,
+                                rank3_first: r3f_s,
+                            });
+                        } else {
+                            ok_mid = false;
+                            break;
+                        }
+                    } else {
+                        ok_mid = false;
+                        break;
+                    }
+                }
+            }
+
+            if ok_mid {
+                best_fj = mid_q;
+                best_ent = QuarticRppN3DeepW3Entry::AnisoN3DeepW3 {
+                    j,
+                    s_max,
+                    r_rad: rq,
+                    r_t3w_sq: max_rt,
+                    s0_skip2: s0_sk2,
+                    s0_rank2: s0_r2,
+                    s0_skip3: s0_sk3,
+                    s0_rank3: s0_r3,
+                    s0_rank3_first: s0_r3_first,
+                    coloop_rows: c_rows_full,
+                    sjm3_row: s3_row,
+                    sjm2_row: s2_row,
+                    sjm1_row: s1_row,
+                };
+                lo_f = mid_f;
+            } else {
+                hi_f = mid_f;
+            }
+        }
+    }
+    (best_fj, best_ent)
+}
+
+/// Standalone Wave N3-W3 entry synthesizer: runs Wave N3-W2 (`tags 0..3`) first, then upgrades to
+/// tag `4` (`.anisoN3DeepW3`) only when dual `s3Skip` strictly improves `F_j`.
+#[allow(clippy::too_many_arguments, dead_code)]
+pub fn synthesize_rpp_n3_deep_w3_entry(
+    n: usize,
+    j: usize,
+    s_max: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    ge_list: &[(usize, BigRat)],
+    prev_fs: &[BigRat],
+    k_t3w_req: Option<i32>,
+    rpp_steps: usize,
+    sc: &mut RppSubCache,
+) -> (BigRat, QuarticRppN3DeepW3Entry) {
+    let (base_fj, base_deep) = synthesize_rpp_n3_deep_entry(
+        n, j, s_max, w_lo, w_hi, ge_list, prev_fs, k_t3w_req, rpp_steps, sc,
+    );
+    synthesize_rpp_n3_deep_w3_entry_from_base(
+        n, j, s_max, w_lo, w_hi, ge_list, prev_fs, k_t3w_req, rpp_steps, base_fj, base_deep, sc,
+    )
+}
+
+/// Exact mirror of Lean `QuarticN3DeepKernelW3.QuarticRppN3DeepW3Entry.checkFjBound`.
+pub fn check_rpp_n3_deep_w3_entry_fj_bound(
+    ent: &QuarticRppN3DeepW3Entry,
+    fj: &BigRat,
+    prev_fs: &[BigRat],
+) -> bool {
+    match ent {
+        QuarticRppN3DeepW3Entry::Deep(e) => check_rpp_n3_deep_entry_fj_bound(e, fj, prev_fs),
+        QuarticRppN3DeepW3Entry::AnisoN3DeepW3 {
+            j,
+            s_max,
+            r_rad,
+            s0_rank2,
+            s0_rank3,
+            coloop_rows,
+            sjm3_row,
+            sjm2_row,
+            sjm1_row,
+            ..
+        } => {
+            if !fj.is_nonneg() || fj > &BigRat::from_int(4).mul(&r_rad.sq()) {
+                return false;
+            }
+            if !check_rpp_n3_rank2_deep_fj(*j, fj, prev_fs, s0_rank2)
+                || !check_rpp_n3_rank3_deep_fj(*j, fj, prev_fs, s0_rank3)
+            {
+                return false;
+            }
+            for row in coloop_rows {
+                if !check_rpp_n3_rank2_deep_fj(*j, fj, prev_fs, &row.s2_rank2)
+                    || !check_rpp_n3_rank3_deep_fj(*j, fj, prev_fs, &row.s3_rank3)
+                {
+                    return false;
+                }
+            }
+            if let Some(row3) = sjm3_row {
+                if 4 <= *j && *j - 3 <= *s_max {
+                    for wf in row3.cells_a.iter().chain(row3.cells_b.iter()) {
+                        if !check_rpp_n3_sjm3_wf_cell_fj(*j, fj, prev_fs, wf) {
+                            return false;
+                        }
+                    }
+                    if !check_rpp_n3_rank2_deep_fj(*j, fj, prev_fs, &row3.s2_rank2)
+                        || !check_rpp_n3_rank3_deep_fj(*j, fj, prev_fs, &row3.s3_rank3)
+                    {
+                        return false;
+                    }
+                }
+            }
+            if let Some(row2) = sjm2_row {
+                if 3 <= *j && *j - 2 <= *s_max {
+                    for wf in row2.cells_a.iter().chain(row2.cells_b.iter()) {
+                        if !check_rpp_n3_wf_cell_fj(*j, fj, prev_fs, wf) {
+                            return false;
+                        }
+                    }
+                    if !check_rpp_n3_rank2_deep_fj(*j, fj, prev_fs, &row2.s2_rank2) {
+                        return false;
+                    }
+                }
+            }
+            if let Some((ca1, cb1)) = sjm1_row {
+                if 2 <= *j && *j - 1 <= *s_max {
+                    for wf in ca1.iter().chain(cb1.iter()) {
+                        if !check_rpp_n3_wf_cell_fj(*j, fj, prev_fs, wf) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5834,5 +7467,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn sjm1_wf_row_positive_ge_floor_no_regression() {
+        let w_lo = BigRat::from_i128(32, 25);
+        let w_hi = BigRat::from_i128(29, 20);
+        let prev_fs = vec![
+            BigRat::from_i128(2, 1000),
+            BigRat::from_i128(4, 1000),
+            BigRat::from_i128(6, 1000),
+            BigRat::from_i128(8, 1000),
+            BigRat::from_i128(10, 1000),
+        ];
+        let ge_base = vec![
+            (3usize, BigRat::from_i128(1, 1000)),
+            (3usize, BigRat::from_i128(1, 200)),
+            (4usize, BigRat::from_i128(1, 100)),
+        ];
+        let mut ge_56 = ge_base.clone();
+        ge_56.push((5, BigRat::from_i128(1, 100)));
+        ge_56.push((6, BigRat::from_i128(1, 100)));
+        let mut sc = RppSubCache::default();
+        let (fj_base, _) = synthesize_rpp_n3_deep_entry(
+            18, 6, 6, &w_lo, &w_hi, &ge_base, &prev_fs, None, 10, &mut sc,
+        );
+        let (fj_56, _) = synthesize_rpp_n3_deep_entry(
+            18, 6, 6, &w_lo, &w_hi, &ge_56, &prev_fs, None, 10, &mut sc,
+        );
+        assert!(
+            fj_56 >= fj_base,
+            "adding clean s_t=5,6 ge cuts must not regress F_6: fj_56={} < fj_base={}",
+            fj_56.to_f64(),
+            fj_base.to_f64()
+        );
     }
 }
