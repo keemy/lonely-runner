@@ -11,10 +11,10 @@ mod stage2;
 mod types;
 
 use crate::bigint::BigRat;
-use crate::caps::{build_n2_caps, parse_cap_overrides, CapPreset, KConfig};
+use crate::caps::{base_lcm_for_n, build_n2_caps, parse_cap_overrides, CapPreset, KConfig};
 use crate::codec::{
     emit_full_qcert1_suite, emit_full_qcert3_deep_suite, emit_full_qcert3_deep_w3_suite,
-    emit_full_qcert3_suite, emit_single_region_test, SolvedRound,
+    emit_full_qcert3_suite, emit_full_qcert3_w4_suite, emit_single_region_test, SolvedRound,
 };
 use crate::hw_rpp::synthesize_calc_table_for_n;
 use crate::solver::{
@@ -71,6 +71,7 @@ struct CliArgs {
     d512: bool,
     d_pp: Vec<u64>,
     mode: SynthMode,
+    base_lcm_pdd: Option<bool>,
     single_region: Option<SingleRegionSpec>,
     out_dir: Option<PathBuf>,
     repo_root: PathBuf,
@@ -87,7 +88,7 @@ fn print_usage() {
          \x20 --steps <N>                    RPP bisection steps (default: 10)\n\
          \x20 --sig <N>                      Prefix floor sig digits (default: 4)\n\
          \x20 --ge <s:num/den,...>           Stage-1 tail-ge cuts (e.g. 3:1/200)\n\
-         \x20 --cap-preset <name>            Cap preset (K19_529, K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, K21_R5_199)\n\
+         \x20 --cap-preset <name>            Cap preset (K19_V6, K20_V6, K20_V6EXT, K21_V6, K21_V6EXT, K19_529, K19_532, K20_611, K21_702, ...)\n\
          \x20 --cap-override <r,a=val;...>   Cap overrides (e.g. 5,11=589;5,12=589)\n\
          \x20 --caps-mod <LeanMod>           Lean caps module (default: GenumCapsN2)\n\
          \x20 --caps-ident <ident>           Lean caps identifier\n\
@@ -97,7 +98,9 @@ fn print_usage() {
          \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
          \x20 --d512                         Upgrade D_base to 7,449,361,920 (2^9 factor) for k>=19\n\
          \x20 --d-pp <csv>                   Upgrade D_base with prime powers from {{512,361,529,243,625,343,729,841}}\n\
-         \x20 --mode <n2|n3|n3-deep|n3-w3>   Kernel/codec mode: n2 (QCert1, default), n3 (QCert3), n3-deep (QCert3Deep Wave N3-W2), or n3-w3 (QCert3DeepW3 Wave N3-W3)\n\
+         \x20 --mode <n2|n3|n3-deep|n3-w3|n3-w4>  Kernel/codec mode (n3-w4 = Wave N3-W4 QCert3DeepHkz3 + BaseLcm-PDD default)\n\
+         \x20 --base-lcm-pdd                 Enable zero-loss BaseLcm-PDD (default in n3-w4; optional in n3-deep/n3-w3)\n\
+         \x20 --no-base-lcm-pdd              Disable BaseLcm-PDD (fall back to legacy facs PDD)\n\
          \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
          \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
          \x20 --repo-root <dir>              Repository root (default: .)"
@@ -334,6 +337,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut d512 = false;
     let mut d_pp: Vec<u64> = Vec::new();
     let mut mode = SynthMode::N2;
+    let mut base_lcm_pdd: Option<bool> = None;
     let mut single_region: Option<SingleRegionSpec> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut repo_root = PathBuf::from(".");
@@ -423,13 +427,20 @@ fn parse_args() -> Result<CliArgs, String> {
                     "n3" | "qcert3" => SynthMode::N3,
                     "n3-deep" | "n3deep" | "qcert3deep" => SynthMode::N3Deep,
                     "n3-w3" | "n3w3" | "qcert3deepw3" => SynthMode::N3W3,
+                    "n3-w4" | "n3w4" | "qcert3deephkz3" => SynthMode::N3W4,
                     other => {
                         return Err(format!(
-                            "invalid --mode '{}' (expected n2, n3, n3-deep, or n3-w3)",
+                            "invalid --mode '{}' (expected n2, n3, n3-deep, n3-w3, or n3-w4)",
                             other
                         ))
                     }
                 };
+            }
+            "--base-lcm-pdd" => {
+                base_lcm_pdd = Some(true);
+            }
+            "--no-base-lcm-pdd" => {
+                base_lcm_pdd = Some(false);
             }
             "--single-region" => {
                 let v = next_val(&mut i, "--single-region")?;
@@ -467,6 +478,7 @@ fn parse_args() -> Result<CliArgs, String> {
         d512,
         d_pp,
         mode,
+        base_lcm_pdd,
         single_region,
         out_dir,
         repo_root,
@@ -575,8 +587,8 @@ fn resolve_caps_config(
     cap_preset: Option<&str>,
     cli_caps_mod: Option<String>,
     cli_caps_ident: Option<String>,
-    cli_overrides: &[(usize, usize, u64)],
-) -> Result<(String, String, Vec<(usize, usize, u64)>), String> {
+    cli_overrides: &[(usize, usize, u128)],
+) -> Result<(String, String, Vec<(usize, usize, u128)>), String> {
     let preset = match cap_preset {
         Some(name) => Some(CapPreset::from_name(name)?),
         None => CapPreset::for_caps_mod_or_ident(
@@ -595,6 +607,9 @@ fn resolve_caps_config(
         cfg.v5_mod = p.v5_mod.to_string();
         cfg.v5_def = p.v5_def.to_string();
         cfg.v5_sound = p.v5_sound.to_string();
+        if let Some(r_hi) = p.r_hi {
+            cfg.r_hi = r_hi;
+        }
         overrides.extend_from_slice(&p.overrides);
         let m = cli_caps_mod
             .map(normalize_caps_mod)
@@ -682,28 +697,55 @@ fn run() -> Result<(), String> {
     opts.stage1_ge = resolve_stage1_ge(&cfg, cli.ge);
     opts.mode = cli.mode;
 
+    let base_lcm_pdd = cli.base_lcm_pdd.unwrap_or(cli.mode == SynthMode::N3W4);
+    if base_lcm_pdd && !matches!(cli.mode, SynthMode::N3Deep | SynthMode::N3W3 | SynthMode::N3W4) {
+        return Err(format!(
+            "--base-lcm-pdd is only supported in n3-deep, n3-w3, and n3-w4 modes (got {:?})",
+            cli.mode
+        ));
+    }
+
     let sieve_dir_repo = cli.repo_root.join("LonelyRunner").join("Sieve");
     let (_cap_map, active_cells) = build_n2_caps(&sieve_dir_repo, cfg.n, cfg.r_hi, &overrides)?;
     let calc_table = synthesize_calc_table_for_n(cfg.n);
     let (nq_floor, nq_cert) = compute_nq_floor(cfg.d_base, &b_target)?;
-    let pdd_losses: Vec<f64> = (0..=cfg.n)
-        .map(|s| {
-            if s == 0 {
-                0.0
-            } else {
-                pdd_loss_log(&cfg.facs, s)
-            }
-        })
-        .collect();
+    let (pdd_n_q, pdd_facs, pdd_losses, ctx_d_base) = if base_lcm_pdd {
+        let d0_base = base_lcm_for_n(cfg.n);
+        if cfg.d_base % d0_base != 0 {
+            return Err(format!(
+                "--base-lcm-pdd requires D_base={} to be a multiple of baseLcm({})={}",
+                cfg.d_base, cfg.n, d0_base
+            ));
+        }
+        (
+            nq_floor.mul_u64(d0_base),
+            Vec::<(u64, u32)>::new(),
+            vec![0.0_f64; cfg.n + 1],
+            1u64,
+        )
+    } else {
+        let losses: Vec<f64> = (0..=cfg.n)
+            .map(|s| {
+                if s == 0 {
+                    0.0
+                } else {
+                    pdd_loss_log(&cfg.facs, s)
+                }
+            })
+            .collect();
+        (nq_floor.clone(), cfg.facs.clone(), losses, cfg.d_base)
+    };
 
     eprintln!(
-        "[lr-n2-synth] mode={:?} k={} n={} B_target={} ({:.3}) D={} caps={}.{} active_cells={} threads={} steps={} sig={}",
+        "[lr-n2-synth] mode={:?} k={} n={} r_hi={} B_target={} ({:.3}) D={} base_lcm_pdd={} caps={}.{} active_cells={} threads={} steps={} sig={}",
         opts.mode,
         cfg.k,
         cfg.n,
+        cfg.r_hi,
         b_target,
         b_target.to_f64(),
         cfg.d_base,
+        base_lcm_pdd,
         caps_mod,
         caps_ident,
         active_cells.len(),
@@ -748,13 +790,13 @@ fn run() -> Result<(), String> {
         let ctx = RoundContext {
             n: cfg.n,
             r_hi: cfg.r_hi,
-            d_base: cfg.d_base,
+            d_base: ctx_d_base,
             active_cells: &active_cells,
             b_prior: sr.b_prior.as_ref(),
             b_scen: &b_scen,
             b_round: &sr.b_round,
-            n_q: &nq_floor,
-            facs: &cfg.facs,
+            n_q: &pdd_n_q,
+            facs: &pdd_facs,
             subset_dmax: &cfg.subset_dmax,
             calc_table: &calc_table,
             pdd_losses: &pdd_losses,
@@ -778,6 +820,7 @@ fn run() -> Result<(), String> {
             &sr.b_round,
             &nq_floor,
             &solved,
+            base_lcm_pdd,
         )?;
         eprintln!(
             "[single-region] DONE solve={:.3}s total={:.3}s cert_bytes={} lean={}",
@@ -835,13 +878,13 @@ fn run() -> Result<(), String> {
         let ctx = RoundContext {
             n: cfg.n,
             r_hi: cfg.r_hi,
-            d_base: cfg.d_base,
+            d_base: ctx_d_base,
             active_cells: &active_cells,
             b_prior: b_prior.as_ref(),
             b_scen: &b_scen,
             b_round: &spec.b_round,
-            n_q: &nq_floor,
-            facs: &cfg.facs,
+            n_q: &pdd_n_q,
+            facs: &pdd_facs,
             subset_dmax: &cfg.subset_dmax,
             calc_table: &calc_table,
             pdd_losses: &pdd_losses,
@@ -963,6 +1006,19 @@ fn run() -> Result<(), String> {
 
     let out_sieve_dir: PathBuf = cli.out_dir.unwrap_or(sieve_dir_repo);
     let (n_chunks, total_bytes) = match opts.mode {
+        SynthMode::N3W4 => emit_full_qcert3_w4_suite(
+            Path::new(&out_sieve_dir),
+            &cfg,
+            &caps_mod,
+            &caps_ident,
+            &cli.suffix,
+            &b_target,
+            &nq_floor,
+            &nq_cert,
+            &solved_rounds,
+            &prime_certs,
+            base_lcm_pdd,
+        )?,
         SynthMode::N3W3 => emit_full_qcert3_deep_w3_suite(
             Path::new(&out_sieve_dir),
             &cfg,
@@ -974,6 +1030,7 @@ fn run() -> Result<(), String> {
             &nq_cert,
             &solved_rounds,
             &prime_certs,
+            base_lcm_pdd,
         )?,
         SynthMode::N3Deep => emit_full_qcert3_deep_suite(
             Path::new(&out_sieve_dir),
@@ -986,6 +1043,7 @@ fn run() -> Result<(), String> {
             &nq_cert,
             &solved_rounds,
             &prime_certs,
+            base_lcm_pdd,
         )?,
         SynthMode::N3 => emit_full_qcert3_suite(
             Path::new(&out_sieve_dir),
@@ -1143,6 +1201,34 @@ mod tests {
         assert_eq!(ov21_702[12], (6, 7, 749));
         assert_eq!(ov21_702[13], (6, 9, 8155));
         assert_eq!(ov21_702[19], (6, 20, 25312));
+
+        // Wave N3-W4 K20_V6EXT & K21_V6EXT presets
+        let mut cfg20_ext = KConfig::for_k(20).unwrap();
+        let (m20e, id20e, ov20e) =
+            resolve_caps_config(&mut cfg20_ext, Some("K20_V6EXT"), None, None, &[]).unwrap();
+        assert_eq!(m20e, "GenumCapsN2_K20_611");
+        assert_eq!(id20e, "genumCaps19_n2_k20_611");
+        assert_eq!(cfg20_ext.v5_mod, "SpecConeV6R6Ext");
+        assert_eq!(cfg20_ext.v5_def, "scCapConeV6Ext_19Full");
+        assert_eq!(cfg20_ext.v5_sound, "scCapConeV6Ext_19Full_sound");
+        assert_eq!(cfg20_ext.r_hi, 14);
+        assert!(ov20e.contains(&(6, 12, 18050)));
+        assert!(ov20e.contains(&(6, 13, 19050)));
+        assert!(ov20e.contains(&(6, 14, 19800)));
+
+        let mut cfg21_ext = KConfig::for_k(21).unwrap();
+        let (m21e, id21e, ov21e) =
+            resolve_caps_config(&mut cfg21_ext, Some("K21_V6EXT"), None, None, &[]).unwrap();
+        assert_eq!(m21e, "GenumCapsN2_K21_702");
+        assert_eq!(id21e, "genumCaps20_n2_k21_702");
+        assert_eq!(cfg21_ext.v5_mod, "SpecConeV6R6Ext");
+        assert_eq!(cfg21_ext.v5_def, "scCapConeV6Ext_20Full");
+        assert_eq!(cfg21_ext.v5_sound, "scCapConeV6Ext_20Full_sound");
+        assert_eq!(cfg21_ext.r_hi, 15);
+        assert!(ov21e.contains(&(6, 13, 17100)));
+        assert!(ov21e.contains(&(6, 14, 18500)));
+        assert!(ov21e.contains(&(14, 15, 468_163_596_102_345)));
+        assert!(ov21e.contains(&(14, 20, 12_844_887_451_171_875)));
     }
 
     #[test]

@@ -134,6 +134,23 @@ pub fn max_odd_le(a: usize) -> u64 {
     if a % 2 == 1 { a as u64 } else { (a - 1) as u64 }
 }
 
+/// Exact `baseLcm n = lcm(2..=n+1)` matching `BaseLcmPddN3.baseLcm_{17..20}_eq`.
+#[inline]
+pub fn base_lcm_for_n(n: usize) -> u64 {
+    match n {
+        17 => 12_252_240,
+        18 | 19 | 20 => 232_792_560,
+        _ => {
+            let mut lcm: u64 = 1;
+            for j in 2..=(n as u64 + 1) {
+                let g = crate::bigint::gcd_u64(lcm, j);
+                lcm = (lcm / g) * j;
+            }
+            lcm
+        }
+    }
+}
+
 fn parse_u64_at(bytes: &[u8], mut i: usize) -> Option<(u64, usize)> {
     while i < bytes.len() && !bytes[i].is_ascii_digit() {
         i += 1;
@@ -341,8 +358,8 @@ pub fn build_n2_caps(
     sieve_dir: &Path,
     n: usize,
     r_hi: usize,
-    cli_overrides: &[(usize, usize, u64)],
-) -> Result<(HashMap<(usize, usize), u64>, Vec<(usize, usize, u64)>), String> {
+    cli_overrides: &[(usize, usize, u128)],
+) -> Result<(HashMap<(usize, usize), u128>, Vec<(usize, usize, u128)>), String> {
     let v3_txt = fs::read_to_string(sieve_dir.join("RelationCapsSpecConeV3.lean"))
         .map_err(|e| format!("read RelationCapsSpecConeV3.lean: {}", e))?;
     let sc3 = parse_match_lookup_caps(&v3_txt, &format!("scCapConeV3_{}", n))?;
@@ -350,29 +367,33 @@ pub fn build_n2_caps(
         .map_err(|e| format!("read HiRank.lean: {}", e))?;
     let hi = parse_match_lookup_caps(&hi_txt, &format!("scCapHi_{}", n))?;
     let r67 = parse_v5_r67_caps(sieve_dir, n)?;
-    let mut gm = load_genum_n2_caps(sieve_dir, n)?;
+    let gm_u64 = load_genum_n2_caps(sieve_dir, n)?;
+    let mut gm: HashMap<(usize, usize), u128> = gm_u64
+        .into_iter()
+        .map(|(k, v)| (k, v as u128))
+        .collect();
     for &(r, a, v) in cli_overrides {
         gm.insert((r, a), v);
     }
 
-    let mut caps = HashMap::new();
-    let mut active = Vec::new();
+    let mut caps: HashMap<(usize, usize), u128> = HashMap::new();
+    let mut active: Vec<(usize, usize, u128)> = Vec::new();
     for r in 1..=r_hi {
         for a in (r + 1)..=n {
-            let c_v3: u64 = if r <= 11 {
-                *sc3.get(&(r, a)).unwrap_or(&0)
+            let c_v3: u128 = if r <= 11 {
+                *sc3.get(&(r, a)).unwrap_or(&0) as u128
             } else {
-                (a as u64).saturating_pow(r as u32)
+                (a as u128).saturating_pow(r as u32)
             };
             let mut c_v5 = c_v3;
             if (12..=13).contains(&r) {
                 if let Some(&hv) = hi.get(&(r, a)) {
-                    c_v5 = c_v5.min(hv);
+                    c_v5 = c_v5.min(hv as u128);
                 }
             }
             if (6..=7).contains(&r) {
                 if let Some(&rv) = r67.get(&(r, a)) {
-                    c_v5 = c_v5.min(rv);
+                    c_v5 = c_v5.min(rv as u128);
                 }
             }
             let g_val = *gm.get(&(r, a)).unwrap_or(&c_v5);
@@ -386,8 +407,8 @@ pub fn build_n2_caps(
     Ok((caps, active))
 }
 
-pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u64)]) -> Vec<(usize, usize, u64)> {
-    let mut by_rs: HashMap<(usize, usize), u64> = HashMap::new();
+pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u128)]) -> Vec<(usize, usize, u128)> {
+    let mut by_rs: HashMap<(usize, usize), u128> = HashMap::new();
     for &(r, a, d) in active_cells {
         let s_max = n - a;
         let ent = by_rs.entry((r, s_max)).or_insert(0);
@@ -395,7 +416,7 @@ pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u64)]) -> Vec
             *ent = d;
         }
     }
-    let raw: Vec<(usize, usize, u64)> = by_rs.into_iter().map(|((r, s), d)| (r, s, d)).collect();
+    let raw: Vec<(usize, usize, u128)> = by_rs.into_iter().map(|((r, s), d)| (r, s, d)).collect();
     let mut out = Vec::new();
     for (i, &(r2, s2, d2)) in raw.iter().enumerate() {
         let dominated = raw.iter().enumerate().any(|(j, &(r1, s1, d1))| {
@@ -413,12 +434,13 @@ pub fn pareto_dedup_cells(n: usize, active_cells: &[(usize, usize, u64)]) -> Vec
 pub struct CapPreset {
     pub name: &'static str,
     pub k: usize,
+    pub r_hi: Option<usize>,
     pub caps_mod: &'static str,
     pub caps_ident: &'static str,
     pub v5_mod: &'static str,
     pub v5_def: &'static str,
     pub v5_sound: &'static str,
-    pub overrides: Vec<(usize, usize, u64)>,
+    pub overrides: Vec<(usize, usize, u128)>,
 }
 
 impl CapPreset {
@@ -428,8 +450,52 @@ impl CapPreset {
             .strip_prefix("LonelyRunner.Sieve.")
             .unwrap_or(trimmed);
         match norm.to_ascii_uppercase().as_str() {
+            "K21_V6EXT" | "K21_702_V6EXT" | "SPECCONEV6EXT_K21" => {
+                let mut overrides: Vec<(usize, usize, u128)> =
+                    (9..=20).map(|a| (5, a, 199)).collect();
+                overrides.extend_from_slice(&[
+                    (6, 7, 749),
+                    (6, 9, 8155),
+                    (6, 13, 17100),
+                    (6, 14, 18500),
+                    (6, 15, 19200),
+                    (6, 16, 19200),
+                    (6, 17, 20800),
+                    (6, 18, 20800),
+                    (6, 19, 21500),
+                    (6, 20, 23105),
+                    (7, 10, 235500),
+                    (7, 11, 265000),
+                    (7, 12, 295000),
+                    (7, 13, 295000),
+                    (7, 14, 295000),
+                    (7, 15, 295000),
+                    (7, 16, 335000),
+                    (7, 17, 360000),
+                    (7, 18, 360000),
+                    (7, 19, 405000),
+                    (7, 20, 445000),
+                    (14, 15, 468_163_596_102_345),
+                    (14, 16, 723_265_084_998_885),
+                    (14, 17, 2_598_367_458_869_325),
+                    (14, 18, 2_944_816_453_385_235),
+                    (14, 19, 3_291_265_447_901_145),
+                    (14, 20, 12_844_887_451_171_875),
+                ]);
+                Ok(CapPreset {
+                    name: "K21_V6EXT",
+                    k: 21,
+                    r_hi: Some(15),
+                    caps_mod: "GenumCapsN2_K21_702",
+                    caps_ident: "genumCaps20_n2_k21_702",
+                    v5_mod: "SpecConeV6R6Ext",
+                    v5_def: "scCapConeV6Ext_20Full",
+                    v5_sound: "scCapConeV6Ext_20Full_sound",
+                    overrides,
+                })
+            }
             "K21_V6" | "K21_702_V6" | "SPECCONEV6_K21" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (9..=20).map(|a| (5, a, 199)).collect();
                 overrides.extend_from_slice(&[
                     (6, 7, 749),
@@ -457,6 +523,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K21_V6",
                     k: 21,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K21_702",
                     caps_ident: "genumCaps20_n2_k21_702",
                     v5_mod: "SpecConeV6R7",
@@ -466,7 +533,7 @@ impl CapPreset {
                 })
             }
             "K21_702" | "GENUMCAPSN2_K21_702" | "GENUMCAPS20_N2_K21_702" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (9..=20).map(|a| (5, a, 199)).collect();
                 overrides.push((6, 7, 749));
                 overrides.push((6, 9, 8155));
@@ -479,6 +546,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K21_702",
                     k: 21,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K21_702",
                     caps_ident: "genumCaps20_n2_k21_702",
                     v5_mod: "SpecConeV5R6K21",
@@ -488,13 +556,14 @@ impl CapPreset {
                 })
             }
             "K21_R5_199" | "GENUMCAPSN2_K21_R5_199" | "GENUMCAPS20_N2_R5_199" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (9..=20).map(|a| (5, a, 199)).collect();
                 overrides.push((6, 19, 30000));
                 overrides.push((6, 20, 30000));
                 Ok(CapPreset {
                     name: "K21_R5_199",
                     k: 21,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K21_R5_199",
                     caps_ident: "genumCaps20_n2_r5_199",
                     v5_mod: "SpecConeV5R6Hi",
@@ -504,13 +573,14 @@ impl CapPreset {
                 })
             }
             "K21_R5_329" | "GENUMCAPSN2_K21_R5_329" | "GENUMCAPS20_N2_R5_329" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (10..=20).map(|a| (5, a, 329)).collect();
                 overrides.push((6, 19, 30000));
                 overrides.push((6, 20, 30000));
                 Ok(CapPreset {
                     name: "K21_R5_329",
                     k: 21,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K21_R5_329",
                     caps_ident: "genumCaps20_n2_r5_329",
                     v5_mod: "SpecConeV5R6Hi",
@@ -519,8 +589,44 @@ impl CapPreset {
                     overrides,
                 })
             }
+            "K20_V6EXT" | "K20_611_V6EXT" | "SPECCONEV6EXT_K20" => {
+                let mut overrides: Vec<(usize, usize, u128)> =
+                    (8..=19).map(|a| (5, a, 199)).collect();
+                overrides.extend_from_slice(&[
+                    (6, 9, 7560),
+                    (6, 12, 18050),
+                    (6, 13, 19050),
+                    (6, 14, 19800),
+                    (6, 15, 20100),
+                    (6, 16, 20100),
+                    (6, 17, 22500),
+                    (6, 18, 22500),
+                    (6, 19, 25150),
+                    (7, 10, 239500),
+                    (7, 11, 265000),
+                    (7, 12, 305000),
+                    (7, 13, 305000),
+                    (7, 14, 315000),
+                    (7, 15, 320000),
+                    (7, 16, 350000),
+                    (7, 17, 390000),
+                    (7, 18, 390000),
+                    (7, 19, 435000),
+                ]);
+                Ok(CapPreset {
+                    name: "K20_V6EXT",
+                    k: 20,
+                    r_hi: None,
+                    caps_mod: "GenumCapsN2_K20_611",
+                    caps_ident: "genumCaps19_n2_k20_611",
+                    v5_mod: "SpecConeV6R6Ext",
+                    v5_def: "scCapConeV6Ext_19Full",
+                    v5_sound: "scCapConeV6Ext_19Full_sound",
+                    overrides,
+                })
+            }
             "K20_V6" | "K20_611_V6" | "SPECCONEV6_K20" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (8..=19).map(|a| (5, a, 199)).collect();
                 overrides.extend_from_slice(&[
                     (6, 9, 7560),
@@ -545,6 +651,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K20_V6",
                     k: 20,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K20_611",
                     caps_ident: "genumCaps19_n2_k20_611",
                     v5_mod: "SpecConeV6R7",
@@ -554,7 +661,7 @@ impl CapPreset {
                 })
             }
             "K20_611" | "GENUMCAPSN2_K20_611" | "GENUMCAPS19_N2_K20_611" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (8..=19).map(|a| (5, a, 199)).collect();
                 overrides.push((6, 9, 7560));
                 overrides.push((6, 15, 24000));
@@ -565,6 +672,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K20_611",
                     k: 20,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K20_611",
                     caps_ident: "genumCaps19_n2_k20_611",
                     v5_mod: "SpecConeV5R6K20",
@@ -574,13 +682,14 @@ impl CapPreset {
                 })
             }
             "K20_R5_199" | "GENUMCAPSN2_K20_R5_199" | "GENUMCAPS19_N2_R5_199" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (8..=19).map(|a| (5, a, 199)).collect();
                 overrides.push((6, 18, 35000));
                 overrides.push((6, 19, 35000));
                 Ok(CapPreset {
                     name: "K20_R5_199",
                     k: 20,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K20_R5_199",
                     caps_ident: "genumCaps19_n2_r5_199",
                     v5_mod: "SpecConeV5R6Hi",
@@ -590,13 +699,14 @@ impl CapPreset {
                 })
             }
             "K20_R5_329" | "GENUMCAPSN2_K20_R5_329" | "GENUMCAPS19_N2_R5_329" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (9..=19).map(|a| (5, a, 329)).collect();
                 overrides.push((6, 18, 35000));
                 overrides.push((6, 19, 35000));
                 Ok(CapPreset {
                     name: "K20_R5_329",
                     k: 20,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K20_R5_329",
                     caps_ident: "genumCaps19_n2_r5_329",
                     v5_mod: "SpecConeV5R6Hi",
@@ -606,7 +716,7 @@ impl CapPreset {
                 })
             }
             "K19_V6" | "K19_529_V6" | "SPECCONEV6_K19" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (8..=18).map(|a| (5, a, 329)).collect();
                 overrides.extend_from_slice(&[
                     (6, 9, 8366),
@@ -629,6 +739,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K19_V6",
                     k: 19,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K19_529",
                     caps_ident: "genumCaps18_n2_529",
                     v5_mod: "SpecConeV6R7",
@@ -638,7 +749,7 @@ impl CapPreset {
                 })
             }
             "K19_529" | "GENUMCAPSN2_K19_529" | "GENUMCAPS18_N2_529" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (8..=18).map(|a| (5, a, 329)).collect();
                 overrides.push((6, 9, 8366));
                 overrides.push((6, 15, 32058));
@@ -646,6 +757,7 @@ impl CapPreset {
                 Ok(CapPreset {
                     name: "K19_529",
                     k: 19,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K19_529",
                     caps_ident: "genumCaps18_n2_529",
                     v5_mod: "SpecConeV5R6K19",
@@ -655,12 +767,13 @@ impl CapPreset {
                 })
             }
             "K19_532" | "K19_R5_549" | "GENUMCAPSN2_K19_532" | "GENUMCAPS18_N2_532" => {
-                let mut overrides: Vec<(usize, usize, u64)> =
+                let mut overrides: Vec<(usize, usize, u128)> =
                     (9..=18).map(|a| (5, a, 549)).collect();
                 overrides.push((6, 9, 10499));
                 Ok(CapPreset {
                     name: "K19_532",
                     k: 19,
+                    r_hi: None,
                     caps_mod: "GenumCapsN2_K19_532",
                     caps_ident: "genumCaps18_n2_532",
                     v5_mod: "RelationCapsSpecConeV5",
@@ -670,7 +783,7 @@ impl CapPreset {
                 })
             }
             _ => Err(format!(
-                "Unknown cap preset '{}' (expected K19_V6, K19_529, K19_532, K20_V6, K20_611, K20_R5_199, K20_R5_329, K21_V6, K21_702, K21_R5_329, or K21_R5_199)",
+                "Unknown cap preset '{}' (expected K19_V6, K19_529, K19_532, K20_V6EXT, K20_V6, K20_611, K20_R5_199, K20_R5_329, K21_V6EXT, K21_V6, K21_702, K21_R5_329, or K21_R5_199)",
                 raw
             )),
         }
@@ -691,7 +804,7 @@ impl CapPreset {
     }
 }
 
-pub fn parse_cap_overrides(spec: &str) -> Result<Vec<(usize, usize, u64)>, String> {
+pub fn parse_cap_overrides(spec: &str) -> Result<Vec<(usize, usize, u128)>, String> {
     let mut out = Vec::new();
     for part in spec.split(';') {
         let p = part.trim();
@@ -706,7 +819,7 @@ pub fn parse_cap_overrides(spec: &str) -> Result<Vec<(usize, usize, u64)>, Strin
             .ok_or_else(|| format!("Invalid cap-override '{}' (expected r,a=val)", p))?;
         let r: usize = rs.trim().parse().map_err(|_| format!("bad r in '{}'", p))?;
         let a: usize = as_.trim().parse().map_err(|_| format!("bad a in '{}'", p))?;
-        let val: u64 = rhs.trim().parse().map_err(|_| format!("bad val in '{}'", p))?;
+        let val: u128 = rhs.trim().parse().map_err(|_| format!("bad val in '{}'", p))?;
         out.push((r, a, val));
     }
     Ok(out)
@@ -954,5 +1067,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn cap_presets_v6ext_k20_and_k21_and_r15_no_overflow() {
+        let p20 = CapPreset::from_name("K20_V6EXT").unwrap();
+        assert_eq!(p20.name, "K20_V6EXT");
+        assert_eq!(p20.k, 20);
+        assert_eq!(p20.r_hi, None);
+        assert_eq!(p20.v5_mod, "SpecConeV6R6Ext");
+        assert_eq!(p20.v5_def, "scCapConeV6Ext_19Full");
+        assert_eq!(p20.v5_sound, "scCapConeV6Ext_19Full_sound");
+        assert!(p20.overrides.contains(&(6, 12, 18050)));
+        assert!(p20.overrides.contains(&(6, 13, 19050)));
+        assert!(p20.overrides.contains(&(6, 14, 19800)));
+        assert!(p20.overrides.contains(&(6, 19, 25150)));
+        assert_eq!(CapPreset::from_name("k20_611_v6ext").unwrap(), p20);
+
+        let p21 = CapPreset::from_name("K21_V6EXT").unwrap();
+        assert_eq!(p21.name, "K21_V6EXT");
+        assert_eq!(p21.k, 21);
+        assert_eq!(p21.r_hi, Some(15));
+        assert_eq!(p21.v5_mod, "SpecConeV6R6Ext");
+        assert_eq!(p21.v5_def, "scCapConeV6Ext_20Full");
+        assert_eq!(p21.v5_sound, "scCapConeV6Ext_20Full_sound");
+        assert!(p21.overrides.contains(&(6, 13, 17100)));
+        assert!(p21.overrides.contains(&(6, 14, 18500)));
+        assert!(p21.overrides.contains(&(14, 15, 468_163_596_102_345)));
+        assert!(p21.overrides.contains(&(14, 20, 12_844_887_451_171_875)));
+        assert_eq!(CapPreset::from_name("specconev6ext_k21").unwrap(), p21);
+
+        let sieve_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("LonelyRunner")
+            .join("Sieve");
+        let (caps20, _) = build_n2_caps(&sieve_dir, 19, 14, &p20.overrides).unwrap();
+        for &(r, a, expected) in &p20.overrides {
+            assert_eq!(caps20.get(&(r, a)), Some(&expected));
+        }
+        let (caps21, _) = build_n2_caps(&sieve_dir, 20, 15, &p21.overrides).unwrap();
+        for &(r, a, expected) in &p21.overrides {
+            assert_eq!(caps21.get(&(r, a)), Some(&expected));
+        }
+        // Verify r=15, a=20 does NOT overflow u64: exact 20^15 = 32,768,000,000,000,000,000.
+        assert_eq!(caps21.get(&(15, 20)), Some(&20u128.pow(15)));
+        assert_eq!(base_lcm_for_n(17), 12_252_240);
+        assert_eq!(base_lcm_for_n(18), 232_792_560);
+        assert_eq!(base_lcm_for_n(19), 232_792_560);
+        assert_eq!(base_lcm_for_n(20), 232_792_560);
     }
 }

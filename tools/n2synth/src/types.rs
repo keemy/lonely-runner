@@ -315,7 +315,7 @@ pub enum PoolMode {
 pub struct CellRowHkz3 {
     pub r: usize,
     pub m: usize,
-    pub d_cell: u64,
+    pub d_cell: u128,
     pub x: BigRat,
     pub fs: Vec<BigRat>,
     pub fs_nat: Vec<u64>,
@@ -468,7 +468,7 @@ pub struct QuarticCellChainBoostCert {
     pub mode: PoolMode,
     pub r: usize,
     pub a: usize,
-    pub d_cell: u64,
+    pub d_cell: u128,
     pub s_max: usize,
     pub hw_idx: usize,
     pub init_stage: QuarticStageRow,
@@ -517,7 +517,7 @@ pub struct QuarticCellChainN2Cert {
     pub mode: PoolMode,
     pub r: usize,
     pub a: usize,
-    pub d_cell: u64,
+    pub d_cell: u128,
     pub s_max: usize,
     pub hw_idx: usize,
     pub init_stage: QuarticStageRow,
@@ -556,6 +556,7 @@ pub enum SynthMode {
     N3,
     N3Deep,
     N3W3,
+    N3W4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -724,7 +725,7 @@ pub struct QuarticCellChainN3Cert {
     pub mode: PoolMode,
     pub r: usize,
     pub a: usize,
-    pub d_cell: u64,
+    pub d_cell: u128,
     pub s_max: usize,
     pub hw_idx: usize,
     pub init_stage: QuarticStageRow,
@@ -965,12 +966,58 @@ pub struct WRegionN3DeepW3 {
 }
 
 #[derive(Clone, Debug)]
+pub enum QuarticRppN3DeepHkz3Entry {
+    Deep(QuarticRppN3DeepEntry),
+    AnisoN3DeepHkz3 {
+        j: usize,
+        s_max: usize,
+        r_rad: BigRat,
+        r_t3w_sq: BigRat,
+        s0_skip2: usize,
+        s0_rank2: Vec<RppN3Rank2EntryDeep>,
+        s0_skip3: usize,
+        s0_rank3: Vec<RppN3Rank3EntryDeep>,
+        s0_rank3_first: bool,
+        coloop_rows: Vec<RppN3DeepColoopRow>,
+        sjm3_row: Option<RppN3DeepSjm3Row>,
+        sjm2_row: Option<RppN3DeepSjm2Row>,
+        sjm1_row: Option<RppN3WfPair>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct WIntervalChainN3DeepHkz3 {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub hw_table: Vec<QuarticHWEntryIgnition>,
+    pub rpp_table: Vec<QuarticRppN3DeepHkz3Entry>,
+    pub cells: Vec<QuarticCellChainN3Cert>,
+    pub overflow_cell: QuarticCellChainN3Cert,
+}
+
+#[derive(Clone, Debug)]
+pub struct WTailLayerN3DeepHkz3 {
+    pub s_cut: usize,
+    pub w_cut: BigRat,
+    pub close_tail_le: bool,
+    pub chains: Vec<WIntervalChainN3DeepHkz3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WRegionN3DeepHkz3 {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub layers: Vec<WTailLayerN3DeepHkz3>,
+}
+
+#[derive(Clone, Debug)]
 pub enum SolvedRegion {
     Boost(WRegionBoost),
     N2(WRegionN2),
     N3(WRegionN3),
     N3Deep(WRegionN3Deep),
     N3DeepW3(WRegionN3DeepW3),
+    N3DeepHkz3(WRegionN3DeepHkz3),
 }
 
 #[derive(Clone, Debug)]

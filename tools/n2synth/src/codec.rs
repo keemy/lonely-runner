@@ -2,7 +2,7 @@
 //! and direct `.cert` + `.lean` emitter (zero intermediate Lean AST files!).
 
 use crate::bigint::{BigRat, BigUint};
-use crate::caps::KConfig;
+use crate::caps::{base_lcm_for_n, KConfig};
 use crate::types::{
     BranchAClosure, CalcNegCert, CalcPosCert, CellRowHkz3, ColoopRow, ColoopWfCell, CoupledD1CellQ,
     CoupledJ2CellQ, CoupledJ3D2CellQ, ExpEndpointCert, LagrangeCert, PddLogCert, PoolMode,
@@ -10,7 +10,7 @@ use crate::types::{
     QuarticHWCert, QuarticHWCertIgnition, QuarticHWEntryIgnition, QuarticLadderRoundBoost,
     QuarticLadderRoundN2, QuarticLadderRoundN3, QuarticLevelAdvanceBoost, QuarticLevelAdvanceN2,
     QuarticLevelAdvanceN3, QuarticRppEntryIgnition, QuarticRppN2Entry, QuarticRppN3DeepEntry,
-    QuarticRppN3DeepW3Entry,
+    QuarticRppN3DeepHkz3Entry, QuarticRppN3DeepW3Entry,
     QuarticRppN3Entry, QuarticStage2WitnessBoost, QuarticStage2WitnessFused,
     QuarticStage2WitnessIgnition, QuarticStage2WitnessN2, QuarticStageRow, QuarticStageStepBoost,
     QuarticStageStepN2, QuarticStageStepN3, RatLogCert, RppN2CellQ, RppN2Rank2Entry, RppN2WfCell,
@@ -21,9 +21,9 @@ use crate::types::{
     Stage2LagrangePddLadderRow, Stage2LagrangePddRow, Stage2LagrangeSplitCert,
     Stage2LagrangeTailLeCert, Stage2LagrangeTailLeDmaxRow, Stage2LagrangeTailLePddRow,
     Stage2RhoT3wPddRow, WIntervalChainBoost, WIntervalChainN2, WIntervalChainN3,
-    WIntervalChainN3Deep, WIntervalChainN3DeepW3, WRegionBoost, WRegionN2, WRegionN3, WRegionN3Deep,
-    WRegionN3DeepW3, WTailLayerN2,
-    WTailLayerN3, WTailLayerN3Deep, WTailLayerN3DeepW3,
+    WIntervalChainN3Deep, WIntervalChainN3DeepHkz3, WIntervalChainN3DeepW3, WRegionBoost,
+    WRegionN2, WRegionN3, WRegionN3Deep, WRegionN3DeepHkz3, WRegionN3DeepW3, WTailLayerN2,
+    WTailLayerN3, WTailLayerN3Deep, WTailLayerN3DeepHkz3, WTailLayerN3DeepW3,
 };
 use std::collections::HashMap;
 use std::fs;
@@ -498,7 +498,7 @@ fn enc_rpp_n2_entry(e: &QuarticRppN2Entry, out: &mut Vec<u8>) {
 fn enc_cell_row_hkz3(row: &CellRowHkz3, out: &mut Vec<u8>) {
     write_usize(out, row.r);
     write_usize(out, row.m);
-    write_u64(out, row.d_cell);
+    write_u128(out, row.d_cell);
     write_rat(out, &row.x);
     write_usize(out, row.fs.len());
     for f in &row.fs {
@@ -714,7 +714,7 @@ fn enc_cell_chain_boost(tbl: &mut ShardTables, c: &QuarticCellChainBoostCert, ou
     enc_pool_mode(c.mode, out);
     write_usize(out, c.r);
     write_usize(out, c.a);
-    write_u64(out, c.d_cell);
+    write_u128(out, c.d_cell);
     write_usize(out, c.s_max);
     write_usize(out, c.hw_idx);
     enc_stage_row(&c.init_stage, out);
@@ -817,7 +817,7 @@ fn enc_cell_chain_n2(tbl: &mut ShardTables, c: &QuarticCellChainN2Cert, out: &mu
     enc_pool_mode(c.mode, out);
     write_usize(out, c.r);
     write_usize(out, c.a);
-    write_u64(out, c.d_cell);
+    write_u128(out, c.d_cell);
     write_usize(out, c.s_max);
     write_usize(out, c.hw_idx);
     enc_stage_row(&c.init_stage, out);
@@ -937,7 +937,9 @@ pub struct SolvedRound {
 const MAX_CHUNK_CERT_BYTES: usize = 13_000_000; // <= 13 MB per .cert chunk
 
 fn spec_cone_ns(v5_mod: &str) -> &'static str {
-    if v5_mod.starts_with("SpecConeV6") {
+    if v5_mod == "SpecConeV6R6Ext" {
+        "RelationCapsSpecConeV6Ext"
+    } else if v5_mod.starts_with("SpecConeV6") {
         "RelationCapsSpecConeV6"
     } else {
         "RelationCapsSpecConeV5"
@@ -1070,6 +1072,7 @@ end LonelyRunner.{mod_prefix}
                 SolvedRegion::N3(r3) => encode_n3_shard(&[r3]),
                 SolvedRegion::N3Deep(r3d) => encode_n3_deep_shard(&[r3d]),
                 SolvedRegion::N3DeepW3(r3w3) => encode_n3_deep_w3_shard(&[r3w3]),
+                SolvedRegion::N3DeepHkz3(r4) => encode_n3_deep_hkz3_shard(&[r4]),
             })
             .collect();
 
@@ -1416,6 +1419,7 @@ pub fn emit_single_region_test(
     b_round: &BigRat,
     nq_floor: &BigUint,
     reg: &SolvedRegion,
+    base_lcm_pdd: bool,
 ) -> Result<(String, usize), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {:?}: {}", out_dir, e))?;
     let (sh, is_boost) = match reg {
@@ -1429,11 +1433,19 @@ pub fn emit_single_region_test(
         SolvedRegion::N3Deep(_) => {
             return emit_single_region_test_n3_deep(
                 out_dir, cfg, caps_mod, caps_ident, b_prior, b_scen, b_round, nq_floor, reg,
+                base_lcm_pdd,
             );
         }
         SolvedRegion::N3DeepW3(_) => {
             return emit_single_region_test_n3_deep_w3(
                 out_dir, cfg, caps_mod, caps_ident, b_prior, b_scen, b_round, nq_floor, reg,
+                base_lcm_pdd,
+            );
+        }
+        SolvedRegion::N3DeepHkz3(_) => {
+            return emit_single_region_test_n3_w4(
+                out_dir, cfg, caps_mod, caps_ident, b_prior, b_scen, b_round, nq_floor, reg,
+                base_lcm_pdd,
             );
         }
     };
@@ -1857,7 +1869,7 @@ fn enc_cell_chain_n3(tbl: &mut ShardTablesN3, c: &QuarticCellChainN3Cert, out: &
     enc_pool_mode(c.mode, out);
     write_usize(out, c.r);
     write_usize(out, c.a);
-    write_u64(out, c.d_cell);
+    write_u128(out, c.d_cell);
     write_usize(out, c.s_max);
     write_usize(out, c.hw_idx);
     enc_stage_row(&c.init_stage, out);
@@ -2668,6 +2680,7 @@ pub fn emit_full_qcert3_deep_suite(
     nq_cert: &RatLogCert,
     rounds: &[SolvedRound],
     prime_certs: &[PrimeCert],
+    base_lcm_pdd: bool,
 ) -> Result<(usize, usize), String> {
     let k = cfg.k;
     let n = cfg.n;
@@ -2697,6 +2710,12 @@ pub fn emit_full_qcert3_deep_suite(
         String::new()
     } else {
         format!(" LonelyRunner.{}", caps_mod)
+    };
+    let d0_base = base_lcm_for_n(n);
+    let pdd_ctx_def = if base_lcm_pdd {
+        format!("some (NQ_floor_n3deep_{n} * {d0_base}, [])", n = n, d0_base = d0_base)
+    } else {
+        format!("some (NQ_floor_n3deep_{n}, facs_n3deep_{n})", n = n)
     };
     let spec_ns = spec_cone_ns(&cfg.v5_mod);
     let base_lean = format!(
@@ -2732,7 +2751,7 @@ theorem facs_n3deep_{n}_ok : checkDvdFacs {d_base} facs_n3deep_{n} = true := by 
 def NQ_floor_n3deep_{n} : ℕ := {nq_floor}
 def nqFloorCert_n3deep_{n} : RatLogCert := ⟨{nq_m}, {nq_t}, {nq_r}⟩
 theorem nqFloorCert_n3deep_{n}_ok : checkRatLogCert 2 (({d_base} * NQ_floor_n3deep_{n} : ℕ) : ℚ) B_target_n3deep_{n} nqFloorCert_n3deep_{n} = true := by native_decide
-def pddCtx_n3deep_{n} : Option (ℕ × List (ℕ × ℕ)) := some (NQ_floor_n3deep_{n}, facs_n3deep_{n})
+def pddCtx_n3deep_{n} : Option (ℕ × List (ℕ × ℕ)) := {pdd_ctx_def}
 
 end LonelyRunner.{mod_prefix}
 "#,
@@ -2752,6 +2771,7 @@ end LonelyRunner.{mod_prefix}
         nq_m = nq_cert.m,
         nq_t = nq_cert.t,
         nq_r = nq_cert.r_rem.to_lean_str(),
+        pdd_ctx_def = pdd_ctx_def,
     );
     fs::write(sieve_dir.join(format!("{}_Base.lean", mod_prefix)), base_lean)
         .map_err(|e| format!("write Base.lean: {}", e))?;
@@ -2859,9 +2879,13 @@ end LonelyRunner.{mod_prefix}
     let mut agg = String::new();
     agg.push_str(&format!("import LonelyRunner.Sieve.{}_Base\n", mod_prefix));
     agg.push_str("import LonelyRunner.Sieve.QuarticCertCodecN3Deep\n");
+    if base_lcm_pdd {
+        agg.push_str("import LonelyRunner.Sieve.BaseLcmPddN3\n");
+    }
     for cn in &all_chunk_names {
         agg.push_str(&format!("import LonelyRunner.Sieve.{}_{}\n", mod_prefix, cn));
     }
+    let extra_base_open = if base_lcm_pdd { " LonelyRunner.BaseLcmPddN3" } else { "" };
     agg.push_str(&format!(
         r#"
 namespace LonelyRunner.{mod_prefix}
@@ -2873,7 +2897,7 @@ open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
 open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
 open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
 open LonelyRunner.QuarticN3Kernel LonelyRunner.QuarticN3DeepKernel
-open LonelyRunner.QuarticCertCodecN3Deep
+open LonelyRunner.QuarticCertCodecN3Deep{extra_base_open}
 
 set_option linter.all false
 set_option exponentiation.threshold 8192
@@ -2882,7 +2906,8 @@ set_option maxHeartbeats 0
 set_option Elab.async false
 
 "#,
-        mod_prefix = mod_prefix
+        mod_prefix = mod_prefix,
+        extra_base_open = extra_base_open
     ));
 
     for (r_idx, rd) in rounds.iter().enumerate() {
@@ -2930,6 +2955,28 @@ set_option Elab.async false
         agg.push_str(&format!("  rw [hr{}]; first | exact le_rfl | decide\n\n", rounds.len() - 1));
     }
 
+    let prime_cert_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert_baseLcmPdd (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)\n    rn B_target_n3deep_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hq",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)\n    rn B_target_n3deep_{n} pc facs_n3deep_{n} hprime (hpcD ▸ facs_n3deep_{n}_ok) hB_cert\n    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hq",
+            n = n
+        )
+    };
+    let no_imp_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert_noImproper_baseLcmPdd (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)\n    rn B_target_n3deep_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hnoImp",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert_noImproper (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)\n    rn B_target_n3deep_{n} pc facs_n3deep_{n} hprime (hpcD ▸ facs_n3deep_{n}_ok) hB_cert\n    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hnoImp",
+            n = n
+        )
+    };
     agg.push_str(&format!(
         r#"private theorem nqFloor_n3deep_{n}_le_prod (pc : W17QuarticPrimeCert)
     (hpcD : pc.D = {d_base}) (hB : B_target_n3deep_{n} ≤ pc.B_cert) (hchk : pc.check = true) :
@@ -2963,10 +3010,7 @@ theorem lonelyRunnerPosInt_N3Deep_{n}_of_primeCert
     (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
   rcases rounds_n3deep_{n}_exists with ⟨rn, hrn⟩
-  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)
-    rn B_target_n3deep_{n} pc facs_n3deep_{n} hprime (hpcD ▸ facs_n3deep_{n}_ok) hB_cert
-    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime)) hrn)
-    hD hq
+{prime_cert_call}
 
 theorem lonelyRunnerPosInt_N3Deep_{n}_of_primeCert_noImproper
     (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
@@ -2979,16 +3023,15 @@ theorem lonelyRunnerPosInt_N3Deep_{n}_of_primeCert_noImproper
     (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin {n} → ℕ, ¬ isImproper ({n} + 1) q w) :
     LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
   rcases rounds_n3deep_{n}_exists with ⟨rn, hrn⟩
-  exact lonelyRunnerPosInt_of_n3Deep_ladder_primeCert_noImproper (by omega) hprev capN3Deep_{n} (hasCapSound_capN3Deep_{n} hgen)
-    rn B_target_n3deep_{n} pc facs_n3deep_{n} hprime (hpcD ▸ facs_n3deep_{n}_ok) hB_cert
-    (n3DeepShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3deep_{n}_le_prod pc hpcD hB_cert hprime)) hrn)
-    hD hnoImp
+{no_imp_call}
 
 "#,
         n = n,
         caps_mod = caps_mod,
         caps_ident = caps_ident,
         d_base = d_base,
+        prime_cert_call = prime_cert_call,
+        no_imp_call = no_imp_call,
     ));
 
     for pcd in prime_certs {
@@ -3043,6 +3086,7 @@ pub fn emit_single_region_test_n3_deep(
     b_round: &BigRat,
     nq_floor: &BigUint,
     reg: &SolvedRegion,
+    base_lcm_pdd: bool,
 ) -> Result<(String, usize), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {:?}: {}", out_dir, e))?;
     let sh = match reg {
@@ -3055,14 +3099,21 @@ pub fn emit_single_region_test_n3_deep(
 
     let n = cfg.n;
     let r_hi = cfg.r_hi;
-    let facs_s = format!(
-        "[{}]",
-        cfg.facs
-            .iter()
-            .map(|(p, e)| format!("({}, {})", p, e))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    let (pdd_nq_s, facs_s) = if base_lcm_pdd {
+        (nq_floor.mul_u64(base_lcm_for_n(n)).to_dec_string(), "[]".to_string())
+    } else {
+        (
+            nq_floor.to_dec_string(),
+            format!(
+                "[{}]",
+                cfg.facs
+                    .iter()
+                    .map(|(p, e)| format!("({}, {})", p, e))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+    };
     let bp_s = match b_prior {
         None => "none".to_string(),
         Some(b) => format!("(some {})", b.to_lean_str()),
@@ -3117,7 +3168,7 @@ theorem test_region_valid :
         spec_ns = spec_ns,
         v5_mod = cfg.v5_mod,
         v5_def = cfg.v5_def,
-        nq_floor = nq_floor.to_dec_string(),
+        nq_floor = pdd_nq_s,
         facs_s = facs_s,
         bounds = format_bounds_lean(&bounds),
         n = n,
@@ -3264,6 +3315,7 @@ pub fn emit_full_qcert3_deep_w3_suite(
     nq_cert: &RatLogCert,
     rounds: &[SolvedRound],
     prime_certs: &[PrimeCert],
+    base_lcm_pdd: bool,
 ) -> Result<(usize, usize), String> {
     let k = cfg.k;
     let n = cfg.n;
@@ -3293,6 +3345,12 @@ pub fn emit_full_qcert3_deep_w3_suite(
         String::new()
     } else {
         format!(" LonelyRunner.{}", caps_mod)
+    };
+    let d0_base = base_lcm_for_n(n);
+    let pdd_ctx_def = if base_lcm_pdd {
+        format!("some (NQ_floor_n3w3_{n} * {d0_base}, [])", n = n, d0_base = d0_base)
+    } else {
+        format!("some (NQ_floor_n3w3_{n}, facs_n3w3_{n})", n = n)
     };
     let spec_ns = spec_cone_ns(&cfg.v5_mod);
     let base_lean = format!(
@@ -3328,7 +3386,7 @@ theorem facs_n3w3_{n}_ok : checkDvdFacs {d_base} facs_n3w3_{n} = true := by nati
 def NQ_floor_n3w3_{n} : ℕ := {nq_floor}
 def nqFloorCert_n3w3_{n} : RatLogCert := ⟨{nq_m}, {nq_t}, {nq_r}⟩
 theorem nqFloorCert_n3w3_{n}_ok : checkRatLogCert 2 (({d_base} * NQ_floor_n3w3_{n} : ℕ) : ℚ) B_target_n3w3_{n} nqFloorCert_n3w3_{n} = true := by native_decide
-def pddCtx_n3w3_{n} : Option (ℕ × List (ℕ × ℕ)) := some (NQ_floor_n3w3_{n}, facs_n3w3_{n})
+def pddCtx_n3w3_{n} : Option (ℕ × List (ℕ × ℕ)) := {pdd_ctx_def}
 
 end LonelyRunner.{mod_prefix}
 "#,
@@ -3348,6 +3406,7 @@ end LonelyRunner.{mod_prefix}
         nq_m = nq_cert.m,
         nq_t = nq_cert.t,
         nq_r = nq_cert.r_rem.to_lean_str(),
+        pdd_ctx_def = pdd_ctx_def,
     );
     fs::write(sieve_dir.join(format!("{}_Base.lean", mod_prefix)), base_lean)
         .map_err(|e| format!("write Base.lean: {}", e))?;
@@ -3363,6 +3422,7 @@ end LonelyRunner.{mod_prefix}
             .iter()
             .map(|reg| match reg {
                 SolvedRegion::N3DeepW3(r3w3) => encode_n3_deep_w3_shard(&[r3w3]),
+                SolvedRegion::N3DeepHkz3(r4) => encode_n3_deep_hkz3_shard(&[r4]),
                 _ => panic!("emit_full_qcert3_deep_w3_suite expects SolvedRegion::N3DeepW3"),
             })
             .collect();
@@ -3455,9 +3515,13 @@ end LonelyRunner.{mod_prefix}
     let mut agg = String::new();
     agg.push_str(&format!("import LonelyRunner.Sieve.{}_Base\n", mod_prefix));
     agg.push_str("import LonelyRunner.Sieve.QuarticCertCodecN3DeepW3\n");
+    if base_lcm_pdd {
+        agg.push_str("import LonelyRunner.Sieve.BaseLcmPddN3\n");
+    }
     for cn in &all_chunk_names {
         agg.push_str(&format!("import LonelyRunner.Sieve.{}_{}\n", mod_prefix, cn));
     }
+    let extra_base_open = if base_lcm_pdd { " LonelyRunner.BaseLcmPddN3" } else { "" };
     agg.push_str(&format!(
         r#"
 namespace LonelyRunner.{mod_prefix}
@@ -3469,7 +3533,7 @@ open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
 open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
 open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
 open LonelyRunner.QuarticN3Kernel LonelyRunner.QuarticN3DeepKernel
-open LonelyRunner.QuarticN3DeepKernelW3 LonelyRunner.QuarticCertCodecN3DeepW3
+open LonelyRunner.QuarticN3DeepKernelW3 LonelyRunner.QuarticCertCodecN3DeepW3{extra_base_open}
 
 set_option linter.all false
 set_option exponentiation.threshold 8192
@@ -3478,7 +3542,8 @@ set_option maxHeartbeats 0
 set_option Elab.async false
 
 "#,
-        mod_prefix = mod_prefix
+        mod_prefix = mod_prefix,
+        extra_base_open = extra_base_open
     ));
 
     for (r_idx, rd) in rounds.iter().enumerate() {
@@ -3526,6 +3591,28 @@ set_option Elab.async false
         agg.push_str(&format!("  rw [hr{}]; first | exact le_rfl | decide\n\n", rounds.len() - 1));
     }
 
+    let prime_cert_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert_baseLcmPdd (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)\n    rn B_target_n3w3_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hq",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)\n    rn B_target_n3w3_{n} pc facs_n3w3_{n} hprime (hpcD ▸ facs_n3w3_{n}_ok) hB_cert\n    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hq",
+            n = n
+        )
+    };
+    let no_imp_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert_noImproper_baseLcmPdd (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)\n    rn B_target_n3w3_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hnoImp",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert_noImproper (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)\n    rn B_target_n3w3_{n} pc facs_n3w3_{n} hprime (hpcD ▸ facs_n3w3_{n}_ok) hB_cert\n    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hnoImp",
+            n = n
+        )
+    };
     agg.push_str(&format!(
         r#"private theorem nqFloor_n3w3_{n}_le_prod (pc : W17QuarticPrimeCert)
     (hpcD : pc.D = {d_base}) (hB : B_target_n3w3_{n} ≤ pc.B_cert) (hchk : pc.check = true) :
@@ -3559,10 +3646,7 @@ theorem lonelyRunnerPosInt_N3W3_{n}_of_primeCert
     (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
     LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
   rcases rounds_n3w3_{n}_exists with ⟨rn, hrn⟩
-  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)
-    rn B_target_n3w3_{n} pc facs_n3w3_{n} hprime (hpcD ▸ facs_n3w3_{n}_ok) hB_cert
-    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime)) hrn)
-    hD hq
+{prime_cert_call}
 
 theorem lonelyRunnerPosInt_N3W3_{n}_of_primeCert_noImproper
     (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
@@ -3575,16 +3659,15 @@ theorem lonelyRunnerPosInt_N3W3_{n}_of_primeCert_noImproper
     (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin {n} → ℕ, ¬ isImproper ({n} + 1) q w) :
     LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
   rcases rounds_n3w3_{n}_exists with ⟨rn, hrn⟩
-  exact lonelyRunnerPosInt_of_n3DeepW3_ladder_primeCert_noImproper (by omega) hprev capN3W3_{n} (hasCapSound_capN3W3_{n} hgen)
-    rn B_target_n3w3_{n} pc facs_n3w3_{n} hprime (hpcD ▸ facs_n3w3_{n}_ok) hB_cert
-    (n3DeepW3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w3_{n}_le_prod pc hpcD hB_cert hprime)) hrn)
-    hD hnoImp
+{no_imp_call}
 
 "#,
         n = n,
         caps_mod = caps_mod,
         caps_ident = caps_ident,
         d_base = d_base,
+        prime_cert_call = prime_cert_call,
+        no_imp_call = no_imp_call,
     ));
 
     for pcd in prime_certs {
@@ -3639,6 +3722,7 @@ pub fn emit_single_region_test_n3_deep_w3(
     b_round: &BigRat,
     nq_floor: &BigUint,
     reg: &SolvedRegion,
+    base_lcm_pdd: bool,
 ) -> Result<(String, usize), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {:?}: {}", out_dir, e))?;
     let sh = match reg {
@@ -3651,14 +3735,21 @@ pub fn emit_single_region_test_n3_deep_w3(
 
     let n = cfg.n;
     let r_hi = cfg.r_hi;
-    let facs_s = format!(
-        "[{}]",
-        cfg.facs
-            .iter()
-            .map(|(p, e)| format!("({}, {})", p, e))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    let (pdd_nq_s, facs_s) = if base_lcm_pdd {
+        (nq_floor.mul_u64(base_lcm_for_n(n)).to_dec_string(), "[]".to_string())
+    } else {
+        (
+            nq_floor.to_dec_string(),
+            format!(
+                "[{}]",
+                cfg.facs
+                    .iter()
+                    .map(|(p, e)| format!("({}, {})", p, e))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+    };
     let bp_s = match b_prior {
         None => "none".to_string(),
         Some(b) => format!("(some {})", b.to_lean_str()),
@@ -3714,7 +3805,656 @@ theorem test_region_valid :
         spec_ns = spec_ns,
         v5_mod = cfg.v5_mod,
         v5_def = cfg.v5_def,
+        nq_floor = pdd_nq_s,
+        facs_s = facs_s,
+        bounds = format_bounds_lean(&bounds),
+        n = n,
+        r_hi = r_hi,
+        bp_s = bp_s,
+        bs_s = b_scen.to_lean_str(),
+        br_s = b_round.to_lean_str(),
+    );
+    let lean_path = out_dir.join("TestRegion.lean");
+    fs::write(&lean_path, lean).map_err(|e| format!("write {:?}: {}", lean_path, e))?;
+    Ok((lean_path.to_string_lossy().to_string(), blob.len()))
+}
+
+// ============================================================================
+// 7. QCert3DeepHkz3 Wire-Format Encoder & Direct Lean Emitters (`QuarticCertCodecN3DeepHkz3Lift`)
+// ============================================================================
+
+fn enc_rpp_n3_deep_hkz3_entry(e: &QuarticRppN3DeepHkz3Entry, out: &mut Vec<u8>) {
+    match e {
+        QuarticRppN3DeepHkz3Entry::Deep(de) => enc_rpp_n3_deep_entry(de, out),
+        QuarticRppN3DeepHkz3Entry::AnisoN3DeepHkz3 {
+            j,
+            s_max,
+            r_rad,
+            r_t3w_sq,
+            s0_skip2,
+            s0_rank2,
+            s0_skip3,
+            s0_rank3,
+            s0_rank3_first,
+            coloop_rows,
+            sjm3_row,
+            sjm2_row,
+            sjm1_row,
+        } => {
+            write_u64(out, 4);
+            write_usize(out, *j);
+            write_usize(out, *s_max);
+            write_rat(out, r_rad);
+            write_rat(out, r_t3w_sq);
+            write_usize(out, *s0_skip2);
+            write_usize(out, s0_rank2.len());
+            for r2 in s0_rank2 {
+                enc_rpp_n3_rank2_entry_deep(r2, out);
+            }
+            write_usize(out, *s0_skip3);
+            write_usize(out, s0_rank3.len());
+            for r3 in s0_rank3 {
+                enc_rpp_n3_rank3_entry_deep(r3, out);
+            }
+            write_bool(out, *s0_rank3_first);
+            write_usize(out, coloop_rows.len());
+            for cr in coloop_rows {
+                enc_rpp_n3_deep_coloop_row(cr, out);
+            }
+            match sjm3_row {
+                None => write_u64(out, 0),
+                Some(r) => {
+                    write_u64(out, 1);
+                    enc_rpp_n3_deep_sjm3_row(r, out);
+                }
+            }
+            match sjm2_row {
+                None => write_u64(out, 0),
+                Some(r) => {
+                    write_u64(out, 1);
+                    enc_rpp_n3_deep_sjm2_row(r, out);
+                }
+            }
+            match sjm1_row {
+                None => write_u64(out, 0),
+                Some(wp) => {
+                    write_u64(out, 1);
+                    enc_rpp_n3_wf_pair(wp, out);
+                }
+            }
+        }
+    }
+}
+
+fn enc_interval_n3_deep_hkz3(
+    tbl: &mut ShardTablesN3,
+    iv: &WIntervalChainN3DeepHkz3,
+    out: &mut Vec<u8>,
+) {
+    write_rat(out, &iv.lo);
+    write_rat(out, &iv.hi);
+    write_usize(out, iv.hw_table.len());
+    for hw in &iv.hw_table {
+        enc_hw_entry(&mut tbl.base, hw, out);
+    }
+    write_usize(out, iv.rpp_table.len());
+    for rpp in &iv.rpp_table {
+        enc_rpp_n3_deep_hkz3_entry(rpp, out);
+    }
+    write_usize(out, iv.cells.len());
+    for c in &iv.cells {
+        enc_cell_chain_n3(tbl, c, out);
+    }
+    enc_cell_chain_n3(tbl, &iv.overflow_cell, out);
+}
+
+fn enc_tail_layer_n3_deep_hkz3(
+    tbl: &mut ShardTablesN3,
+    lay: &WTailLayerN3DeepHkz3,
+    out: &mut Vec<u8>,
+) {
+    write_usize(out, lay.s_cut);
+    write_rat(out, &lay.w_cut);
+    write_bool(out, lay.close_tail_le);
+    write_usize(out, lay.chains.len());
+    for iv in &lay.chains {
+        enc_interval_n3_deep_hkz3(tbl, iv, out);
+    }
+}
+
+fn enc_region_n3_deep_hkz3(tbl: &mut ShardTablesN3, reg: &WRegionN3DeepHkz3, out: &mut Vec<u8>) {
+    write_rat(out, &reg.lo);
+    write_rat(out, &reg.hi);
+    write_usize(out, reg.layers.len());
+    for lay in &reg.layers {
+        enc_tail_layer_n3_deep_hkz3(tbl, lay, out);
+    }
+}
+
+pub fn encode_n3_deep_hkz3_shard(regions: &[&WRegionN3DeepHkz3]) -> EncodedShard {
+    let mut tbl = ShardTablesN3::default();
+    let mut body = Vec::with_capacity(65536);
+    let mut bounds = Vec::with_capacity(regions.len());
+    write_usize(&mut body, regions.len());
+    for reg in regions {
+        bounds.push((reg.lo.clone(), reg.hi.clone()));
+        enc_region_n3_deep_hkz3(&mut tbl, reg, &mut body);
+    }
+    let mut out = Vec::with_capacity(body.len() + 16384);
+    tbl.write_tables(&mut out);
+    out.extend_from_slice(&body);
+    EncodedShard { bytes: out, bounds }
+}
+
+/// Emit a complete Wave N3-W4 `QCert3DeepHkz3` suite (`StagedCellsN3W4Delta{k}{sfx}_*.lean` + `.cert` blobs)
+/// targeting `QuarticN3DeepHkz3LiftKernel` + `QuarticCertCodecN3DeepHkz3Lift` (+ `BaseLcmPddHkz3Bridge` when `base_lcm_pdd = true`).
+#[allow(clippy::too_many_arguments)]
+pub fn emit_full_qcert3_w4_suite(
+    sieve_dir: &Path,
+    cfg: &KConfig,
+    caps_mod: &str,
+    caps_ident: &str,
+    suffix: &str,
+    b_target: &BigRat,
+    nq_floor: &BigUint,
+    nq_cert: &RatLogCert,
+    rounds: &[SolvedRound],
+    prime_certs: &[PrimeCert],
+    base_lcm_pdd: bool,
+) -> Result<(usize, usize), String> {
+    let k = cfg.k;
+    let n = cfg.n;
+    let r_hi = cfg.r_hi;
+    let d_base = cfg.d_base;
+    let d0_base = base_lcm_for_n(n);
+    let sfx = if suffix.is_empty() {
+        String::new()
+    } else if suffix.starts_with('_') {
+        suffix.to_string()
+    } else {
+        format!("_{}", suffix)
+    };
+    let mod_prefix = format!("StagedCellsN3W4Delta{}{}", k, sfx);
+    let cert_dir_name = format!("CertDataN3W4_{}{}", k, sfx);
+    let cert_dir = sieve_dir.join(&cert_dir_name);
+    fs::create_dir_all(&cert_dir).map_err(|e| format!("mkdir {:?}: {}", cert_dir, e))?;
+
+    let facs_s = format!(
+        "[{}]",
+        cfg.facs
+            .iter()
+            .map(|(p, e)| format!("({}, {})", p, e))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let pdd_ctx_def = if base_lcm_pdd {
+        format!("some (NQ_floor_n3w4_{n} * {d0_base}, [])", n = n, d0_base = d0_base)
+    } else {
+        format!("some (NQ_floor_n3w4_{n}, facs_n3w4_{n})", n = n)
+    };
+    let extra_open = if caps_mod == "GenumCapsN2" {
+        String::new()
+    } else {
+        format!(" LonelyRunner.{}", caps_mod)
+    };
+    let spec_ns = spec_cone_ns(&cfg.v5_mod);
+    let base_lean = format!(
+        r#"import LonelyRunner.Sieve.QuarticN3DeepHkz3LiftKernel
+import LonelyRunner.Sieve.{v5_mod}
+import LonelyRunner.Sieve.{caps_mod}
+
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2{extra_open}
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.{spec_ns}
+open LonelyRunner.QuarticStage0Boost LonelyRunner.QuarticN3Kernel
+open LonelyRunner.QuarticN3DeepKernel LonelyRunner.QuarticN3DeepHkz3LiftKernel
+
+def capN3W4_{n} (r a : ℕ) : ℕ :=
+  min ({spec_ns}.{v5_def} r a)
+    (capFromList {caps_mod}.{caps_ident} {spec_ns}.{v5_def} r a)
+
+theorem hasCapSound_capN3W4_{n}
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident}) :
+    HasCapSound {n} capN3W4_{n} :=
+  hasCapSound_min {spec_ns}.{v5_sound}
+    (hasCapSound_of_hasRelationCellCaps hgen {spec_ns}.{v5_sound})
+
+def B_target_n3w4_{n} : ℚ := {b_target}
+def facs_n3w4_{n} : List (ℕ × ℕ) := {facs_s}
+theorem facs_n3w4_{n}_ok : checkDvdFacs {d_base} facs_n3w4_{n} = true := by native_decide
+def NQ_floor_n3w4_{n} : ℕ := {nq_floor}
+def nqFloorCert_n3w4_{n} : RatLogCert := ⟨{nq_m}, {nq_t}, {nq_r}⟩
+theorem nqFloorCert_n3w4_{n}_ok : checkRatLogCert 2 (({d_base} * NQ_floor_n3w4_{n} : ℕ) : ℚ) B_target_n3w4_{n} nqFloorCert_n3w4_{n} = true := by native_decide
+def pddCtx_n3w4_{n} : Option (ℕ × List (ℕ × ℕ)) := {pdd_ctx_def}
+
+end LonelyRunner.{mod_prefix}
+"#,
+        caps_mod = caps_mod,
+        caps_ident = caps_ident,
+        mod_prefix = mod_prefix,
+        extra_open = extra_open,
+        spec_ns = spec_ns,
+        n = n,
+        v5_mod = cfg.v5_mod,
+        v5_def = cfg.v5_def,
+        v5_sound = cfg.v5_sound,
+        b_target = b_target.to_lean_str(),
+        facs_s = facs_s,
+        d_base = d_base,
         nq_floor = nq_floor.to_dec_string(),
+        nq_m = nq_cert.m,
+        nq_t = nq_cert.t,
+        nq_r = nq_cert.r_rem.to_lean_str(),
+        pdd_ctx_def = pdd_ctx_def,
+    );
+    fs::write(sieve_dir.join(format!("{}_Base.lean", mod_prefix)), base_lean)
+        .map_err(|e| format!("write Base.lean: {}", e))?;
+
+    let mut all_chunk_names: Vec<String> = Vec::new();
+    let mut chunks_by_round: Vec<Vec<String>> = vec![Vec::new(); rounds.len()];
+    let mut total_cert_bytes = 0usize;
+
+    for (r_idx, rd) in rounds.iter().enumerate() {
+        let pfx = if rd.is_boost { "B" } else { "N" };
+        let bp_s = match &rd.b_prior {
+            None => "none".to_string(),
+            Some(b) => format!("(some {})", b.to_lean_str()),
+        };
+        let bs_s = rd.b_scen.to_lean_str();
+        let br_s = rd.b_round.to_lean_str();
+
+        let mut encoded: Vec<EncodedShard> = Vec::with_capacity(rd.regions.len());
+        for reg in &rd.regions {
+            match reg {
+                SolvedRegion::N3DeepHkz3(r4) => encoded.push(encode_n3_deep_hkz3_shard(&[r4])),
+                _ => {
+                    return Err(
+                        "emit_full_qcert3_w4_suite expects SolvedRegion::N3DeepHkz3 regions".to_string(),
+                    )
+                }
+            }
+        }
+        let mut groups: Vec<Vec<&EncodedShard>> = Vec::new();
+        let mut cur_grp: Vec<&EncodedShard> = Vec::new();
+        let mut cur_bytes = 0usize;
+        for sh in &encoded {
+            if !cur_grp.is_empty() && cur_bytes + sh.bytes.len() > MAX_CHUNK_CERT_BYTES {
+                groups.push(cur_grp);
+                cur_grp = Vec::new();
+                cur_bytes = 0;
+            }
+            cur_bytes += sh.bytes.len();
+            cur_grp.push(sh);
+        }
+        if !cur_grp.is_empty() {
+            groups.push(cur_grp);
+        }
+
+        for (gi, grp) in groups.iter().enumerate() {
+            let cname = format!("{}R{}_{}", pfx, r_idx, chunk_suffix(gi));
+            let (blob, bounds) = build_chunk_blob(grp);
+            let cert_filename = format!("{}.cert", cname);
+            let cert_path = cert_dir.join(&cert_filename);
+            fs::write(&cert_path, &blob).map_err(|e| format!("write {:?}: {}", cert_path, e))?;
+            total_cert_bytes += blob.len();
+
+            let cert_rel = format!("{}/{}", cert_dir_name, cert_filename);
+            let h = if r_idx == 0 && !rd.is_boost { 0 } else { 0 };
+            let lean = format!(
+                r#"import LonelyRunner.Sieve.{mod_prefix}_Base
+import LonelyRunner.Sieve.QuarticCertCodecN3DeepHkz3Lift
+
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticN3Kernel LonelyRunner.QuarticN3DeepKernel
+open LonelyRunner.QuarticN3DeepHkz3LiftKernel LonelyRunner.QuarticCertCodecN3DeepHkz3Lift
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats {h}
+set_option Elab.async false
+
+private def blob_{cname} : String := include_str "{cert_rel}"
+def bounds_{cname} : List (ℚ × ℚ) := {bounds}
+
+theorem chunk_{cname}_valid :
+    ∃ shards : List N3DeepHkz3Shard,
+      (shards.flatMap (·.regions)).map (fun reg => (reg.lo, reg.hi)) = bounds_{cname} ∧
+      ∀ sh ∈ shards, sh.check {n} {r_hi} capN3W4_{n} {bp_s} {bs_s} {br_s} pddCtx_n3w4_{n} = true :=
+  checkDecodedN3DeepHkz3Shards_sound (blob := blob_{cname}) (by native_decide)
+
+end LonelyRunner.{mod_prefix}
+"#,
+                mod_prefix = mod_prefix,
+                cname = cname,
+                h = h,
+                cert_rel = cert_rel,
+                bounds = format_bounds_lean(&bounds),
+                n = n,
+                r_hi = r_hi,
+                bp_s = bp_s,
+                bs_s = bs_s,
+                br_s = br_s,
+            );
+            fs::write(sieve_dir.join(format!("{}_{}.lean", mod_prefix, cname)), lean)
+                .map_err(|e| format!("write chunk {}.lean: {}", cname, e))?;
+            all_chunk_names.push(cname.clone());
+            chunks_by_round[r_idx].push(cname);
+        }
+    }
+
+    // Aggregator module
+    let mut agg = String::new();
+    agg.push_str(&format!("import LonelyRunner.Sieve.{}_Base\n", mod_prefix));
+    agg.push_str("import LonelyRunner.Sieve.QuarticCertCodecN3DeepHkz3Lift\n");
+    if base_lcm_pdd {
+        agg.push_str("import LonelyRunner.Sieve.BaseLcmPddHkz3Bridge\n");
+    }
+    for cn in &all_chunk_names {
+        agg.push_str(&format!("import LonelyRunner.Sieve.{}_{}\n", mod_prefix, cn));
+    }
+    let extra_base_open = if base_lcm_pdd {
+        " LonelyRunner.BaseLcmPddN3 LonelyRunner.BaseLcmPddHkz3Bridge"
+    } else {
+        ""
+    };
+    agg.push_str(&format!(
+        r#"
+namespace LonelyRunner.{mod_prefix}
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.QuarticStage0Boost
+open LonelyRunner.QuarticN3Kernel LonelyRunner.QuarticN3DeepKernel
+open LonelyRunner.QuarticN3DeepHkz3LiftKernel LonelyRunner.QuarticCertCodecN3DeepHkz3Lift{extra_base_open}
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+"#,
+        mod_prefix = mod_prefix,
+        extra_base_open = extra_base_open
+    ));
+
+    for (r_idx, rd) in rounds.iter().enumerate() {
+        let cnames = &chunks_by_round[r_idx];
+        let bounds_expr = cnames
+            .iter()
+            .map(|c| format!("bounds_{}", c))
+            .collect::<Vec<_>>()
+            .join(" ++ ");
+        let mut proof_expr = format!("chunk_{}_valid", cnames[0]);
+        for c in &cnames[1..] {
+            proof_expr = format!("exists_n3DeepHkz3Shards_append ({}) chunk_{}_valid", proof_expr, c);
+        }
+        let bp_s = match &rd.b_prior {
+            None => "none".to_string(),
+            Some(b) => format!("(some {})", b.to_lean_str()),
+        };
+        agg.push_str(&format!(
+            "def bounds_r{idx} : List (ℚ × ℚ) := {bexpr}\n\
+             theorem cover_r{idx}_ok : checkWCoverQuartic {n} bounds_r{idx} = true := by native_decide\n\
+             theorem round_r{idx}_exists : ∃ rd : N3DeepHkz3ShardedRound, rd.B_round = {br} ∧ N3DeepHkz3ShardedRoundValid {n} capN3W4_{n} pddCtx_n3w4_{n} {bp} rd :=\n  \
+               exists_n3DeepHkz3ShardedRound_of_shards (by decide) (by decide) (by native_decide) cover_r{idx}_ok ({pexpr})\n\n",
+            n = n,
+            idx = r_idx,
+            bexpr = bounds_expr,
+            br = rd.b_round.to_lean_str(),
+            bp = bp_s,
+            pexpr = proof_expr,
+        ));
+    }
+
+    if !rounds.is_empty() {
+        agg.push_str(&format!(
+            "theorem rounds_n3w4_{n}_exists :\n    ∃ rds : List N3DeepHkz3ShardedRound,\n      N3DeepHkz3ShardedLadderValid {n} capN3W4_{n} pddCtx_n3w4_{n} B_target_n3w4_{n} none rds := by\n",
+            n = n
+        ));
+        for i in 0..rounds.len() {
+            agg.push_str(&format!("  rcases round_r{i}_exists with ⟨r{i}, hr{i}, hv{i}⟩\n", i = i));
+        }
+        let rlist = (0..rounds.len()).map(|i| format!("r{}", i)).collect::<Vec<_>>().join(", ");
+        agg.push_str(&format!("  refine ⟨[{}], hv0, ?_⟩\n", rlist));
+        for i in 0..(rounds.len() - 1) {
+            agg.push_str(&format!("  rw [hr{}]; refine ⟨hv{}, ?_⟩\n", i, i + 1));
+        }
+        agg.push_str(&format!("  rw [hr{}]; first | exact le_rfl | decide\n\n", rounds.len() - 1));
+    }
+
+    let prime_cert_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepHkz3_ladder_primeCert_baseLcmPdd (by omega) hprev capN3W4_{n} (hasCapSound_capN3W4_{n} hgen)\n    rn B_target_n3w4_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepHkz3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3w4_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hq",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepHkz3_ladder_primeCert (by omega) hprev capN3W4_{n} (hasCapSound_capN3W4_{n} hgen)\n    rn B_target_n3w4_{n} pc facs_n3w4_{n} hprime (hpcD ▸ facs_n3w4_{n}_ok) hB_cert\n    (n3DeepHkz3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w4_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hq",
+            n = n
+        )
+    };
+    let no_imp_call = if base_lcm_pdd {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepHkz3_ladder_primeCert_noImproper_baseLcmPdd (by omega) hprev capN3W4_{n} (hasCapSound_capN3W4_{n} hgen)\n    rn B_target_n3w4_{n} pc {d0_base} hprime (by rw [baseLcm_{n}_eq]) (by rw [hpcD]; decide) hB_cert\n    (n3DeepHkz3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (nqFloor_n3w4_{n}_le_prod pc hpcD hB_cert hprime))) hrn)\n    hD hnoImp",
+            n = n, d0_base = d0_base
+        )
+    } else {
+        format!(
+            "  exact lonelyRunnerPosInt_of_n3DeepHkz3_ladder_primeCert_noImproper (by omega) hprev capN3W4_{n} (hasCapSound_capN3W4_{n} hgen)\n    rn B_target_n3w4_{n} pc facs_n3w4_{n} hprime (hpcD ▸ facs_n3w4_{n}_ok) hB_cert\n    (n3DeepHkz3ShardedLadderValid_mono_pdd (fun _ => Nat.mul_le_mul_right _ (nqFloor_n3w4_{n}_le_prod pc hpcD hB_cert hprime)) hrn)\n    hD hnoImp",
+            n = n
+        )
+    };
+    agg.push_str(&format!(
+        r#"private theorem nqFloor_n3w4_{n}_le_prod (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base}) (hB : B_target_n3w4_{n} ≤ pc.B_cert) (hchk : pc.check = true) :
+    NQ_floor_n3w4_{n} ≤ pc.primes.prod := by
+  have hlt1 : Real.log (({d_base} * NQ_floor_n3w4_{n} : ℕ) : ℝ) < (B_target_n3w4_{n} : ℝ) := by
+    have h := Staged.half_mul_log_lt_of_checkRatLogCert nqFloorCert_n3w4_{n}_ok; simpa using h
+  have hpc := checkPrimeCert_sound pc.D pc.B_cert pc.primes pc.m_c pc.k_c pc.c_c pc.d_c pc.modulus hchk
+  have hprod : ∏ q ∈ pc.primes.toFinset, q = pc.primes.prod := by simpa using List.prod_toFinset id hpc.1
+  have hgt : (B_target_n3w4_{n} : ℝ) < Real.log (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    have h1 := lt_of_le_of_lt (Rat.cast_le (K := ℝ).mpr hB) hpc.2.2.2; rwa [hpcD, hprod] at h1
+  have hlog_lt : Real.log (({d_base} * NQ_floor_n3w4_{n} : ℕ) : ℝ) < Real.log (({d_base} * pc.primes.prod : ℕ) : ℝ) := lt_trans hlt1 hgt
+  have hpos1 : (0 : ℝ) < (({d_base} * NQ_floor_n3w4_{n} : ℕ) : ℝ) := by unfold NQ_floor_n3w4_{n}; positivity
+  have hpos2 : (0 : ℝ) < (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    by_contra hle; push Not at hle
+    have h0 : (({d_base} * pc.primes.prod : ℕ) : ℝ) = 0 := le_antisymm hle (Nat.cast_nonneg _)
+    rw [h0, Real.log_zero] at hgt; have hbp : (0 : ℝ) < (B_target_n3w4_{n} : ℝ) := by unfold B_target_n3w4_{n}; norm_num
+    linarith
+  have hmul_lt : (({d_base} * NQ_floor_n3w4_{n} : ℕ) : ℝ) < (({d_base} * pc.primes.prod : ℕ) : ℝ) := by
+    by_contra hle; push Not at hle; linarith [Real.log_le_log hpos2 hle]
+  have hmul_nat : {d_base} * NQ_floor_n3w4_{n} < {d_base} * pc.primes.prod := by exact_mod_cast hmul_lt
+  exact le_of_lt (Nat.lt_of_mul_lt_mul_left hmul_nat)
+
+theorem lonelyRunnerPosInt_N3W4_{n}_of_primeCert
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base})
+    (hB_cert : B_target_n3w4_{n} ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
+  rcases rounds_n3w4_{n}_exists with ⟨rn, hrn⟩
+{prime_cert_call}
+
+theorem lonelyRunnerPosInt_N3W4_{n}_of_primeCert_noImproper
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = {d_base})
+    (hB_cert : B_target_n3w4_{n} ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin {n} → ℕ, ¬ isImproper ({n} + 1) q w) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) := by
+  rcases rounds_n3w4_{n}_exists with ⟨rn, hrn⟩
+{no_imp_call}
+
+"#,
+        n = n,
+        caps_mod = caps_mod,
+        caps_ident = caps_ident,
+        d_base = d_base,
+        prime_cert_call = prime_cert_call,
+        no_imp_call = no_imp_call,
+    ));
+
+    for pcd in prime_certs {
+        let ps_s = format!(
+            "[{}]",
+            pcd.primes.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ")
+        );
+        agg.push_str(&format!(
+            r#"def primes_n3w4_{n}_{lbl} : List ℕ := {ps_s}
+def primeCert_n3w4_{n}_{lbl} : W17QuarticPrimeCert :=
+  ⟨{d_base}, {b_cert}, primes_n3w4_{n}_{lbl}, {mc}, {kc}, {cc}, {dc}, {modulus}⟩
+theorem primeCert_n3w4_{n}_{lbl}_ok : primeCert_n3w4_{n}_{lbl}.check = true := by native_decide
+theorem lonelyRunnerPosInt_N3W4_{n}_{lbl}
+    (hprev : ∀ m < {n}, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps {n} {caps_mod}.{caps_ident})
+    (hD : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → {d_base} ∣ speedProd v)
+    (hq : ∀ v : Fin {n} → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ primes_n3w4_{n}_{lbl}.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt {n} ((1 : ℝ) / ({n} + 1)) :=
+  lonelyRunnerPosInt_N3W4_{n}_of_primeCert hprev hgen primeCert_n3w4_{n}_{lbl} rfl le_rfl primeCert_n3w4_{n}_{lbl}_ok hD hq
+
+"#,
+            n = n,
+            lbl = pcd.label,
+            ps_s = ps_s,
+            d_base = pcd.d_base,
+            b_cert = pcd.b_cert.to_lean_str(),
+            mc = pcd.pdd.m_c,
+            kc = pcd.pdd.k_c,
+            cc = pcd.pdd.c_c,
+            dc = pcd.pdd.d_c,
+            modulus = pcd.modulus.to_dec_string(),
+            caps_mod = caps_mod,
+            caps_ident = caps_ident,
+        ));
+    }
+
+    agg.push_str(&format!("end LonelyRunner.{}\n", mod_prefix));
+    fs::write(sieve_dir.join(format!("{}.lean", mod_prefix)), agg)
+        .map_err(|e| format!("write aggregator: {}", e))?;
+
+    Ok((all_chunk_names.len(), total_cert_bytes))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn emit_single_region_test_n3_w4(
+    out_dir: &Path,
+    cfg: &KConfig,
+    caps_mod: &str,
+    caps_ident: &str,
+    b_prior: Option<&BigRat>,
+    b_scen: &BigRat,
+    b_round: &BigRat,
+    nq_floor: &BigUint,
+    reg: &SolvedRegion,
+    base_lcm_pdd: bool,
+) -> Result<(String, usize), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {:?}: {}", out_dir, e))?;
+    let sh = match reg {
+        SolvedRegion::N3DeepHkz3(r4) => encode_n3_deep_hkz3_shard(&[r4]),
+        _ => return Err("emit_single_region_test_n3_w4 expects SolvedRegion::N3DeepHkz3".to_string()),
+    };
+    let (blob, bounds) = build_chunk_blob(&[&sh]);
+    let cert_path = out_dir.join("test_region.cert");
+    fs::write(&cert_path, &blob).map_err(|e| format!("write {:?}: {}", cert_path, e))?;
+
+    let n = cfg.n;
+    let r_hi = cfg.r_hi;
+    let (pdd_nq_s, facs_s) = if base_lcm_pdd {
+        (nq_floor.mul_u64(base_lcm_for_n(n)).to_dec_string(), "[]".to_string())
+    } else {
+        (
+            nq_floor.to_dec_string(),
+            format!(
+                "[{}]",
+                cfg.facs
+                    .iter()
+                    .map(|(p, e)| format!("({}, {})", p, e))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
+    };
+    let bp_s = match b_prior {
+        None => "none".to_string(),
+        Some(b) => format!("(some {})", b.to_lean_str()),
+    };
+    let extra_open = if caps_mod == "GenumCapsN2" {
+        String::new()
+    } else {
+        format!(" LonelyRunner.{}", caps_mod)
+    };
+    let spec_ns = spec_cone_ns(&cfg.v5_mod);
+    let lean = format!(
+        r#"import LonelyRunner.Sieve.QuarticN3DeepHkz3LiftKernel
+import LonelyRunner.Sieve.{v5_mod}
+import LonelyRunner.Sieve.{caps_mod}
+import LonelyRunner.Sieve.QuarticCertCodecN3DeepHkz3Lift
+
+open LonelyRunner LonelyRunner.WeightedRounding LonelyRunner.Staged
+open LonelyRunner.PddWaste LonelyRunner.LinearMetricW LonelyRunner.Hkz3Pooling
+open LonelyRunner.GenumCaps LonelyRunner.GenumCapsN2{extra_open}
+open LonelyRunner.ColoopLambdaShift LonelyRunner.QuarticSharpCore
+open LonelyRunner.QuarticFlagDispatch LonelyRunner.QuarticFlagDispatchExt
+open LonelyRunner.QuarticColoopBridge LonelyRunner.QuarticIgnitionBridge
+open LonelyRunner.QuarticN2Kernel LonelyRunner.{spec_ns}
+open LonelyRunner.QuarticStage0Boost LonelyRunner.QuarticN3Kernel
+open LonelyRunner.QuarticN3DeepKernel LonelyRunner.QuarticN3DeepHkz3LiftKernel
+open LonelyRunner.QuarticCertCodecN3DeepHkz3Lift
+
+set_option linter.all false
+set_option exponentiation.threshold 8192
+set_option maxRecDepth 200000
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+private def capN3W4_test (r a : ℕ) : ℕ :=
+  min ({spec_ns}.{v5_def} r a)
+    (capFromList {caps_mod}.{caps_ident} {spec_ns}.{v5_def} r a)
+
+private def pddCtx_test : Option (ℕ × List (ℕ × ℕ)) :=
+  some ({nq_floor}, {facs_s})
+
+private def blob_test : String := include_str "test_region.cert"
+def bounds_test : List (ℚ × ℚ) := {bounds}
+
+theorem test_region_valid :
+    ∃ shards : List N3DeepHkz3Shard,
+      (shards.flatMap (·.regions)).map (fun reg => (reg.lo, reg.hi)) = bounds_test ∧
+      ∀ sh ∈ shards, sh.check {n} {r_hi} capN3W4_test {bp_s} {bs_s} {br_s} pddCtx_test = true :=
+  checkDecodedN3DeepHkz3Shards_sound (blob := blob_test) (by native_decide)
+"#,
+        caps_mod = caps_mod,
+        caps_ident = caps_ident,
+        extra_open = extra_open,
+        spec_ns = spec_ns,
+        v5_mod = cfg.v5_mod,
+        v5_def = cfg.v5_def,
+        nq_floor = pdd_nq_s,
         facs_s = facs_s,
         bounds = format_bounds_lean(&bounds),
         n = n,
@@ -3742,6 +4482,7 @@ mod tests {
 
     #[test]
     fn spec_cone_ns_dispatches_v6_and_v5() {
+        assert_eq!(spec_cone_ns("SpecConeV6R6Ext"), "RelationCapsSpecConeV6Ext");
         assert_eq!(spec_cone_ns("SpecConeV6R7"), "RelationCapsSpecConeV6");
         assert_eq!(spec_cone_ns("SpecConeV5R7"), "RelationCapsSpecConeV5");
     }
@@ -4377,5 +5118,178 @@ mod tests {
             &BigRat::from_i128(1, 10000),
             &prev
         ));
+    }
+
+    #[test]
+    fn qcert3_deep_hkz3_tag4_wire_encoding_matches_lean_smoke_tests() {
+        // Matches `QuarticCertCodecN3DeepHkz3Lift.lean` Unit Test 1 byte-for-byte!
+        let iso_row = RppN3DeepColoopRow {
+            cells_a: vec![ColoopWfCell {
+                wf_lo: BigRat::half(),
+                wf_hi: BigRat::from_int(2),
+                lam: BigRat::zero(),
+            }],
+            cells_b: vec![ColoopWfCell {
+                wf_lo: BigRat::from_i128(1, 4),
+                wf_hi: BigRat::from_int(2),
+                lam: BigRat::zero(),
+            }],
+            s2_skip: 20,
+            s2_rank2: vec![],
+            s3_skip: 20,
+            s3_rank3: vec![],
+            rank3_first: false,
+        };
+        let c1 = RppN2CellQ {
+            w_lo: BigRat::from_i128(1, 4),
+            w_hi: BigRat::from_int(2),
+            lam: BigRat::one(),
+            alpha_sq: BigRat::from_i128(1, 10),
+            r1: BigRat::from_i128(1, 200),
+            r2: BigRat::from_i128(1, 50),
+        };
+        let ent4 = QuarticRppN3DeepHkz3Entry::AnisoN3DeepHkz3 {
+            j: 4,
+            s_max: 3,
+            r_rad: BigRat::from_i128(1, 100),
+            r_t3w_sq: BigRat::from_i128(1, 10000),
+            s0_skip2: 20,
+            s0_rank2: vec![],
+            s0_skip3: 20,
+            s0_rank3: vec![],
+            s0_rank3_first: false,
+            coloop_rows: vec![iso_row.clone(), iso_row],
+            sjm3_row: None,
+            sjm2_row: None,
+            sjm1_row: Some((
+                vec![RppN3WfCell::Aniso1(c1.clone())],
+                vec![RppN3WfCell::Aniso1(c1)],
+            )),
+        };
+        let mut bs4 = Vec::new();
+        enc_rpp_n3_deep_hkz3_entry(&ent4, &mut bs4);
+        assert_eq!(
+            String::from_utf8(bs4).unwrap(),
+            "4 4 3 1/1T 1/2L@ D 0 D 0 0 2 1 1/2 2 0 1 1/4 2 0 D 0 D 0 0 1 1/2 2 0 1 1/4 2 0 D 0 D 0 0 0 0 1 1 1 1/4 2 1 1/: 1/38 1/b 1 1 1/4 2 1 1/: 1/38 1/b "
+        );
+
+        // Matches `QuarticCertCodecN3DeepHkz3Lift.lean` Unit Test 2 byte-for-byte!
+        let ent_iso = QuarticRppN3DeepHkz3Entry::AnisoN3DeepHkz3 {
+            j: 2,
+            s_max: 0,
+            r_rad: BigRat::from_i128(1, 200),
+            r_t3w_sq: BigRat::zero(),
+            s0_skip2: 20,
+            s0_rank2: vec![],
+            s0_skip3: 20,
+            s0_rank3: vec![],
+            s0_rank3_first: false,
+            coloop_rows: vec![],
+            sjm3_row: None,
+            sjm2_row: None,
+            sjm1_row: None,
+        };
+        let mut bs_iso = Vec::new();
+        enc_rpp_n3_deep_hkz3_entry(&ent_iso, &mut bs_iso);
+        assert_eq!(
+            String::from_utf8(bs_iso).unwrap(),
+            "4 2 0 1/38 0 D 0 D 0 0 0 0 0 0 "
+        );
+    }
+
+    #[test]
+    fn qcert3_deep_hkz3_lift_and_pure_iso_parity_with_lean() {
+        use crate::hw_rpp::{
+            check_rpp_n3_deep_entry_fj_bound, check_rpp_n3_deep_hkz3_entry_fj_bound,
+            is_pure_iso_rpp_n3_deep_hkz3,
+        };
+        use crate::qmath::{
+            hkz3_adj3_const_n3_big, hkz3_adj_const_n3_exact_big, hkz3_tail_const_n3_big,
+            lift_aniso1_ge, lift_aniso1_n3_ge,
+        };
+
+        // Verify exact 3-step HKZ-3 lift constant table entries match `QuarticN3DeepHkz3LiftKernel.lean`
+        assert_eq!(hkz3_tail_const_n3_big(3), BigRat::from_i128(29, 12));
+        assert_eq!(hkz3_tail_const_n3_big(4), BigRat::from_i128(2899, 1000));
+        assert_eq!(hkz3_adj_const_n3_exact_big(4), BigRat::from_i128(1623, 1000));
+        assert_eq!(hkz3_adj3_const_n3_big(4), BigRat::from_i128(19, 16));
+        assert_eq!(hkz3_adj3_const_n3_big(6), BigRat::from_i128(5899, 4000));
+
+        // Strict tag-4 win over tag-3 at j = 4, Fj = 6/25000, prevFs = [1/5000, 1/4000, 1/3500]!
+        let prev_fs = vec![
+            BigRat::from_i128(1, 5000),
+            BigRat::from_i128(1, 4000),
+            BigRat::from_i128(1, 3500),
+        ];
+        let fj = BigRat::from_i128(6, 25000);
+        let c1 = BigRat::from_i128(4, 40000); // 4 * (1/200)^2 = 1/10000
+        let a2 = BigRat::from_i128(1, 10);
+        assert!(!lift_aniso1_ge(4, &c1, &a2, &prev_fs, &fj));
+        assert!(lift_aniso1_n3_ge(4, &c1, &a2, &prev_fs, &fj));
+
+        let c_cell = RppN2CellQ {
+            w_lo: BigRat::from_i128(1, 4),
+            w_hi: BigRat::from_int(2),
+            lam: BigRat::one(),
+            alpha_sq: a2,
+            r1: BigRat::from_i128(1, 200),
+            r2: BigRat::from_i128(1, 50),
+        };
+        let ent_tag3 = QuarticRppN3DeepEntry::AnisoN3Deep {
+            j: 4,
+            s_max: 3,
+            r_rad: BigRat::from_i128(1, 100),
+            r_t3w_sq: BigRat::from_i128(1, 10000),
+            s0_skip2: 20,
+            s0_rank2: vec![],
+            s0_skip3: 20,
+            s0_rank3: vec![],
+            s0_rank3_first: false,
+            coloop_rows: vec![],
+            sjm3_row: None,
+            sjm2_row: None,
+            sjm1_row: Some((
+                vec![RppN3WfCell::Aniso1(c_cell.clone())],
+                vec![RppN3WfCell::Aniso1(c_cell.clone())],
+            )),
+        };
+        let ent_tag4 = QuarticRppN3DeepHkz3Entry::AnisoN3DeepHkz3 {
+            j: 4,
+            s_max: 3,
+            r_rad: BigRat::from_i128(1, 100),
+            r_t3w_sq: BigRat::from_i128(1, 10000),
+            s0_skip2: 20,
+            s0_rank2: vec![],
+            s0_skip3: 20,
+            s0_rank3: vec![],
+            s0_rank3_first: false,
+            coloop_rows: vec![],
+            sjm3_row: None,
+            sjm2_row: None,
+            sjm1_row: Some((
+                vec![RppN3WfCell::Aniso1(c_cell.clone())],
+                vec![RppN3WfCell::Aniso1(c_cell)],
+            )),
+        };
+        assert!(!check_rpp_n3_deep_entry_fj_bound(&ent_tag3, &fj, &prev_fs));
+        assert!(check_rpp_n3_deep_hkz3_entry_fj_bound(&ent_tag4, &fj, &prev_fs));
+        assert!(!is_pure_iso_rpp_n3_deep_hkz3(19, &ent_tag4));
+
+        let ent_iso = QuarticRppN3DeepHkz3Entry::AnisoN3DeepHkz3 {
+            j: 2,
+            s_max: 0,
+            r_rad: BigRat::from_i128(1, 200),
+            r_t3w_sq: BigRat::zero(),
+            s0_skip2: 20,
+            s0_rank2: vec![],
+            s0_skip3: 20,
+            s0_rank3: vec![],
+            s0_rank3_first: false,
+            coloop_rows: vec![],
+            sjm3_row: None,
+            sjm2_row: None,
+            sjm1_row: None,
+        };
+        assert!(is_pure_iso_rpp_n3_deep_hkz3(19, &ent_iso));
     }
 }

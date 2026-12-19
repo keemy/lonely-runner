@@ -2305,11 +2305,122 @@ fn get_hkz3_consts() -> &'static Hkz3Consts {
     })
 }
 
-pub fn lift_aniso1_f(j: usize, c1: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+/// Upgraded Wave N3-W4 3-step HKZ-3 constants matching:
+/// - `Hkz3VoronoiN3.hkz3TailConstN3`
+/// - `QuarticN3DeepHkz3LiftKernel.hkz3AdjConstN3Exact`
+/// - `QuarticN3DeepHkz3LiftKernel.hkz3Adj3ConstN3`
+fn get_hkz3_consts_n3() -> &'static Hkz3Consts {
+    static HKZ3_N3: OnceLock<Hkz3Consts> = OnceLock::new();
+    HKZ3_N3.get_or_init(|| {
+        let mut tail_q = vec![q_zero(); 26];
+        let mut adj_q = vec![q_zero(); 26];
+        let mut adj3_q = vec![q_zero(); 26];
+        let mut tail_big = vec![BigRat::zero(); 26];
+        let mut adj_big = vec![BigRat::zero(); 26];
+        let mut adj3_big = vec![BigRat::zero(); 26];
+
+        let tail_tbl: [(usize, i128, i128); 16] = [
+            (1, 1, 1),
+            (2, 7, 4),
+            (3, 29, 12),
+            (4, 2899, 1000),
+            (5, 3312, 1000),
+            (6, 3622, 1000),
+            (7, 3878, 1000),
+            (8, 4076, 1000),
+            (9, 4236, 1000),
+            (10, 4361, 1000),
+            (11, 4461, 1000),
+            (12, 4540, 1000),
+            (13, 4603, 1000),
+            (14, 4653, 1000),
+            (15, 4693, 1000),
+            (16, 4724, 1000),
+        ];
+        for (l, num, den) in tail_tbl {
+            tail_q[l] = q_new(num, den).unwrap();
+            tail_big[l] = BigRat::from_i128(num, den);
+        }
+        let q34 = q_new(3, 4).unwrap();
+        let b34 = BigRat::from_i128(3, 4);
+        for l in 17..26 {
+            tail_q[l] = q_add(q_one(), q_mul(q34, tail_q[l - 1]).unwrap()).unwrap();
+            tail_big[l] = BigRat::one().add(&b34.mul(&tail_big[l - 1]));
+        }
+
+        let adj_tbl: [(usize, i128, i128); 15] = [
+            (2, 1, 1),
+            (3, 4, 3),
+            (4, 1623, 1000),
+            (5, 1842, 1000),
+            (6, 2021, 1000),
+            (7, 2161, 1000),
+            (8, 2273, 1000),
+            (9, 2361, 1000),
+            (10, 2431, 1000),
+            (11, 2487, 1000),
+            (12, 2531, 1000),
+            (13, 2566, 1000),
+            (14, 2594, 1000),
+            (15, 2616, 1000),
+            (16, 2634, 1000),
+        ];
+        for (l, num, den) in adj_tbl {
+            adj_q[l] = q_new(num, den).unwrap();
+            adj_big[l] = BigRat::from_i128(num, den);
+        }
+        let q37 = q_new(3, 7).unwrap();
+        let b37 = BigRat::from_i128(3, 7);
+        for l in 17..26 {
+            adj_q[l] = q_add(q_one(), q_mul(q37, q_sub(tail_q[l - 1], q_one()).unwrap()).unwrap()).unwrap();
+            adj_big[l] = BigRat::one().add(&b37.mul(&tail_big[l - 1].sub(&BigRat::one())));
+        }
+
+        adj3_q[3] = q_one();
+        adj3_big[3] = BigRat::one();
+        let q14 = q_new(1, 4).unwrap();
+        let b14 = BigRat::from_i128(1, 4);
+        for l in 4..26 {
+            adj3_q[l] = q_add(q_one(), q_mul(q14, q_sub(tail_q[l - 2], q_one()).unwrap()).unwrap()).unwrap();
+            adj3_big[l] = BigRat::one().add(&b14.mul(&tail_big[l - 2].sub(&BigRat::one())));
+        }
+
+        let inv_tail_q = tail_q
+            .iter()
+            .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
+            .collect();
+        let inv_adj_q = adj_q
+            .iter()
+            .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
+            .collect();
+        let inv_adj3_q = adj3_q
+            .iter()
+            .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
+            .collect();
+        let tail_f = tail_q.iter().map(|&q| q_f64(q)).collect();
+        let adj_f = adj_q.iter().map(|&q| q_f64(q)).collect();
+        let adj3_f = adj3_q.iter().map(|&q| q_f64(q)).collect();
+        Hkz3Consts {
+            tail_q,
+            adj_q,
+            adj3_q,
+            inv_tail_q,
+            inv_adj_q,
+            inv_adj3_q,
+            tail_big,
+            adj_big,
+            adj3_big,
+            tail_f,
+            adj_f,
+            adj3_f,
+        }
+    })
+}
+
+fn lift_aniso1_f_with(c: &Hkz3Consts, j: usize, c1: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     if j == 0 {
         return c1;
     }
-    let c = get_hkz3_consts();
     let om = 1.0 - a2;
     let mut best = c1 / (a2 + om / c.tail_f[j]);
     for a in 1..j {
@@ -2323,11 +2434,18 @@ pub fn lift_aniso1_f(j: usize, c1: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     best
 }
 
-pub fn lift_aniso2_f(j: usize, c2: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+pub fn lift_aniso1_f(j: usize, c1: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso1_f_with(get_hkz3_consts(), j, c1, a2, prev_fs_f)
+}
+
+pub fn lift_aniso1_n3_f(j: usize, c1: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso1_f_with(get_hkz3_consts_n3(), j, c1, a2, prev_fs_f)
+}
+
+fn lift_aniso2_f_with(c: &Hkz3Consts, j: usize, c2: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     if j < 2 {
         return 0.0;
     }
-    let c = get_hkz3_consts();
     let om = 1.0 - a2;
     let mut best = 1e30_f64;
     for a in 0..j {
@@ -2360,11 +2478,18 @@ pub fn lift_aniso2_f(j: usize, c2: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     best
 }
 
-fn lift_aniso1_ge_q(j: usize, c1: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
+pub fn lift_aniso2_f(j: usize, c2: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso2_f_with(get_hkz3_consts(), j, c2, a2, prev_fs_f)
+}
+
+pub fn lift_aniso2_n3_f(j: usize, c2: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso2_f_with(get_hkz3_consts_n3(), j, c2, a2, prev_fs_f)
+}
+
+fn lift_aniso1_ge_q_with(c: &Hkz3Consts, j: usize, c1: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
     if j == 0 {
         return q_le(ft, c1);
     }
-    let c = get_hkz3_consts();
     if j >= c.tail_q.len() {
         return None;
     }
@@ -2390,7 +2515,7 @@ fn lift_aniso1_ge_q(j: usize, c1: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool
     Some(true)
 }
 
-pub fn lift_aniso1_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+fn lift_aniso1_ge_with(c: &Hkz3Consts, j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
     if prev_fs.len() <= 32 {
         if let (Some(c1q), Some(a2q), Some(ftq)) = (q_from_big(c1), q_from_big(a2), q_from_big(ft)) {
             let mut pqs = [q_zero(); 32];
@@ -2404,7 +2529,7 @@ pub fn lift_aniso1_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
                 }
             }
             if all_ok {
-                if let Some(res) = lift_aniso1_ge_q(j, c1q, a2q, &pqs[..prev_fs.len()], ftq) {
+                if let Some(res) = lift_aniso1_ge_q_with(c, j, c1q, a2q, &pqs[..prev_fs.len()], ftq) {
                     return res;
                 }
             }
@@ -2413,7 +2538,6 @@ pub fn lift_aniso1_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
     if j == 0 {
         return ft <= c1;
     }
-    let c = get_hkz3_consts();
     let om = BigRat::one().sub(a2);
     for a in 0..j {
         let ct = &c.tail_big[j - a];
@@ -2432,11 +2556,18 @@ pub fn lift_aniso1_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
     true
 }
 
-fn lift_aniso2_ge_q(j: usize, c2: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
+pub fn lift_aniso1_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso1_ge_with(get_hkz3_consts(), j, c1, a2, prev_fs, ft)
+}
+
+pub fn lift_aniso1_n3_ge(j: usize, c1: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso1_ge_with(get_hkz3_consts_n3(), j, c1, a2, prev_fs, ft)
+}
+
+fn lift_aniso2_ge_q_with(c: &Hkz3Consts, j: usize, c2: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
     if j < 2 {
         return q_le(ft, q_zero());
     }
-    let c = get_hkz3_consts();
     if j >= c.tail_q.len() {
         return None;
     }
@@ -2482,7 +2613,7 @@ fn lift_aniso2_ge_q(j: usize, c2: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool
     Some(true)
 }
 
-pub fn lift_aniso2_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+fn lift_aniso2_ge_with(c: &Hkz3Consts, j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
     if prev_fs.len() <= 32 {
         if let (Some(c2q), Some(a2q), Some(ftq)) = (q_from_big(c2), q_from_big(a2), q_from_big(ft)) {
             let mut pqs = [q_zero(); 32];
@@ -2496,7 +2627,7 @@ pub fn lift_aniso2_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
                 }
             }
             if all_ok {
-                if let Some(res) = lift_aniso2_ge_q(j, c2q, a2q, &pqs[..prev_fs.len()], ftq) {
+                if let Some(res) = lift_aniso2_ge_q_with(c, j, c2q, a2q, &pqs[..prev_fs.len()], ftq) {
                     return res;
                 }
             }
@@ -2505,7 +2636,6 @@ pub fn lift_aniso2_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
     if j < 2 {
         return ft <= &BigRat::zero();
     }
-    let c = get_hkz3_consts();
     let om = BigRat::one().sub(a2);
     for a in 0..j {
         let fa = if a == 0 {
@@ -2539,6 +2669,14 @@ pub fn lift_aniso2_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
         }
     }
     true
+}
+
+pub fn lift_aniso2_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso2_ge_with(get_hkz3_consts(), j, c2, a2, prev_fs, ft)
+}
+
+pub fn lift_aniso2_n3_ge(j: usize, c2: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso2_ge_with(get_hkz3_consts_n3(), j, c2, a2, prev_fs, ft)
 }
 
 // ============================================================================
@@ -3579,12 +3717,49 @@ pub fn hkz3_tail_const_big(l: usize) -> BigRat {
     }
 }
 
+/// Upgraded 3-step `Hkz3VoronoiN3.hkz3TailConstN3`.
+pub fn hkz3_tail_const_n3_big(l: usize) -> BigRat {
+    let c = get_hkz3_consts_n3();
+    if l < c.tail_big.len() {
+        c.tail_big[l].clone()
+    } else {
+        let mut cur = c.tail_big[c.tail_big.len() - 1].clone();
+        let b34 = BigRat::from_i128(3, 4);
+        for _ in c.tail_big.len()..=l {
+            cur = BigRat::one().add(&b34.mul(&cur));
+        }
+        cur
+    }
+}
+
+/// Upgraded 3-step `QuarticN3DeepHkz3LiftKernel.hkz3AdjConstN3Exact`.
 #[allow(dead_code)]
-pub fn lift_aniso3_f(j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+pub fn hkz3_adj_const_n3_exact_big(l: usize) -> BigRat {
+    let c = get_hkz3_consts_n3();
+    if l < c.adj_big.len() {
+        c.adj_big[l].clone()
+    } else {
+        let t_prev = hkz3_tail_const_n3_big(l - 1);
+        BigRat::one().add(&BigRat::from_i128(3, 7).mul(&t_prev.sub(&BigRat::one())))
+    }
+}
+
+/// Upgraded 3-step `QuarticN3DeepHkz3LiftKernel.hkz3Adj3ConstN3`.
+#[allow(dead_code)]
+pub fn hkz3_adj3_const_n3_big(l: usize) -> BigRat {
+    let c = get_hkz3_consts_n3();
+    if l < c.adj3_big.len() {
+        c.adj3_big[l].clone()
+    } else {
+        let t_prev = hkz3_tail_const_n3_big(l - 2);
+        BigRat::one().add(&BigRat::from_i128(1, 4).mul(&t_prev.sub(&BigRat::one())))
+    }
+}
+
+fn lift_aniso3_f_with(c: &Hkz3Consts, j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     if j < 3 {
         return 0.0;
     }
-    let c = get_hkz3_consts();
     let om = 1.0 - a2;
     let mut best = 1e30_f64;
     for a in 0..j {
@@ -3652,11 +3827,19 @@ pub fn lift_aniso3_f(j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
     best
 }
 
-fn lift_aniso3_ge_q(j: usize, c3: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
+#[allow(dead_code)]
+pub fn lift_aniso3_f(j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso3_f_with(get_hkz3_consts(), j, c3, a2, prev_fs_f)
+}
+
+pub fn lift_aniso3_n3_f(j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    lift_aniso3_f_with(get_hkz3_consts_n3(), j, c3, a2, prev_fs_f)
+}
+
+fn lift_aniso3_ge_q_with(c: &Hkz3Consts, j: usize, c3: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
     if j < 3 {
         return q_le(ft, q_zero());
     }
-    let c = get_hkz3_consts();
     if j >= c.tail_q.len() {
         return None;
     }
@@ -3766,7 +3949,7 @@ fn lift_aniso3_ge_q(j: usize, c3: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool
     Some(true)
 }
 
-pub fn lift_aniso3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+fn lift_aniso3_ge_with(c: &Hkz3Consts, j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
     if j < 3 {
         return ft <= &BigRat::zero();
     }
@@ -3782,12 +3965,11 @@ pub fn lift_aniso3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
             }
         }
         if ok_pf {
-            if let Some(res) = lift_aniso3_ge_q(j, c3q, a2q, &pfq, ftq) {
+            if let Some(res) = lift_aniso3_ge_q_with(c, j, c3q, a2q, &pfq, ftq) {
                 return res;
             }
         }
     }
-    let c = get_hkz3_consts();
     let one = BigRat::one();
     let om = one.sub(a2);
     let zero = BigRat::zero();
@@ -3878,6 +4060,14 @@ pub fn lift_aniso3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft
     true
 }
 
+pub fn lift_aniso3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso3_ge_with(get_hkz3_consts(), j, c3, a2, prev_fs, ft)
+}
+
+pub fn lift_aniso3_n3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    lift_aniso3_ge_with(get_hkz3_consts_n3(), j, c3, a2, prev_fs, ft)
+}
+
 /// Exact checker matching `QuarticN2Kernel.checkLiftJ2Hkz3CoupledQ`.
 pub fn check_lift_j2_hkz3_coupled(
     f1: &BigRat,
@@ -3947,14 +4137,14 @@ pub fn check_lift_j2_hkz3_coupled(
     true
 }
 
-/// Exact checker matching `Rank3FlatShiftN3.checkLiftCoupledD1Hkz3Q`.
-pub fn check_lift_coupled_d1_hkz3(
+fn check_lift_coupled_d1_hkz3_inner(
     j: usize,
     c1: &BigRat,
     alpha_sq: &BigRat,
     sj_lb: &BigRat,
     prev_fs: &[BigRat],
     cells: &[CoupledD1CellQ],
+    use_hkz3_n3: bool,
 ) -> bool {
     let zero = BigRat::zero();
     let one = BigRat::one();
@@ -4003,7 +4193,11 @@ pub fn check_lift_coupled_d1_hkz3(
             }
             for a in 0..(j - 2) {
                 let fa = if a == 0 || a - 1 >= prev_fs.len() { &zero } else { &prev_fs[a - 1] };
-                let ca = hkz3_tail_const_big(j - 1 - a);
+                let ca = if use_hkz3_n3 {
+                    hkz3_tail_const_n3_big(j - 1 - a)
+                } else {
+                    hkz3_tail_const_big(j - 1 - a)
+                };
                 let q_over_ca = c.q_hi.div(&ca);
                 let one_m_qhi = one.sub(&c.q_hi);
                 let one_m_qlo = one.sub(&c.q_lo);
@@ -4037,6 +4231,30 @@ pub fn check_lift_coupled_d1_hkz3(
         }
     }
     true
+}
+
+/// Exact checker matching `Rank3FlatShiftN3.checkLiftCoupledD1Hkz3Q`.
+pub fn check_lift_coupled_d1_hkz3(
+    j: usize,
+    c1: &BigRat,
+    alpha_sq: &BigRat,
+    sj_lb: &BigRat,
+    prev_fs: &[BigRat],
+    cells: &[CoupledD1CellQ],
+) -> bool {
+    check_lift_coupled_d1_hkz3_inner(j, c1, alpha_sq, sj_lb, prev_fs, cells, false)
+}
+
+/// Exact upgraded 3-step checker matching `QuarticN3DeepHkz3LiftKernel.checkLiftCoupledD1Hkz3N3Q`.
+pub fn check_lift_coupled_d1_hkz3_n3(
+    j: usize,
+    c1: &BigRat,
+    alpha_sq: &BigRat,
+    sj_lb: &BigRat,
+    prev_fs: &[BigRat],
+    cells: &[CoupledD1CellQ],
+) -> bool {
+    check_lift_coupled_d1_hkz3_inner(j, c1, alpha_sq, sj_lb, prev_fs, cells, true)
 }
 
 /// Exact checker matching `Rank3FlatShiftN3.checkLiftJ3D2CoupledQ`.
@@ -5608,6 +5826,29 @@ pub fn est_r2_r1_sharp_opt_f(
     r_t3w_sq_cap_f: Option<f64>,
     prev_fs_f: &[f64],
 ) -> (f64, f64, f64, f64) {
+    est_r2_r1_sharp_opt_f_with_hkz3(
+        n, j, s, k_g, s3_skip, w_hi_f, case_a, cl_f, ch_f, lam_f, use_max_card, r_t3w_sq_cap_f,
+        prev_fs_f, false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn est_r2_r1_sharp_opt_f_with_hkz3(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_g: i32,
+    s3_skip: i32,
+    w_hi_f: f64,
+    case_a: bool,
+    cl_f: f64,
+    ch_f: f64,
+    lam_f: f64,
+    use_max_card: bool,
+    r_t3w_sq_cap_f: Option<f64>,
+    prev_fs_f: &[f64],
+    use_hkz3_n3: bool,
+) -> (f64, f64, f64, f64) {
     let g = 1.0 / ((n + 1) as f64);
     if 2.0 * (k_g as f64) * g > 2.0 {
         return (0.0, 0.0, 1.0, 0.0);
@@ -5800,7 +6041,13 @@ pub fn est_r2_r1_sharp_opt_f(
         let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
         let a2_act = (r1_sq / r2_cur).clamp(1e-9, 1.0);
         let fj = if is_lam1 {
-            lift_aniso1_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            if use_hkz3_n3 {
+                lift_aniso1_n3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            } else {
+                lift_aniso1_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            }
+        } else if use_hkz3_n3 {
+            lift_aniso2_n3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
         } else {
             lift_aniso2_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
         };
@@ -5813,7 +6060,7 @@ pub fn est_r2_r1_sharp_opt_f(
 
 /// Optimize `(r1_est, r2_est, m1_drop_est, best_fj)` for `checkRppN3Rank3CellSharpQ` over `alpha_sq`
 /// (evaluating the exact `aniso2`/`aniso3` lift on each `alpha_sq` candidate).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, dead_code)]
 pub fn est_r2_r1_rank3_opt_f(
     n: i32,
     j: i32,
@@ -5828,6 +6075,29 @@ pub fn est_r2_r1_rank3_opt_f(
     use_max_card: bool,
     r_t3w_sq_cap_f: Option<f64>,
     prev_fs_f: &[f64],
+) -> (f64, f64, f64, f64) {
+    est_r2_r1_rank3_opt_f_with_hkz3(
+        n, j, s, k_h, skip2, w_hi_f, case_a, cl_f, ch_f, lam_f, use_max_card, r_t3w_sq_cap_f,
+        prev_fs_f, false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn est_r2_r1_rank3_opt_f_with_hkz3(
+    n: i32,
+    j: i32,
+    s: i32,
+    k_h: i32,
+    skip2: i32,
+    w_hi_f: f64,
+    case_a: bool,
+    cl_f: f64,
+    ch_f: f64,
+    lam_f: f64,
+    use_max_card: bool,
+    r_t3w_sq_cap_f: Option<f64>,
+    prev_fs_f: &[f64],
+    use_hkz3_n3: bool,
 ) -> (f64, f64, f64, f64) {
     let g = 1.0 / ((n + 1) as f64);
     let k2_sub_max = (k_h - 1).max(0).min((skip2 - 1).max(0).min(n - j));
@@ -6048,7 +6318,13 @@ pub fn est_r2_r1_rank3_opt_f(
         let r1_sq = r1_sq_cap.min(a2_target * r2_cur);
         let a2_act = (r1_sq / r2_cur).clamp(1e-9, 1.0);
         let fj = if is_lam1 {
-            lift_aniso2_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            if use_hkz3_n3 {
+                lift_aniso2_n3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            } else {
+                lift_aniso2_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
+            }
+        } else if use_hkz3_n3 {
+            lift_aniso3_n3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
         } else {
             lift_aniso3_f(ju, 4.0 * r1_sq, a2_act, prev_fs_f)
         };

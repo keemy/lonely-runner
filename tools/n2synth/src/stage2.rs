@@ -646,7 +646,10 @@ pub fn snap_clean_mu(mu_f: f64) -> BigRat {
 fn eval_m_in_out_f(n: usize, mu_f: f64) -> (f64, f64) {
     let nf = n as f64;
     if mu_f <= 0.0 {
-        return (0.0, -nf * std::f64::consts::LN_2);
+        let nm8 = (n - 8) as f64;
+        let t_out = if nm8 <= 8.0 { 1.0 } else { 8.0 / nm8 };
+        let lm_out = 8.0 * t_out.ln() - nf * (1.0 + t_out).ln();
+        return (0.0, lm_out);
     }
     let t_est = (1.0 / mu_f).powf(0.125).clamp(1e-12, 1.0);
     let t_in = if mu_f * 15.0 / 4.0 <= 8.0 {
@@ -1036,7 +1039,7 @@ pub fn synthesize_stage2_witness_ign(
     r: usize,
     m: usize,
     j: usize,
-    d_cell: u64,
+    d_cell: u128,
     p_prev_nat: &BigUint,
     w_lo: &BigRat,
     w_hi: &BigRat,
@@ -1115,7 +1118,7 @@ pub fn synthesize_stage2_witness_ign(
         return None;
     }
     let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
-    let lam_exact = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone());
+    let lam_exact = BigRat::from_big(false, scale_m.mul(&BigUint::from_u128(d_cell)), p_prev_nat.clone());
     let lam_log_f = lam_exact.log_abs_f64();
     let b_lo_f = b_lower.to_f64();
 
@@ -1330,7 +1333,7 @@ pub fn synthesize_stage2_witness_boost(
     r: usize,
     m: usize,
     j: usize,
-    d_cell: u64,
+    d_cell: u128,
     s_max: usize,
     p_prev_nat: &BigUint,
     w_lo: &BigRat,
@@ -1791,7 +1794,7 @@ pub fn synthesize_stage2_witness_n2(
     r: usize,
     m: usize,
     j: usize,
-    d_cell: u64,
+    d_cell: u128,
     p_prev_nat: &BigUint,
     w_lo: &BigRat,
     w_hi: &BigRat,
@@ -1901,7 +1904,7 @@ pub fn synthesize_stage2_witness_n2(
             }
             if !p_prev_nat.is_zero() {
                 let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
-                let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+                let lam_hi = BigRat::from_big(false, scale_m.mul(&BigUint::from_u128(d_cell)), p_prev_nat.clone()).ceil_sig(7);
                 if e_idx < subset_dmax.len() {
                     for &m_th2 in &[16u64, 64, 256] {
                         if let Some(row_dm) = synthesize_stage2_dmax_eta_row(
@@ -1945,7 +1948,7 @@ pub fn synthesize_stage2_witness_n2(
     if let Some(tl) = tail_le_ctx {
         if !p_prev_nat.is_zero() {
             let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
-            let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+            let lam_hi = BigRat::from_big(false, scale_m.mul(&BigUint::from_u128(d_cell)), p_prev_nat.clone()).ceil_sig(7);
             if let Some(w_tl) = synthesize_stage2_tail_le_lagrange(
                 n, k, r, j, n_q, facs, w_lo, w_hi, fj, &eta_sq, &lam_hi, b0, b_lower, tl, subset_dmax, cache,
             ) {
@@ -2858,7 +2861,7 @@ pub fn synthesize_stage2_witness_n3(
     r: usize,
     m: usize,
     j: usize,
-    d_cell: u64,
+    d_cell: u128,
     p_prev_nat: &BigUint,
     w_lo: &BigRat,
     w_hi: &BigRat,
@@ -3110,7 +3113,7 @@ pub fn synthesize_stage2_witness_n3(
     if let Some(tl) = tail_le_ctx {
         if !p_prev_nat.is_zero() {
             let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
-            let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+            let lam_hi = BigRat::from_big(false, scale_m.mul(&BigUint::from_u128(d_cell)), p_prev_nat.clone()).ceil_sig(7);
             if let Some(w_tlc) = synthesize_stage2_tail_le_lagrange_coupled(
                 n, k, r, j, n_q, facs, w_lo, w_hi, fj, &eta_sq, &lam_hi, b0, b_lower, tl, subset_dmax, cache,
             ) {
@@ -3127,7 +3130,7 @@ pub fn synthesize_stage2_witness_n3(
     // 6. Branch-Coupled Boost–Lagrange (when RPP is .ign, recovers sharp u_{k_0} = 1 even when rho >= 1/(2 W_hi)!)
     if is_ign_rpp && !p_prev_nat.is_zero() {
         let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
-        let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+        let lam_hi = BigRat::from_big(false, scale_m.mul(&BigUint::from_u128(d_cell)), p_prev_nat.clone()).ceil_sig(7);
         if e_idx < subset_dmax.len() {
             let d_max = subset_dmax[e_idx] as u128;
             for &m_th2 in &[64u64, 256] {
