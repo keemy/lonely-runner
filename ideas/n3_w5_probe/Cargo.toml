@@ -1,0 +1,9 @@
+[package]
+name = "n3-w5-probe"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust Wave N3-W5 frontier probes for k=21 Boost (698.0->696.5) and k=19 (530.5->529.5)"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
