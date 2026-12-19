@@ -1,5 +1,6 @@
 import LonelyRunner.Sieve.StagedCellsN2Delta19_532
 import LonelyRunner.Sieve.StagedCellsN2Delta19_532_d512
+import LonelyRunner.Sieve.StagedCellsN3Delta19_n3_532_d512
 
 /-!
 # Canonical `k = 19` (`n = 18`) Wave N2 Endpoints (`B_target = 532.90`)
@@ -70,6 +71,34 @@ theorem lonelyRunnerPosInt_N2_18_of_primeCert_noImproper_d512
     (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin 18 → ℕ, ¬ isImproper (18 + 1) q w) :
     LonelyRunnerPosInt 18 ((1 : ℝ) / (18 + 1)) :=
   StagedCellsN2Delta19_532_d512.lonelyRunnerPosInt_N2_18_of_primeCert_noImproper
+    hprev hgen pc hpcD hB_cert hprime hD hnoImp
+
+/-! ### Wave N3 `D_512` endpoint (`B = 532.00`, `-0.90` nats below `532.90`, `90` chunks) -/
+
+theorem lonelyRunnerPosInt_N3_18_of_primeCert_d512
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 18 GenumCapsN2_K19_529.genumCaps18_n2_529)
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = 7449361920)
+    (hB_cert : StagedCellsN3Delta19_n3_532_d512.B_target_n3_18 ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hq : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 18 ((1 : ℝ) / (18 + 1)) :=
+  StagedCellsN3Delta19_n3_532_d512.lonelyRunnerPosInt_N3_18_of_primeCert
+    hprev hgen pc hpcD hB_cert hprime hD hq
+
+theorem lonelyRunnerPosInt_N3_18_of_primeCert_noImproper_d512
+    (hprev : ∀ m < 18, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 18 GenumCapsN2_K19_529.genumCaps18_n2_529)
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = 7449361920)
+    (hB_cert : StagedCellsN3Delta19_n3_532_d512.B_target_n3_18 ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin 18 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin 18 → ℕ, ¬ isImproper (18 + 1) q w) :
+    LonelyRunnerPosInt 18 ((1 : ℝ) / (18 + 1)) :=
+  StagedCellsN3Delta19_n3_532_d512.lonelyRunnerPosInt_N3_18_of_primeCert_noImproper
     hprev hgen pc hpcD hB_cert hprime hD hnoImp
 
 end LonelyRunner.StagedCellsN2Delta19
