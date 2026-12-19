@@ -466,11 +466,11 @@ fn check_rat_le_w_div_pow_nat(
 pub fn synthesize_lagrange_min_cert(mu: &BigRat) -> LagrangeCert {
     let mu_f = mu.to_f64();
     let eff_den: i128 = if mu_f <= 1e5 {
-        128
+        2048
     } else if mu_f <= 1e8 {
-        256
+        4096
     } else {
-        let p = ((mu_f.max(1.0).log10() / 8.0).ceil() as u32 + 2).max(3).min(12);
+        let p = ((mu_f.max(1.0).log10() / 8.0).ceil() as u32 + 3).clamp(4, 13);
         10i128.pow(p)
     };
     let one = BigRat::one();
@@ -508,19 +508,19 @@ pub fn synthesize_lagrange_min_cert(mu: &BigRat) -> LagrangeCert {
     let k_exp: u32 = if arg.is_zero() {
         1
     } else if af <= 0.6 {
-        2
-    } else if af <= 1.5 {
         4
+    } else if af <= 1.5 {
+        6
     } else if af <= 3.5 {
-        8
+        10
     } else {
-        12
+        14
     };
     let exact_b = t_r.pow(8).div(&taylor_exp_lo_big(k_exp, &arg));
     let bound = if exact_b == one {
         one
     } else {
-        BigRat::simplest_in_interval(&exact_b, &exact_b.mul(&BigRat::from_i128(1005, 1000)))
+        BigRat::simplest_in_interval(&exact_b, &exact_b.mul(&BigRat::from_i128(10005, 10000)))
     };
     LagrangeCert {
         mu: mu.clone(),
@@ -534,11 +534,11 @@ pub fn synthesize_lagrange_min_cert(mu: &BigRat) -> LagrangeCert {
 pub fn synthesize_lagrange_mout_cert(n: usize, mu: &BigRat) -> LagrangeCert {
     let mu_f = mu.to_f64();
     let eff_den: i128 = if mu_f <= 1e5 {
-        128
+        2048
     } else if mu_f <= 1e8 {
-        256
+        4096
     } else {
-        let p = ((mu_f.max(1.0).log10() / 8.0).ceil() as u32 + 2).max(3).min(12);
+        let p = ((mu_f.max(1.0).log10() / 8.0).ceil() as u32 + 3).clamp(4, 13);
         10i128.pow(p)
     };
     let one = BigRat::one();
@@ -577,20 +577,20 @@ pub fn synthesize_lagrange_mout_cert(n: usize, mu: &BigRat) -> LagrangeCert {
     let k_exp: u32 = if arg.is_zero() {
         1
     } else if af <= 0.6 {
-        2
-    } else if af <= 1.5 {
         4
+    } else if af <= 1.5 {
+        6
     } else if af <= 3.5 {
-        8
+        10
     } else {
-        12
+        14
     };
     let denom = one.add(&t_l).pow(n as u32).mul(&taylor_exp_lo_big(k_exp, &arg));
     let exact_b = t_r.pow(8).div(&denom);
     let bound = if arg.is_zero() {
         exact_b
     } else {
-        BigRat::simplest_in_interval(&exact_b, &exact_b.mul(&BigRat::from_i128(1005, 1000)))
+        BigRat::simplest_in_interval(&exact_b, &exact_b.mul(&BigRat::from_i128(10005, 10000)))
     };
     LagrangeCert {
         mu: mu.clone(),

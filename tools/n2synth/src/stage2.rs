@@ -86,6 +86,7 @@ pub fn smallest_valid_gp(k: usize, n_q: &BigUint, facs: &[(u64, u32)], b0: &BigR
 struct Stage2MuTables {
     c_tab: Vec<(f64, f64, f64)>,
     e_tab: Vec<(f64, f64, f64)>,
+    e_fine_tab: Vec<(f64, f64, f64)>,
 }
 
 static MU_TABLES_BY_N: OnceLock<HashMap<usize, Stage2MuTables>> = OnceLock::new();
@@ -149,7 +150,12 @@ fn get_mu_tables(n: usize) -> &'static Stage2MuTables {
                 let (li, lo) = log_min_mout_f(nn, mu);
                 e_tab.push((mu, li, lo));
             }
-            h.insert(nn, Stage2MuTables { c_tab, e_tab });
+            let mut e_fine_tab = Vec::with_capacity(14);
+            for &mu in &[0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0] {
+                let (li, lo) = log_min_mout_f(nn, mu);
+                e_fine_tab.push((mu, li, lo));
+            }
+            h.insert(nn, Stage2MuTables { c_tab, e_tab, e_fine_tab });
         }
         h
     });
@@ -1552,7 +1558,7 @@ pub fn synthesize_stage2_tail_le_lagrange(
 
         let ordered_cands = |opt_v: f64| -> Vec<BigRat> {
             let mut out = Vec::new();
-            for x in [opt_v, opt_v * 0.5, opt_v * 2.0, 0.0] {
+            for x in [opt_v, opt_v * 0.5, opt_v * 2.0, opt_v * 0.25, 0.0] {
                 let q = snap_clean_mu(x);
                 if !out.contains(&q) {
                     out.push(q);
@@ -1562,7 +1568,14 @@ pub fn synthesize_stage2_tail_le_lagrange(
         };
         let cands_c = ordered_cands(mu_c_opt);
         let cands_t = ordered_cands(mu_t_opt);
-        let cands_e = vec![BigRat::from_int(2), BigRat::zero(), BigRat::from_int(8)];
+        let cands_e = vec![
+            BigRat::zero(),
+            BigRat::from_int(1),
+            BigRat::from_int(2),
+            BigRat::from_int(4),
+            BigRat::from_int(8),
+            BigRat::from_int(16),
+        ];
         let target_log = 2.0 * b_lower.to_f64() - (n as f64) * lam_hi.log_abs_f64();
 
         let n_a_lo = (k + t_size).saturating_sub(n);
@@ -1982,8 +1995,97 @@ fn boost_cut_b_candidates() -> Vec<Vec<BigRat>> {
     ]
 }
 
-/// Float estimate of Coupled `k_0 notin C` or `k_0 in C` Lagrange log-bound (exact partition coupling).
-fn coupled_lagrange_log_f(
+const COUPLED_C_FACTORS: [f64; 13] = [0.06, 0.10, 0.15, 0.22, 0.30, 0.42, 0.55, 0.70, 0.85, 1.0, 1.25, 1.60, 2.20];
+
+#[inline]
+fn build_coupled_c_fine(
+    n: usize,
+    k: usize,
+    w_lo_f: f64,
+    w_hi_f: f64,
+    rho_f: f64,
+) -> [(f64, f64, f64); 14] {
+    let w_mid = 0.5 * (w_lo_f + w_hi_f);
+    let mu_c_opt = ((k as f64) / (rho_f * w_mid).max(1e-36)).max(0.0);
+    let (li0, lo0) = log_min_mout_f(n, 0.0);
+    let mut out = [(0.0, li0, lo0); 14];
+    for (idx, &fac) in COUPLED_C_FACTORS.iter().enumerate() {
+        let mu_c = mu_c_opt * fac;
+        let (li, lo) = log_min_mout_f(n, mu_c);
+        out[idx + 1] = (mu_c, li, lo);
+    }
+    out
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn eval_coupled_pair_f(
+    k: usize,
+    e: usize,
+    r: usize,
+    rc_lo: usize,
+    rc_hi: usize,
+    nf: f64,
+    lw_lo: f64,
+    lw_hi: f64,
+    n_log2: f64,
+    w_lo_f: f64,
+    w_hi_f: f64,
+    rho_f: f64,
+    mem_c: bool,
+    mu_e: f64,
+    lmin_e: f64,
+    lmout_e: f64,
+    mu_c: f64,
+    lmin_c: f64,
+    lmout_c: f64,
+) -> f64 {
+    let alpha_w = (mu_c - mu_e) * rho_f + mu_e;
+    let beta_c = if mem_c { 0.5 * mu_c } else { 0.5 * mu_e };
+    let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
+        .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
+    let mut worst_rc = -1e300_f64;
+    for r_c in rc_lo..=rc_hi {
+        let r_e = r - r_c;
+        let vf = if !mem_c {
+            let pc = end_log + (r_c as f64) * lmin_c + ((k - r_c) as f64) * lmout_c;
+            let bi = if r_e >= 1 {
+                pc + ((r_e - 1) as f64) * lmin_e + ((e - r_e) as f64) * lmout_e
+            } else {
+                -1e300
+            };
+            let bo = if r_e + 1 <= e {
+                -n_log2 + pc + (r_e as f64) * lmin_e + ((e - 1 - r_e) as f64) * lmout_e
+            } else {
+                -1e300
+            };
+            bi.max(bo)
+        } else {
+            let pe = end_log + (r_e as f64) * lmin_e + ((e - r_e) as f64) * lmout_e;
+            let bi = if r_c >= 1 {
+                pe + ((r_c - 1) as f64) * lmin_c + ((k - r_c) as f64) * lmout_c
+            } else {
+                -1e300
+            };
+            let bo = if r_c + 1 <= k {
+                -n_log2 + pe + (r_c as f64) * lmin_c + ((k - 1 - r_c) as f64) * lmout_c
+            } else {
+                -1e300
+            };
+            bi.max(bo)
+        };
+        if vf > worst_rc {
+            worst_rc = vf;
+        }
+    }
+    worst_rc
+}
+
+/// Float check of Coupled `k_0 notin C` or `k_0 in C` Lagrange log-bound against `target_log`
+/// (exact partition coupling). Checks the fast `mu_c_opt`-centered fine grid first, then falls
+/// back to the full `(e_tab, c_tab)` grid only if needed.
+#[allow(clippy::too_many_arguments)]
+fn coupled_lagrange_closes_f(
     n: usize,
     k: usize,
     r: usize,
@@ -1991,10 +2093,11 @@ fn coupled_lagrange_log_f(
     w_hi_f: f64,
     rho_f: f64,
     mem_c: bool,
-) -> f64 {
+    target_log: f64,
+) -> bool {
     let e = n - k;
     if (!mem_c && e == 0) || (mem_c && k == 0) {
-        return 1e18;
+        return false;
     }
     let tbl = get_mu_tables(n);
     let rc_lo = r.saturating_sub(e);
@@ -2003,56 +2106,37 @@ fn coupled_lagrange_log_f(
     let lw_lo = w_lo_f.ln();
     let lw_hi = w_hi_f.ln();
     let n_log2 = nf * std::f64::consts::LN_2;
-    let mut best = 1e18_f64;
+
+    let c_fine = build_coupled_c_fine(n, k, w_lo_f, w_hi_f, rho_f);
+    for &(mu_e, lmin_e, lmout_e) in &tbl.e_fine_tab {
+        for &(mu_c, lmin_c, lmout_c) in &c_fine {
+            if mu_c < mu_e {
+                continue;
+            }
+            if eval_coupled_pair_f(
+                k, e, r, rc_lo, rc_hi, nf, lw_lo, lw_hi, n_log2, w_lo_f, w_hi_f, rho_f, mem_c,
+                mu_e, lmin_e, lmout_e, mu_c, lmin_c, lmout_c,
+            ) < target_log
+            {
+                return true;
+            }
+        }
+    }
     for &(mu_e, lmin_e, lmout_e) in &tbl.e_tab {
         for &(mu_c, lmin_c, lmout_c) in &tbl.c_tab {
             if mu_c < mu_e {
                 continue;
             }
-            let alpha_w = (mu_c - mu_e) * rho_f + mu_e;
-            let beta_c = if mem_c { 0.5 * mu_c } else { 0.5 * mu_e };
-            let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
-                .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
-            let mut worst_rc = -1e300_f64;
-            for r_c in rc_lo..=rc_hi {
-                let r_e = r - r_c;
-                let vf = if !mem_c {
-                    let pc = end_log + (r_c as f64) * lmin_c + ((k - r_c) as f64) * lmout_c;
-                    let bi = if r_e >= 1 {
-                        pc + ((r_e - 1) as f64) * lmin_e + ((e - r_e) as f64) * lmout_e
-                    } else {
-                        -1e300
-                    };
-                    let bo = if r_e + 1 <= e {
-                        -n_log2 + pc + (r_e as f64) * lmin_e + ((e - 1 - r_e) as f64) * lmout_e
-                    } else {
-                        -1e300
-                    };
-                    bi.max(bo)
-                } else {
-                    let pe = end_log + (r_e as f64) * lmin_e + ((e - r_e) as f64) * lmout_e;
-                    let bi = if r_c >= 1 {
-                        pe + ((r_c - 1) as f64) * lmin_c + ((k - r_c) as f64) * lmout_c
-                    } else {
-                        -1e300
-                    };
-                    let bo = if r_c + 1 <= k {
-                        -n_log2 + pe + (r_c as f64) * lmin_c + ((k - 1 - r_c) as f64) * lmout_c
-                    } else {
-                        -1e300
-                    };
-                    bi.max(bo)
-                };
-                if vf > worst_rc {
-                    worst_rc = vf;
-                }
-            }
-            if worst_rc < best {
-                best = worst_rc;
+            if eval_coupled_pair_f(
+                k, e, r, rc_lo, rc_hi, nf, lw_lo, lw_hi, n_log2, w_lo_f, w_hi_f, rho_f, mem_c,
+                mu_e, lmin_e, lmout_e, mu_c, lmin_c, lmout_c,
+            ) < target_log
+            {
+                return true;
             }
         }
     }
-    best
+    false
 }
 
 /// Synthesize a verified `Stage2LagrangeCoupledCert` + `lag_bound` + `u_cert` for either
@@ -2087,153 +2171,130 @@ pub fn synthesize_lagrange_coupled_cert(
     let rc_hi = r.min(k);
 
     let tbl = get_mu_tables(n);
-    let mut cands: Vec<(f64, usize, usize)> = Vec::new();
-    for (ie, &(mu_e, lmin_e, lmout_e)) in tbl.e_tab.iter().enumerate() {
-        for (ic, &(mu_c, lmin_c, lmout_c)) in tbl.c_tab.iter().enumerate() {
-            if mu_c < mu_e {
-                continue;
-            }
-            let alpha_w = (mu_c - mu_e) * rho_f + mu_e;
-            let beta_c = if mem_c { 0.5 * mu_c } else { 0.5 * mu_e };
-            let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
-                .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
-            let mut worst_rc = -1e300_f64;
-            for r_c in rc_lo..=rc_hi {
-                let r_e = r - r_c;
-                let vf = if !mem_c {
-                    let pc = end_log + (r_c as f64) * lmin_c + ((k - r_c) as f64) * lmout_c;
-                    let bi = if r_e >= 1 {
-                        pc + ((r_e - 1) as f64) * lmin_e + ((e - r_e) as f64) * lmout_e
-                    } else {
-                        -1e300
-                    };
-                    let bo = if r_e + 1 <= e {
-                        -n_log2 + pc + (r_e as f64) * lmin_e + ((e - 1 - r_e) as f64) * lmout_e
-                    } else {
-                        -1e300
-                    };
-                    bi.max(bo)
-                } else {
-                    let pe = end_log + (r_e as f64) * lmin_e + ((e - r_e) as f64) * lmout_e;
-                    let bi = if r_c >= 1 {
-                        pe + ((r_c - 1) as f64) * lmin_c + ((k - r_c) as f64) * lmout_c
-                    } else {
-                        -1e300
-                    };
-                    let bo = if r_c + 1 <= k {
-                        -n_log2 + pe + (r_c as f64) * lmin_c + ((k - 1 - r_c) as f64) * lmout_c
-                    } else {
-                        -1e300
-                    };
-                    bi.max(bo)
-                };
-                if vf > worst_rc {
-                    worst_rc = vf;
-                }
-            }
-            if worst_rc < target_log + 0.05 {
-                cands.push((worst_rc, ie, ic));
-            }
-        }
-    }
-    if cands.is_empty() {
-        return None;
-    }
-    cands.sort_by(|a, b| a.0.total_cmp(&b.0));
-
     let half = BigRat::half();
     let half_n = half.pow(n as u32);
     let lam_n = lam_hi.pow(n as u32);
 
-    for &(_, ie, ic) in cands.iter().take(6) {
-        let mu_e = snap_clean_mu(tbl.e_tab[ie].0);
-        let mu_c = snap_clean_mu(tbl.c_tab[ic].0).max(mu_e.clone());
-        let min_c = cache.get_min_cert(&mu_c);
-        let mout_c = cache.get_mout_cert(n, &mu_c);
-        let min_e = cache.get_min_cert(&mu_e);
-        let mout_e = cache.get_mout_cert(n, &mu_e);
-        let alpha_w = mu_c.sub(&mu_e).mul(rho_hi).add(&mu_e);
-        let beta_c = if mem_c { mu_c.mul(&half) } else { mu_e.mul(&half) };
-        let x_lo = alpha_w.mul(w_lo).sub(&beta_c);
-        let x_hi = alpha_w.mul(w_hi).sub(&beta_c);
-        let (k_lo, b_lo) = cache.get_exp_div_pow(n as u32, &x_lo, w_lo);
-        let (k_hi, b_hi) = cache.get_exp_div_pow(n as u32, &x_hi, w_hi);
-        let end_b = b_lo.max(b_hi);
-        if !check_exp_div_pow(k_lo, n as u32, &x_lo, w_lo, &end_b)
-            || !check_exp_div_pow(k_hi, n as u32, &x_hi, w_hi, &end_b)
-        {
-            continue;
-        }
-        let mut worst = BigRat::zero();
-        for r_c in rc_lo..=rc_hi {
-            let r_e = r - r_c;
-            let val = if !mem_c {
-                let pc = end_b
-                    .mul(&min_c.bound.pow(r_c as u32))
-                    .mul(&mout_c.bound.pow((k - r_c) as u32));
-                let bi = if r_e >= 1 {
-                    pc.mul(&min_e.bound.pow((r_e - 1) as u32))
-                        .mul(&mout_e.bound.pow((e - r_e) as u32))
-                } else {
-                    BigRat::zero()
-                };
-                let bo = if r_e + 1 <= e {
-                    half_n
-                        .mul(&pc)
-                        .mul(&min_e.bound.pow(r_e as u32))
-                        .mul(&mout_e.bound.pow((e - 1 - r_e) as u32))
-                } else {
-                    BigRat::zero()
-                };
-                bi.max(bo)
-            } else {
-                let pe = end_b
-                    .mul(&min_e.bound.pow(r_e as u32))
-                    .mul(&mout_e.bound.pow((e - r_e) as u32));
-                let bi = if r_c >= 1 {
-                    pe.mul(&min_c.bound.pow((r_c - 1) as u32))
-                        .mul(&mout_c.bound.pow((k - r_c) as u32))
-                } else {
-                    BigRat::zero()
-                };
-                let bo = if r_c + 1 <= k {
-                    half_n
-                        .mul(&pe)
-                        .mul(&min_c.bound.pow(r_c as u32))
-                        .mul(&mout_c.bound.pow((k - 1 - r_c) as u32))
-                } else {
-                    BigRat::zero()
-                };
-                bi.max(bo)
-            };
-            if val > worst {
-                worst = val;
+    let try_grid = |e_grid: &[(f64, f64, f64)],
+                    c_grid: &[(f64, f64, f64)],
+                    cache: &mut Stage2Cache|
+     -> Option<(BigRat, Stage2LagrangeCoupledCert, RatLogCert)> {
+        let mut cands: Vec<(f64, usize, usize)> = Vec::new();
+        for (ie, &(mu_e, lmin_e, lmout_e)) in e_grid.iter().enumerate() {
+            for (ic, &(mu_c, lmin_c, lmout_c)) in c_grid.iter().enumerate() {
+                if mu_c < mu_e {
+                    continue;
+                }
+                let worst_rc = eval_coupled_pair_f(
+                    k, e, r, rc_lo, rc_hi, nf, lw_lo, lw_hi, n_log2, w_lo_f, w_hi_f, rho_f, mem_c,
+                    mu_e, lmin_e, lmout_e, mu_c, lmin_c, lmout_c,
+                );
+                if worst_rc < target_log + 0.05 {
+                    cands.push((worst_rc, ie, ic));
+                }
             }
         }
-        if !worst.is_pos() {
-            continue;
+        if cands.is_empty() {
+            return None;
         }
-        let lag_b = worst.ceil_sig(5);
-        let x_u = lag_b.mul(&lam_n);
-        if let Some((um, ut, ur)) = synthesize_rat_log_cert_1(&x_u, b_tgt) {
-            return Some((
-                lag_b,
-                Stage2LagrangeCoupledCert {
-                    min_c,
-                    mout_c,
-                    min_e,
-                    mout_e,
-                    end_cert: ExpEndpointCert {
-                        k_lo,
-                        k_hi,
-                        bound: end_b,
+        cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        for &(_, ie, ic) in cands.iter().take(6) {
+            let mu_e = snap_clean_mu(e_grid[ie].0);
+            let mu_c = snap_clean_mu(c_grid[ic].0).max(mu_e.clone());
+            let min_c = cache.get_min_cert(&mu_c);
+            let mout_c = cache.get_mout_cert(n, &mu_c);
+            let min_e = cache.get_min_cert(&mu_e);
+            let mout_e = cache.get_mout_cert(n, &mu_e);
+            let alpha_w = mu_c.sub(&mu_e).mul(rho_hi).add(&mu_e);
+            let beta_c = if mem_c { mu_c.mul(&half) } else { mu_e.mul(&half) };
+            let x_lo = alpha_w.mul(w_lo).sub(&beta_c);
+            let x_hi = alpha_w.mul(w_hi).sub(&beta_c);
+            let (k_lo, b_lo) = cache.get_exp_div_pow(n as u32, &x_lo, w_lo);
+            let (k_hi, b_hi) = cache.get_exp_div_pow(n as u32, &x_hi, w_hi);
+            let end_b = b_lo.max(b_hi);
+            if !check_exp_div_pow(k_lo, n as u32, &x_lo, w_lo, &end_b)
+                || !check_exp_div_pow(k_hi, n as u32, &x_hi, w_hi, &end_b)
+            {
+                continue;
+            }
+            let mut worst = BigRat::zero();
+            for r_c in rc_lo..=rc_hi {
+                let r_e = r - r_c;
+                let val = if !mem_c {
+                    let pc = end_b
+                        .mul(&min_c.bound.pow(r_c as u32))
+                        .mul(&mout_c.bound.pow((k - r_c) as u32));
+                    let bi = if r_e >= 1 {
+                        pc.mul(&min_e.bound.pow((r_e - 1) as u32))
+                            .mul(&mout_e.bound.pow((e - r_e) as u32))
+                    } else {
+                        BigRat::zero()
+                    };
+                    let bo = if r_e + 1 <= e {
+                        half_n
+                            .mul(&pc)
+                            .mul(&min_e.bound.pow(r_e as u32))
+                            .mul(&mout_e.bound.pow((e - 1 - r_e) as u32))
+                    } else {
+                        BigRat::zero()
+                    };
+                    bi.max(bo)
+                } else {
+                    let pe = end_b
+                        .mul(&min_e.bound.pow(r_e as u32))
+                        .mul(&mout_e.bound.pow((e - r_e) as u32));
+                    let bi = if r_c >= 1 {
+                        pe.mul(&min_c.bound.pow((r_c - 1) as u32))
+                            .mul(&mout_c.bound.pow((k - r_c) as u32))
+                    } else {
+                        BigRat::zero()
+                    };
+                    let bo = if r_c + 1 <= k {
+                        half_n
+                            .mul(&pe)
+                            .mul(&min_c.bound.pow(r_c as u32))
+                            .mul(&mout_c.bound.pow((k - 1 - r_c) as u32))
+                    } else {
+                        BigRat::zero()
+                    };
+                    bi.max(bo)
+                };
+                if val > worst {
+                    worst = val;
+                }
+            }
+            if !worst.is_pos() {
+                continue;
+            }
+            let lag_b = worst.ceil_sig(6);
+            let x_u = lag_b.mul(&lam_n);
+            if let Some((um, ut, ur)) = synthesize_rat_log_cert_1(&x_u, b_tgt) {
+                return Some((
+                    lag_b,
+                    Stage2LagrangeCoupledCert {
+                        min_c,
+                        mout_c,
+                        min_e,
+                        mout_e,
+                        end_cert: ExpEndpointCert {
+                            k_lo,
+                            k_hi,
+                            bound: end_b,
+                        },
                     },
-                },
-                RatLogCert { m: um, t: ut, r_rem: ur },
-            ));
+                    RatLogCert { m: um, t: ut, r_rem: ur },
+                ));
+            }
         }
+        None
+    };
+
+    let c_fine = build_coupled_c_fine(n, k, w_lo_f, w_hi_f, rho_f);
+    if let Some(res) = try_grid(&tbl.e_fine_tab, &c_fine, cache) {
+        return Some(res);
     }
-    None
+    try_grid(&tbl.e_tab, &tbl.c_tab, cache)
 }
 
 /// Synthesize a `Stage2BranchCoupledRow` (`checkStage2BranchCoupledDmaxEtaQ`) for a fixed `(d_cap, m_th2)`.
@@ -2411,7 +2472,7 @@ pub fn synthesize_stage2_tail_le_lagrange_coupled(
 
         let ordered_cands = |opt_v: f64| -> Vec<BigRat> {
             let mut out = Vec::new();
-            for x in [opt_v, opt_v * 0.5, opt_v * 2.0, 0.0] {
+            for x in [opt_v, opt_v * 0.5, opt_v * 2.0, opt_v * 0.25, 0.0] {
                 let q = snap_clean_mu(x);
                 if !out.contains(&q) {
                     out.push(q);
@@ -2421,7 +2482,14 @@ pub fn synthesize_stage2_tail_le_lagrange_coupled(
         };
         let cands_c = ordered_cands(mu_c_opt);
         let cands_t = ordered_cands(mu_t_opt);
-        let cands_e = vec![BigRat::from_int(2), BigRat::zero(), BigRat::from_int(8)];
+        let cands_e = vec![
+            BigRat::zero(),
+            BigRat::from_int(1),
+            BigRat::from_int(2),
+            BigRat::from_int(4),
+            BigRat::from_int(8),
+            BigRat::from_int(16),
+        ];
         let target_log = 2.0 * b_lower.to_f64() - (n as f64) * lam_hi.log_abs_f64();
 
         let n_a_lo = (k + t_size).saturating_sub(n);
@@ -2587,7 +2655,7 @@ pub fn synthesize_stage2_tail_le_lagrange_coupled(
             if !worst.is_pos() {
                 continue;
             }
-            let lag_b = worst.ceil_sig(5);
+            let lag_b = worst.ceil_sig(6);
             let x_u = lag_b.mul(&lam_n);
             if let Some((um, ut, ur)) = synthesize_rat_log_cert_1(&x_u, b_lower) {
                 return Some(Stage2LagrangeTailLeDmaxRow {
@@ -2728,14 +2796,15 @@ pub fn fast_s2_check_jk_float_n3(
             return true;
         }
         if rho < 0.999 {
+            let coupled_target = 2.0 * (b_lower_f - margin_pad) - (n as f64) * ll_cur_f;
             let a_ok = x_max < 0.5
                 || t3w_boost_branch_a_sharp_f(n as i32, kk as i32, true, w_hi_f, x_max * 0.995, fv * 0.999, &[0.2, 0.5, 1.0, 2.0])
-                || 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho, true) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad;
+                || coupled_lagrange_closes_f(n, kk, r, w_lo_f, w_hi_f, rho, true, coupled_target);
             if a_ok {
                 if t3w_boost_branch_b_range_f(n as i32, kk as i32, true, w_hi_f, 0.0, x_max * 0.995, fv * 0.999, &[0.05, 0.2, 1.0, 2.0]) {
                     return true;
                 }
-                if 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho, false) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad {
+                if coupled_lagrange_closes_f(n, kk, r, w_lo_f, w_hi_f, rho, false, coupled_target) {
                     return true;
                 }
                 let hi_cap = x_max.min(w_hi_f - 0.5);
@@ -2744,7 +2813,7 @@ pub fn fast_s2_check_jk_float_n3(
                         let xc = hi_cap * frac;
                         if t3w_boost_branch_b_range_f(n as i32, kk as i32, true, w_hi_f, xc, x_max * 0.995, fv * 0.999, &[0.05, 0.2, 1.0, 2.0]) {
                             let rho_eff = rho.min(xc / w_lo_f);
-                            if 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho_eff, false) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad {
+                            if coupled_lagrange_closes_f(n, kk, r, w_lo_f, w_hi_f, rho_eff, false, coupled_target) {
                                 return true;
                             }
                         }

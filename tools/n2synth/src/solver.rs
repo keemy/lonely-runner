@@ -86,6 +86,24 @@ fn low_w_s2_cascade() -> Vec<(usize, BigRat)> {
     ]
 }
 
+fn low_w_s2_cascade_dense() -> Vec<(usize, BigRat)> {
+    let p10 = |e: u32| BigRat::from_big(false, BigUint::one(), BigUint::from_u64(10).pow(e));
+    vec![
+        (6, p10(22)),
+        (6, p10(16)),
+        (6, p10(11)),
+        (6, p10(8)),
+        (6, p10(7)),
+        (6, p10(6)),
+        (6, p10(5)),
+        (6, p10(4)),
+        (6, p10(3)),
+        (6, p10(2)),
+        (10, p10(9)),
+        (14, p10(18)),
+    ]
+}
+
 // ============================================================================
 // 1. Float & Exact `.ign` Stepper (`synthesize_round_steps_rational`, `synthesize_cell_chain`)
 // ============================================================================
@@ -302,13 +320,18 @@ fn wrap_ign_cell_to_n2(c: IgnCellChain) -> QuarticCellChainN2Cert {
 }
 
 fn snap_clean_fj(cand_f: f64, f_prev_q: &BigRat, f_cap_q: &BigRat) -> BigRat {
-    let p = ((-cand_f.max(1e-12).log10()).ceil() as i32 + 2).max(4).min(12) as u32;
+    let p = ((-cand_f.max(1e-12).log10()).ceil() as i32 + 3).max(4).min(12) as u32;
     let den_f = 10i128.pow(p);
     let lo_c = BigRat::from_f64_floor(cand_f * 0.992, den_f);
     let hi_c = BigRat::from_f64_floor(cand_f, den_f).min(f_cap_q.clone());
     let lo_m = f_prev_q.clone().max(lo_c);
     if hi_c > lo_m && lo_m.is_nonneg() {
-        BigRat::simplest_in_interval(&lo_m, &hi_c)
+        let s = BigRat::simplest_in_interval(&lo_m, &hi_c);
+        if &s > f_prev_q {
+            s
+        } else {
+            hi_c
+        }
     } else {
         hi_c
     }
@@ -2670,6 +2693,11 @@ pub fn solve_region_worker(
             if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &cuts) {
                 return Some(res);
             }
+            let mut dense_cuts = low_w_s2_cascade_dense();
+            dense_cuts.extend(ctx.opts.stage1_ge.iter().cloned());
+            if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &dense_cuts) {
+                return Some(res);
+            }
         }
 
         // 3. Last resort: 1-level uncut bisect
@@ -2904,7 +2932,7 @@ fn synthesize_cell_chain_n3_ign(
                 } else {
                     let mut lo_f = f_prev_f;
                     let mut hi_f = f_cap_f;
-                    for _ in 0..7 {
+                    for _ in 0..10 {
                         let mid_f = 0.5 * (lo_f + hi_f);
                         if check_all_k_f(mid_f, s2_cache) {
                             lo_f = mid_f;
@@ -3991,11 +4019,18 @@ fn solve_region_worker_n3(
             if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &cuts) {
                 return Some(res);
             }
+            if reg_lo <= &BigRat::from_i128(3, 2) {
+                let mut dense_cuts = low_w_s2_cascade_dense();
+                dense_cuts.extend(ctx.opts.stage1_ge.iter().cloned());
+                if let Some(res) = try_cascade(&mut rpp_sc, &mut s2_cache, &mut failed_memo, &dense_cuts) {
+                    return Some(res);
+                }
+            }
         }
 
-        // 3. Last resort: 1-level uncut bisect
+        // 3. Last resort: uncut bisect (at least 1 level; up to md in extended budget)
         if let Some(ivs2) = solve_interval_with_bisect_n3(
-            ctx, reg_lo, reg_hi, None, &[], 0, 1, &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext,
+            ctx, reg_lo, reg_hi, None, &[], 0, md.max(1), &mut rpp_sc, &mut s2_cache, &mut failed_memo, ext,
         ) {
             eprintln!(
                 "    [reg {:.3}..{:.3}] n3 ok{} layers=1 ivs={} dt={:.2}s",
