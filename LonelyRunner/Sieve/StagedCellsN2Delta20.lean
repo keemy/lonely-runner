@@ -1,4 +1,5 @@
 import LonelyRunner.Sieve.StagedCellsN2Delta20_611
+import LonelyRunner.Sieve.StagedCellsN3Delta20_n3_611
 
 /-!
 # Canonical `k = 20` (`n = 19`) Wave N2 Endpoint (`B_target = 611.50`)
@@ -46,6 +47,34 @@ theorem lonelyRunnerPosInt_N2_19_of_primeCert_noImproper
     (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin 19 → ℕ, ¬ isImproper (19 + 1) q w) :
     LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
   StagedCellsN2Delta20_611.lonelyRunnerPosInt_N2_19_of_primeCert_noImproper
+    hprev hgen pc hpcD hB_cert hprime hD hnoImp
+
+/-! ### Wave N3 endpoint (`B = 611.00`, `-0.50` nats below `611.50`, pure `D_0`, `122` chunks) -/
+
+theorem lonelyRunnerPosInt_N3_19_of_primeCert
+    (hprev : ∀ m < 19, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 19 GenumCapsN2_K20_611.genumCaps19_n2_k20_611)
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = 232792560)
+    (hB_cert : StagedCellsN3Delta20_n3_611.B_target_n3_19 ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hq : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → ∀ q ∈ pc.primes.toFinset, q ∣ speedProd v) :
+    LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
+  StagedCellsN3Delta20_n3_611.lonelyRunnerPosInt_N3_19_of_primeCert
+    hprev hgen pc hpcD hB_cert hprime hD hq
+
+theorem lonelyRunnerPosInt_N3_19_of_primeCert_noImproper
+    (hprev : ∀ m < 19, LonelyRunnerPosInt m ((1 : ℝ) / (m + 1)))
+    (hgen : GenumCaps.HasRelationCellCaps 19 GenumCapsN2_K20_611.genumCaps19_n2_k20_611)
+    (pc : W17QuarticPrimeCert)
+    (hpcD : pc.D = 232792560)
+    (hB_cert : StagedCellsN3Delta20_n3_611.B_target_n3_19 ≤ pc.B_cert)
+    (hprime : pc.check = true)
+    (hD : ∀ v : Fin 19 → ℕ, IsCounterexample v → IsPrimitive v → pc.D ∣ speedProd v)
+    (hnoImp : ∀ q ∈ pc.primes.toFinset, ∀ w : Fin 19 → ℕ, ¬ isImproper (19 + 1) q w) :
+    LonelyRunnerPosInt 19 ((1 : ℝ) / (19 + 1)) :=
+  StagedCellsN3Delta20_n3_611.lonelyRunnerPosInt_N3_19_of_primeCert_noImproper
     hprev hgen pc hpcD hB_cert hprime hD hnoImp
 
 end LonelyRunner.StagedCellsN2Delta20
