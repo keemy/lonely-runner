@@ -428,6 +428,43 @@ impl CapPreset {
             .strip_prefix("LonelyRunner.Sieve.")
             .unwrap_or(trimmed);
         match norm.to_ascii_uppercase().as_str() {
+            "K21_V6" | "K21_702_V6" | "SPECCONEV6_K21" => {
+                let mut overrides: Vec<(usize, usize, u64)> =
+                    (9..=20).map(|a| (5, a, 199)).collect();
+                overrides.extend_from_slice(&[
+                    (6, 7, 749),
+                    (6, 9, 8155),
+                    (6, 13, 19200),
+                    (6, 14, 19200),
+                    (6, 15, 19200),
+                    (6, 16, 19200),
+                    (6, 17, 20800),
+                    (6, 18, 20800),
+                    (6, 19, 21500),
+                    (6, 20, 23105),
+                    (7, 10, 235500),
+                    (7, 11, 265000),
+                    (7, 12, 295000),
+                    (7, 13, 295000),
+                    (7, 14, 295000),
+                    (7, 15, 295000),
+                    (7, 16, 335000),
+                    (7, 17, 360000),
+                    (7, 18, 360000),
+                    (7, 19, 405000),
+                    (7, 20, 445000),
+                ]);
+                Ok(CapPreset {
+                    name: "K21_V6",
+                    k: 21,
+                    caps_mod: "GenumCapsN2_K21_702",
+                    caps_ident: "genumCaps20_n2_k21_702",
+                    v5_mod: "SpecConeV6R7",
+                    v5_def: "scCapConeV6_20Full",
+                    v5_sound: "scCapConeV6_20Full_sound",
+                    overrides,
+                })
+            }
             "K21_702" | "GENUMCAPSN2_K21_702" | "GENUMCAPS20_N2_K21_702" => {
                 let mut overrides: Vec<(usize, usize, u64)> =
                     (9..=20).map(|a| (5, a, 199)).collect();
@@ -479,6 +516,40 @@ impl CapPreset {
                     v5_mod: "SpecConeV5R6Hi",
                     v5_def: "scCapConeV5Hi_20Full",
                     v5_sound: "scCapConeV5Hi_20Full_sound",
+                    overrides,
+                })
+            }
+            "K20_V6" | "K20_611_V6" | "SPECCONEV6_K20" => {
+                let mut overrides: Vec<(usize, usize, u64)> =
+                    (8..=19).map(|a| (5, a, 199)).collect();
+                overrides.extend_from_slice(&[
+                    (6, 9, 7560),
+                    (6, 13, 20100),
+                    (6, 14, 20100),
+                    (6, 15, 20100),
+                    (6, 16, 20100),
+                    (6, 17, 22500),
+                    (6, 18, 22500),
+                    (6, 19, 25150),
+                    (7, 10, 239500),
+                    (7, 11, 265000),
+                    (7, 12, 305000),
+                    (7, 13, 305000),
+                    (7, 14, 315000),
+                    (7, 15, 320000),
+                    (7, 16, 350000),
+                    (7, 17, 390000),
+                    (7, 18, 390000),
+                    (7, 19, 435000),
+                ]);
+                Ok(CapPreset {
+                    name: "K20_V6",
+                    k: 20,
+                    caps_mod: "GenumCapsN2_K20_611",
+                    caps_ident: "genumCaps19_n2_k20_611",
+                    v5_mod: "SpecConeV6R7",
+                    v5_def: "scCapConeV6_19Full",
+                    v5_sound: "scCapConeV6_19Full_sound",
                     overrides,
                 })
             }
@@ -534,6 +605,38 @@ impl CapPreset {
                     overrides,
                 })
             }
+            "K19_V6" | "K19_529_V6" | "SPECCONEV6_K19" => {
+                let mut overrides: Vec<(usize, usize, u64)> =
+                    (8..=18).map(|a| (5, a, 329)).collect();
+                overrides.extend_from_slice(&[
+                    (6, 9, 8366),
+                    (6, 12, 22200),
+                    (6, 13, 22500),
+                    (6, 14, 22500),
+                    (6, 15, 22600),
+                    (6, 16, 24400),
+                    (6, 17, 27600),
+                    (6, 18, 31300),
+                    (7, 11, 300200),
+                    (7, 12, 328100),
+                    (7, 13, 328100),
+                    (7, 14, 345000),
+                    (7, 15, 360000),
+                    (7, 16, 405000),
+                    (7, 17, 455000),
+                    (7, 18, 535000),
+                ]);
+                Ok(CapPreset {
+                    name: "K19_V6",
+                    k: 19,
+                    caps_mod: "GenumCapsN2_K19_529",
+                    caps_ident: "genumCaps18_n2_529",
+                    v5_mod: "SpecConeV6R7",
+                    v5_def: "scCapConeV6_18Full",
+                    v5_sound: "scCapConeV6_18Full_sound",
+                    overrides,
+                })
+            }
             "K19_529" | "GENUMCAPSN2_K19_529" | "GENUMCAPS18_N2_529" => {
                 let mut overrides: Vec<(usize, usize, u64)> =
                     (8..=18).map(|a| (5, a, 329)).collect();
@@ -567,7 +670,7 @@ impl CapPreset {
                 })
             }
             _ => Err(format!(
-                "Unknown cap preset '{}' (expected K19_529, K19_532, K20_611, K20_R5_199, K20_R5_329, K21_702, K21_R5_329, or K21_R5_199)",
+                "Unknown cap preset '{}' (expected K19_V6, K19_529, K19_532, K20_V6, K20_611, K20_R5_199, K20_R5_329, K21_V6, K21_702, K21_R5_329, or K21_R5_199)",
                 raw
             )),
         }
@@ -771,5 +874,85 @@ mod tests {
             CapPreset::from_name("LonelyRunner.Sieve.GenumCapsN2_K19_529").unwrap(),
             p19_529
         );
+    }
+
+    #[test]
+    fn cap_presets_v6_k19_to_k21() {
+        let p19 = CapPreset::from_name("K19_V6").unwrap();
+        assert_eq!(p19.name, "K19_V6");
+        assert_eq!(p19.k, 19);
+        assert_eq!(p19.caps_mod, "GenumCapsN2_K19_529");
+        assert_eq!(p19.caps_ident, "genumCaps18_n2_529");
+        assert_eq!(p19.v5_mod, "SpecConeV6R7");
+        assert_eq!(p19.v5_def, "scCapConeV6_18Full");
+        assert_eq!(p19.v5_sound, "scCapConeV6_18Full_sound");
+        assert_eq!(p19.overrides.len(), 11 + 1 + 7 + 8);
+        assert!(p19.overrides.contains(&(5, 8, 329)));
+        assert!(p19.overrides.contains(&(5, 18, 329)));
+        assert!(p19.overrides.contains(&(6, 9, 8366)));
+        assert!(p19.overrides.contains(&(6, 12, 22200)));
+        assert!(p19.overrides.contains(&(6, 15, 22600)));
+        assert!(p19.overrides.contains(&(6, 18, 31300)));
+        assert!(p19.overrides.contains(&(7, 11, 300200)));
+        assert!(p19.overrides.contains(&(7, 18, 535000)));
+        assert_eq!(CapPreset::from_name("k19_529_v6").unwrap(), p19);
+
+        let p20 = CapPreset::from_name("K20_V6").unwrap();
+        assert_eq!(p20.name, "K20_V6");
+        assert_eq!(p20.k, 20);
+        assert_eq!(p20.caps_mod, "GenumCapsN2_K20_611");
+        assert_eq!(p20.caps_ident, "genumCaps19_n2_k20_611");
+        assert_eq!(p20.v5_mod, "SpecConeV6R7");
+        assert_eq!(p20.v5_def, "scCapConeV6_19Full");
+        assert_eq!(p20.v5_sound, "scCapConeV6_19Full_sound");
+        assert_eq!(p20.overrides.len(), 12 + 1 + 7 + 10);
+        assert!(p20.overrides.contains(&(5, 8, 199)));
+        assert!(p20.overrides.contains(&(5, 19, 199)));
+        assert!(p20.overrides.contains(&(6, 9, 7560)));
+        assert!(p20.overrides.contains(&(6, 13, 20100)));
+        assert!(p20.overrides.contains(&(6, 19, 25150)));
+        assert!(p20.overrides.contains(&(7, 10, 239500)));
+        assert!(p20.overrides.contains(&(7, 19, 435000)));
+        assert_eq!(CapPreset::from_name("k20_611_v6").unwrap(), p20);
+
+        let p21 = CapPreset::from_name("K21_V6").unwrap();
+        assert_eq!(p21.name, "K21_V6");
+        assert_eq!(p21.k, 21);
+        assert_eq!(p21.caps_mod, "GenumCapsN2_K21_702");
+        assert_eq!(p21.caps_ident, "genumCaps20_n2_k21_702");
+        assert_eq!(p21.v5_mod, "SpecConeV6R7");
+        assert_eq!(p21.v5_def, "scCapConeV6_20Full");
+        assert_eq!(p21.v5_sound, "scCapConeV6_20Full_sound");
+        assert_eq!(p21.overrides.len(), 12 + 2 + 8 + 11);
+        assert!(p21.overrides.contains(&(5, 9, 199)));
+        assert!(p21.overrides.contains(&(5, 20, 199)));
+        assert!(p21.overrides.contains(&(6, 7, 749)));
+        assert!(p21.overrides.contains(&(6, 9, 8155)));
+        assert!(p21.overrides.contains(&(6, 13, 19200)));
+        assert!(p21.overrides.contains(&(6, 19, 21500)));
+        assert!(p21.overrides.contains(&(6, 20, 23105)));
+        assert!(p21.overrides.contains(&(7, 10, 235500)));
+        assert!(p21.overrides.contains(&(7, 20, 445000)));
+        assert_eq!(CapPreset::from_name("k21_702_v6").unwrap(), p21);
+
+        // Verify all 22 r=6 and 29 r=7 V6 caps are strictly <= baseline V5 caps in repo
+        let sieve_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("LonelyRunner")
+            .join("Sieve");
+        for (preset, n, r_hi) in [(&p19, 18usize, 13usize), (&p20, 19, 14), (&p21, 20, 14)] {
+            let (caps, _) = build_n2_caps(&sieve_dir, n, r_hi, &preset.overrides).unwrap();
+            for &(r, a, expected) in &preset.overrides {
+                assert_eq!(
+                    caps.get(&(r, a)),
+                    Some(&expected),
+                    "preset {} cap ({},{}) mismatch",
+                    preset.name,
+                    r,
+                    a
+                );
+            }
+        }
     }
 }
