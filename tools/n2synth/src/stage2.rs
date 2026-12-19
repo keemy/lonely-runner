@@ -4,16 +4,21 @@
 use crate::bigint::{BigRat, BigUint};
 use crate::hw_rpp::{eta_for_mode, synthesize_lagrange_min_cert, synthesize_lagrange_mout_cert, HKZ3_SCALE};
 use crate::qmath::{
-    check_rho_t3w_boost_eta, check_stage2_rho_t3w_eta, check_stage2_wcompl_eta, check_t3w_boost,
+    check_exp_div_pow, check_rho_t3w_boost_eta, check_rho_t3w_boost_sharp_eta,
+    check_stage2_rho_t3w_eta, check_stage2_wcompl_eta, check_t3w_boost,
+    check_t3w_boost_branch_a_sharp, check_t3w_boost_branch_b_range, check_t3w_boost_sharp,
     check_t3w_fj_closed, q_prod_cap_w_quartic_f, q_quartic_of_w_up_f64, synth_exp_div_pow_fast,
-    synthesize_rat_log_cert_1, t3w_boost_f, th2_quartic_w,
+    synthesize_rat_log_cert_1, t3w_boost_branch_a_sharp_f, t3w_boost_branch_b_range_f, t3w_boost_f,
+    t3w_boost_sharp_f, th2_quartic_w,
 };
 use crate::types::{
-    ExpEndpointCert, FxHashMap, LagrangeCert, PddLogCert, PoolMode, QuarticStage2WitnessBoost,
-    QuarticStage2WitnessIgnition, QuarticStage2WitnessN2, RatLogCert, Stage2LagrangeDmaxRow,
-    Stage2LagrangePddBucket, Stage2LagrangePddLadderRow, Stage2LagrangePddRow,
-    Stage2LagrangeSplitCert, Stage2LagrangeTailLeCert, Stage2LagrangeTailLeDmaxRow,
-    Stage2LagrangeTailLePddRow, Stage2RhoT3wPddRow,
+    BranchAClosure, ExpEndpointCert, FxHashMap, LagrangeCert, PddLogCert, PoolMode,
+    QuarticStage2WitnessBoost, QuarticStage2WitnessFused, QuarticStage2WitnessIgnition,
+    QuarticStage2WitnessN2, RatLogCert, Stage2BranchCoupledPddRow, Stage2BranchCoupledRow,
+    Stage2LagrangeCoupledCert, Stage2LagrangeDmaxRow, Stage2LagrangePddBucket,
+    Stage2LagrangePddLadderRow, Stage2LagrangePddRow, Stage2LagrangeSplitCert,
+    Stage2LagrangeTailLeCert, Stage2LagrangeTailLeDmaxRow, Stage2LagrangeTailLePddRow,
+    Stage2RhoT3wPddRow,
 };
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -164,6 +169,8 @@ pub struct Stage2Cache {
     pub boost_pdd: FxHashMap<(PoolMode, usize, usize, bool, BigRat, BigRat, BigRat, BigRat), QuarticStage2WitnessBoost>,
     pub n2_dmax: FxHashMap<(PoolMode, usize, usize, BigRat, BigRat, BigRat, Option<(usize, BigRat)>, Vec<(usize, BigRat)>, bool), QuarticStage2WitnessN2>,
     pub n2_pdd: FxHashMap<(PoolMode, usize, usize, BigRat, BigRat, BigRat, BigRat, Option<(usize, BigRat)>, Vec<(usize, BigRat)>, bool), QuarticStage2WitnessN2>,
+    pub n3_dmax: FxHashMap<(PoolMode, usize, usize, bool, BigRat, BigRat, BigRat, Option<(usize, BigRat)>, Vec<(usize, BigRat)>, bool), QuarticStage2WitnessFused>,
+    pub n3_pdd: FxHashMap<(PoolMode, usize, usize, bool, BigRat, BigRat, BigRat, BigRat, Option<(usize, BigRat)>, Vec<(usize, BigRat)>, bool), QuarticStage2WitnessFused>,
 }
 
 impl Stage2Cache {
@@ -1934,5 +1941,1149 @@ pub fn synthesize_stage2_witness_n2(
             }
         }
     }
+    None
+}
+
+// ============================================================================
+// 7. Wave N3 Stage-2 Fusion (`QuarticBoostN2Fusion`: Sharp Boost, Branch-Coupled, Coupled TailLe)
+// ============================================================================
+
+fn boost_cut_a_candidates() -> Vec<Vec<BigRat>> {
+    vec![
+        vec![],
+        vec![BigRat::from_i128(1, 2), BigRat::from_int(1)],
+        vec![
+            BigRat::from_i128(1, 5),
+            BigRat::from_i128(1, 2),
+            BigRat::from_int(1),
+            BigRat::from_int(2),
+        ],
+    ]
+}
+
+fn boost_cut_b_candidates() -> Vec<Vec<BigRat>> {
+    vec![
+        vec![],
+        vec![BigRat::from_i128(1, 5), BigRat::from_int(1)],
+        vec![
+            BigRat::from_i128(1, 20),
+            BigRat::from_i128(1, 5),
+            BigRat::from_int(1),
+            BigRat::from_int(2),
+        ],
+        vec![
+            BigRat::from_i128(1, 100),
+            BigRat::from_i128(1, 20),
+            BigRat::from_i128(1, 5),
+            BigRat::from_i128(1, 2),
+            BigRat::from_int(1),
+            BigRat::from_int(2),
+        ],
+    ]
+}
+
+/// Float estimate of Coupled `k_0 notin C` or `k_0 in C` Lagrange log-bound (exact partition coupling).
+fn coupled_lagrange_log_f(
+    n: usize,
+    k: usize,
+    r: usize,
+    w_lo_f: f64,
+    w_hi_f: f64,
+    rho_f: f64,
+    mem_c: bool,
+) -> f64 {
+    let e = n - k;
+    if (!mem_c && e == 0) || (mem_c && k == 0) {
+        return 1e18;
+    }
+    let tbl = get_mu_tables(n);
+    let rc_lo = r.saturating_sub(e);
+    let rc_hi = r.min(k);
+    let nf = n as f64;
+    let lw_lo = w_lo_f.ln();
+    let lw_hi = w_hi_f.ln();
+    let n_log2 = nf * std::f64::consts::LN_2;
+    let mut best = 1e18_f64;
+    for &(mu_e, lmin_e, lmout_e) in &tbl.e_tab {
+        for &(mu_c, lmin_c, lmout_c) in &tbl.c_tab {
+            if mu_c < mu_e {
+                continue;
+            }
+            let alpha_w = (mu_c - mu_e) * rho_f + mu_e;
+            let beta_c = if mem_c { 0.5 * mu_c } else { 0.5 * mu_e };
+            let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
+                .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
+            let mut worst_rc = -1e300_f64;
+            for r_c in rc_lo..=rc_hi {
+                let r_e = r - r_c;
+                let vf = if !mem_c {
+                    let pc = end_log + (r_c as f64) * lmin_c + ((k - r_c) as f64) * lmout_c;
+                    let bi = if r_e >= 1 {
+                        pc + ((r_e - 1) as f64) * lmin_e + ((e - r_e) as f64) * lmout_e
+                    } else {
+                        -1e300
+                    };
+                    let bo = if r_e + 1 <= e {
+                        -n_log2 + pc + (r_e as f64) * lmin_e + ((e - 1 - r_e) as f64) * lmout_e
+                    } else {
+                        -1e300
+                    };
+                    bi.max(bo)
+                } else {
+                    let pe = end_log + (r_e as f64) * lmin_e + ((e - r_e) as f64) * lmout_e;
+                    let bi = if r_c >= 1 {
+                        pe + ((r_c - 1) as f64) * lmin_c + ((k - r_c) as f64) * lmout_c
+                    } else {
+                        -1e300
+                    };
+                    let bo = if r_c + 1 <= k {
+                        -n_log2 + pe + (r_c as f64) * lmin_c + ((k - 1 - r_c) as f64) * lmout_c
+                    } else {
+                        -1e300
+                    };
+                    bi.max(bo)
+                };
+                if vf > worst_rc {
+                    worst_rc = vf;
+                }
+            }
+            if worst_rc < best {
+                best = worst_rc;
+            }
+        }
+    }
+    best
+}
+
+/// Synthesize a verified `Stage2LagrangeCoupledCert` + `lag_bound` + `u_cert` for either
+/// `k_0 notin C` (`mem_c = false`, `checkStage2LagrangeCoupledNotMemCQ`) or
+/// `k_0 in C` (`mem_c = true`, `checkStage2LagrangeCoupledMemCQ`).
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_lagrange_coupled_cert(
+    n: usize,
+    k: usize,
+    r: usize,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    rho_hi: &BigRat,
+    lam_hi: &BigRat,
+    b_tgt: &BigRat,
+    mem_c: bool,
+    cache: &mut Stage2Cache,
+) -> Option<(BigRat, Stage2LagrangeCoupledCert, RatLogCert)> {
+    let e = n - k;
+    if (!mem_c && e == 0) || (mem_c && k == 0) || k > n || r > n {
+        return None;
+    }
+    let w_lo_f = w_lo.to_f64();
+    let w_hi_f = w_hi.to_f64();
+    let rho_f = rho_hi.to_f64();
+    let target_log = 2.0 * b_tgt.to_f64() - (n as f64) * lam_hi.log_abs_f64();
+    let nf = n as f64;
+    let lw_lo = w_lo_f.ln();
+    let lw_hi = w_hi_f.ln();
+    let n_log2 = nf * std::f64::consts::LN_2;
+    let rc_lo = r.saturating_sub(e);
+    let rc_hi = r.min(k);
+
+    let tbl = get_mu_tables(n);
+    let mut cands: Vec<(f64, usize, usize)> = Vec::new();
+    for (ie, &(mu_e, lmin_e, lmout_e)) in tbl.e_tab.iter().enumerate() {
+        for (ic, &(mu_c, lmin_c, lmout_c)) in tbl.c_tab.iter().enumerate() {
+            if mu_c < mu_e {
+                continue;
+            }
+            let alpha_w = (mu_c - mu_e) * rho_f + mu_e;
+            let beta_c = if mem_c { 0.5 * mu_c } else { 0.5 * mu_e };
+            let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
+                .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
+            let mut worst_rc = -1e300_f64;
+            for r_c in rc_lo..=rc_hi {
+                let r_e = r - r_c;
+                let vf = if !mem_c {
+                    let pc = end_log + (r_c as f64) * lmin_c + ((k - r_c) as f64) * lmout_c;
+                    let bi = if r_e >= 1 {
+                        pc + ((r_e - 1) as f64) * lmin_e + ((e - r_e) as f64) * lmout_e
+                    } else {
+                        -1e300
+                    };
+                    let bo = if r_e + 1 <= e {
+                        -n_log2 + pc + (r_e as f64) * lmin_e + ((e - 1 - r_e) as f64) * lmout_e
+                    } else {
+                        -1e300
+                    };
+                    bi.max(bo)
+                } else {
+                    let pe = end_log + (r_e as f64) * lmin_e + ((e - r_e) as f64) * lmout_e;
+                    let bi = if r_c >= 1 {
+                        pe + ((r_c - 1) as f64) * lmin_c + ((k - r_c) as f64) * lmout_c
+                    } else {
+                        -1e300
+                    };
+                    let bo = if r_c + 1 <= k {
+                        -n_log2 + pe + (r_c as f64) * lmin_c + ((k - 1 - r_c) as f64) * lmout_c
+                    } else {
+                        -1e300
+                    };
+                    bi.max(bo)
+                };
+                if vf > worst_rc {
+                    worst_rc = vf;
+                }
+            }
+            if worst_rc < target_log + 0.05 {
+                cands.push((worst_rc, ie, ic));
+            }
+        }
+    }
+    if cands.is_empty() {
+        return None;
+    }
+    cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let half = BigRat::half();
+    let half_n = half.pow(n as u32);
+    let lam_n = lam_hi.pow(n as u32);
+
+    for &(_, ie, ic) in cands.iter().take(6) {
+        let mu_e = snap_clean_mu(tbl.e_tab[ie].0);
+        let mu_c = snap_clean_mu(tbl.c_tab[ic].0).max(mu_e.clone());
+        let min_c = cache.get_min_cert(&mu_c);
+        let mout_c = cache.get_mout_cert(n, &mu_c);
+        let min_e = cache.get_min_cert(&mu_e);
+        let mout_e = cache.get_mout_cert(n, &mu_e);
+        let alpha_w = mu_c.sub(&mu_e).mul(rho_hi).add(&mu_e);
+        let beta_c = if mem_c { mu_c.mul(&half) } else { mu_e.mul(&half) };
+        let x_lo = alpha_w.mul(w_lo).sub(&beta_c);
+        let x_hi = alpha_w.mul(w_hi).sub(&beta_c);
+        let (k_lo, b_lo) = cache.get_exp_div_pow(n as u32, &x_lo, w_lo);
+        let (k_hi, b_hi) = cache.get_exp_div_pow(n as u32, &x_hi, w_hi);
+        let end_b = b_lo.max(b_hi);
+        if !check_exp_div_pow(k_lo, n as u32, &x_lo, w_lo, &end_b)
+            || !check_exp_div_pow(k_hi, n as u32, &x_hi, w_hi, &end_b)
+        {
+            continue;
+        }
+        let mut worst = BigRat::zero();
+        for r_c in rc_lo..=rc_hi {
+            let r_e = r - r_c;
+            let val = if !mem_c {
+                let pc = end_b
+                    .mul(&min_c.bound.pow(r_c as u32))
+                    .mul(&mout_c.bound.pow((k - r_c) as u32));
+                let bi = if r_e >= 1 {
+                    pc.mul(&min_e.bound.pow((r_e - 1) as u32))
+                        .mul(&mout_e.bound.pow((e - r_e) as u32))
+                } else {
+                    BigRat::zero()
+                };
+                let bo = if r_e + 1 <= e {
+                    half_n
+                        .mul(&pc)
+                        .mul(&min_e.bound.pow(r_e as u32))
+                        .mul(&mout_e.bound.pow((e - 1 - r_e) as u32))
+                } else {
+                    BigRat::zero()
+                };
+                bi.max(bo)
+            } else {
+                let pe = end_b
+                    .mul(&min_e.bound.pow(r_e as u32))
+                    .mul(&mout_e.bound.pow((e - r_e) as u32));
+                let bi = if r_c >= 1 {
+                    pe.mul(&min_c.bound.pow((r_c - 1) as u32))
+                        .mul(&mout_c.bound.pow((k - r_c) as u32))
+                } else {
+                    BigRat::zero()
+                };
+                let bo = if r_c + 1 <= k {
+                    half_n
+                        .mul(&pe)
+                        .mul(&min_c.bound.pow(r_c as u32))
+                        .mul(&mout_c.bound.pow((k - 1 - r_c) as u32))
+                } else {
+                    BigRat::zero()
+                };
+                bi.max(bo)
+            };
+            if val > worst {
+                worst = val;
+            }
+        }
+        if !worst.is_pos() {
+            continue;
+        }
+        let lag_b = worst.ceil_sig(5);
+        let x_u = lag_b.mul(&lam_n);
+        if let Some((um, ut, ur)) = synthesize_rat_log_cert_1(&x_u, b_tgt) {
+            return Some((
+                lag_b,
+                Stage2LagrangeCoupledCert {
+                    min_c,
+                    mout_c,
+                    min_e,
+                    mout_e,
+                    end_cert: ExpEndpointCert {
+                        k_lo,
+                        k_hi,
+                        bound: end_b,
+                    },
+                },
+                RatLogCert { m: um, t: ut, r_rem: ur },
+            ));
+        }
+    }
+    None
+}
+
+/// Synthesize a `Stage2BranchCoupledRow` (`checkStage2BranchCoupledDmaxEtaQ`) for a fixed `(d_cap, m_th2)`.
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_stage2_branch_coupled_row(
+    n: usize,
+    k: usize,
+    r: usize,
+    j: usize,
+    m_th2: u64,
+    d_cap: u128,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    eta_sq: &BigRat,
+    lam_hi: &BigRat,
+    b_lower: &BigRat,
+    cache: &mut Stage2Cache,
+) -> Option<Stage2BranchCoupledRow> {
+    let half = BigRat::half();
+    if !(1 <= j && 2 <= k && k <= n && r <= n && d_cap >= 1 && m_th2 > 0 && &half <= w_hi && fj.is_nonneg()) {
+        return None;
+    }
+    let th2 = th2_quartic_w(m_th2, j as u32, w_hi, fj, eta_sq);
+    if !th2.is_nonneg() {
+        return None;
+    }
+    let db = BigUint::from_u128(d_cap);
+    let rho_hi = BigRat::from_big(false, db.mul(&db), BigUint::one()).mul(&th2);
+    let x_max = rho_hi.mul(w_hi);
+
+    // 1. Branch A (k_0 in C): .rhoLtHalf, .boostSharp, or .lagMemC
+    let branch_a = if x_max < half {
+        BranchAClosure::RhoLtHalf
+    } else {
+        let mut sharp_a = None;
+        for cuts_a in boost_cut_a_candidates() {
+            if check_t3w_boost_branch_a_sharp(n as i32, k as i32, true, w_hi, &x_max, fj, &cuts_a) {
+                sharp_a = Some(BranchAClosure::BoostSharp(cuts_a));
+                break;
+            }
+        }
+        if let Some(ba) = sharp_a {
+            ba
+        } else {
+            let (lag_bound, cert, u_cert) = synthesize_lagrange_coupled_cert(
+                n, k, r, w_lo, w_hi, &rho_hi, lam_hi, b_lower, true, cache,
+            )?;
+            BranchAClosure::LagMemC {
+                lag_bound,
+                cert,
+                lam_hi: lam_hi.clone(),
+                u_cert,
+            }
+        }
+    };
+
+    // 2. Branch B (k_0 notin C): W_C-split at x_cut
+    let cuts_b_cands = boost_cut_b_candidates();
+    // 2a. Try x_cut = 0 (pure Branch B Boost, zero Lagrange needed)
+    for cuts_b in &cuts_b_cands {
+        if check_t3w_boost_branch_b_range(n as i32, k as i32, true, w_hi, &BigRat::zero(), &x_max, fj, cuts_b) {
+            return Some(Stage2BranchCoupledRow {
+                branch_a,
+                x_cut: BigRat::zero(),
+                cuts_b: cuts_b.clone(),
+                lag_not_c: None,
+            });
+        }
+    }
+
+    // 2b. Try pure Coupled NotMemC Lagrange (x_cut = w_hi > w_hi - 1/2, so Branch B Boost is vacuously true)
+    if let Some((lag_bound, cert, u_cert)) = synthesize_lagrange_coupled_cert(
+        n, k, r, w_lo, w_hi, &rho_hi, lam_hi, b_lower, false, cache,
+    ) {
+        return Some(Stage2BranchCoupledRow {
+            branch_a,
+            x_cut: w_hi.clone(),
+            cuts_b: vec![],
+            lag_not_c: Some((lag_bound, cert, lam_hi.clone(), u_cert)),
+        });
+    }
+
+    // 2c. True W_C-split: binary-search smallest x_cut in (0, min(x_max, w_hi - 1/2)) where Branch B Boost closes [x_cut, x_max]
+    let hi_cap = x_max.clone().min(w_hi.sub(&half));
+    if hi_cap.is_pos() {
+        let cuts_b_rich = cuts_b_cands.last().unwrap();
+        let hi_f = hi_cap.to_f64();
+        let mut lo_f = 0.0_f64;
+        let mut hi_s = hi_f;
+        let mut best_x: Option<BigRat> = None;
+        for _ in 0..10 {
+            let mid_f = 0.5 * (lo_f + hi_s);
+            let mid_q = BigRat::from_i128((mid_f * 1000.0).ceil().max(1.0) as i128, 1000);
+            if mid_q >= hi_cap {
+                lo_f = mid_f;
+                continue;
+            }
+            if check_t3w_boost_branch_b_range(n as i32, k as i32, true, w_hi, &mid_q, &x_max, fj, cuts_b_rich) {
+                best_x = Some(mid_q);
+                hi_s = mid_f;
+            } else {
+                lo_f = mid_f;
+            }
+        }
+        if let Some(x_cut) = best_x {
+            let rho_eff = rho_hi.clone().min(x_cut.div(w_lo));
+            if let Some((lag_bound, cert, u_cert)) = synthesize_lagrange_coupled_cert(
+                n, k, r, w_lo, w_hi, &rho_eff, lam_hi, b_lower, false, cache,
+            ) {
+                let mut chosen_cuts = cuts_b_rich.clone();
+                for cb in &cuts_b_cands {
+                    if check_t3w_boost_branch_b_range(n as i32, k as i32, true, w_hi, &x_cut, &x_max, fj, cb) {
+                        chosen_cuts = cb.clone();
+                        break;
+                    }
+                }
+                return Some(Stage2BranchCoupledRow {
+                    branch_a,
+                    x_cut,
+                    cuts_b: chosen_cuts,
+                    lag_not_c: Some((lag_bound, cert, lam_hi.clone(), u_cert)),
+                });
+            }
+        }
+    }
+    None
+}
+
+/// Synthesize a Coupled `TailLe` 4-Block Lagrange witness (`TailLeLagrangeCoupledDmax` / `Pdd`)
+/// matching `QuarticBoostN2Fusion.checkStage2LagrangeTailLeCoupledCertQ`.
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_stage2_tail_le_lagrange_coupled(
+    n: usize,
+    k: usize,
+    r: usize,
+    j: usize,
+    n_q: &BigUint,
+    facs: &[(u64, u32)],
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    eta_sq: &BigRat,
+    lam_hi: &BigRat,
+    b0: &BigRat,
+    b_lower: &BigRat,
+    tail_le_ctx: (usize, &BigRat),
+    subset_dmax: &[u64],
+    cache: &mut Stage2Cache,
+) -> Option<QuarticStage2WitnessFused> {
+    let (s_t, w_cut) = tail_le_ctx;
+    let t_size = n - s_t;
+    let m_grid = 256u64;
+    let th2 = th2_quartic_w(m_grid, j as u32, w_hi, fj, eta_sq);
+    if !th2.is_nonneg() {
+        return None;
+    }
+
+    let try_dcap = |d_cap: u128, cache: &mut Stage2Cache| -> Option<Stage2LagrangeTailLeDmaxRow> {
+        if d_cap == 0 {
+            return None;
+        }
+        let db = BigUint::from_u128(d_cap);
+        let rho_hi = BigRat::from_big(false, db.mul(&db), BigUint::one()).mul(&th2);
+        if rho_hi >= BigRat::one() {
+            return None;
+        }
+        let is_sharp = rho_hi < BigRat::from_int(2).mul(w_hi).recip();
+        let rho_f = rho_hi.to_f64();
+        let w_lo_f = w_lo.to_f64();
+        let w_hi_f = w_hi.to_f64();
+        let w_cut_f = w_cut.to_f64();
+        let mu_c_opt = ((k as f64) / (rho_f * w_hi_f).max(1e-36)).max(0.0);
+        let mu_t_opt = ((t_size as f64) / w_cut_f.max(1e-36)).max(0.0);
+
+        let ordered_cands = |opt_v: f64| -> Vec<BigRat> {
+            let mut out = Vec::new();
+            for x in [opt_v, opt_v * 0.5, opt_v * 2.0, 0.0] {
+                let q = snap_clean_mu(x);
+                if !out.contains(&q) {
+                    out.push(q);
+                }
+            }
+            out
+        };
+        let cands_c = ordered_cands(mu_c_opt);
+        let cands_t = ordered_cands(mu_t_opt);
+        let cands_e = vec![BigRat::from_int(2), BigRat::zero(), BigRat::from_int(8)];
+        let target_log = 2.0 * b_lower.to_f64() - (n as f64) * lam_hi.log_abs_f64();
+
+        let n_a_lo = (k + t_size).saturating_sub(n);
+        let n_a_hi = k.min(t_size);
+        let lw_lo = w_lo_f.ln();
+        let lw_hi = w_hi_f.ln();
+        let nf = n as f64;
+        let n_log2 = nf * std::f64::consts::LN_2;
+        let thresh = target_log + 0.05;
+
+        let mut mu_info: HashMap<BigRat, (LagrangeCert, LagrangeCert, f64, f64)> = HashMap::new();
+        for mu in cands_c.iter().chain(cands_t.iter()).chain(cands_e.iter()) {
+            if !mu_info.contains_key(mu) {
+                let mc = cache.get_min_cert(mu);
+                let mo = cache.get_mout_cert(n, mu);
+                let lmi = mc.bound.log_abs_f64();
+                let lmo = mo.bound.log_abs_f64();
+                mu_info.insert(mu.clone(), (mc, mo, lmi, lmo));
+            }
+        }
+
+        let mut passing = Vec::new();
+        for (it, mu_t) in cands_t.iter().enumerate() {
+            let (_, _, lmin_t, lmout_t) = mu_info[mu_t];
+            let mu_t_f = mu_t.to_f64();
+            for (ic, mu_c) in cands_c.iter().enumerate() {
+                let (_, _, lmin_c, lmout_c) = mu_info[mu_c];
+                let mu_c_f = mu_c.to_f64();
+                let mt_le_mc = mu_t <= mu_c;
+                for (ie, mu_e) in cands_e.iter().enumerate() {
+                    if mu_e > mu_c || mu_e > mu_t {
+                        continue;
+                    }
+                    let (_, _, lmin_e, lmout_e) = mu_info[mu_e];
+                    let mu_e_f = mu_e.to_f64();
+                    let alpha_w = (mu_c_f - mu_e_f) * rho_f + mu_e_f;
+                    let beta_c = (if is_sharp { 0.5 * mu_e_f } else { 0.0 }) - (mu_t_f - mu_e_f) * w_cut_f;
+                    let end_log = (alpha_w * w_lo_f - beta_c - nf * lw_lo)
+                        .max(alpha_w * w_hi_f - beta_c - nf * lw_hi);
+                    let mut worst_f = -1e300_f64;
+                    let mut rejected = false;
+                    'na: for n_a in n_a_lo..=n_a_hi {
+                        let n1 = if mt_le_mc { k } else { k - n_a };
+                        let n2 = if mt_le_mc { t_size - n_a } else { t_size };
+                        let n3 = n - n1 - n2;
+                        for r1 in 0..=r.min(n1) {
+                            for r2 in 0..=(r - r1).min(n2) {
+                                let r3 = r - r1 - r2;
+                                if n3 < r3 {
+                                    continue;
+                                }
+                                let p12 = end_log
+                                    + (r1 as f64) * lmin_c
+                                    + ((n1 - r1) as f64) * lmout_c
+                                    + (r2 as f64) * lmin_t
+                                    + ((n2 - r2) as f64) * lmout_t;
+                                let vf = if is_sharp {
+                                    let bi = if r3 >= 1 {
+                                        p12 + ((r3 - 1) as f64) * lmin_e + ((n3 - r3) as f64) * lmout_e
+                                    } else {
+                                        -1e300
+                                    };
+                                    let bo = if r3 + 1 <= n3 {
+                                        -n_log2 + p12 + (r3 as f64) * lmin_e + ((n3 - 1 - r3) as f64) * lmout_e
+                                    } else {
+                                        -1e300
+                                    };
+                                    bi.max(bo)
+                                } else {
+                                    p12 + (r3 as f64) * lmin_e + ((n3 - r3) as f64) * lmout_e
+                                };
+                                if vf > worst_f {
+                                    worst_f = vf;
+                                    if worst_f >= thresh {
+                                        rejected = true;
+                                        break 'na;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !rejected {
+                        passing.push((worst_f, it, ic, ie));
+                    }
+                }
+            }
+        }
+        if passing.is_empty() {
+            return None;
+        }
+        passing.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let half = BigRat::half();
+        let half_n = half.pow(n as u32);
+        let lam_n = lam_hi.pow(n as u32);
+
+        for &(_, it, ic, ie) in passing.iter().take(4) {
+            let mu_t = &cands_t[it];
+            let mu_c = &cands_c[ic];
+            let mu_e = &cands_e[ie];
+            let mt_le_mc = mu_t <= mu_c;
+            let (ref min_c, ref mout_c, _, _) = mu_info[mu_c];
+            let (ref min_t, ref mout_t, _, _) = mu_info[mu_t];
+            let (ref min_e, ref mout_e, _, _) = mu_info[mu_e];
+            let alpha_w = mu_c.sub(mu_e).mul(&rho_hi).add(mu_e);
+            let beta_c = if is_sharp {
+                mu_e.mul(&half).sub(&mu_t.sub(mu_e).mul(w_cut))
+            } else {
+                mu_t.sub(mu_e).mul(w_cut).neg()
+            };
+            let x_lo = alpha_w.mul(w_lo).sub(&beta_c);
+            let x_hi = alpha_w.mul(w_hi).sub(&beta_c);
+            let (k_lo, b_lo) = cache.get_exp_div_pow(n as u32, &x_lo, w_lo);
+            let (k_hi, b_hi) = cache.get_exp_div_pow(n as u32, &x_hi, w_hi);
+            let end_b = b_lo.max(b_hi);
+            if !check_exp_div_pow(k_lo, n as u32, &x_lo, w_lo, &end_b)
+                || !check_exp_div_pow(k_hi, n as u32, &x_hi, w_hi, &end_b)
+            {
+                continue;
+            }
+            let mut worst = BigRat::zero();
+            for n_a in n_a_lo..=n_a_hi {
+                let n1 = if mt_le_mc { k } else { k - n_a };
+                let n2 = if mt_le_mc { t_size - n_a } else { t_size };
+                let n3 = n - n1 - n2;
+                for r1 in 0..=r.min(n1) {
+                    for r2 in 0..=(r - r1).min(n2) {
+                        let r3 = r - r1 - r2;
+                        if n3 < r3 {
+                            continue;
+                        }
+                        let p12 = end_b
+                            .mul(&min_c.bound.pow(r1 as u32))
+                            .mul(&mout_c.bound.pow((n1 - r1) as u32))
+                            .mul(&min_t.bound.pow(r2 as u32))
+                            .mul(&mout_t.bound.pow((n2 - r2) as u32));
+                        let val = if is_sharp {
+                            let bi = if r3 >= 1 {
+                                p12.mul(&min_e.bound.pow((r3 - 1) as u32))
+                                    .mul(&mout_e.bound.pow((n3 - r3) as u32))
+                            } else {
+                                BigRat::zero()
+                            };
+                            let bo = if r3 + 1 <= n3 {
+                                half_n
+                                    .mul(&p12)
+                                    .mul(&min_e.bound.pow(r3 as u32))
+                                    .mul(&mout_e.bound.pow((n3 - 1 - r3) as u32))
+                            } else {
+                                BigRat::zero()
+                            };
+                            bi.max(bo)
+                        } else {
+                            p12.mul(&min_e.bound.pow(r3 as u32))
+                                .mul(&mout_e.bound.pow((n3 - r3) as u32))
+                        };
+                        if val > worst {
+                            worst = val;
+                        }
+                    }
+                }
+            }
+            if !worst.is_pos() {
+                continue;
+            }
+            let lag_b = worst.ceil_sig(5);
+            let x_u = lag_b.mul(&lam_n);
+            if let Some((um, ut, ur)) = synthesize_rat_log_cert_1(&x_u, b_lower) {
+                return Some(Stage2LagrangeTailLeDmaxRow {
+                    lam_hi: lam_hi.clone(),
+                    lag_bound: lag_b,
+                    cert: Stage2LagrangeTailLeCert {
+                        s_t,
+                        w_cut: w_cut.clone(),
+                        min_c: min_c.clone(),
+                        mout_c: mout_c.clone(),
+                        min_t: min_t.clone(),
+                        mout_t: mout_t.clone(),
+                        min_e: min_e.clone(),
+                        mout_e: mout_e.clone(),
+                        end_cert: ExpEndpointCert {
+                            k_lo,
+                            k_hi,
+                            bound: end_b,
+                        },
+                        is_sharp,
+                    },
+                    u_cert: RatLogCert { m: um, t: ut, r_rem: ur },
+                });
+            }
+        }
+        None
+    };
+
+    let e_idx = n - k;
+    if e_idx < subset_dmax.len() {
+        if let Some(row) = try_dcap(subset_dmax[e_idx] as u128, cache) {
+            return Some(QuarticStage2WitnessFused::TailLeLagrangeCoupledDmax {
+                m_grid,
+                row,
+            });
+        }
+    }
+    let gp = smallest_valid_gp(k, n_q, facs, b0);
+    if gp >= 2 && gp < u128::MAX {
+        if let Some(row) = try_dcap(gp - 1, cache) {
+            if let Some(pdd_c) = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0) {
+                return Some(QuarticStage2WitnessFused::TailLeLagrangeCoupledPdd {
+                    m_grid,
+                    row: Stage2LagrangeTailLePddRow {
+                        gp,
+                        pdd: pdd_c,
+                        lam_hi: row.lam_hi,
+                        lag_bound: row.lag_bound,
+                        cert: row.cert,
+                        u_cert: row.u_cert,
+                    },
+                });
+            }
+        }
+    }
+    None
+}
+
+/// Float fast-check for Wave N3 Stage-2 (includes unconditional Edmonds Sharp Boost + Coupled Lagrange when `is_ign_rpp = true`).
+#[allow(clippy::too_many_arguments)]
+pub fn fast_s2_check_jk_float_n3(
+    n: usize,
+    j: usize,
+    kk: usize,
+    is_ign_rpp: bool,
+    w_lo_f: f64,
+    w_hi_f: f64,
+    fv: f64,
+    eta_sq_f: f64,
+    b_pdd_f: f64,
+    b_lower_f: f64,
+    log_nq_f: f64,
+    log_d_base: f64,
+    pdd_losses: &[f64],
+    dmax_tab: &[u64],
+    r: usize,
+    ll_cur_f: f64,
+    margin_pad: f64,
+    allow_pdd_ladder: bool,
+    cache: &mut Stage2Cache,
+) -> bool {
+    if is_ign_rpp
+        && t3w_boost_sharp_f(
+            n as i32,
+            kk as i32,
+            true,
+            w_hi_f,
+            w_hi_f,
+            fv * 0.999,
+            &[0.2, 0.5, 1.0, 2.0],
+            &[0.05, 0.2, 1.0, 2.0],
+        )
+    {
+        return true;
+    }
+    if fast_s2_check_jk_float(
+        n,
+        j,
+        kk,
+        w_lo_f,
+        w_hi_f,
+        fv,
+        eta_sq_f,
+        b_pdd_f,
+        b_lower_f,
+        log_nq_f,
+        log_d_base,
+        pdd_losses,
+        dmax_tab,
+        r,
+        ll_cur_f,
+        margin_pad,
+        allow_pdd_ladder,
+        cache,
+    ) {
+        return true;
+    }
+    if !is_ign_rpp {
+        return false;
+    }
+    let qpc = q_prod_cap_w_quartic_f(256, w_hi_f, j);
+    let th2 = qpc * (fv / (j as f64)).powi(j as i32) / eta_sq_f;
+    let e = n - kk;
+    let try_d = |d_cap: u128| -> bool {
+        let d2 = (d_cap as f64) * (d_cap as f64);
+        let rho = d2 * th2;
+        let x_max = rho * w_hi_f;
+        if t3w_boost_sharp_f(
+            n as i32,
+            kk as i32,
+            true,
+            w_hi_f,
+            x_max * 0.995,
+            fv * 0.999,
+            &[0.2, 0.5, 1.0, 2.0],
+            &[0.05, 0.2, 1.0, 2.0],
+        ) {
+            return true;
+        }
+        if rho < 0.999 {
+            let a_ok = x_max < 0.5
+                || t3w_boost_branch_a_sharp_f(n as i32, kk as i32, true, w_hi_f, x_max * 0.995, fv * 0.999, &[0.2, 0.5, 1.0, 2.0])
+                || 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho, true) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad;
+            if a_ok {
+                if t3w_boost_branch_b_range_f(n as i32, kk as i32, true, w_hi_f, 0.0, x_max * 0.995, fv * 0.999, &[0.05, 0.2, 1.0, 2.0]) {
+                    return true;
+                }
+                if 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho, false) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad {
+                    return true;
+                }
+                let hi_cap = x_max.min(w_hi_f - 0.5);
+                if hi_cap > 0.05 {
+                    for &frac in &[0.25, 0.5, 0.75] {
+                        let xc = hi_cap * frac;
+                        if t3w_boost_branch_b_range_f(n as i32, kk as i32, true, w_hi_f, xc, x_max * 0.995, fv * 0.999, &[0.05, 0.2, 1.0, 2.0]) {
+                            let rho_eff = rho.min(xc / w_lo_f);
+                            if 0.5 * (coupled_lagrange_log_f(n, kk, r, w_lo_f, w_hi_f, rho_eff, false) + (n as f64) * ll_cur_f) < b_lower_f - margin_pad {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+    if e < dmax_tab.len() && try_d(dmax_tab[e] as u128) {
+        return true;
+    }
+    let log_neff = log_nq_f + log_d_base - pdd_losses[kk];
+    let g_p: u128 = if b_pdd_f <= log_neff {
+        2
+    } else {
+        let ea = (b_pdd_f + 0.03 - log_neff) / ((kk - 1) as f64);
+        if ea > 80.0 {
+            u128::MAX
+        } else {
+            ((ea.exp().floor() as u128) + 1).max(2)
+        }
+    };
+    if g_p >= 2 && g_p < u128::MAX && try_d(g_p - 1) {
+        return true;
+    }
+    false
+}
+
+/// Unified Wave N3 Stage-2 witness synthesizer (`QuarticStage2WitnessFused`), fusing:
+/// - Unconditional Edmonds (`allow_ed = true`) + Sharp Quadratic Branch A + Branch B (`is_ign_rpp = true`)
+/// - `tailGe` (`ge_list`)
+/// - All Wave N2 `.ign` witnesses (`WCompl`, `RhoT3w`, `Dmax`/`Pdd`/`PddLadder`)
+/// - `RhoT3wBoostSharpDmax` / `Pdd` (`is_ign_rpp = true`)
+/// - Coupled `TailLe` 4-Block Lagrange (`tail_le_ctx`)
+/// - Branch-Coupled Boost–Lagrange (`BranchCoupledDmax` / `Pdd`, `is_ign_rpp = true`)!
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_stage2_witness_n3(
+    mode: PoolMode,
+    n: usize,
+    k: usize,
+    r: usize,
+    m: usize,
+    j: usize,
+    d_cell: u64,
+    p_prev_nat: &BigUint,
+    w_lo: &BigRat,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    b0: &BigRat,
+    b_lower: &BigRat,
+    n_q: &BigUint,
+    facs: &[(u64, u32)],
+    tail_le_ctx: Option<(usize, &BigRat)>,
+    ge_list: &[(usize, BigRat)],
+    subset_dmax: &[u64],
+    is_ign_rpp: bool,
+    allow_rho_t3w: bool,
+    cache: &mut Stage2Cache,
+) -> Option<QuarticStage2WitnessFused> {
+    let b0_ceil = BigRat::from_f64_ceil(b0.to_f64(), 10);
+    let tl_owned = tail_le_ctx.map(|(s, w)| (s, w.clone()));
+    let ge_vec = ge_list.to_vec();
+    let dmax_key = (
+        mode,
+        k,
+        j,
+        is_ign_rpp,
+        w_lo.clone(),
+        w_hi.clone(),
+        fj.clone(),
+        tl_owned.clone(),
+        ge_vec.clone(),
+        allow_rho_t3w,
+    );
+    if let Some(w) = cache.n3_dmax.get(&dmax_key) {
+        return Some(w.clone());
+    }
+    let pdd_key = (
+        mode,
+        k,
+        j,
+        is_ign_rpp,
+        w_lo.clone(),
+        w_hi.clone(),
+        fj.clone(),
+        b0_ceil.clone(),
+        tl_owned,
+        ge_vec,
+        allow_rho_t3w,
+    );
+    if let Some(w) = cache.n3_pdd.get(&pdd_key) {
+        return Some(w.clone());
+    }
+
+    let eta_sq = eta_for_mode(mode, j);
+
+    // 1. Unconditional Boost / Sharp Boost (when RPP is .ign -> unconditional Edmonds allow_ed = true!)
+    if is_ign_rpp {
+        let cuts_a_cands = boost_cut_a_candidates();
+        let cuts_b_cands = boost_cut_b_candidates();
+        for cuts in &cuts_b_cands {
+            if check_t3w_boost(n as i32, k as i32, true, w_hi, fj, cuts) {
+                let res = QuarticStage2WitnessFused::T3wBoostUncond { cuts: cuts.clone() };
+                cache.n3_dmax.insert(dmax_key, res.clone());
+                return Some(res);
+            }
+        }
+        for cuts_a in &cuts_a_cands {
+            for cuts_b in &cuts_b_cands {
+                if check_t3w_boost_sharp(n as i32, k as i32, true, w_hi, fj, cuts_a, cuts_b) {
+                    let res = QuarticStage2WitnessFused::T3wBoostSharp {
+                        cuts_a: cuts_a.clone(),
+                        cuts_b: cuts_b.clone(),
+                    };
+                    cache.n3_dmax.insert(dmax_key, res.clone());
+                    return Some(res);
+                }
+            }
+        }
+    }
+
+    // 2. tailGe (cheap & universal)
+    if let Some(w_tg) = synthesize_stage2_tail_ge(n, k, j, n_q, facs, w_hi, fj, &eta_sq, b0, ge_list, subset_dmax, cache) {
+        let res = QuarticStage2WitnessFused::N2(w_tg.clone());
+        match &w_tg {
+            QuarticStage2WitnessN2::TailGeDmax { .. } => {
+                cache.n3_dmax.insert(dmax_key, res.clone());
+            }
+            QuarticStage2WitnessN2::TailGePdd { row, .. } => {
+                if cache.check_pdd_log_cert(k, n_q, facs, row.gp, &b0_ceil, row.pdd) {
+                    cache.n3_pdd.insert(pdd_key, res.clone());
+                }
+            }
+            _ => {}
+        }
+        return Some(res);
+    }
+
+    // 3. RhoT3wBoostSharp (when RPP is .ign) — cheap & strong!
+    let e_idx = n - k;
+    let w_hi_f = w_hi.to_f64();
+    let fj_f = fj.to_f64();
+    let eta_sq_f = eta_sq.to_f64();
+    let qpc_f = q_prod_cap_w_quartic_f(256, w_hi_f, j);
+    let th2_f = qpc_f * (fj_f / (j as f64)).powi(j as i32) / eta_sq_f;
+    let gp = smallest_valid_gp(k, n_q, facs, b0);
+
+    if is_ign_rpp {
+        let cuts_a_cands = boost_cut_a_candidates();
+        let cuts_b_cands = boost_cut_b_candidates();
+        if e_idx < subset_dmax.len() {
+            let d_max = subset_dmax[e_idx];
+            let x_max_dm_f = (d_max as f64) * (d_max as f64) * th2_f * w_hi_f * 0.995;
+            if t3w_boost_sharp_f(
+                n as i32,
+                k as i32,
+                true,
+                w_hi_f,
+                x_max_dm_f,
+                fj_f * 0.999,
+                &[0.2, 0.5, 1.0, 2.0],
+                &[0.05, 0.2, 1.0, 2.0],
+            ) {
+                for cuts_a in &cuts_a_cands {
+                    for cuts_b in &cuts_b_cands[..3] {
+                        for &m_th2 in &[16u64, 64, 256] {
+                            if check_rho_t3w_boost_sharp_eta(
+                                n as i32,
+                                k as i32,
+                                j as u32,
+                                m_th2,
+                                d_max as u128,
+                                true,
+                                w_hi,
+                                fj,
+                                &eta_sq,
+                                cuts_a,
+                                cuts_b,
+                            ) {
+                                let res = QuarticStage2WitnessFused::RhoT3wBoostSharpDmax {
+                                    m_grid: m_th2,
+                                    cuts_a: cuts_a.clone(),
+                                    cuts_b: cuts_b.clone(),
+                                };
+                                cache.n3_dmax.insert(dmax_key, res.clone());
+                                return Some(res);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if gp >= 2 && gp < u128::MAX {
+            let x_max_gp_f = ((gp - 1) as f64) * ((gp - 1) as f64) * th2_f * w_hi_f * 0.995;
+            if t3w_boost_sharp_f(
+                n as i32,
+                k as i32,
+                true,
+                w_hi_f,
+                x_max_gp_f,
+                fj_f * 0.999,
+                &[0.2, 0.5, 1.0, 2.0],
+                &[0.05, 0.2, 1.0, 2.0],
+            ) {
+                for cuts_a in &cuts_a_cands {
+                    for cuts_b in &cuts_b_cands[..3] {
+                        for &m_th2 in &[16u64, 64, 256] {
+                            if check_rho_t3w_boost_sharp_eta(
+                                n as i32,
+                                k as i32,
+                                j as u32,
+                                m_th2,
+                                gp - 1,
+                                true,
+                                w_hi,
+                                fj,
+                                &eta_sq,
+                                cuts_a,
+                                cuts_b,
+                            ) {
+                                let mut valid_at_ceil = false;
+                                let mut pdd_c = None;
+                                if smallest_valid_gp(k, n_q, facs, &b0_ceil) == gp {
+                                    pdd_c = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, &b0_ceil);
+                                    if pdd_c.is_some() {
+                                        valid_at_ceil = true;
+                                    }
+                                }
+                                if pdd_c.is_none() {
+                                    pdd_c = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0);
+                                }
+                                if let Some(pc) = pdd_c {
+                                    let res = QuarticStage2WitnessFused::RhoT3wBoostSharpPdd {
+                                        m_grid: m_th2,
+                                        cuts_a: cuts_a.clone(),
+                                        cuts_b: cuts_b.clone(),
+                                        row: Stage2RhoT3wPddRow { gp, pdd: pc },
+                                    };
+                                    if valid_at_ceil {
+                                        cache.n3_pdd.insert(pdd_key, res.clone());
+                                    }
+                                    return Some(res);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Standard Wave N2 witness (WCompl, RhoT3w, Dmax/Pdd/PddLadder)
+    if let Some(w_n2) = synthesize_stage2_witness_n2(
+        mode,
+        n,
+        k,
+        r,
+        m,
+        j,
+        d_cell,
+        p_prev_nat,
+        w_lo,
+        w_hi,
+        fj,
+        b0,
+        b_lower,
+        n_q,
+        facs,
+        None,
+        &[],
+        subset_dmax,
+        allow_rho_t3w,
+        cache,
+    ) {
+        let res = QuarticStage2WitnessFused::N2(w_n2.clone());
+        match &w_n2 {
+            QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::WComplDmax { .. })
+            | QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::RhoT3wDmax { .. }) => {
+                cache.n3_dmax.insert(dmax_key, res.clone());
+            }
+            QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::WComplPdd { row, .. })
+            | QuarticStage2WitnessN2::Ign(QuarticStage2WitnessIgnition::RhoT3wPdd { row, .. }) => {
+                if cache.check_pdd_log_cert(k, n_q, facs, row.gp, &b0_ceil, row.pdd) {
+                    cache.n3_pdd.insert(pdd_key, res.clone());
+                }
+            }
+            _ => {}
+        }
+        return Some(res);
+    }
+
+    // 5. Coupled TailLe 4-Block Lagrange (then fallback to uncoupled TailLeLagrange)
+    if let Some(tl) = tail_le_ctx {
+        if !p_prev_nat.is_zero() {
+            let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
+            let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+            if let Some(w_tlc) = synthesize_stage2_tail_le_lagrange_coupled(
+                n, k, r, j, n_q, facs, w_lo, w_hi, fj, &eta_sq, &lam_hi, b0, b_lower, tl, subset_dmax, cache,
+            ) {
+                return Some(w_tlc);
+            }
+            if let Some(w_tl) = synthesize_stage2_tail_le_lagrange(
+                n, k, r, j, n_q, facs, w_lo, w_hi, fj, &eta_sq, &lam_hi, b0, b_lower, tl, subset_dmax, cache,
+            ) {
+                return Some(QuarticStage2WitnessFused::N2(w_tl));
+            }
+        }
+    }
+
+    // 6. Branch-Coupled Boost–Lagrange (when RPP is .ign, recovers sharp u_{k_0} = 1 even when rho >= 1/(2 W_hi)!)
+    if is_ign_rpp && !p_prev_nat.is_zero() {
+        let scale_m = BigUint::from_u64(HKZ3_SCALE).pow(m as u32);
+        let lam_hi = BigRat::from_big(false, scale_m.mul_u64(d_cell), p_prev_nat.clone()).ceil_sig(7);
+        if e_idx < subset_dmax.len() {
+            let d_max = subset_dmax[e_idx] as u128;
+            for &m_th2 in &[64u64, 256] {
+                if let Some(row) = synthesize_stage2_branch_coupled_row(
+                    n, k, r, j, m_th2, d_max, w_lo, w_hi, fj, &eta_sq, &lam_hi, b_lower, cache,
+                ) {
+                    return Some(QuarticStage2WitnessFused::BranchCoupledDmax { m_grid: m_th2, row });
+                }
+            }
+        }
+        if gp >= 2 && gp < u128::MAX {
+            for &m_th2 in &[64u64, 256] {
+                if let Some(core) = synthesize_stage2_branch_coupled_row(
+                    n, k, r, j, m_th2, gp - 1, w_lo, w_hi, fj, &eta_sq, &lam_hi, b_lower, cache,
+                ) {
+                    if let Some(pdd_c) = cache.synthesize_fast_pdd_log_cert(k, n_q, facs, gp, b0) {
+                        return Some(QuarticStage2WitnessFused::BranchCoupledPdd {
+                            m_grid: m_th2,
+                            row: Stage2BranchCoupledPddRow { gp, pdd: pdd_c, core },
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     None
 }

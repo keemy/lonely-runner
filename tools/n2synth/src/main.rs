@@ -12,14 +12,16 @@ mod types;
 
 use crate::bigint::BigRat;
 use crate::caps::{build_n2_caps, parse_cap_overrides, CapPreset, KConfig};
-use crate::codec::{emit_full_qcert1_suite, emit_single_region_test, SolvedRound};
+use crate::codec::{
+    emit_full_qcert1_suite, emit_full_qcert3_suite, emit_single_region_test, SolvedRound,
+};
 use crate::hw_rpp::synthesize_calc_table_for_n;
 use crate::solver::{
     build_prime_cert_for_pmin, build_w_grid_for_round, compute_nq_floor, solve_region_worker,
     RoundContext, SynthOptions,
 };
 use crate::stage2::{pdd_loss_log, Stage2Cache};
-use crate::types::SolvedRegion;
+use crate::types::{SolvedRegion, SynthMode};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -67,6 +69,7 @@ struct CliArgs {
     cache_dir: Option<PathBuf>,
     d512: bool,
     d_pp: Vec<u64>,
+    mode: SynthMode,
     single_region: Option<SingleRegionSpec>,
     out_dir: Option<PathBuf>,
     repo_root: PathBuf,
@@ -93,6 +96,7 @@ fn print_usage() {
          \x20 --cache-dir <dir>              Optional per-round progress/cache dir\n\
          \x20 --d512                         Upgrade D_base to 7,449,361,920 (2^9 factor) for k>=19\n\
          \x20 --d-pp <csv>                   Upgrade D_base with prime powers from {{512,361,529,243,625,343,729,841}}\n\
+         \x20 --mode <n2|n3>                 Kernel/codec mode: n2 (QCert1, default) or n3 (QCert3 Wave N3)\n\
          \x20 --single-region <bp:br:boost:fine:final:idx>  Emit 1 isolated test chunk\n\
          \x20 --out-dir <dir>                Output directory (for --single-region or sieve)\n\
          \x20 --repo-root <dir>              Repository root (default: .)"
@@ -328,6 +332,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut cache_dir: Option<PathBuf> = None;
     let mut d512 = false;
     let mut d_pp: Vec<u64> = Vec::new();
+    let mut mode = SynthMode::N2;
     let mut single_region: Option<SingleRegionSpec> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut repo_root = PathBuf::from(".");
@@ -410,6 +415,14 @@ fn parse_args() -> Result<CliArgs, String> {
                 let v = next_val(&mut i, "--d-pp")?;
                 d_pp.extend(parse_d_pp(&v)?);
             }
+            "--mode" => {
+                let v = next_val(&mut i, "--mode")?;
+                mode = match v.trim().to_ascii_lowercase().as_str() {
+                    "n2" | "qcert1" => SynthMode::N2,
+                    "n3" | "qcert3" => SynthMode::N3,
+                    other => return Err(format!("invalid --mode '{}' (expected n2 or n3)", other)),
+                };
+            }
             "--single-region" => {
                 let v = next_val(&mut i, "--single-region")?;
                 single_region = Some(parse_single_region(&v)?);
@@ -445,6 +458,7 @@ fn parse_args() -> Result<CliArgs, String> {
         cache_dir,
         d512,
         d_pp,
+        mode,
         single_region,
         out_dir,
         repo_root,
@@ -658,6 +672,7 @@ fn run() -> Result<(), String> {
     opts.rpp_steps = cli.steps;
     opts.prefix_sig = cli.sig;
     opts.stage1_ge = resolve_stage1_ge(&cfg, cli.ge);
+    opts.mode = cli.mode;
 
     let sieve_dir_repo = cli.repo_root.join("LonelyRunner").join("Sieve");
     let (_cap_map, active_cells) = build_n2_caps(&sieve_dir_repo, cfg.n, cfg.r_hi, &overrides)?;
@@ -674,7 +689,8 @@ fn run() -> Result<(), String> {
         .collect();
 
     eprintln!(
-        "[lr-n2-synth] k={} n={} B_target={} ({:.3}) D={} caps={}.{} active_cells={} threads={} steps={} sig={}",
+        "[lr-n2-synth] mode={:?} k={} n={} B_target={} ({:.3}) D={} caps={}.{} active_cells={} threads={} steps={} sig={}",
+        opts.mode,
         cfg.k,
         cfg.n,
         b_target,
@@ -938,18 +954,33 @@ fn run() -> Result<(), String> {
     }
 
     let out_sieve_dir: PathBuf = cli.out_dir.unwrap_or(sieve_dir_repo);
-    let (n_chunks, total_bytes) = emit_full_qcert1_suite(
-        Path::new(&out_sieve_dir),
-        &cfg,
-        &cli.suffix,
-        &caps_mod,
-        &caps_ident,
-        &b_target,
-        &nq_floor,
-        &nq_cert,
-        &solved_rounds,
-        &prime_certs,
-    )?;
+    let (n_chunks, total_bytes) = if opts.mode == SynthMode::N3 {
+        emit_full_qcert3_suite(
+            Path::new(&out_sieve_dir),
+            &cfg,
+            &caps_mod,
+            &caps_ident,
+            &cli.suffix,
+            &b_target,
+            &nq_floor,
+            &nq_cert,
+            &solved_rounds,
+            &prime_certs,
+        )?
+    } else {
+        emit_full_qcert1_suite(
+            Path::new(&out_sieve_dir),
+            &cfg,
+            &cli.suffix,
+            &caps_mod,
+            &caps_ident,
+            &b_target,
+            &nq_floor,
+            &nq_cert,
+            &solved_rounds,
+            &prime_certs,
+        )?
+    };
     eprintln!(
         "\n[lr-n2-synth] COMPLETE: {} rounds, {} chunks, {:.2} MB total .cert, wall={:.2}s",
         solved_rounds.len(),

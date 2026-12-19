@@ -550,10 +550,216 @@ pub struct WRegionN2 {
     pub layers: Vec<WTailLayerN2>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SynthMode {
+    N2,
+    N3,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CoupledD1CellQ {
+    pub q_lo: BigRat,
+    pub q_hi: BigRat,
+    pub s_prev_lb: BigRat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CoupledJ2CellQ {
+    pub p_lo: BigRat,
+    pub p_hi: BigRat,
+    pub m_hi: BigRat,
+    pub u_hi: BigRat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CoupledJ3D2CellQ {
+    pub p_lo: BigRat,
+    pub p_hi: BigRat,
+    pub t0_lb: BigRat,
+}
+
+#[derive(Clone, Debug)]
+pub enum RppN3WfCell {
+    Iso {
+        w_lo: BigRat,
+        w_hi: BigRat,
+        lam: BigRat,
+    },
+    Aniso1(RppN2CellQ),
+    Aniso2(RppN2CellQ),
+    Aniso3(RppN2CellQ),
+    Aniso1Coupled {
+        c: RppN2CellQ,
+        cells: Vec<CoupledD1CellQ>,
+    },
+    Aniso1CoupledJ2 {
+        c: RppN2CellQ,
+        a1: BigRat,
+        b1: BigRat,
+        cells: Vec<CoupledJ2CellQ>,
+    },
+    Aniso2CoupledJ3 {
+        c: RppN2CellQ,
+        cells: Vec<CoupledJ3D2CellQ>,
+    },
+}
+
+impl RppN3WfCell {
+    pub fn w_lo(&self) -> &BigRat {
+        match self {
+            RppN3WfCell::Iso { w_lo, .. } => w_lo,
+            RppN3WfCell::Aniso1(c)
+            | RppN3WfCell::Aniso2(c)
+            | RppN3WfCell::Aniso3(c)
+            | RppN3WfCell::Aniso1Coupled { c, .. }
+            | RppN3WfCell::Aniso1CoupledJ2 { c, .. }
+            | RppN3WfCell::Aniso2CoupledJ3 { c, .. } => &c.w_lo,
+        }
+    }
+    pub fn w_hi(&self) -> &BigRat {
+        match self {
+            RppN3WfCell::Iso { w_hi, .. } => w_hi,
+            RppN3WfCell::Aniso1(c)
+            | RppN3WfCell::Aniso2(c)
+            | RppN3WfCell::Aniso3(c)
+            | RppN3WfCell::Aniso1Coupled { c, .. }
+            | RppN3WfCell::Aniso1CoupledJ2 { c, .. }
+            | RppN3WfCell::Aniso2CoupledJ3 { c, .. } => &c.w_hi,
+        }
+    }
+}
+
+pub type RppN3WfPair = (Vec<RppN3WfCell>, Vec<RppN3WfCell>);
+
+#[derive(Clone, Debug)]
+pub enum QuarticRppN3Entry {
+    Ign(QuarticRppEntryIgnition),
+    #[allow(dead_code)]
+    N2(QuarticRppN2Entry),
+    AnisoN3 {
+        j: usize,
+        s_max: usize,
+        r_rad: BigRat,
+        r_t3w_sq: BigRat,
+        s0_skip: usize,
+        s0_rank2: Vec<RppN2Rank2Entry>,
+        coloop_rows: Vec<(ColoopRow, usize, Vec<RppN2Rank2Entry>)>,
+        sjm2_row: Option<(RppN3WfPair, usize, Vec<RppN2Rank2Entry>)>,
+        sjm1_row: Option<RppN3WfPair>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Stage2LagrangeCoupledCert {
+    pub min_c: LagrangeCert,
+    pub mout_c: LagrangeCert,
+    pub min_e: LagrangeCert,
+    pub mout_e: LagrangeCert,
+    pub end_cert: ExpEndpointCert,
+}
+
+#[derive(Clone, Debug)]
+pub enum BranchAClosure {
+    RhoLtHalf,
+    BoostSharp(Vec<BigRat>),
+    LagMemC {
+        lag_bound: BigRat,
+        cert: Stage2LagrangeCoupledCert,
+        lam_hi: BigRat,
+        u_cert: RatLogCert,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Stage2BranchCoupledRow {
+    pub branch_a: BranchAClosure,
+    pub x_cut: BigRat,
+    pub cuts_b: Vec<BigRat>,
+    pub lag_not_c: Option<(BigRat, Stage2LagrangeCoupledCert, BigRat, RatLogCert)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Stage2BranchCoupledPddRow {
+    pub gp: u128,
+    pub pdd: PddLogCert,
+    pub core: Stage2BranchCoupledRow,
+}
+
+#[derive(Clone, Debug)]
+pub enum QuarticStage2WitnessFused {
+    N2(QuarticStage2WitnessN2),
+    T3wBoostUncond { cuts: Vec<BigRat> },
+    T3wBoostSharp { cuts_a: Vec<BigRat>, cuts_b: Vec<BigRat> },
+    RhoT3wBoostSharpDmax { m_grid: u64, cuts_a: Vec<BigRat>, cuts_b: Vec<BigRat> },
+    RhoT3wBoostSharpPdd { m_grid: u64, cuts_a: Vec<BigRat>, cuts_b: Vec<BigRat>, row: Stage2RhoT3wPddRow },
+    BranchCoupledDmax { m_grid: u64, row: Stage2BranchCoupledRow },
+    BranchCoupledPdd { m_grid: u64, row: Stage2BranchCoupledPddRow },
+    TailLeLagrangeCoupledDmax { m_grid: u64, row: Stage2LagrangeTailLeDmaxRow },
+    TailLeLagrangeCoupledPdd { m_grid: u64, row: Stage2LagrangeTailLePddRow },
+}
+
+#[derive(Clone, Debug)]
+pub struct QuarticLevelAdvanceN3 {
+    pub j_idx: usize,
+    pub rpp_idx: usize,
+    pub s2_certs: Vec<(usize, QuarticStage2WitnessFused)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct QuarticStageStepN3 {
+    pub next: QuarticStageRow,
+    pub advances: Vec<QuarticLevelAdvanceN3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct QuarticLadderRoundN3 {
+    pub b_mid: BigRat,
+    pub steps: Vec<QuarticStageStepN3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct QuarticCellChainN3Cert {
+    pub mode: PoolMode,
+    pub r: usize,
+    pub a: usize,
+    pub d_cell: u64,
+    pub s_max: usize,
+    pub hw_idx: usize,
+    pub init_stage: QuarticStageRow,
+    pub rounds: Vec<QuarticLadderRoundN3>,
+    pub steps: Vec<QuarticStageStepN3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WIntervalChainN3 {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub hw_table: Vec<QuarticHWEntryIgnition>,
+    pub rpp_table: Vec<QuarticRppN3Entry>,
+    pub cells: Vec<QuarticCellChainN3Cert>,
+    pub overflow_cell: QuarticCellChainN3Cert,
+}
+
+#[derive(Clone, Debug)]
+pub struct WTailLayerN3 {
+    pub s_cut: usize,
+    pub w_cut: BigRat,
+    pub close_tail_le: bool,
+    pub chains: Vec<WIntervalChainN3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WRegionN3 {
+    pub lo: BigRat,
+    pub hi: BigRat,
+    pub layers: Vec<WTailLayerN3>,
+}
+
 #[derive(Clone, Debug)]
 pub enum SolvedRegion {
     Boost(WRegionBoost),
     N2(WRegionN2),
+    N3(WRegionN3),
 }
 
 #[derive(Clone, Debug)]

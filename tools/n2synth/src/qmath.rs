@@ -2,6 +2,7 @@
 //! exact Wave N2 kernel checkers, quartic tangents, Taylor exp bounds, and float estimators.
 
 use crate::bigint::{gcd_u128, BigRat, BigUint};
+use crate::types::{CoupledD1CellQ, CoupledJ2CellQ, CoupledJ3D2CellQ};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -1712,14 +1713,19 @@ pub fn est_r2_r1_f(
 
 struct Hkz3Consts {
     tail_q: Vec<Q>,
-    #[allow(dead_code)]
     adj_q: Vec<Q>,
+    #[allow(dead_code)]
+    adj3_q: Vec<Q>,
     inv_tail_q: Vec<Q>,
     inv_adj_q: Vec<Q>,
+    inv_adj3_q: Vec<Q>,
     tail_big: Vec<BigRat>,
     adj_big: Vec<BigRat>,
+    adj3_big: Vec<BigRat>,
     tail_f: Vec<f64>,
     adj_f: Vec<f64>,
+    #[allow(dead_code)]
+    adj3_f: Vec<f64>,
 }
 
 static HKZ3_CONSTS: OnceLock<Hkz3Consts> = OnceLock::new();
@@ -1728,8 +1734,10 @@ fn get_hkz3_consts() -> &'static Hkz3Consts {
     HKZ3_CONSTS.get_or_init(|| {
         let mut tail_q = vec![q_zero(); 26];
         let mut adj_q = vec![q_zero(); 26];
+        let mut adj3_q = vec![q_zero(); 26];
         let mut tail_big = vec![BigRat::zero(); 26];
         let mut adj_big = vec![BigRat::zero(); 26];
+        let mut adj3_big = vec![BigRat::zero(); 26];
         tail_q[1] = q_one();
         tail_q[2] = q_new(7, 4).unwrap();
         tail_q[3] = q_new(29, 12).unwrap();
@@ -1752,6 +1760,14 @@ fn get_hkz3_consts() -> &'static Hkz3Consts {
             adj_q[l] = q_add(q_one(), q_mul(q37, q_sub(tail_q[l - 1], q_one()).unwrap()).unwrap()).unwrap();
             adj_big[l] = BigRat::one().add(&b37.mul(&tail_big[l - 1].sub(&BigRat::one())));
         }
+        adj3_q[3] = q_one();
+        adj3_big[3] = BigRat::one();
+        let q14 = q_new(1, 4).unwrap();
+        let b14 = BigRat::from_i128(1, 4);
+        for l in 4..26 {
+            adj3_q[l] = q_add(q_one(), q_mul(q14, q_sub(tail_q[l - 2], q_one()).unwrap()).unwrap()).unwrap();
+            adj3_big[l] = BigRat::one().add(&b14.mul(&tail_big[l - 2].sub(&BigRat::one())));
+        }
         let inv_tail_q = tail_q
             .iter()
             .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
@@ -1760,17 +1776,26 @@ fn get_hkz3_consts() -> &'static Hkz3Consts {
             .iter()
             .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
             .collect();
+        let inv_adj3_q = adj3_q
+            .iter()
+            .map(|&q| if q.n != 0 { Q { n: q.d, d: q.n } } else { q_zero() })
+            .collect();
         let tail_f = tail_q.iter().map(|&q| q_f64(q)).collect();
         let adj_f = adj_q.iter().map(|&q| q_f64(q)).collect();
+        let adj3_f = adj3_q.iter().map(|&q| q_f64(q)).collect();
         Hkz3Consts {
             tail_q,
             adj_q,
+            adj3_q,
             inv_tail_q,
             inv_adj_q,
+            inv_adj3_q,
             tail_big,
             adj_big,
+            adj3_big,
             tail_f,
             adj_f,
+            adj3_f,
         }
     })
 }
@@ -3029,4 +3054,930 @@ pub fn check_rho_t3w_boost_eta(
     }
     let a_ok = x_max < half || check_t3w_boost_branch_a_big(tangs, n, k, allow_edmonds, w_hi, fj);
     a_ok && check_t3w_boost_branch_b_big(tangs, n, k, allow_edmonds, w_hi, &x_max, fj, cuts)
+}
+
+// ============================================================================
+// Wave N3 Exact Math Checkers (Rank3FlatShiftN3 & QuarticBoostN2Fusion)
+// ============================================================================
+
+pub fn hkz3_tail_const_big(l: usize) -> BigRat {
+    let c = get_hkz3_consts();
+    if l < c.tail_big.len() {
+        c.tail_big[l].clone()
+    } else {
+        let mut cur = c.tail_big[c.tail_big.len() - 1].clone();
+        let b34 = BigRat::from_i128(3, 4);
+        for _ in c.tail_big.len()..=l {
+            cur = BigRat::one().add(&b34.mul(&cur));
+        }
+        cur
+    }
+}
+
+#[allow(dead_code)]
+pub fn lift_aniso3_f(j: usize, c3: f64, a2: f64, prev_fs_f: &[f64]) -> f64 {
+    if j < 3 {
+        return 0.0;
+    }
+    let c = get_hkz3_consts();
+    let om = 1.0 - a2;
+    let mut best = 1e30_f64;
+    for a in 0..j {
+        let fa = if a == 0 {
+            0.0
+        } else if a - 1 < prev_fs_f.len() {
+            prev_fs_f[a - 1]
+        } else {
+            0.0
+        };
+        for b in (a + 1)..j {
+            let fb = if b - 1 < prev_fs_f.len() {
+                prev_fs_f[b - 1]
+            } else {
+                0.0
+            };
+            for cc_idx in (b + 1)..j {
+                let fc = if cc_idx - 1 < prev_fs_f.len() {
+                    prev_fs_f[cc_idx - 1]
+                } else {
+                    0.0
+                };
+                let v = if b == a + 1 && cc_idx == b + 1 {
+                    let c3k = c.adj3_f[j - a];
+                    (c3 + (om / c3k) * fa) / (a2 + om / c3k)
+                } else if b == a + 1 {
+                    let cab = c.adj_f[cc_idx - a];
+                    let cc = c.tail_f[j - cc_idx];
+                    if cc <= cab {
+                        (c3 + om * (fa / cab + fc * (1.0 / cc - 1.0 / cab))) / (a2 + om / cc)
+                    } else {
+                        (c3 + (om / cab) * fa) / (a2 + om / cab)
+                    }
+                } else if cc_idx == b + 1 {
+                    let ca = c.tail_f[b - a];
+                    let cbc = c.adj_f[j - b];
+                    if cbc <= ca {
+                        (c3 + om * (fa / ca + fb * (1.0 / cbc - 1.0 / ca))) / (a2 + om / cbc)
+                    } else {
+                        (c3 + (om / ca) * fa) / (a2 + om / ca)
+                    }
+                } else {
+                    let ca = c.tail_f[b - a];
+                    let cb = c.tail_f[cc_idx - b];
+                    let cc = c.tail_f[j - cc_idx];
+                    if cb <= ca {
+                        if cc <= cb {
+                            (c3 + om * (fa / ca + fb * (1.0 / cb - 1.0 / ca) + fc * (1.0 / cc - 1.0 / cb)))
+                                / (a2 + om / cc)
+                        } else {
+                            (c3 + om * (fa / ca + fb * (1.0 / cb - 1.0 / ca))) / (a2 + om / cb)
+                        }
+                    } else if cc <= ca {
+                        (c3 + om * (fa / ca + fc * (1.0 / cc - 1.0 / ca))) / (a2 + om / cc)
+                    } else {
+                        (c3 + (om / ca) * fa) / (a2 + om / ca)
+                    }
+                };
+                if v < best {
+                    best = v;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn lift_aniso3_ge_q(j: usize, c3: Q, a2: Q, prev_fs: &[Q], ft: Q) -> Option<bool> {
+    if j < 3 {
+        return q_le(ft, q_zero());
+    }
+    let c = get_hkz3_consts();
+    if j >= c.tail_q.len() {
+        return None;
+    }
+    let om = q_sub(q_one(), a2)?;
+    for a in 0..j {
+        let fa = if a == 0 {
+            q_zero()
+        } else if a - 1 < prev_fs.len() {
+            prev_fs[a - 1]
+        } else {
+            q_zero()
+        };
+        for b in (a + 1)..j {
+            let fb = if b - 1 < prev_fs.len() {
+                prev_fs[b - 1]
+            } else {
+                q_zero()
+            };
+            for cc_idx in (b + 1)..j {
+                let fc = if cc_idx - 1 < prev_fs.len() {
+                    prev_fs[cc_idx - 1]
+                } else {
+                    q_zero()
+                };
+                let (lhs, rhs) = if b == a + 1 && cc_idx == b + 1 {
+                    let inv_c3 = c.inv_adj3_q[j - a];
+                    let om_c3 = q_mul(om, inv_c3)?;
+                    let denom = q_add(a2, om_c3)?;
+                    let num = q_add(c3, q_mul(om_c3, fa)?)?;
+                    (q_mul(ft, denom)?, num)
+                } else if b == a + 1 {
+                    let cab = c.adj_q[cc_idx - a];
+                    let cc = c.tail_q[j - cc_idx];
+                    let inv_cab = c.inv_adj_q[cc_idx - a];
+                    if q_le(cc, cab)? {
+                        let inv_cc = c.inv_tail_q[j - cc_idx];
+                        let denom = q_add(a2, q_mul(om, inv_cc)?)?;
+                        let t1 = q_mul(fa, inv_cab)?;
+                        let t2 = q_mul(fc, q_sub(inv_cc, inv_cab)?)?;
+                        let num = q_add(c3, q_mul(om, q_add(t1, t2)?)?)?;
+                        (q_mul(ft, denom)?, num)
+                    } else {
+                        let om_cab = q_mul(om, inv_cab)?;
+                        let denom = q_add(a2, om_cab)?;
+                        let num = q_add(c3, q_mul(om_cab, fa)?)?;
+                        (q_mul(ft, denom)?, num)
+                    }
+                } else if cc_idx == b + 1 {
+                    let ca = c.tail_q[b - a];
+                    let cbc = c.adj_q[j - b];
+                    let inv_ca = c.inv_tail_q[b - a];
+                    if q_le(cbc, ca)? {
+                        let inv_cbc = c.inv_adj_q[j - b];
+                        let denom = q_add(a2, q_mul(om, inv_cbc)?)?;
+                        let t1 = q_mul(fa, inv_ca)?;
+                        let t2 = q_mul(fb, q_sub(inv_cbc, inv_ca)?)?;
+                        let num = q_add(c3, q_mul(om, q_add(t1, t2)?)?)?;
+                        (q_mul(ft, denom)?, num)
+                    } else {
+                        let om_ca = q_mul(om, inv_ca)?;
+                        let denom = q_add(a2, om_ca)?;
+                        let num = q_add(c3, q_mul(om_ca, fa)?)?;
+                        (q_mul(ft, denom)?, num)
+                    }
+                } else {
+                    let ca = c.tail_q[b - a];
+                    let cb = c.tail_q[cc_idx - b];
+                    let cc = c.tail_q[j - cc_idx];
+                    let inv_ca = c.inv_tail_q[b - a];
+                    if q_le(cb, ca)? {
+                        let inv_cb = c.inv_tail_q[cc_idx - b];
+                        if q_le(cc, cb)? {
+                            let inv_cc = c.inv_tail_q[j - cc_idx];
+                            let denom = q_add(a2, q_mul(om, inv_cc)?)?;
+                            let t1 = q_mul(fa, inv_ca)?;
+                            let t2 = q_mul(fb, q_sub(inv_cb, inv_ca)?)?;
+                            let t3 = q_mul(fc, q_sub(inv_cc, inv_cb)?)?;
+                            let num = q_add(c3, q_mul(om, q_add(q_add(t1, t2)?, t3)?)?)?;
+                            (q_mul(ft, denom)?, num)
+                        } else {
+                            let denom = q_add(a2, q_mul(om, inv_cb)?)?;
+                            let t1 = q_mul(fa, inv_ca)?;
+                            let t2 = q_mul(fb, q_sub(inv_cb, inv_ca)?)?;
+                            let num = q_add(c3, q_mul(om, q_add(t1, t2)?)?)?;
+                            (q_mul(ft, denom)?, num)
+                        }
+                    } else if q_le(cc, ca)? {
+                        let inv_cc = c.inv_tail_q[j - cc_idx];
+                        let denom = q_add(a2, q_mul(om, inv_cc)?)?;
+                        let t1 = q_mul(fa, inv_ca)?;
+                        let t2 = q_mul(fc, q_sub(inv_cc, inv_ca)?)?;
+                        let num = q_add(c3, q_mul(om, q_add(t1, t2)?)?)?;
+                        (q_mul(ft, denom)?, num)
+                    } else {
+                        let om_ca = q_mul(om, inv_ca)?;
+                        let denom = q_add(a2, om_ca)?;
+                        let num = q_add(c3, q_mul(om_ca, fa)?)?;
+                        (q_mul(ft, denom)?, num)
+                    }
+                };
+                if !q_le(lhs, rhs)? {
+                    return Some(false);
+                }
+            }
+        }
+    }
+    Some(true)
+}
+
+pub fn lift_aniso3_ge(j: usize, c3: &BigRat, a2: &BigRat, prev_fs: &[BigRat], ft: &BigRat) -> bool {
+    if j < 3 {
+        return ft <= &BigRat::zero();
+    }
+    if let (Some(c3q), Some(a2q), Some(ftq)) = (q_from_big(c3), q_from_big(a2), q_from_big(ft)) {
+        let mut pfq = Vec::with_capacity(prev_fs.len());
+        let mut ok_pf = true;
+        for f in prev_fs {
+            if let Some(q) = q_from_big(f) {
+                pfq.push(q);
+            } else {
+                ok_pf = false;
+                break;
+            }
+        }
+        if ok_pf {
+            if let Some(res) = lift_aniso3_ge_q(j, c3q, a2q, &pfq, ftq) {
+                return res;
+            }
+        }
+    }
+    let c = get_hkz3_consts();
+    let one = BigRat::one();
+    let om = one.sub(a2);
+    let zero = BigRat::zero();
+    for a in 0..j {
+        let fa = if a == 0 {
+            &zero
+        } else if a - 1 < prev_fs.len() {
+            &prev_fs[a - 1]
+        } else {
+            &zero
+        };
+        for b in (a + 1)..j {
+            let fb = if b - 1 < prev_fs.len() {
+                &prev_fs[b - 1]
+            } else {
+                &zero
+            };
+            for cc_idx in (b + 1)..j {
+                let fc = if cc_idx - 1 < prev_fs.len() {
+                    &prev_fs[cc_idx - 1]
+                } else {
+                    &zero
+                };
+                let v = if b == a + 1 && cc_idx == b + 1 {
+                    let c3k = &c.adj3_big[j - a];
+                    let om_c3 = om.div(c3k);
+                    c3.add(&om_c3.mul(fa)).div(&a2.add(&om_c3))
+                } else if b == a + 1 {
+                    let cab = &c.adj_big[cc_idx - a];
+                    let cc = &c.tail_big[j - cc_idx];
+                    if cc <= cab {
+                        let inv_cab = cab.recip();
+                        let inv_cc = cc.recip();
+                        c3.add(&om.mul(&fa.mul(&inv_cab).add(&fc.mul(&inv_cc.sub(&inv_cab)))))
+                            .div(&a2.add(&om.mul(&inv_cc)))
+                    } else {
+                        let om_cab = om.div(cab);
+                        c3.add(&om_cab.mul(fa)).div(&a2.add(&om_cab))
+                    }
+                } else if cc_idx == b + 1 {
+                    let ca = &c.tail_big[b - a];
+                    let cbc = &c.adj_big[j - b];
+                    if cbc <= ca {
+                        let inv_ca = ca.recip();
+                        let inv_cbc = cbc.recip();
+                        c3.add(&om.mul(&fa.mul(&inv_ca).add(&fb.mul(&inv_cbc.sub(&inv_ca)))))
+                            .div(&a2.add(&om.mul(&inv_cbc)))
+                    } else {
+                        let om_ca = om.div(ca);
+                        c3.add(&om_ca.mul(fa)).div(&a2.add(&om_ca))
+                    }
+                } else {
+                    let ca = &c.tail_big[b - a];
+                    let cb = &c.tail_big[cc_idx - b];
+                    let cc = &c.tail_big[j - cc_idx];
+                    let inv_ca = ca.recip();
+                    if cb <= ca {
+                        let inv_cb = cb.recip();
+                        if cc <= cb {
+                            let inv_cc = cc.recip();
+                            c3.add(
+                                &om.mul(
+                                    &fa.mul(&inv_ca)
+                                        .add(&fb.mul(&inv_cb.sub(&inv_ca)))
+                                        .add(&fc.mul(&inv_cc.sub(&inv_cb))),
+                                ),
+                            )
+                            .div(&a2.add(&om.mul(&inv_cc)))
+                        } else {
+                            c3.add(&om.mul(&fa.mul(&inv_ca).add(&fb.mul(&inv_cb.sub(&inv_ca)))))
+                                .div(&a2.add(&om.mul(&inv_cb)))
+                        }
+                    } else if cc <= ca {
+                        let inv_cc = cc.recip();
+                        c3.add(&om.mul(&fa.mul(&inv_ca).add(&fc.mul(&inv_cc.sub(&inv_ca)))))
+                            .div(&a2.add(&om.mul(&inv_cc)))
+                    } else {
+                        let om_ca = om.div(ca);
+                        c3.add(&om_ca.mul(fa)).div(&a2.add(&om_ca))
+                    }
+                };
+                if ft > &v {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Exact checker matching `QuarticN2Kernel.checkLiftJ2Hkz3CoupledQ`.
+pub fn check_lift_j2_hkz3_coupled(
+    f1: &BigRat,
+    c2: &BigRat,
+    alpha_sq: &BigRat,
+    a1: &BigRat,
+    b1: &BigRat,
+    r0: &BigRat,
+    s2_lb: &BigRat,
+    cells: &[CoupledJ2CellQ],
+) -> bool {
+    let zero = BigRat::zero();
+    let one = BigRat::one();
+    let half = BigRat::half();
+    if !(a1.is_nonneg() && b1.is_nonneg() && r0.is_nonneg() && f1.is_nonneg() && alpha_sq.is_pos() && alpha_sq <= &one) {
+        return false;
+    }
+    let mut cur = zero.clone();
+    for c in cells {
+        if !(&c.p_lo <= &cur && &c.p_lo <= &c.p_hi) {
+            return false;
+        }
+        if c.p_hi > cur {
+            cur = c.p_hi.clone();
+        }
+    }
+    if cur < one {
+        return false;
+    }
+    let om = one.sub(alpha_sq);
+    let seven = BigRat::from_int(7);
+    let three = BigRat::from_int(3);
+    let two = BigRat::from_int(2);
+    for c in cells {
+        if !(c.p_lo.is_nonneg() && c.p_lo <= c.p_hi && c.p_hi <= one) {
+            return false;
+        }
+        if c.p_hi <= half {
+            let t0_lb = if c.m_hi.is_pos()
+                && c.u_hi.is_nonneg()
+                && c.p_hi.mul(&one.sub(&c.p_lo)) <= c.u_hi.sq()
+                && a1.sq().mul(&c.p_hi)
+                    .add(&b1.sq().mul(&one.sub(&c.p_lo)))
+                    .add(&two.mul(a1).mul(b1).mul(&c.u_hi))
+                    <= c.m_hi.sq()
+            {
+                let cand = r0.sq().div(&c.m_hi.sq());
+                if &cand > f1 { cand } else { f1.clone() }
+            } else {
+                f1.clone()
+            };
+            let lhs = s2_lb.mul(&alpha_sq.add(&om.mul(&one.sub(&c.p_lo))));
+            let rhs = c2.add(&om.mul(&one.sub(&two.mul(&c.p_hi))).mul(&t0_lb));
+            if lhs > rhs {
+                return false;
+            }
+        } else {
+            if c.p_lo < half {
+                return false;
+            }
+            let lhs = s2_lb.mul(&alpha_sq.add(&om.mul(&three.add(&c.p_hi).div(&seven))));
+            if &lhs > c2 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Exact checker matching `Rank3FlatShiftN3.checkLiftCoupledD1Hkz3Q`.
+pub fn check_lift_coupled_d1_hkz3(
+    j: usize,
+    c1: &BigRat,
+    alpha_sq: &BigRat,
+    sj_lb: &BigRat,
+    prev_fs: &[BigRat],
+    cells: &[CoupledD1CellQ],
+) -> bool {
+    let zero = BigRat::zero();
+    let one = BigRat::one();
+    let half = BigRat::half();
+    if !(j >= 2 && alpha_sq.is_pos() && alpha_sq <= &one && sj_lb.is_nonneg()) {
+        return false;
+    }
+    let mut cur = zero.clone();
+    for c in cells {
+        if !(&c.q_lo <= &cur && &c.q_lo <= &c.q_hi) {
+            return false;
+        }
+        if c.q_hi > cur {
+            cur = c.q_hi.clone();
+        }
+    }
+    if cur < one {
+        return false;
+    }
+    let fjm1 = if j < 2 || j - 2 >= prev_fs.len() { &zero } else { &prev_fs[j - 2] };
+    let fjm2 = if j < 3 || j - 3 >= prev_fs.len() { &zero } else { &prev_fs[j - 3] };
+    let om = one.sub(alpha_sq);
+    let two = BigRat::from_int(2);
+    let three = BigRat::from_int(3);
+    let seven = BigRat::from_int(7);
+    for c in cells {
+        if !(c.q_lo.is_nonneg() && c.q_lo <= c.q_hi && c.q_hi <= one && c.s_prev_lb.is_nonneg()) {
+            return false;
+        }
+        if c.q_hi <= half {
+            let s_lb = if &c.s_prev_lb > fjm1 { &c.s_prev_lb } else { fjm1 };
+            let lhs = sj_lb.mul(&alpha_sq.add(&om.mul(&one.sub(&c.q_lo))));
+            let rhs = c1.add(&om.mul(&one.sub(&two.mul(&c.q_hi))).mul(s_lb));
+            if lhs > rhs {
+                return false;
+            }
+        } else {
+            if c.q_lo < half {
+                return false;
+            }
+            let frac = three.add(&c.q_hi).div(&seven);
+            let lhs0 = sj_lb.mul(&alpha_sq.add(&om.mul(&frac)));
+            let rhs0 = c1.add(&om.mul(&frac).mul(fjm2));
+            if lhs0 > rhs0 {
+                return false;
+            }
+            for a in 0..(j - 2) {
+                let fa = if a == 0 || a - 1 >= prev_fs.len() { &zero } else { &prev_fs[a - 1] };
+                let ca = hkz3_tail_const_big(j - 1 - a);
+                let q_over_ca = c.q_hi.div(&ca);
+                let one_m_qhi = one.sub(&c.q_hi);
+                let one_m_qlo = one.sub(&c.q_lo);
+                let ok_low = || {
+                    let lhs = sj_lb.mul(&alpha_sq.add(&om.mul(&one_m_qlo)));
+                    let rhs = c1.add(
+                        &om.mul(
+                            &q_over_ca
+                                .mul(fa)
+                                .add(&one_m_qlo.sub(&q_over_ca).mul(fjm1)),
+                        ),
+                    );
+                    lhs <= rhs
+                };
+                let ok_high = || {
+                    let lhs = sj_lb.mul(&alpha_sq.add(&om.mul(&q_over_ca)));
+                    let rhs = c1.add(&om.mul(&q_over_ca).mul(fa));
+                    lhs <= rhs
+                };
+                let ok_a = if q_over_ca <= one_m_qhi {
+                    ok_low()
+                } else if one_m_qlo <= q_over_ca {
+                    ok_high()
+                } else {
+                    ok_low() && ok_high()
+                };
+                if !ok_a {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Exact checker matching `Rank3FlatShiftN3.checkLiftJ3D2CoupledQ`.
+pub fn check_lift_j3_d2_coupled(
+    f1: &BigRat,
+    c2: &BigRat,
+    alpha_sq: &BigRat,
+    s3_lb: &BigRat,
+    cells: &[CoupledJ3D2CellQ],
+) -> bool {
+    let zero = BigRat::zero();
+    let one = BigRat::one();
+    let four = BigRat::from_int(4);
+    if !(f1.is_nonneg() && alpha_sq.is_pos() && alpha_sq <= &one) {
+        return false;
+    }
+    let mut cur = zero.clone();
+    for c in cells {
+        if !(&c.p_lo <= &cur && &c.p_lo <= &c.p_hi) {
+            return false;
+        }
+        if c.p_hi > cur {
+            cur = c.p_hi.clone();
+        }
+    }
+    if cur < one {
+        return false;
+    }
+    let om = one.sub(alpha_sq);
+    for c in cells {
+        if !(c.p_lo.is_nonneg() && c.p_lo <= c.p_hi && c.p_hi <= one && c.t0_lb.is_nonneg()) {
+            return false;
+        }
+        let t0 = if &c.t0_lb > f1 { &c.t0_lb } else { f1 };
+        let cond1 = s3_lb.mul(&one.sub(&om.mul(&c.p_lo).div(&four))) <= *c2
+            || *s3_lb <= c2.add(&om.mul(&one.sub(&c.p_hi)).mul(t0));
+        let cond2 = *s3_lb <= c2.add(&om.mul(&one.sub(&c.p_hi.div(&four))).mul(t0));
+        if !(cond1 && cond2) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Float fast-check for Sharp Quadratic Branch A (`k_0 in C`).
+pub fn t3w_boost_branch_a_sharp_f(
+    n: i32,
+    k: i32,
+    allow_ed: bool,
+    w_hi_f: f64,
+    x_max_f: f64,
+    fv: f64,
+    cuts_a: &[f64],
+) -> bool {
+    if k < 2 || k > n || w_hi_f < 0.5 || fv < 0.0 {
+        return false;
+    }
+    let hi = (x_max_f - 0.5).min(w_hi_f - 0.5);
+    if hi < 0.0 {
+        return true;
+    }
+    let tangs = get_tangents();
+    let g = 1.0 / ((n + 1) as f64);
+    let gap = 1.0 / ((k + 1) as f64) - g;
+    let one_m0 = 1.0 - 0.5 / w_hi_f;
+    if fv * one_m0 <= 2.0 * gap * gap {
+        return true;
+    }
+    if !(allow_ed && 2.0 * (k as f64) * g < 1.0) {
+        return false;
+    }
+    let c_slope = 1.0 / w_hi_f;
+    let rhs = (1.0 - 2.0 * (k as f64) * g).powi(2);
+    let km1 = (k - 1) as f64;
+    let seg_ok = |lo: f64, hi_s: f64| -> bool {
+        if hi_s < lo {
+            return true;
+        }
+        for t in tangs {
+            if fv * quad_max_on_f(2.0 + km1 * t.af, t.bf, one_m0, c_slope, lo, hi_s) <= rhs {
+                return true;
+            }
+        }
+        false
+    };
+    let mut cur = 0.0;
+    for &c in cuts_a {
+        if c <= cur {
+            continue;
+        }
+        if hi <= c {
+            return seg_ok(cur, hi);
+        }
+        if !seg_ok(cur, c) {
+            return false;
+        }
+        cur = c;
+    }
+    seg_ok(cur, hi)
+}
+
+/// Float fast-check for Branch B (`k_0 notin C`) on `[x_lo_f, min(x_hi_f, w_hi_f - 0.5)]`.
+#[allow(clippy::too_many_arguments)]
+pub fn t3w_boost_branch_b_range_f(
+    n: i32,
+    k: i32,
+    allow_ed: bool,
+    w_hi_f: f64,
+    x_lo_f: f64,
+    x_hi_f: f64,
+    fv: f64,
+    cuts_b: &[f64],
+) -> bool {
+    if k < 2 || k > n || w_hi_f < 0.5 || fv < 0.0 || x_lo_f < 0.0 {
+        return false;
+    }
+    let hi = x_hi_f.min(w_hi_f - 0.5);
+    if hi < x_lo_f {
+        return true;
+    }
+    let tangs = get_tangents();
+    let g = 1.0 / ((n + 1) as f64);
+    let gap = 1.0 / ((k + 1) as f64) - g;
+    let c_slope = 1.0 / w_hi_f;
+    let rhs_pt = 4.0 * gap * gap;
+    let rhs_ed = if allow_ed && 2.0 * (k as f64) * g < 1.0 {
+        (1.0 - 2.0 * (k as f64) * g).powi(2)
+    } else {
+        -1.0
+    };
+    let seg_ok = |lo: f64, hi_s: f64| -> bool {
+        if hi_s < lo {
+            return true;
+        }
+        for t in tangs {
+            if fv * quad_max_on_f(t.af, t.bf, 1.0, c_slope, lo, hi_s) <= rhs_pt {
+                return true;
+            }
+        }
+        if rhs_ed > 0.0 {
+            for t in tangs {
+                if fv * quad_max_on_f((k as f64) * t.af, t.bf, 1.0, c_slope, lo, hi_s) <= rhs_ed {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+    let mut cur = x_lo_f;
+    for &c in cuts_b {
+        if c <= cur {
+            continue;
+        }
+        if hi <= c {
+            return seg_ok(cur, hi);
+        }
+        if !seg_ok(cur, c) {
+            return false;
+        }
+        cur = c;
+    }
+    seg_ok(cur, hi)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn t3w_boost_sharp_f(
+    n: i32,
+    k: i32,
+    allow_ed: bool,
+    w_hi_f: f64,
+    x_max_f: f64,
+    fv: f64,
+    cuts_a: &[f64],
+    cuts_b: &[f64],
+) -> bool {
+    let a_ok = x_max_f < 0.5 || t3w_boost_branch_a_sharp_f(n, k, allow_ed, w_hi_f, x_max_f, fv, cuts_a);
+    a_ok && t3w_boost_branch_b_range_f(n, k, allow_ed, w_hi_f, 0.0, x_max_f, fv, cuts_b)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_t3w_boost_branch_a_sharp_seg_q(
+    tangs: &[Tang],
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: Q,
+    fj: Q,
+    lo: Q,
+    hi: Q,
+) -> Option<bool> {
+    if q_lt(hi, lo)? {
+        return Some(true);
+    }
+    let g = q_div(q_one(), q_int((n + 1) as i128))?;
+    let gap = q_sub(q_div(q_one(), q_int((k + 1) as i128))?, g)?;
+    let one_m0 = q_sub(q_one(), q_div(q_half(), w_hi)?)?;
+    let c_slope = q_div(q_one(), w_hi)?;
+    if q_le(q_mul(fj, one_m0)?, q_mul(q_int(2), q_sq(gap)?)?)? {
+        return Some(true);
+    }
+    if allow_edmonds {
+        let two_kg = q_mul(q_int(2 * (k as i128)), g)?;
+        if q_lt(two_kg, q_one())? {
+            let rhs = q_sq(q_sub(q_one(), two_kg)?)?;
+            let km1 = q_int((k - 1) as i128);
+            for t in tangs {
+                let alpha = q_add(q_int(2), q_mul(km1, t.a)?)?;
+                let m = quad_max_on_q(alpha, t.b, one_m0, c_slope, lo, hi)?;
+                if q_le(q_mul(fj, m)?, rhs)? {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    Some(false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_t3w_boost_branch_a_sharp_seg_big(
+    tangs: &[Tang],
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    lo: &BigRat,
+    hi: &BigRat,
+) -> bool {
+    if hi < lo {
+        return true;
+    }
+    let g = BigRat::from_i128(1, (n + 1) as i128);
+    let gap = BigRat::from_i128(1, (k + 1) as i128).sub(&g);
+    let one_m0 = BigRat::one().sub(&BigRat::half().div(w_hi));
+    let c_slope = w_hi.recip();
+    if fj.mul(&one_m0) <= BigRat::from_int(2).mul(&gap.sq()) {
+        return true;
+    }
+    if allow_edmonds {
+        let two_kg = BigRat::from_int(2 * (k as i128)).mul(&g);
+        if two_kg < BigRat::one() {
+            let rhs = BigRat::one().sub(&two_kg).sq();
+            let km1 = BigRat::from_int((k - 1) as i128);
+            let two = BigRat::from_int(2);
+            for t in tangs {
+                let alpha = two.add(&km1.mul(&t.a_big));
+                if fj.mul(&quad_max_on_big(&alpha, &t.b_big, &one_m0, &c_slope, lo, hi)) <= rhs {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Exact checker matching `QuarticBoostN2Fusion.checkT3wBoostBranchASharpQ`.
+pub fn check_t3w_boost_branch_a_sharp(
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: &BigRat,
+    x_max: &BigRat,
+    fj: &BigRat,
+    cuts: &[BigRat],
+) -> bool {
+    let half = BigRat::half();
+    if !(2 <= k && k <= n && &half <= w_hi && fj.is_nonneg()) {
+        return false;
+    }
+    let tangs = get_tangents();
+    if let (Some(whq), Some(xmq), Some(fjq)) = (q_from_big(w_hi), q_from_big(x_max), q_from_big(fj)) {
+        let mut cq = Vec::with_capacity(cuts.len());
+        let mut ok_c = true;
+        for c in cuts {
+            if let Some(v) = q_from_big(c) {
+                cq.push(v);
+            } else {
+                ok_c = false;
+                break;
+            }
+        }
+        if ok_c {
+            if let Some(res) = (|| {
+                let hi = q_min(q_sub(xmq, q_half())?, q_sub(whq, q_half())?)?;
+                if hi.n < 0 {
+                    return Some(true);
+                }
+                let mut cur = q_zero();
+                for &c in &cq {
+                    if q_le(c, cur)? {
+                        continue;
+                    }
+                    if q_le(hi, c)? {
+                        return check_t3w_boost_branch_a_sharp_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, hi);
+                    }
+                    if !check_t3w_boost_branch_a_sharp_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, c)? {
+                        return Some(false);
+                    }
+                    cur = c;
+                }
+                check_t3w_boost_branch_a_sharp_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, hi)
+            })() {
+                return res;
+            }
+        }
+    }
+    let xm_m = x_max.sub(&half);
+    let wh_m = w_hi.sub(&half);
+    let hi = if xm_m < wh_m { xm_m } else { wh_m };
+    if hi.is_neg() {
+        return true;
+    }
+    let mut cur = BigRat::zero();
+    for c in cuts {
+        if c <= &cur {
+            continue;
+        }
+        if &hi <= c {
+            return check_t3w_boost_branch_a_sharp_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, &hi);
+        }
+        if !check_t3w_boost_branch_a_sharp_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, c) {
+            return false;
+        }
+        cur = c.clone();
+    }
+    check_t3w_boost_branch_a_sharp_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, &hi)
+}
+
+/// Exact checker matching `QuarticBoostN2Fusion.checkT3wBoostBranchBRangeQ`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_t3w_boost_branch_b_range(
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: &BigRat,
+    x_lo: &BigRat,
+    x_hi: &BigRat,
+    fj: &BigRat,
+    cuts: &[BigRat],
+) -> bool {
+    let half = BigRat::half();
+    if !(2 <= k && k <= n && &half <= w_hi && fj.is_nonneg() && x_lo.is_nonneg()) {
+        return false;
+    }
+    let tangs = get_tangents();
+    if let (Some(whq), Some(xlq), Some(xhq), Some(fjq)) = (
+        q_from_big(w_hi),
+        q_from_big(x_lo),
+        q_from_big(x_hi),
+        q_from_big(fj),
+    ) {
+        let mut cq = Vec::with_capacity(cuts.len());
+        let mut ok_c = true;
+        for c in cuts {
+            if let Some(v) = q_from_big(c) {
+                cq.push(v);
+            } else {
+                ok_c = false;
+                break;
+            }
+        }
+        if ok_c {
+            if let Some(res) = (|| {
+                let hi = q_min(xhq, q_sub(whq, q_half())?)?;
+                if q_lt(hi, xlq)? {
+                    return Some(true);
+                }
+                let mut cur = xlq;
+                for &c in &cq {
+                    if q_le(c, cur)? {
+                        continue;
+                    }
+                    if q_le(hi, c)? {
+                        return check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, hi);
+                    }
+                    if !check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, c)? {
+                        return Some(false);
+                    }
+                    cur = c;
+                }
+                check_t3w_boost_branch_b_seg_q(tangs, n, k, allow_edmonds, whq, fjq, cur, hi)
+            })() {
+                return res;
+            }
+        }
+    }
+    let wh_m = w_hi.sub(&half);
+    let hi = if x_hi < &wh_m { x_hi.clone() } else { wh_m };
+    if &hi < x_lo {
+        return true;
+    }
+    let mut cur = x_lo.clone();
+    for c in cuts {
+        if c <= &cur {
+            continue;
+        }
+        if &hi <= c {
+            return check_t3w_boost_branch_b_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, &hi);
+        }
+        if !check_t3w_boost_branch_b_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, c) {
+            return false;
+        }
+        cur = c.clone();
+    }
+    check_t3w_boost_branch_b_seg_big(tangs, n, k, allow_edmonds, w_hi, fj, &cur, &hi)
+}
+
+/// Exact checker matching `QuarticBoostN2Fusion.checkT3wBoostSharpQ`.
+pub fn check_t3w_boost_sharp(
+    n: i32,
+    k: i32,
+    allow_edmonds: bool,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    cuts_a: &[BigRat],
+    cuts_b: &[BigRat],
+) -> bool {
+    check_t3w_boost_branch_a_sharp(n, k, allow_edmonds, w_hi, w_hi, fj, cuts_a)
+        && check_t3w_boost_branch_b_range(n, k, allow_edmonds, w_hi, &BigRat::zero(), &w_hi.sub(&BigRat::half()), fj, cuts_b)
+}
+
+/// Exact checker matching `QuarticBoostN2Fusion.checkRhoT3wBoostSharpEtaQ`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_rho_t3w_boost_sharp_eta(
+    n: i32,
+    k: i32,
+    j: u32,
+    m_th2: u64,
+    d_cap: u128,
+    allow_edmonds: bool,
+    w_hi: &BigRat,
+    fj: &BigRat,
+    eta_sq: &BigRat,
+    cuts_a: &[BigRat],
+    cuts_b: &[BigRat],
+) -> bool {
+    let half = BigRat::half();
+    if !(1 <= j && 2 <= k && k <= n && d_cap >= 1 && m_th2 > 0 && &half <= w_hi && fj.is_nonneg()) {
+        return false;
+    }
+    let th2 = th2_quartic_w(m_th2, j, w_hi, fj, eta_sq);
+    if !th2.is_nonneg() {
+        return false;
+    }
+    let d_big = BigUint::from_u128(d_cap);
+    let x_max = BigRat::from_big(false, d_big.mul(&d_big), BigUint::one()).mul(&th2).mul(w_hi);
+    let a_ok = x_max < half || check_t3w_boost_branch_a_sharp(n, k, allow_edmonds, w_hi, &x_max, fj, cuts_a);
+    a_ok && check_t3w_boost_branch_b_range(n, k, allow_edmonds, w_hi, &BigRat::zero(), &x_max, fj, cuts_b)
 }
